@@ -231,6 +231,16 @@ Give a reason only for a decision that this feature makes, where a reader would 
 
 When a review flags a sentence, look for others of its kind throughout the specification, and rewrite the affected part from its rules rather than patching the flagged words.
 
+### Guides
+
+A guide restates specifications for readers other than TG developers, e.g., `graphql/query-guide.md` for the clients of the GraphQL Web API.
+It is given to its readers on its own, so it refers to no specification, and repeats whatever they need from the specifications.
+It states no rule that the specifications do not: a rule that a guide needs is added to a specification first.
+It leaves out what its readers cannot observe, and adds what helps them, such as examples, common mistakes, and ways around limitations.
+
+Each specification that a guide depends on mentions the guide, so that editing the specification leads to the guide.
+A change to the specification that the guide's readers can observe is made to the guide in the same commit.
+
 ## Development Guidelines
 
 ### Keep Documentation up-to-date
