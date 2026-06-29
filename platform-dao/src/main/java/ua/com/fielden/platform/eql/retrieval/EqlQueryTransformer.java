@@ -117,6 +117,7 @@ public final class EqlQueryTransformer {
 
         final var context2 = new TransformationContextFromStage2To3(
                 propPathResolver.resolve(query2.collectProps(), gen),
+                gen,
                 eqlTables,
                 dbVersionProvider.dbVersion(),
                 domainMetadata);
