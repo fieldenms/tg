@@ -18,6 +18,7 @@ import ua.com.fielden.platform.eql.stage2.TransformationContextFromStage2To3;
 import ua.com.fielden.platform.eql.stage2.TransformationResultFromStage2To3;
 import ua.com.fielden.platform.eql.stage2.queries.ResultQuery2;
 import ua.com.fielden.platform.eql.stage2.IPropPathResolver;
+import ua.com.fielden.platform.eql.stage3.Operations;
 import ua.com.fielden.platform.eql.stage3.queries.ResultQuery3;
 import ua.com.fielden.platform.eql.stage3.sundries.Yield3;
 import ua.com.fielden.platform.eql.stage3.sundries.Yields3;
@@ -64,6 +65,7 @@ public final class EqlQueryTransformer {
     private final EqlTables eqlTables;
     private final QuerySourceInfoProvider querySourceInfoProvider;
     private final IDomainMetadata domainMetadata;
+    private final Operations operations;
     private final IDbVersionProvider dbVersionProvider;
     private final IPropPathResolver propPathResolver;
 
@@ -75,6 +77,7 @@ public final class EqlQueryTransformer {
             final EqlTables eqlTables,
             final QuerySourceInfoProvider querySourceInfoProvider,
             final IDomainMetadata domainMetadata,
+            final Operations operations,
             final IDbVersionProvider dbVersionProvider,
             final IPropPathResolver propPathResolver)
     {
@@ -83,6 +86,7 @@ public final class EqlQueryTransformer {
         this.eqlTables = eqlTables;
         this.querySourceInfoProvider = querySourceInfoProvider;
         this.domainMetadata = domainMetadata;
+        this.operations = operations;
         this.dbVersionProvider = dbVersionProvider;
         this.propPathResolver = propPathResolver;
     }
@@ -129,7 +133,8 @@ public final class EqlQueryTransformer {
                 gen,
                 eqlTables,
                 dbVersionProvider.dbVersion(),
-                domainMetadata);
+                domainMetadata,
+                operations);
         return query2.transform(context2);
     }
 
