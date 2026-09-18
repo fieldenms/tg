@@ -57,3 +57,11 @@ E.g., `{ "value": "2025-03-15 14:30:00.000+10:00", "millis": 1742013000000 }`.
 
 Input and output values are in the time zone of the request.
 An input value that does not exist in this time zone, because a daylight saving transition skips it, is rejected; one that occurs twice denotes the earlier instant.
+
+## Entity Type Introspection
+
+TG defines a GraphQL object type named `_EntityType` which represents the domain schema, enabling expressive introspection queries on entity types.
+Root field `_entityType` returns it.
+
+Introspection covers all entity types in the schema.
+It is specified in [Entity Type Introspection](entity-type-introspection.md).

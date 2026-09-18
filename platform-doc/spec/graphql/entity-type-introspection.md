@@ -1,0 +1,57 @@
+# Entity Type Introspection
+
+The domain model is described to clients through the GraphQL schema itself, by root field `_entityType`.
+
+The [query guide](query-guide.md) depends on this specification: a change that clients can observe is made to the guide in the same commit.
+
+## Root Field
+
+Root field `_entityType` is of type `[_EntityType]`.
+It describes each entity type that has a GraphQL type in the [schema](schema.md).
+
+## Structure
+
+`_EntityType` describes an entity type.
+
+| Field | Type | Value |
+|-------|------|-------|
+| `name` | `String` | The name of the GraphQL type for the entity type, which is the simple name of the entity type. |
+| `rootField` | `String` | The name of the root field for the entity type if it is queryable, otherwise `null`. |
+| `title` | `String` | The title of the entity type. |
+| `desc` | `String` | The description of the entity type. |
+| `kind` | `_EntityKind` | `UNION` for a union type, `SYNTHETIC` for a synthetic type, even one based on a persistent type, and `PERSISTENT` otherwise. |
+| `keyType` | `_KeyType` | The shape of the key if the entity type is queryable: `SIMPLE`, `COMPOSITE` or `NO_KEY`; otherwise `null`. |
+| `keyMembers` | `[String]` | The names of the key members if the key is composite, `["key"]` if it is simple, otherwise `null`. |
+| `keySeparator` | `String` | The separator of the key members if the key is composite, otherwise `null`. |
+| `hasDesc` | `Boolean` | Whether the entity type is queryable and declares a description (`@DescTitle`). |
+| `properties` | `[_Property]` | The properties of the entity type that have fields in its GraphQL type. |
+
+`_Property` describes a property.
+
+| Field | Type | Value |
+|-------|------|-------|
+| `name` | `String` | The name of the property, which is also the name of its field. |
+| `title` | `String` | The title of the property. |
+| `desc` | `String` | The description of the property. |
+| `type` | `String` | The name of the [named type](https://spec.graphql.org/October2021/#sec-Wrapping-Types) of the property's field, which, for a collectional property, is the type of its elements. |
+| `typeKind` | `_TypeKind` | The kind of the type that `type` names: `UNION` for a union type, `ENTITY` for another entity type, and `VALUE` otherwise. |
+| `collectional` | `Boolean` | Whether the property is collectional. |
+| `arguments` | `[String]` | The names of the arguments of the property's field. |
+| `required` | `Boolean` | Whether the property is required or boolean. |
+
+`keyType` and `keyMembers` exist because the shape of a key cannot be inferred from the fields of a type: `key` is a field of a type with a simple key, whereas a type with a composite key has a field for each of its key members instead.
+
+`keySeparator` is required by the matching rules for entity-typed properties.
+A condition on a property that references a composite-key type matches against its key members concatenated with that type's separator, so the separator must be known before such a condition can be constructed.
+
+## Excluded metadata
+
+Property-level annotations are deliberately **not** exposed.
+This covers `@AfterChange`, `@BeforeChange`, `@Dependent`, `@Subtitles`, `@SkipActivatableTracking` and `@SkipEntityExistsValidation`.
+They describe mutation-time behaviour and this API is read-only, so they cannot inform a query.
+They would also disclose the names of internal handler classes.
+
+## Authorisation
+
+`Entity_CanReadModel_Token` controls model visibility: which entity types and properties appear in the schema.
+The meta-schema must honour it too, at both type and property level, so that `_entityType` cannot enumerate a type whose model the current user is not authorised to read.
