@@ -7,7 +7,7 @@ The [query guide](query-guide.md) depends on this specification: a change that c
 ## Root Field
 
 Root field `_entityType` is of type `[_EntityType]`.
-It describes each entity type that has a GraphQL type in the [schema](schema.md), restricted by its arguments:
+It describes each entity type that has a GraphQL type in the [schema](schema.md#entity-types-in-the-schema), restricted by its arguments:
 * `eq : String` -- the entity type whose `name` is equal to the value, which may not contain `*`.
 * `like : String` -- the entity types whose `name` matches one of the comma-separated patterns in the value, where `*` stands for any sequence of characters, and any other character for itself.
 
@@ -58,5 +58,6 @@ They would also disclose the names of internal handler classes.
 
 ## Authorisation
 
-`Entity_CanReadModel_Token` controls model visibility: which entity types and properties appear in the schema.
-The meta-schema must honour it too, at both type and property level, so that `_entityType` cannot enumerate a type whose model the current user is not authorised to read.
+`_entityType` provides introspection as data, so enforcing [authorisation](schema.md#authorisation) means filtering the data:
+- An entity type is described only if the user may read its model.
+- The properties of a described type are the fields of its GraphQL type that are [visible](schema.md#field-visibility) to the user.

@@ -1,7 +1,9 @@
 package ua.com.fielden.platform.web_api;
 
+import graphql.schema.*;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
 import ua.com.fielden.platform.utils.EntityUtils;
 
 import java.util.function.Predicate;
@@ -54,6 +56,24 @@ public class GraphQLCommon {
                 .stream()
                 .filter(type -> !isIntrospectionDenied(type) && pred.test(type))
                 .sorted(comparing(Class::getSimpleName));
+    }
+
+    /// The named type that is wrapped by `type`, or `type` itself if it is a named type.
+    ///
+    /// A list type `[T]` and a non-null type `T!` are _wrapping types_, and `T` is the type that each of them _wraps_.
+    /// A wrapped type may itself be a wrapping type: `[T!]! -> [T!] -> T! -> T`.
+    /// Every other type is a _named type_: a scalar, enum, object, interface, union or input object type, or a [reference][GraphQLTypeReference] to one.
+    /// The named type that underlies a wrapping type is found by unwrapping it until a named type is reached.
+    ///
+    /// The terms are those of the GraphQL specification, under [Wrapping Types](https://spec.graphql.org/October2021/#sec-Wrapping-Types).
+    /// This is preferred to [GraphQLTypeUtil#unwrapAll], which fails on a type reference, whether given one or reaching one by unwrapping.
+    ///
+    public static GraphQLNamedType unwrapNamedType(final GraphQLType type) {
+        return switch (type) {
+            case GraphQLModifiedType wrapper -> unwrapNamedType(wrapper.getWrappedType());
+            case GraphQLNamedType named -> named;
+            default -> throw new InvalidArgumentException("Type [%s] is neither a wrapping type nor a named type.".formatted(type));
+        };
     }
 
 }

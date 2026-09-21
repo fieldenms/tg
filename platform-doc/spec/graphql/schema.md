@@ -11,7 +11,16 @@ Entity type `E` is queryable if all of the following hold:
 For each queryable entity type `E`, the schema contains:
 * Root entity type `E` -- an object type that directly corresponds to the entity type.
   Its structure directly reflects that of the entity type.
-* Root field whose type is `[E]`.
+* Root field whose type is `[E]`, named by uncapitalising the name of `E`, e.g., `workOrder` for `WorkOrder`.
+
+## Entity Types in the Schema
+
+The schema also contains a GraphQL type for each union type that does not deny introspection.
+An entity type has no GraphQL type if it is excluded from domain trees, e.g., because it is abstract, or if it is left without fields.
+
+GraphQL type `E` has a field for each property of `E`, except for:
+* a property excluded from domain trees, e.g., one annotated with `@Invisible` or `@Ignore`, or one whose type is excluded;
+* a property whose type the Web API does not support.
 
 ## Value Types
 
@@ -57,6 +66,30 @@ E.g., `{ "value": "2025-03-15 14:30:00.000+10:00", "millis": 1742013000000 }`.
 
 Input and output values are in the time zone of the request.
 An input value that does not exist in this time zone, because a daylight saving transition skips it, is rejected; one that occurs twice denotes the earlier instant.
+
+## Authorisation
+
+What a user can see of the schema, and which data they can query through it, depends on the security tokens they hold.
+These rules also govern what [entity type introspection](entity-type-introspection.md#authorisation) describes.
+
+### Field visibility
+
+Field visibility decides which fields of root entity type `E` are visible to a user, and so can be selected.
+* If the user may not read the model of `E` (defined below), access to GraphQL type `E` is restricted.
+  The GraphQL specification does not permit a type without fields, so in practice only field `id` is made visible.
+* Otherwise, the field for a property of `E` is visible, unless the property is guarded by a token that the user does not hold.
+
+The user may read the model of `E` if they hold `E_CanReadModel_Token` or, if there is no such token, the default `_CanReadModel_Token`.
+
+Field visibility applies only to queryable types.
+It therefore does not apply to union types, for instance.
+
+Field visibility does not apply to root fields: they are always visible.
+
+### Data access
+
+Querying a root field for entity type `E` requires `E_CanRead_Token` or, if there is no such token, the default `_CanRead_Token`.
+Without it, the root field fails with an error.
 
 ## Entity Type Introspection
 
