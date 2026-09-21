@@ -67,6 +67,11 @@ E.g., `{ "value": "2025-03-15 14:30:00.000+10:00", "millis": 1742013000000 }`.
 Input and output values are in the time zone of the request.
 An input value that does not exist in this time zone, because a daylight saving transition skips it, is rejected; one that occurs twice denotes the earlier instant.
 
+## Keys
+
+For entity type `E` with a composite key, GraphQL type `E` has field `key : String`.
+Its value is the key of an entity: its key members concatenated with the key member separator of `E`.
+
 ## Authorisation
 
 What a user can see of the schema, and which data they can query through it, depends on the security tokens they hold.
