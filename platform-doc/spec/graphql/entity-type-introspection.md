@@ -7,7 +7,12 @@ The [query guide](query-guide.md) depends on this specification: a change that c
 ## Root Field
 
 Root field `_entityType` is of type `[_EntityType]`.
-It describes each entity type that has a GraphQL type in the [schema](schema.md).
+It describes each entity type that has a GraphQL type in the [schema](schema.md), restricted by its arguments:
+* `eq : String` -- the entity type whose `name` is equal to the value, which may not contain `*`.
+* `like : String` -- the entity types whose `name` matches one of the comma-separated patterns in the value, where `*` stands for any sequence of characters, and any other character for itself.
+
+Matching is case-sensitive.
+Specifying both `eq` and `like`, or `*` in `eq`, is an error for the root field.
 
 ## Structure
 
