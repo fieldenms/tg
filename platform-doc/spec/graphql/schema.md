@@ -11,7 +11,11 @@ Entity type `E` is queryable if all of the following hold:
 For each queryable entity type `E`, the schema contains:
 * Root entity type `E` -- an object type that directly corresponds to the entity type.
   Its structure directly reflects that of the entity type.
+* Aggregation entity type `E_Agg` -- an object type that enables aggregation over the entity type.
 * Root field whose type is `[E]`, named by uncapitalising the name of `E`, e.g., `workOrder` for `WorkOrder`.
+* Root field whose type is `[E_Agg]`, named after the root field for `E` with suffix `_agg`, e.g., `workOrder_agg`.
+
+Aggregation entity types are specified in [Entity Aggregation](entity-aggregation.md).
 
 ## Entity Types in the Schema
 

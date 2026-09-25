@@ -379,7 +379,7 @@ Example — order by priority ascending (first), then by created date descending
 
 ## Pagination
 
-Results are paginated by default.
+Results of data root fields are paginated by default.
 
 | Argument | Default | Description |
 |----------|---------|-------------|
@@ -411,6 +411,97 @@ Example — work orders whose key starts with "WO" AND status is "IP" AND cost c
     desc
     status(eq: "IP") { key desc }
     costCentre(eq: "A") { key desc }
+  }
+}
+```
+
+## Aggregation
+
+The GraphQL schema in TG-based applications contains special types that enable aggregation queries to be expressed.
+E.g., answering questions, such as "How many work orders are in progress" or "Average total cost across work orders".
+
+For each queryable entity type `E` with root field `e`, there exists a corresponding aggregation type `E_Agg` with root field `e_agg`.
+
+```
+type E_Agg {
+  groupBy: E
+  count: Int!
+  avg: E
+  sum: E
+  max: E
+  min: E
+}
+```
+
+* `groupBy` -- specifies the shape of a grouping key.
+  If `groupBy` is absent, it implicitly places all records into one group (i.e., aggregation runs over the whole set).
+ 
+* `count` -- selects the number of records within a group.
+  This value is never null.
+ 
+* `avg` -- specifies the properties of `E` for which an average is computed within each group.
+  Computation of an average ignores null values.
+  It is an error to specify a non-numeric property.
+  The type of each resulting value matches the selected property's type, so the average of an integer property is an integer.
+  Whether it is rounded or truncated, and the precision of other averages, depend on the database.
+ 
+* `sum` -- specifies the properties of `E` for which a sum is computed within each group.
+  Computation of a sum ignores null values.
+  It is an error to specify a non-numeric property.
+  The type of each resulting value matches the selected property's type.
+ 
+* `max` -- specifies the properties of `E` for which a maximum is computed within each group.
+  Computation of a maximum ignores null values.
+ 
+* `min` -- specifies the properties of `E` for which a minimum is computed within each group.
+  Computation of a minimum ignores null values.
+ 
+Fragments are not supported in aggregation queries.
+
+An aggregation root field has no arguments: its rows are neither paginated nor ordered, so all groups are returned.
+Argument `order` of the fields selected under `groupBy`, `avg`, `sum`, `max` and `min` has no effect.
+Without `groupBy`, the result is a single row, even if there are no entities (`count` is then 0); with `groupBy`, it has no rows in that case.
+
+### Example
+
+This example illustrates the use of an aggregation query for entity `WorkOrder`.
+
+```graphql
+{
+  workOrder_agg {
+    groupBy { costCentre { key } }
+    count
+    avg {
+      actualDuration 
+      lastMeterReading { reading }
+    }
+  }
+}
+```
+
+The query above returns the following result.
+
+```json
+{
+  "data": {
+    "workOrder_agg": [
+      {
+        "groupBy": {"costCentre": {"key": "A"}},
+        "count": 25,
+        "avg": { 
+          "actualDuration": 133.33,
+          "lastMeterReading": {"reading": 55.50}
+        }
+      },
+      {
+        "groupBy": {"costCentre": {"key": "B"}},
+        "count": 9,
+        "avg": { 
+          "actualDuration": 256.25,
+          "lastMeterReading": {"reading": 77.3}
+        }
+      }
+    ]
   }
 }
 ```
@@ -508,9 +599,9 @@ A query that could not be parsed, validated or executed is reported in `errors`.
      E.g., `key(like: "WO1,WO2")`.
    * Argument `like` on property `key` of a type whose key is composite, when its value is a comma-separated list.
 
-2. Ad-hoc aggregation cannot be expressed.
-   By design, the shape of an output follows the shape of the selected graph.
-   TG does not currently provide GraphQL types that could shape ad-hoc aggregations.
+2. Aggregates cannot be used in conditions.
+   Aggregation root fields take no conditions, and there is no way to restrict or order the groups by an aggregated value (e.g. "workshops with more than 10 closed work orders").
+   Retrieve all groups and select the matching ones from the result.
 
 3. Conditions on properties inside a collectional property are silently ignored.
    Such a condition is discarded while the query is composed: no error is reported, and the result contains entities that do not match it.
