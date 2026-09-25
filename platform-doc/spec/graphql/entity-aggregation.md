@@ -80,3 +80,8 @@ The value of the root field has an element for each row of the result of the EQL
 In an element, `count` has the value yielded as `count`, and property `p` selected under field `f` the value yielded as `f.p`.
 
 The precision of an average is up to the database, including whether an average of integers is rounded or truncated to an integer.
+
+## 6. Authorisation
+
+Querying the root field for `E_Agg` requires `E_CanRead_Token` or, if there is no such token, the default `_CanRead_Token`.
+Without it, the root field fails with an error.

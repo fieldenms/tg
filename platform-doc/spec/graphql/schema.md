@@ -99,6 +99,7 @@ Field visibility does not apply to root fields: they are always visible.
 
 Querying a root field for entity type `E` requires `E_CanRead_Token` or, if there is no such token, the default `_CanRead_Token`.
 Without it, the root field fails with an error.
+Root fields for aggregation entity types are authorised as specified in [Entity Aggregation](entity-aggregation.md#6-authorisation).
 
 ## Entity Type Introspection
 
