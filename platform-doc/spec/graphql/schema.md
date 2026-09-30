@@ -12,10 +12,14 @@ For each queryable entity type `E`, the schema contains:
 * Root entity type `E` -- an object type that directly corresponds to the entity type.
   Its structure directly reflects that of the entity type.
 * Aggregation entity type `E_Agg` -- an object type that enables aggregation over the entity type.
+* Condition entity type `E_Cond` -- an input object type that enables fluent expression of conditions for the entity type.
 * Root field whose type is `[E]`, named by uncapitalising the name of `E`, e.g., `workOrder` for `WorkOrder`.
+  * Argument `where : E_Cond`.
 * Root field whose type is `[E_Agg]`, named after the root field for `E` with suffix `_agg`, e.g., `workOrder_agg`.
+  * Argument `where : E_Cond`.
 
 Aggregation entity types are specified in [Entity Aggregation](entity-aggregation.md).
+Condition entity types are specified in [Fluent Filtering Conditions](fluent-filtering-conditions.md).
 
 ## Entity Types in the Schema
 
@@ -89,6 +93,8 @@ Field visibility decides which fields of root entity type `E` are visible to a u
 * Otherwise, the field for a property of `E` is visible, unless the property is guarded by a token that the user does not hold.
 
 The user may read the model of `E` if they hold `E_CanReadModel_Token` or, if there is no such token, the default `_CanReadModel_Token`.
+
+Condition types follow the same field visibility: a property can be used in a condition only if its field is visible in `E`; see [Fluent Filtering Conditions](fluent-filtering-conditions.md#9-authorisation).
 
 Field visibility applies only to queryable types.
 It therefore does not apply to union types, for instance.

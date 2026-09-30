@@ -22,7 +22,7 @@ type E_Agg {
 }
 ```
 
-The root field for `E_Agg` has no arguments.
+The root field for `E_Agg` has argument `where`, specified in [Fluent Filtering Conditions](fluent-filtering-conditions.md), and no other arguments.
 
 ## 3. Selected Properties
 
@@ -40,6 +40,7 @@ Selecting fields through fragments is not supported.
 
 A query of the root field for `E_Agg` is compiled into an EQL aggregation query over `E`, which consists of:
 - `select(E.class)`;
+- `where().condition(C)`, where `C` is the condition [compiled](fluent-filtering-conditions.md#10-compilation-to-eql) from argument `where`;
 - `groupBy().prop(p)` for each property `p` selected under `groupBy`;
 - a yield for `count`, if it is selected, and for each selected property, as follows;
 - `modelAsAggregate()`.
@@ -56,7 +57,7 @@ A query of the root field for `E_Agg` is compiled into an EQL aggregation query 
 For example,
 
 ```graphql
-workOrder_agg {
+workOrder_agg(where: { cond: { status: { cond: { key: { eq: "C" } } } } }) {
   groupBy { costCentre { key } }
   count
   avg { actualDuration }
@@ -67,6 +68,7 @@ compiles to:
 
 ```java
 select(WorkOrder.class)
+.where().condition(cond().prop("status.key").eq().val("C").model())
 .groupBy().prop("costCentre.key")
 .yield().prop("costCentre.key").as("groupBy.costCentre.key")
 .yield().countAll().as("count")

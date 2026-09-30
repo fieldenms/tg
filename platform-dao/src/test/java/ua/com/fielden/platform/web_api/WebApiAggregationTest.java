@@ -108,6 +108,17 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     }
 
     @Test
+    public void aggregation_root_field_has_argument_where_and_no_other_arguments() {
+        final var result = webApi.execute(input("{ __schema { queryType { fields { name args { name } } } } }"));
+        assertNoErrors(result);
+
+        final var rootField = listAt(data(result), "__schema.queryType.fields").stream()
+                .filter(field -> ROOT.equals(field.get("name")))
+                .findFirst().orElseThrow();
+        assertThat(listAt(rootField, "args")).extracting(arg -> arg.get("name")).containsExactly("where");
+    }
+
+    @Test
     public void union_types_have_no_aggregation_root_field() {
         assertThat(rootFieldName(TgUnion.class)).isEqualTo("tgUnion");
         assertThat(rootFieldNameForAggEntity(TgUnion.class)).isEqualTo("tgUnion_agg");
