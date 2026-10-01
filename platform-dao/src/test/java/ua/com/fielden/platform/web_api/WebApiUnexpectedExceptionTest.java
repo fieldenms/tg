@@ -8,7 +8,6 @@ import ua.com.fielden.platform.security.AbstractAuthorisationModel;
 import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
-import ua.com.fielden.platform.utils.IDates;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static ua.com.fielden.platform.web_api.GraphQLService.DEFAULT_MAX_QUERY_DEPTH;
@@ -26,7 +25,6 @@ public class WebApiUnexpectedExceptionTest extends AbstractDaoTestCase {
                 DEFAULT_MAX_QUERY_DEPTH,
                 getInstance(IApplicationDomainProvider.class),
                 getInstance(ICompanionObjectFinder.class),
-                getInstance(IDates.class),
                 new AbstractAuthorisationModel() {
                     @Override
                     public Result authorise(final Class<? extends ISecurityToken> token) {
