@@ -43,6 +43,7 @@ Specifying both `eq` and `like`, or `*` in `eq`, is an error for the root field.
 | `collectional` | `Boolean` | Whether the property is collectional. |
 | `arguments` | `[String]` | The names of the arguments of the property's field. |
 | `required` | `Boolean` | Whether the property is required or boolean. |
+| `filterable` | `Boolean` | Whether the [property condition type](fluent-filtering-conditions.md#62-which-properties-are-filterable) of the entity type has a field for the property. |
 
 `keyType` and `keyMembers` exist because the shape of a key cannot be inferred from the fields of a type: `key` is a field of every type that has a key, but it yields the key itself for a simple key and a concatenated string for a composite one.
 
