@@ -167,7 +167,7 @@ public class EntityAggregation {
         @Override
         public List<EntityAggregates> get(final DataFetchingEnvironment environment) {
             authoriseReading(entityType.getSimpleName(), READ, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);
-            final var errors = EntityAggregationValidator.validate(environment.getSelectionSet());
+            final var errors = EntityAggregationValidator.validate(environment);
             if (!errors.isEmpty()) {
                 throw new WebApiException("Invalid aggregation query:\n" + String.join("\n", errors));
             }

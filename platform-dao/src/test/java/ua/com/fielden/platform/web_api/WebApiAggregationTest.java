@@ -36,6 +36,7 @@ import static ua.com.fielden.platform.utils.CollectionUtil.mapOf;
 import static ua.com.fielden.platform.web_api.EntityAggregationValidator.*;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.*;
 import static ua.com.fielden.platform.web_api.GraphQLScalars.createDateRepr;
+import static ua.com.fielden.platform.web_api.RootEntityUtils.ERR_DUPLICATE_FIELD;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
 
 /// Test for aggregation queries, which [EntityAggregation] exposes through a root field `e_agg` for each queryable entity type `E`.
@@ -393,12 +394,11 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     }
 
     @Test
-    public void the_same_aggregate_can_be_selected_twice_under_different_aliases() {
-        final var rows = queryAgg("{ tgWebApiEntity_agg { a: sum { intProp } b: sum { longProp } } }");
+    public void the_same_aggregate_cannot_be_selected_twice_under_different_aliases() {
+        final var result = webApi.execute(input("{ tgWebApiEntity_agg { a: sum { intProp } b: sum { longProp } } }"));
 
-        assertThat(rows).hasSize(1);
-        assertThat(((Number) at(rows.getFirst(), "a.intProp")).intValue()).isEqualTo(8);
-        assertThat(((Number) at(rows.getFirst(), "b.longProp")).longValue()).isEqualTo(80L);
+        assertThat(errors(result)).hasSize(1);
+        assertThat(errors(result).getFirst().toString()).contains("Duplicate field [sum]");
     }
 
     @Test
@@ -489,9 +489,11 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
 
     @Test
     public void all_errors_of_an_aggregation_query_are_reported() {
-        assertRejected("{ tgWebApiEntity_agg { groupBy { key(order: ASC_1) } sum { dateProp } } }", ROOT,
+        assertRejected("{ tgWebApiEntity_agg { groupBy { key(order: ASC_1) } sum { dateProp a: intProp b: intProp } c: max { key } d: max { desc } } }", ROOT,
                        ERR_ORDER_IN_AGGREGATION.formatted("groupBy.key"),
-                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.dateProp"));
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.dateProp"),
+                       ERR_DUPLICATE_FIELD.formatted("intProp", "a, b"),
+                       ERR_DUPLICATE_FIELD.formatted("max", "c, d"));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.web_api;
 
+import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import graphql.schema.GraphQLScalarType;
 import graphql.schema.SelectedField;
@@ -17,6 +18,7 @@ import static ua.com.fielden.platform.utils.StreamUtils.concat;
 import static ua.com.fielden.platform.web_api.FieldSchema.ORDER;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.unwrapNamedType;
 import static ua.com.fielden.platform.web_api.GraphQLScalars.*;
+import static ua.com.fielden.platform.web_api.RootEntityUtils.validateDuplicateFields;
 
 /// Validates a GraphQL [aggregation][EntityAggregation] query.
 ///
@@ -35,13 +37,12 @@ public class EntityAggregationValidator {
             .map(GraphQLScalarType::getName)
             .collect(toSet());
 
-    /// Validates the fields selected under the fields of an aggregation type, at any depth.
+    /// Validates the fields selected under the aggregation root field of `environment`, at any depth.
     ///
-    /// @param selectionSet  the selection set of an aggregation root field
-    ///
-    public static List<String> validate(final DataFetchingFieldSelectionSet selectionSet) {
-        return selectionSet.getImmediateFields().stream()
-                .flatMap(aggField -> validate(aggField, aggField.getSelectionSet(), aggField.getName()))
+    public static List<String> validate(final DataFetchingEnvironment environment) {
+        return Stream.concat(validateDuplicateFields(environment.getField().getSelectionSet(), environment.getFragmentsByName()),
+                             environment.getSelectionSet().getImmediateFields().stream()
+                                     .flatMap(aggField -> validate(aggField, aggField.getSelectionSet(), aggField.getName())))
                 .toList();
     }
 
