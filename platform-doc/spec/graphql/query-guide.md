@@ -443,8 +443,6 @@ type E_Agg {
 A collectional property can be neither grouped by nor aggregated: selecting it under `groupBy`, `avg`, `sum`, `max` or `min` is an error.
 Neither can argument `order` be used under these fields.
 
-Fragments are not supported in aggregation queries.
-
 Argument `where` restricts the entities before they are grouped, as described in [Conditions](#conditions).
 An aggregation root field has no other arguments: its rows are neither paginated nor ordered, so all groups are returned.
 Without `groupBy`, the result is a single row, even if no entity satisfies `where` (`count` is then 0); with `groupBy`, it has no rows in that case.
