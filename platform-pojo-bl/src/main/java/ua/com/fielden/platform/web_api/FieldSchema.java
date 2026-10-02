@@ -94,7 +94,7 @@ public class FieldSchema {
     static final int DEFAULT_PAGE_NUMBER = 0;
     static final GraphQLArgument PAGE_NUMBER_ARGUMENT = newArgument()
             .name(PAGE_NUMBER)
-            .description(format("Non-negative number indicating the 'page' of entities returned. Numbers < 0 is ignored. %s by default.", DEFAULT_PAGE_NUMBER))
+            .description(format("Non-negative number indicating the 'page' of entities returned. Numbers < 0 are ignored. %s by default.", DEFAULT_PAGE_NUMBER))
             .type(GraphQLInt)
             .build();
     /**
@@ -103,7 +103,7 @@ public class FieldSchema {
     static final int DEFAULT_PAGE_CAPACITY = 25;
     static final GraphQLArgument PAGE_CAPACITY_ARGUMENT = newArgument()
         .name(PAGE_CAPACITY)
-        .description(format("Positive number to limit the maximum number of entities returned. Numbers <= 0 is ignored. %s by default.", DEFAULT_PAGE_CAPACITY))
+        .description(format("Positive number to limit the number of entities returned, capped at the system's maximum. Numbers <= 0 are ignored. %s by default, or the system's maximum if it is lower.", DEFAULT_PAGE_CAPACITY))
         .type(GraphQLInt)
         .build();
 

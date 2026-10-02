@@ -91,7 +91,7 @@ EQL additionally supports:
 
 ### 1.8. Pagination
 
-The GraphQL integration uses `pageNumber`/`pageCapacity` (default: page 0, 25 per page).
+The GraphQL integration provides pages of a limited capacity, as specified in [Pagination](schema.md#pagination).
 
 EQL additionally supports:
 - Direct `limit`/`offset` control

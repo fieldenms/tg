@@ -15,6 +15,7 @@ For each queryable entity type `E`, the schema contains:
 * Condition entity type `E_Cond` -- an input object type that enables fluent expression of conditions for the entity type.
 * Root field whose type is `[E]`, named by uncapitalising the name of `E`, e.g., `workOrder` for `WorkOrder`.
   * Argument `where : E_Cond`.
+  * Arguments `pageNumber : Int` and `pageCapacity : Int`, specified in [Pagination](#pagination).
 * Root field whose type is `[E_Agg]`, named after the root field for `E` with suffix `_agg`, e.g., `workOrder_agg`.
   * Argument `where : E_Cond`.
 
@@ -115,6 +116,16 @@ Root field `_entityType` returns it.
 
 Introspection covers all entity types in the schema.
 It is specified in [Entity Type Introspection](entity-type-introspection.md).
+
+## Pagination
+
+The root field for `E` returns a page of its ordered entities: `pageNumber * pageCapacity` entities are skipped, and at most `pageCapacity` of the next ones are returned.
+
+* `pageNumber` is `0` if it is absent, `null` or negative.
+* `pageCapacity` is `25` if it is absent, `null` or less than `1`.
+
+Application property `web.api.maxPageCapacity`, a positive integer, specifies the maximum page capacity, `100` by default, which replaces a greater `pageCapacity`.
+If the greater `pageCapacity` was requested, rather than being the default, the root field has an error that warns of the replacement, in addition to its data.
 
 ## Duplicate Fields in Sub-Selections
 

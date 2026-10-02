@@ -384,9 +384,15 @@ Results of data root fields are paginated by default.
 | Argument | Default | Description |
 |----------|---------|-------------|
 | `pageNumber` | `0` | Zero-based page index. |
-| `pageCapacity` | `25` | Maximum entities per page. |
+| `pageCapacity` | `25`, or the system's maximum if it is lower | Maximum entities per page. |
 
-To retrieve more results, increase `pageCapacity` or request subsequent pages.
+The default is also used in place of `null`, a negative `pageNumber`, and a `pageCapacity` less than `1`.
+
+Each system has a maximum page capacity, which is `100` unless the system is configured otherwise.
+If `pageCapacity` exceeds the maximum, the maximum is used instead, and the result has an error that states it, in addition to the data, e.g. `Requested page capacity of 500 was capped to the limit of 100.`
+Pages are then counted by the maximum: with `pageNumber: 1, pageCapacity: 500` and a maximum of `100`, the second 100 entities are returned.
+
+To retrieve more results, increase `pageCapacity` up to the maximum, or request subsequent pages.
 To learn how many entities satisfy a condition, use `count` of the aggregation root field with the same `where` rather than paging through them.
 
 Example — second page of 100 results:
