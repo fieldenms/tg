@@ -46,10 +46,6 @@ Specifying both `eq` and `like`, or `*` in `eq`, is an error for the root field.
 
 `keyType` and `keyMembers` exist because the shape of a key cannot be inferred from the fields of a type: `key` is a field of every type that has a key, but it yields the key itself for a simple key and a concatenated string for a composite one.
 
-`keySeparator` is required by the matching rules for entity-typed properties.
-A condition on a property that references a composite-key type matches against its key members concatenated with that type's separator, so the separator must be known before such a condition can be constructed.
-The same concatenation is what `key` yields when selected on such a type directly.
-
 ## Excluded metadata
 
 Property-level annotations are deliberately **not** exposed.
