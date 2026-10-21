@@ -16,6 +16,7 @@ import static graphql.schema.GraphQLTypeUtil.unwrapNonNull;
 import static java.util.stream.Collectors.toSet;
 import static ua.com.fielden.platform.utils.StreamUtils.concat;
 import static ua.com.fielden.platform.web_api.FieldSchema.ORDER;
+import static ua.com.fielden.platform.web_api.GraphQLCommon.allSelectedFields;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.unwrapNamedType;
 import static ua.com.fielden.platform.web_api.GraphQLScalars.*;
 import static ua.com.fielden.platform.web_api.RootEntityUtils.validateDuplicateFields;
@@ -40,7 +41,7 @@ public class EntityAggregationValidator {
     /// Validates the fields selected under the aggregation root field of `environment`, at any depth.
     ///
     public static List<String> validate(final DataFetchingEnvironment environment) {
-        return Stream.concat(validateDuplicateFields(environment.getField().getSelectionSet(), environment.getFragmentsByName()),
+        return Stream.concat(validateDuplicateFields(allSelectedFields(environment)),
                              environment.getSelectionSet().getImmediateFields().stream()
                                      .flatMap(aggField -> validate(aggField, aggField.getSelectionSet(), aggField.getName())))
                 .toList();

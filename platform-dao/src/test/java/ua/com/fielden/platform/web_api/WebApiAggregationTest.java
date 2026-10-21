@@ -492,7 +492,7 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
         assertRejected("{ tgWebApiEntity_agg { groupBy { key(order: ASC_1) } sum { dateProp a: intProp b: intProp } c: max { key } d: max { desc } } }", ROOT,
                        ERR_ORDER_IN_AGGREGATION.formatted("groupBy.key"),
                        ERR_NON_NUMERIC_AGGREGATE.formatted("sum.dateProp"),
-                       ERR_DUPLICATE_FIELD.formatted("intProp", "a, b"),
+                       ERR_DUPLICATE_FIELD.formatted("sum.intProp", "a, b"),
                        ERR_DUPLICATE_FIELD.formatted("max", "c, d"));
     }
 
