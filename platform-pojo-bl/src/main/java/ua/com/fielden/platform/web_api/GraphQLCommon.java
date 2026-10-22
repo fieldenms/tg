@@ -1,13 +1,18 @@
 package ua.com.fielden.platform.web_api;
 
 import graphql.schema.*;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.apache.commons.lang3.Strings;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
+import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.utils.EntityUtils;
 import ua.com.fielden.platform.utils.ImmutableListUtils;
 import ua.com.fielden.platform.web_api.exceptions.WebApiException;
@@ -25,7 +30,10 @@ import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresen
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
 import static ua.com.fielden.platform.reflection.Finder.findFieldByName;
+import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.EntityUtils.*;
+import static ua.com.fielden.platform.web_api.FieldSchema.DEFAULT_PAGE_CAPACITY;
+import static ua.com.fielden.platform.web_api.FieldSchema.PAGE_CAPACITY;
 
 @Singleton
 public class GraphQLCommon {
@@ -34,6 +42,39 @@ public class GraphQLCommon {
     public static final String __TYPENAME = "__typename";
     /// Name of the query type in every GraphQL schema in TG.
     public static final String QUERY_TYPE_NAME = "Query";
+
+    public static final String ERR_PAGE_CAPACITY_TOO_LARGE = "Requested page capacity of %s was capped to the limit of %s.";
+    public static final String ERR_INVALID_MAX_PAGE_CAPACITY = "GraphQL max page capacity must be specified and must be positive.";
+
+    private static final Logger LOGGER = LogManager.getLogger(GraphQLCommon.class);
+
+    private final int maxPageCapacity;
+    private final int maxQueryDepth;
+
+    @Inject
+    public GraphQLCommon(
+            final @Named("web.api.maxQueryDepth") Integer maxQueryDepth,
+            final @Named("web.api.maxPageCapacity") Integer maxPageCapacity)
+    {
+        if (maxQueryDepth == null || maxQueryDepth.compareTo(0) < 0) {
+            throw new WebApiException("GraphQL max query depth must be specified and cannot be negative.");
+        }
+        if (maxPageCapacity == null || maxPageCapacity < 1) {
+            throw new WebApiException(ERR_INVALID_MAX_PAGE_CAPACITY);
+        }
+        this.maxQueryDepth = maxQueryDepth;
+        LOGGER.info("maxQueryDepth = {}", maxQueryDepth);
+        this.maxPageCapacity = maxPageCapacity;
+        LOGGER.info("maxPageCapacity = {}", maxPageCapacity);
+    }
+
+    public int maxPageCapacity() {
+        return maxPageCapacity;
+    }
+
+    public int maxQueryDepth() {
+        return maxQueryDepth;
+    }
 
     /// Name of the GraphQL root field for the specified entity type.
     ///
@@ -225,6 +266,17 @@ public class GraphQLCommon {
         return selectionSet.getFields().stream().filter(fld -> fld.getSelectionSet().getImmediateFields().isEmpty()).toList();
     }
 
+    public T2<Integer, Optional<String>> getPageCapacityArgument(final DataFetchingEnvironment environment) {
+        final var maybeInPageCapacity = Optional.ofNullable(environment.getArgument(PAGE_CAPACITY))
+                .map(x -> (int) x)
+                .filter(x -> x >= 1);
+        final Optional<String> maybePageCapacityError = maybeInPageCapacity
+                .filter(it -> it > maxPageCapacity)
+                .map(it -> ERR_PAGE_CAPACITY_TOO_LARGE.formatted(it, maxPageCapacity));
+        final var pageCapacity = Math.min(maxPageCapacity, maybeInPageCapacity.orElse(DEFAULT_PAGE_CAPACITY));
+        return t2(pageCapacity, maybePageCapacityError);
+    }
+
     /// The named type that is wrapped by `type`, or `type` itself if it is a named type.
     ///
     /// A list type `[T]` and a non-null type `T!` are _wrapping types_, and `T` is the type that each of them _wraps_.
@@ -242,5 +294,6 @@ public class GraphQLCommon {
             default -> throw new InvalidArgumentException("Type [%s] is neither a wrapping type nor a named type.".formatted(type));
         };
     }
+
 
 }

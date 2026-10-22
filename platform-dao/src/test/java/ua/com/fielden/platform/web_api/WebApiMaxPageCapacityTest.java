@@ -13,14 +13,13 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
 import static ua.com.fielden.platform.web_api.FieldSchema.DEFAULT_PAGE_CAPACITY;
+import static ua.com.fielden.platform.web_api.GraphQLCommon.ERR_INVALID_MAX_PAGE_CAPACITY;
+import static ua.com.fielden.platform.web_api.GraphQLCommon.ERR_PAGE_CAPACITY_TOO_LARGE;
 import static ua.com.fielden.platform.web_api.GraphQLService.DEFAULT_MAX_QUERY_DEPTH;
-import static ua.com.fielden.platform.web_api.GraphQLService.ERR_INVALID_MAX_PAGE_CAPACITY;
-import static ua.com.fielden.platform.web_api.RootEntityFetcher.ERR_PAGE_CAPACITY_TOO_LARGE;
 import static ua.com.fielden.platform.web_api.WebApiUtils.data;
 import static ua.com.fielden.platform.web_api.WebApiUtils.errors;
 import static ua.com.fielden.platform.web_api.WebApiUtils.input;
@@ -33,8 +32,6 @@ public class WebApiMaxPageCapacityTest extends AbstractDaoTestCase {
     ///
     private IWebApi webApi(final int maxPageCapacity) {
         return new GraphQLService(
-                DEFAULT_MAX_QUERY_DEPTH,
-                maxPageCapacity,
                 getInstance(IApplicationDomainProvider.class),
                 getInstance(ICompanionObjectFinder.class),
                 getInstance(IAuthorisationModel.class),
@@ -42,7 +39,7 @@ public class WebApiMaxPageCapacityTest extends AbstractDaoTestCase {
                 getInstance(EntityTypeIntrospection.class),
                 getInstance(EntityAggregation.class),
                 getInstance(FluentConditions.class),
-                getInstance(GraphQLCommon.class));
+                new GraphQLCommon(DEFAULT_MAX_QUERY_DEPTH, maxPageCapacity));
     }
 
     @Test
@@ -87,10 +84,10 @@ public class WebApiMaxPageCapacityTest extends AbstractDaoTestCase {
 
     @Test
     public void maximum_page_capacity_must_be_positive() {
-        assertThatThrownBy(() -> webApi(0))
+        assertThatThrownBy(() -> new GraphQLCommon(DEFAULT_MAX_QUERY_DEPTH, 0))
                 .isInstanceOf(WebApiException.class)
                 .hasMessage(ERR_INVALID_MAX_PAGE_CAPACITY);
-        assertThatCode(() -> webApi(1)).doesNotThrowAnyException();
+        assertThat(new GraphQLCommon(DEFAULT_MAX_QUERY_DEPTH, 1).maxPageCapacity()).isEqualTo(1);
     }
 
     private void createEntities(final String... keys) {

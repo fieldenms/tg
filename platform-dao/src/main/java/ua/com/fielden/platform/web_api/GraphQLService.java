@@ -60,22 +60,17 @@ public class GraphQLService implements IWebApi {
             ERR_EXECUTING_QUERY = "Query [%s] execution completed with errors [%s].",
             ERR_EXECUTING_QUERY_WITH_EX = "Query [%s] execution completed with exception.";
     public static final String
-            ERR_INVALID_MAX_PAGE_CAPACITY = "GraphQL max page capacity must be specified and must be positive.",
             WARN_INSUFFICIENT_MAX_QUERY_DEPTH = "Web API maximum query depth [%s] is insufficient for GraphiQL editor. Minimum value [" + DEFAULT_MAX_QUERY_DEPTH + "] was used.";
 
     private final GraphQLSchema schema;
-    private final Integer maxQueryDepth;
     private final GraphQLCommon common;
 
     /// Creates a GraphQLService instance based on `applicationDomainProvider` which contains all entity types.
     ///
-    /// @param maxQueryDepth  the maximum depth of GraphQL query that are permitted to be executed.
     /// @param authorisationModel  an auth model to authorise running of Web API queries and their [FieldVisibility]
     ///
     @Inject
-    public GraphQLService(
-        final @Named("web.api.maxQueryDepth") Integer maxQueryDepth,
-        final @Named("web.api.maxPageCapacity") Integer maxPageCapacity,
+    protected GraphQLService(
         final IApplicationDomainProvider applicationDomainProvider,
         final ICompanionObjectFinder coFinder,
         final IAuthorisationModel authorisationModel,
@@ -87,16 +82,8 @@ public class GraphQLService implements IWebApi {
     {
         try {
             LOGGER.info("GraphQL Web API...");
-            if (maxQueryDepth == null || maxQueryDepth.compareTo(0) < 0) {
-                throw new WebApiException("GraphQL max query depth must be specified and cannot be negative.");
-            }
-            if (maxPageCapacity == null || maxPageCapacity < 1) {
-                throw new WebApiException(ERR_INVALID_MAX_PAGE_CAPACITY);
-            }
-            this.maxQueryDepth = maxQueryDepth;
             this.common = common;
 
-            LOGGER.info("\tmaxQueryDepth = {}", maxQueryDepth);
             final GraphQLCodeRegistry.Builder codeRegistryBuilder = newCodeRegistry();
 
             LOGGER.info("\tBuilding dictionary...");
@@ -105,7 +92,7 @@ public class GraphQLService implements IWebApi {
             final var dictionary = createDictionary(common.streamVisibleTypes(applicationDomainProvider).collect(toCollection(LinkedHashSet::new)));
 
             LOGGER.info("\tBuilding query type...");
-            final GraphQLObjectType queryType = createQueryType(queryableTypes, coFinder, codeRegistryBuilder, authorisationModel, securityTokenProvider, maxPageCapacity);
+            final GraphQLObjectType queryType = createQueryType(queryableTypes, coFinder, codeRegistryBuilder, authorisationModel, securityTokenProvider);
 
             LOGGER.info("\tBuilding field visibility...");
             codeRegistryBuilder.fieldVisibility(new FieldVisibility(authorisationModel, queryableTypes, securityTokenProvider));
@@ -133,7 +120,7 @@ public class GraphQLService implements IWebApi {
         try {
             final var graphQL = newGraphQL(schema)
                     .queryExecutionStrategy(new GraphQLAsyncExecutionStrategy(new GraphQLSimpleDataFetcherExceptionHandler()))
-                    .instrumentation(new MaxQueryDepthInstrumentation(maxQueryDepth))
+                    .instrumentation(new MaxQueryDepthInstrumentation(common.maxQueryDepth()))
                     .build();
             // Some errors in the query, e.g., OneOfTooManyKeysException, are thrown rather than captured in the result.
             Map<String, Object> result;
@@ -149,7 +136,7 @@ public class GraphQLService implements IWebApi {
                                         .graphQLContext(ctx -> ctx.put(
                                                 QueryComplexityLimits.KEY,
                                                 QueryComplexityLimits.newLimits()
-                                                        .maxDepth(maxQueryDepth)
+                                                        .maxDepth(common.maxQueryDepth())
                                                         .maxFieldsCount(QueryComplexityLimits.DEFAULT_MAX_FIELDS_COUNT)
                                                         .build())))
                         .toSpecification();
@@ -198,8 +185,7 @@ public class GraphQLService implements IWebApi {
             final ICompanionObjectFinder coFinder,
             final GraphQLCodeRegistry.Builder codeRegistryBuilder,
             final IAuthorisationModel authorisationModel,
-            final ISecurityTokenProvider securityTokenProvider,
-            final int maxPageCapacity)
+            final ISecurityTokenProvider securityTokenProvider)
     {
         final Builder queryTypeBuilder = newObject().name(QUERY_TYPE_NAME).description("Query following **entities** represented as GraphQL root fields:");
         entityTypes.forEach(entityType -> {
@@ -212,7 +198,7 @@ public class GraphQLService implements IWebApi {
                 .argument(PAGE_NUMBER_ARGUMENT)
                 .argument(PAGE_CAPACITY_ARGUMENT)
                 .type(new GraphQLList(new GraphQLTypeReference(simpleTypeName))));
-            codeRegistryBuilder.dataFetcher(coordinates(QUERY_TYPE_NAME, fieldName), new RootEntityFetcher<>(entityType, coFinder, authorisationModel, securityTokenProvider, maxPageCapacity, common));
+            codeRegistryBuilder.dataFetcher(coordinates(QUERY_TYPE_NAME, fieldName), new RootEntityFetcher<>(entityType, coFinder, authorisationModel, securityTokenProvider, common));
         });
         return queryTypeBuilder.build();
     }
