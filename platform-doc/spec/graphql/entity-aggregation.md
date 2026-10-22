@@ -85,3 +85,8 @@ The precision of an average is up to the database, including whether an average 
 
 Querying the root field for `E_Agg` requires `E_CanRead_Token` or, if there is no such token, the default `_CanRead_Token`.
 Without it, the root field fails with an error.
+
+## 7. Deferred Work
+
+1. **Paging.**
+   Paging the rows of the root field for `E_Agg`, with arguments `pageNumber` and `pageCapacity` as for the root field for `E`, requires support from EQL.
