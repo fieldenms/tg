@@ -14,7 +14,6 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static java.util.Optional.ofNullable;
-import static ua.com.fielden.platform.web_api.GraphQLCommon.isCondEntityCondType;
 import static ua.com.fielden.platform.web_api.FluentConditions.AND;
 import static ua.com.fielden.platform.web_api.FluentConditions.NOT;
 import static ua.com.fielden.platform.web_api.FluentConditions.OR;
@@ -60,10 +59,11 @@ public class EntityCondValidator extends FluentConditions.AbstractEntityCondVisi
     ///
     public static List<String> validate(
             final DataFetchingEnvironment env,
+            final GraphQLCommon common,
             final Parameters parameters)
     {
         return ofNullable(env.<Map<String, Object>>getArgument(WHERE))
-                .map(object -> new EntityCondValidator((GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType(), parameters)
+                .map(object -> new EntityCondValidator((GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType(), common, parameters)
                                     .validate(object))
                 .orElseGet(List::of);
     }
@@ -76,9 +76,10 @@ public class EntityCondValidator extends FluentConditions.AbstractEntityCondVisi
     ///
     private EntityCondValidator(
             final GraphQLInputObjectType rootCondType,
+            final GraphQLCommon common,
             final Parameters parameters)
     {
-        super(rootCondType);
+        super(rootCondType, common);
         this.parameters = parameters;
     }
 
@@ -179,7 +180,7 @@ public class EntityCondValidator extends FluentConditions.AbstractEntityCondVisi
     ///
     private int connectiveDepth(final CharSequence path) {
         return typedPath(rootCondType(), path)
-                .count(t2 -> CONNECTIVES.contains(t2._2()) && !isCondEntityCondType(t2._1()));
+                .count(t2 -> CONNECTIVES.contains(t2._2()) && !common().isCondEntityCondType(t2._1()));
     }
 
     @Override
@@ -198,7 +199,7 @@ public class EntityCondValidator extends FluentConditions.AbstractEntityCondVisi
 
     private List<String> validatePath(final CharSequence path) {
         final var len = typedPath(rootCondType(), path)
-                .filter(t2 -> isCondEntityCondType(t2._1()))
+                .filter(t2 -> common().isCondEntityCondType(t2._1()))
                 .length();
         return len > parameters.maxPropPathLen()
                 ? List.of(ERR_PROPERTY_PATH_TOO_LONG.formatted(path, parameters.maxPropPathLen()))

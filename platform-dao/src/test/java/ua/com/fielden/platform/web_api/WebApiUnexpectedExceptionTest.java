@@ -36,7 +36,8 @@ public class WebApiUnexpectedExceptionTest extends AbstractDaoTestCase {
                 getInstance(ISecurityTokenProvider.class),
                 getInstance(EntityTypeIntrospection.class),
                 getInstance(EntityAggregation.class),
-                getInstance(FluentConditions.class));
+                getInstance(FluentConditions.class),
+                getInstance(GraphQLCommon.class));
 
         assertThatThrownBy(() -> webApi.execute(input("{tgWebApiEntity{key}}"))).isSameAs(exception);
     }

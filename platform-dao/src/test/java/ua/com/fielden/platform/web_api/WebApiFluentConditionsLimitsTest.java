@@ -12,9 +12,6 @@ import java.util.stream.Stream;
 import static java.util.Collections.nCopies;
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
-import static ua.com.fielden.platform.web_api.GraphQLCommon.graphQlTypeNameForCondEntity;
-import static ua.com.fielden.platform.web_api.GraphQLCommon.rootFieldName;
-import static ua.com.fielden.platform.web_api.GraphQLCommon.rootFieldNameForAggEntity;
 import static ua.com.fielden.platform.web_api.EntityCondValidator.*;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
 
@@ -45,10 +42,11 @@ public class WebApiFluentConditionsLimitsTest extends AbstractDaoTestCase {
     private static final String PARENT_IS_NOT_NULL = "{cond: {parent: {isNull: false}}}";
 
     private final IWebApi webApi = getInstance(IWebApi.class);
+    private final GraphQLCommon common = getInstance(GraphQLCommon.class);
 
     private final String
-            root = rootFieldName(TgCategory.class),
-            aggRoot = rootFieldNameForAggEntity(TgCategory.class);
+            root = common.rootFieldName(TgCategory.class),
+            aggRoot = common.rootFieldNameForAggEntity(TgCategory.class);
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     // : Length of property paths
@@ -211,7 +209,7 @@ public class WebApiFluentConditionsLimitsTest extends AbstractDaoTestCase {
 
     @Test
     public void limits_apply_to_where_given_as_a_variable() {
-        final var query = "query($w: %s) {%s(where: $w){key}}".formatted(graphQlTypeNameForCondEntity(TgCategory.class), root);
+        final var query = "query($w: %s) {%s(where: $w){key}}".formatted(common.graphQlTypeNameForCondEntity(TgCategory.class), root);
 
         assertNoErrors(webApi.execute(input(query, Map.of("w", keyCondValue(MAX_PROP_PATH_LEN)))));
         assertRootFieldFails(webApi.execute(input(query, Map.of("w", keyCondValue(MAX_PROP_PATH_LEN + 1)))), root);

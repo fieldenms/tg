@@ -35,19 +35,22 @@ public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetch
     private final IAuthorisationModel authorisationModel;
     private final ISecurityTokenProvider securityTokenProvider;
     private final int maxPageCapacity;
+    private final GraphQLCommon common;
     
     public RootEntityFetcher(
             final Class<T> entityType,
             final ICompanionObjectFinder coFinder,
             final IAuthorisationModel authorisationModel,
             final ISecurityTokenProvider securityTokenProvider,
-            final int maxPageCapacity)
+            final int maxPageCapacity,
+            final GraphQLCommon common)
     {
         this.entityType = entityType;
         this.coFinder = coFinder;
         this.authorisationModel = authorisationModel;
         this.securityTokenProvider = securityTokenProvider;
         this.maxPageCapacity = maxPageCapacity;
+        this.common = common;
     }
 
     /// Verifies whether  [#entityType] can be retrieved by the current user and returns an error if access is denied.
@@ -58,7 +61,7 @@ public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetch
     @Override
     public DataFetcherResult<List<T>> get(final DataFetchingEnvironment environment) {
         authoriseReading(entityType.getSimpleName(), READ, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);// reading of entities should be authorised when running GraphQL query
-        final T2<Optional<String>, QueryExecutionModel<T, EntityResultQueryModel<T>>> warningAndModel = generateQueryModelFrom(environment, entityType);
+        final T2<Optional<String>, QueryExecutionModel<T, EntityResultQueryModel<T>>> warningAndModel = generateQueryModelFrom(environment, entityType, common);
 
         final var _pageCapacity = getPageCapacity(environment);
         final var pageCapacity = _pageCapacity._1;

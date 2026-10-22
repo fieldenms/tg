@@ -35,19 +35,19 @@ class EntityCondToEqlCompiler extends AbstractEntityCondVisitor<Optional<Conditi
     ///             whose value is the condition object to be compiled
     /// @param parameters  validation parameters (see [EntityCondValidator#DEFAULT_PARAMETERS])
     ///
-    public static ConditionModel compile(final DataFetchingEnvironment env, final EntityCondValidator.Parameters parameters) {
-        final var errors = EntityCondValidator.validate(env, parameters);
+    public static ConditionModel compile(final DataFetchingEnvironment env, final GraphQLCommon common, final EntityCondValidator.Parameters parameters) {
+        final var errors = EntityCondValidator.validate(env, common, parameters);
         if (!errors.isEmpty()) {
             throw new WebApiException("Invalid entity conditions:\n" + String.join("\n", errors));
         }
         return ofNullable(env.<Map<String, Object>>getArgument(WHERE))
-                .flatMap(object -> new EntityCondToEqlCompiler((GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType())
+                .flatMap(object -> new EntityCondToEqlCompiler((GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType(), common)
                                     .rootEntityCond(object))
                 .orElseGet(EntityQueryUtils::emptyCondition);
     }
 
-    protected EntityCondToEqlCompiler(final GraphQLInputObjectType rootCondType) {
-        super(rootCondType);
+    protected EntityCondToEqlCompiler(final GraphQLInputObjectType rootCondType, final GraphQLCommon common) {
+        super(rootCondType, common);
     }
 
     @Override

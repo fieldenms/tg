@@ -39,7 +39,8 @@ public class WebApiMaxQueryDepthTest extends AbstractDaoTestCase {
             getInstance(ISecurityTokenProvider.class),
             getInstance(EntityTypeIntrospection.class),
             getInstance(EntityAggregation.class),
-            getInstance(FluentConditions.class));
+            getInstance(FluentConditions.class),
+            getInstance(GraphQLCommon.class));
     }
 
     @Test

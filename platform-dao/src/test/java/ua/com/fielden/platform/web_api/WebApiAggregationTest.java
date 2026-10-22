@@ -34,7 +34,6 @@ import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.CollectionUtil.listOf;
 import static ua.com.fielden.platform.utils.CollectionUtil.mapOf;
 import static ua.com.fielden.platform.web_api.EntityAggregationValidator.*;
-import static ua.com.fielden.platform.web_api.GraphQLCommon.*;
 import static ua.com.fielden.platform.web_api.GraphQLScalars.createDateRepr;
 import static ua.com.fielden.platform.web_api.RootEntityUtils.ERR_DUPLICATE_FIELD;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
@@ -79,6 +78,7 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
             DATE_3 = new DateTime(2025, 3, 10, 0, 0).toDate();
 
     private final IWebApi webApi = getInstance(IWebApi.class);
+    private final GraphQLCommon common = getInstance(GraphQLCommon.class);
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     // : Schema
@@ -86,8 +86,8 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
 
     @Test
     public void aggregation_root_field_and_type_are_named_after_the_entity_type() {
-        assertThat(rootFieldNameForAggEntity(TgWebApiEntity.class)).isEqualTo(ROOT);
-        assertThat(graphQlTypeNameForAggEntity(TgWebApiEntity.class)).isEqualTo("TgWebApiEntity_Agg");
+        assertThat(common.rootFieldNameForAggEntity(TgWebApiEntity.class)).isEqualTo(ROOT);
+        assertThat(common.graphQlTypeNameForAggEntity(TgWebApiEntity.class)).isEqualTo("TgWebApiEntity_Agg");
         assertThat(queryRootFieldNames()).contains("tgWebApiEntity", ROOT);
     }
 
@@ -121,9 +121,9 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
 
     @Test
     public void union_types_have_no_aggregation_root_field() {
-        assertThat(rootFieldName(TgUnion.class)).isEqualTo("tgUnion");
-        assertThat(rootFieldNameForAggEntity(TgUnion.class)).isEqualTo("tgUnion_agg");
-        assertThat(queryRootFieldNames()).doesNotContain(rootFieldName(TgUnion.class), rootFieldNameForAggEntity(TgUnion.class));
+        assertThat(common.rootFieldName(TgUnion.class)).isEqualTo("tgUnion");
+        assertThat(common.rootFieldNameForAggEntity(TgUnion.class)).isEqualTo("tgUnion_agg");
+        assertThat(queryRootFieldNames()).doesNotContain(common.rootFieldName(TgUnion.class), common.rootFieldNameForAggEntity(TgUnion.class));
     }
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -453,7 +453,7 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
 
     @Test
     public void a_collectional_property_cannot_be_selected_in_an_aggregation_query() {
-        final var root = rootFieldNameForAggEntity(User.class);
+        final var root = common.rootFieldNameForAggEntity(User.class);
         assertRejected("{ %s { groupBy { activeRoles { userRole { key } } } } }".formatted(root), root,
                        ERR_COLLECTIONAL_IN_AGGREGATION.formatted("groupBy.activeRoles"));
         assertRejected("{ %s { max { activeRoles { userRole { key } } } } }".formatted(root), root,
