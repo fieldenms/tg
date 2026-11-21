@@ -4,7 +4,7 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.DynamicEntityKey;
 import ua.com.fielden.platform.entity.annotation.*;
 
-/// An entity with a composite key, one member of which is invisible.
+/// An entity with a composite key, one member of which is invisible, which is an incorrect definition.
 ///
 @KeyType(DynamicEntityKey.class)
 @KeyTitle("Key")

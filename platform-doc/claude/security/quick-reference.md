@@ -133,7 +133,9 @@ Such a property has no place on an entity master, as clients do not know of it; 
 `@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres and the Web API, and the property is serialised.
 `AnnotationReflector.isInvisible` tells the two apart.
 
-Do not make a key member invisible to protect its value: the string representation of an entity includes its key, and appears in messages.
+Neither `key` nor a composite key member can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
+The key identifies an entity to clients, and its string representation appears in messages.
+Keep a secret that identifies an entity in an invisible `@Unique` property outside of the key.
 
 **Logs** — values that are sufficient to use or to end a session (authenticators, series IDs, SSO session identifiers, tokens) are not written to logs.
 Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of the SHA-256 digest) and `Authenticator.logRef()`, which identify a value across log messages without disclosing it.

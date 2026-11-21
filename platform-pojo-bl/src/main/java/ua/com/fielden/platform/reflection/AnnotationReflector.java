@@ -443,6 +443,13 @@ public final class AnnotationReflector {
         return invisible != null && !invisible.centreOnly();
     }
 
+    /// Returns `true` if `field` is property `key` or a composite key member, and is invisible (see [#isInvisible(Field)]).
+    /// An entity type with such a property is defined incorrectly: the key of an entity identifies it to clients (see [Invisible]).
+    ///
+    public static boolean isInvisibleKeyOrKeyMember(final Field field) {
+        return (AbstractEntity.KEY.equals(field.getName()) || isAnnotationPresent(field, CompositeKeyMember.class)) && isInvisible(field);
+    }
+
     /// Returns `true` if `propName` is an invisible property of `entityType` (see [#isInvisible(Field)]),
     /// and `false` otherwise, including the case where `entityType` has no such property.
     ///

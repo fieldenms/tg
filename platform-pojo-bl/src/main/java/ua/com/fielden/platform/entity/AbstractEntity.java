@@ -611,6 +611,13 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                 // throws exception if method does not exists
                 Reflector.obtainPropertyAccessor(getType(), propName); // computationally heavy
             }
+            // The key of an entity identifies it to clients, hence neither `key` nor a composite key member can be invisible.
+            // `EntitySerialiser` verifies the same once per entity type, in any mode.
+            if (STRICT_MODEL_VERIFICATION && AnnotationReflector.isInvisibleKeyOrKeyMember(field)) {
+                final String error = INVISIBLE_KEY_MSG.formatted(propName, getType().getName());
+                logger.error(error);
+                throw new EntityDefinitionException(error);
+            }
             // determine property type and adjacent virtues
             final Class<?> type = EntityMetadata.determinePropType(getType(), field);
             final boolean isKey = keyMembers.contains(field);
@@ -641,8 +648,8 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                     // Attribute `visible` of a meta-property states whether the value of its property is available to clients.
                     // Serialisation, the application of values that clients supply, and entity centres decide that by `AnnotationReflector.isInvisible` alone.
                     // The attribute is determined by the same predicate, for every property, so that it cannot disagree with them.
-                    // This matters for `key` and `desc`, which are otherwise initialised differently from other properties (see `initProperty`):
-                    // an entity type may redeclare them, and annotate them with `@Invisible`.
+                    // This matters for `desc`, which is otherwise initialised differently from other properties (see `initProperty`):
+                    // an entity type may redeclare it, and annotate it with `@Invisible`.
                     // In addition, `key` of an entity with a composite key is not visible, as such a key is represented by its members.
                     final boolean isVisible = !AnnotationReflector.isInvisible(field) && !(KEY.equals(propName) && keyMembers.size() > 1);
                     final MetaProperty<?> metaProperty = new MetaPropertyFull(

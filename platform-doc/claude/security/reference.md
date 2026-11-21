@@ -176,7 +176,7 @@ Entity centres and the Web API check for the annotation itself, as `centreOnly` 
 **Serialisation** — `EntitySerialiser.createCachedProperties` leaves invisible properties out of the properties of an entity type.
 This one list drives the serialiser (`EntityJsonSerialiser`), the deserialiser (`EntityJsonDeserialiser`) and the type information for clients (`EntityType`), so that:
 - the value and the meta-information of an invisible property are never serialised, for instrumented and uninstrumented entities, whether or not the property is fetched;
-- the type information does not describe the property, and the composite key that clients know (`_compositeKeyNames`) consists of the key members that are not invisible;
+- the type information does not describe the property;
 - a value supplied for the property in the JSON of an entity is ignored.
 
 **Deserialisation** — an entity received from a client has no values for its invisible properties.
@@ -192,10 +192,19 @@ A persisted entity is retrieved again by its ID for every request, so its invisi
 
 **Entity centres and the Web API** — `AbstractDomainTreeRepresentation.isExcluded` excludes invisible properties, including those with `centreOnly = true`, so they can be neither selection criteria nor result-set properties, and have no GraphQL fields.
 
-**Key members** — an invisible key member is not serialised either, and clients compose the key from the remaining members.
-If none remains, the key is not available to clients, as a key that was not fetched; entity centres identify entities by ID.
-Clients refer to key members by position among those that they know, so an invisible key member shifts the positions of the members after it: in templates of `@IsProperty(displayAs = ...)` (`#1v`, `#2tv`), and when text typed into an autocompleter is split between key members to create a new entity.
-The string representation of an entity on the server still includes all key members, and is used in messages that reach clients, so a key member is not a place for a secret.
+**Keys** — neither property `key` nor a composite key member can be invisible (`AnnotationReflector.isInvisibleKeyOrKeyMember`).
+The key of an entity identifies it to clients, which compose it from all key members, and the server represents, compares and hashes an entity by its key (`toString`, `equals`, `hashCode`, `compareTo`).
+An entity that returns from a client with a part of its key proxied would fail in all four with `StrictProxyException`, e.g., as a selected entity of a centre action.
+Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISIBLE_KEY_MSG`) in two places:
+- `AbstractEntity.setMetaPropertyFactory`, when an instrumented entity is instantiated (Guice reports it as `ProvisionException` with that cause).
+  This check is part of strict model verification (`AbstractEntity.isStrictModelVerification`), which is in effect during development and in tests, and is relaxed in deployment for performance (`useNonStrictModelVerification`);
+- the constructor of `EntitySerialiser`, when a serialiser is created for the types of an application, i.e., when the application starts.
+  This check runs once per entity type, in any mode, and covers types whose entities are only ever retrieved uninstrumented.
+  A type generated at runtime is verified once as well, when it is registered (`TgJackson.registerNewEntityType`).
+
+The string representation of an entity includes its key, and is used in messages that reach clients, so a key is not a place for a secret in any case.
+Declare a value that only the server should know as an invisible property outside of the key, with `@Unique` if it identifies the entity, and compose the key from properties that clients may know.
+`@Invisible(centreOnly = true)` is accepted on a key or a key member, as such a property is serialised.
 
 **Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
 The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.

@@ -2,9 +2,11 @@ package ua.com.fielden.platform.serialisation;
 
 import com.google.inject.Injector;
 import com.google.inject.Module;
+import com.google.inject.ProvisionException;
 import org.junit.Ignore;
 import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.exceptions.EntityDefinitionException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
@@ -34,6 +36,7 @@ import java.util.*;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.*;
+import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_KEY_MSG;
 import static ua.com.fielden.platform.serialisation.jackson.entities.FactoryForTestingEntities.INVISIBLE_VALUE;
 import static ua.com.fielden.platform.error.Result.*;
 import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
@@ -45,6 +48,12 @@ import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
  *
  */
 public class EntitySerialisationWithJacksonTest {
+
+    /// Entity types that are defined incorrectly, with their invisible properties that represent a key.
+    private static final Map<Class<? extends AbstractEntity<?>>, String> TYPES_WITH_INVISIBLE_KEYS = Map.of(
+            EntityWithInvisibleKeyMember.class, "code",
+            EntityWithInvisibleKey.class, "key");
+
     private final Module module = new CommonEntityTestIocModuleWithPropertyFactory();
     private final Injector injector = new ApplicationInjectorFactory().add(module).getInjector();
     private final Date testingDate = new Date();
@@ -67,7 +76,7 @@ public class EntitySerialisationWithJacksonTest {
                 EntityWithInteger.class,
                 EntityWithString.class,
                 EntityWithMetaProperty.class,
-                EntityWithInvisibleKeyMember.class,
+                EntityWithKeyMemberInvisibleInCentres.class,
                 EntityWithInvisibleDesc.class,
                 EntityWithDescInvisibleInCentres.class,
                 EntityWithBoolean.class,
@@ -703,21 +712,85 @@ public class EntitySerialisationWithJacksonTest {
     }
 
     @Test
-    public void invisible_key_member_is_not_part_of_the_composite_key_for_clients_and_is_not_serialised() {
-        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(EntityWithInvisibleKeyMember.class.getName());
-        assertNotNull(typeInfo);
-        assertEquals(List.of("name"), typeInfo.get_compositeKeyNames());
-        assertFalse(typeInfo.get_props().containsKey("code"));
+    public void entity_type_with_an_invisible_key_or_key_member_cannot_be_instantiated() {
+        for (final var typeAndProp : TYPES_WITH_INVISIBLE_KEYS.entrySet()) {
+            final Class<? extends AbstractEntity<?>> entityType = typeAndProp.getKey();
+            for (final Long id : Arrays.asList(null, 1L)) {
+                // The definition of an entity is verified when Guice provides its meta-property factory, hence the wrapping exception.
+                final var ex = assertThrows(ProvisionException.class, () -> factory.getFactory().newEntity(entityType, id));
+                assertTrue(ex.getCause() instanceof EntityDefinitionException);
+                assertEquals(INVISIBLE_KEY_MSG.formatted(typeAndProp.getValue(), entityType.getName()), ex.getCause().getMessage());
+            }
+        }
+    }
 
-        final EntityWithInvisibleKeyMember entity = factory.getFactory().newEntity(EntityWithInvisibleKeyMember.class, 1L);
+    /// The verification of every instantiated entity is relaxed without strict model verification, which is the mode of deployment.
+    ///
+    @Test
+    public void entity_type_with_an_invisible_key_or_key_member_can_be_instantiated_without_strict_model_verification() {
+        AbstractEntity.useNonStrictModelVerification();
+        try {
+            for (final var entityType : TYPES_WITH_INVISIBLE_KEYS.keySet()) {
+                assertNotNull(factory.getFactory().newEntity(entityType, 1L));
+            }
+        } finally {
+            AbstractEntity.useStrictModelVerification();
+        }
+    }
+
+    /// An entity that is not instrumented has no meta-properties, so its definition is not verified upon instantiation.
+    /// Such entities are serialised too (e.g., the entities of an entity centre), which is why a serialiser verifies the types it is created for.
+    ///
+    @Test
+    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member() {
+        for (final var typeAndProp : TYPES_WITH_INVISIBLE_KEYS.entrySet()) {
+            final Class<? extends AbstractEntity<?>> entityType = typeAndProp.getKey();
+            assertNotNull(EntityFactory.newPlainEntity(entityType, 1L));
+            assertSerialiserCannotBeCreated(entityType, typeAndProp.getValue());
+        }
+    }
+
+    /// A serialiser verifies an entity type once, when an application starts, so this does not depend on the mode of model verification.
+    ///
+    @Test
+    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member_without_strict_model_verification() {
+        AbstractEntity.useNonStrictModelVerification();
+        try {
+            TYPES_WITH_INVISIBLE_KEYS.forEach(this::assertSerialiserCannotBeCreated);
+        } finally {
+            AbstractEntity.useStrictModelVerification();
+        }
+    }
+
+    private void assertSerialiserCannotBeCreated(final Class<? extends AbstractEntity<?>> entityType, final String invisibleKeyProperty) {
+        final var ex = assertThrows(EntityDefinitionException.class, () -> Serialiser.createSerialiserWithJackson(
+                factory.getFactory(),
+                new ProvidedSerialisationClassProvider(entityType),
+                createSerialisationTypeEncoder(),
+                createIdOnlyProxiedEntityTypeCache()));
+        assertEquals(INVISIBLE_KEY_MSG.formatted(invisibleKeyProperty, entityType.getName()), ex.getMessage());
+    }
+
+    @Test
+    public void key_member_that_is_invisible_in_centres_only_is_part_of_the_composite_key_for_clients_and_is_restored() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(EntityWithKeyMemberInvisibleInCentres.class.getName());
+        assertNotNull(typeInfo);
+        assertEquals(List.of("name", "code"), typeInfo.get_compositeKeyNames());
+        assertTrue(typeInfo.get_props().containsKey("code"));
+
+        final EntityWithKeyMemberInvisibleInCentres entity = factory.getFactory().newEntity(EntityWithKeyMemberInvisibleInCentres.class, 1L);
         entity.beginInitialising();
-        entity.setName("Name1").setCode(INVISIBLE_VALUE);
+        entity.setName("Name1").setCode("Code1");
         definersExecutor().execute(entity);
 
-        final String json = new String(jacksonSerialiser.serialise(entity), UTF_8);
-        assertTrue(json.contains("\"name\":\"Name1\""));
-        assertFalse(json.contains(INVISIBLE_VALUE));
-        assertFalse(json.contains("\"code\""));
+        final var restoredEntity = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(entity), EntityWithKeyMemberInvisibleInCentres.class);
+        assertTrue(restoredEntity.proxiedPropertyNames().isEmpty());
+        assertEquals("Code1", restoredEntity.getCode());
+        // The key of a restored entity is complete, so the entity can be represented, compared and hashed.
+        assertEquals("Name1 Code1", restoredEntity.toString());
+        assertEquals(entity, restoredEntity);
+        assertEquals(entity.hashCode(), restoredEntity.hashCode());
+        assertEquals(0, restoredEntity.compareTo(entity));
     }
 
     @Test
@@ -765,7 +838,7 @@ public class EntitySerialisationWithJacksonTest {
     public void visibility_of_meta_properties_agrees_with_invisibility_of_properties_and_with_the_properties_known_to_clients() {
         final List<Class<? extends AbstractEntity<?>>> entityTypes = List.of(
                 EntityWithMetaProperty.class,
-                EntityWithInvisibleKeyMember.class,
+                EntityWithKeyMemberInvisibleInCentres.class,
                 EntityWithInvisibleDesc.class,
                 EntityWithDescInvisibleInCentres.class,
                 EntityWithCompositeKey.class,

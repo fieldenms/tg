@@ -3,6 +3,7 @@ package ua.com.fielden.platform.serialisation.jackson;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ua.com.fielden.platform.entity.*;
 import ua.com.fielden.platform.entity.annotation.*;
+import ua.com.fielden.platform.entity.exceptions.EntityDefinitionException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.proxy.IIdOnlyProxiedEntityTypeCache;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static java.lang.Boolean.TRUE;
 import static java.lang.reflect.Modifier.isAbstract;
@@ -33,6 +35,7 @@ import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresen
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.commonProperties;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
+import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_KEY_MSG;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.getKeyType;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.isInvisible;
@@ -75,6 +78,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
      *            -- <code>true</code> to create {@link EntitySerialiser} for {@link PropertyDescriptor} entity type, <code>false</code> otherwise
      */
     public EntitySerialiser(final Class<T> type, final TgJacksonModule module, final ObjectMapper mapper, final EntityFactory factory, final EntityTypeInfoGetter entityTypeInfoGetter, final boolean excludeNulls, final ISerialisationTypeEncoder serialisationTypeEncoder, final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache, final boolean propertyDescriptorType) {
+        assertKeyIsNotInvisible(type);
         // cache all properties annotated with @IsProperty
         properties = createCachedProperties(type);
         this.entityTypeInfo = createEntityTypeInfo(type, properties, entityTypeInfoGetter, serialisationTypeEncoder);
@@ -85,6 +89,23 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         // register serialiser and deserialiser
         module.addSerializer(type, serialiser);
         module.addDeserializer(type, deserialiser);
+    }
+
+    /// Ensures that neither property `key` nor a composite key member of `type` is invisible.
+    ///
+    /// The key of an entity identifies it to clients, and an entity that returns from a client is recognised by its key on the server.
+    /// So a type whose instances are serialised without a part of their key is rejected here, when a serialiser is created:
+    /// for the entity types of an application when it starts, and for a type generated at runtime when it is registered (`TgJackson.registerNewEntityType`).
+    /// This happens once per entity type, hence it does not depend on the mode of model verification (`AbstractEntity.isStrictModelVerification`),
+    /// which relaxes the verification of every instantiated entity.
+    ///
+    private static void assertKeyIsNotInvisible(final Class<? extends AbstractEntity<?>> type) {
+        Stream.concat(streamRealProperties(type), Stream.of(getFieldByName(type, KEY)))
+                .filter(AnnotationReflector::isInvisibleKeyOrKeyMember)
+                .findFirst()
+                .ifPresent(field -> {
+                    throw new EntityDefinitionException(INVISIBLE_KEY_MSG.formatted(field.getName(), type.getName()));
+                });
     }
 
     private static <T extends AbstractEntity<?>> EntityType createEntityTypeInfo(final Class<T> type, final List<CachedProperty> properties, final EntityTypeInfoGetter entityTypeInfoGetter, final ISerialisationTypeEncoder serialisationTypeEncoder) {
@@ -124,10 +145,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
             final List<String> compositeKeyNames = new ArrayList<>();
             final List<Field> keyMembers = Finder.getKeyMembers(type);
             for (final Field keyMember : keyMembers) {
-                // A composite key is not serialised: clients compose it from the key members named here, which leaves invisible members out.
-                if (!isInvisible(keyMember)) {
-                    compositeKeyNames.add(keyMember.getName());
-                }
+                compositeKeyNames.add(keyMember.getName());
             }
             entityTypeInfo.set_compositeKeyNames(compositeKeyNames);
 

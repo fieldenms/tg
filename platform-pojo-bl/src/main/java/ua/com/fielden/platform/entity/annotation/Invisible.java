@@ -16,11 +16,13 @@ import java.lang.annotation.Target;
 /// An invisible property is an ordinary property otherwise: it can be persisted, retrieved, calculated, validated and assigned by the server-side logic.
 /// This makes the annotation suitable for values that only the server should know.
 ///
-/// An entity can be represented by its key at a client only if at least one of its key members is not invisible:
-/// invisible key members are not part of the composite key as clients know it.
-/// Clients refer to key members by their position among the members that they know, so an invisible key member shifts the positions of the members that follow it.
-/// For example, with the first of three key members invisible, `#1v` in a template of `@IsProperty(displayAs = ...)` stands for the value of the second key member,
-/// and text typed into an autocompleter to create a new entity is split between the second and the third.
+/// Neither property `key` nor a composite key member can be invisible.
+/// The key of an entity identifies it to clients, and an entity that returns from a client is represented, compared and hashed by its key on the server.
+/// An entity type with an invisible key or key member is rejected with `EntityDefinitionException`:
+/// when an entity of that type is instantiated with strict model verification (`AbstractEntity.isStrictModelVerification`), which is the mode of development,
+/// and when a serialiser is created for the type, which is when an application starts, in any mode.
+/// A value that only the server should know is declared as a property outside of the key, annotated with `@Unique` where it identifies the entity.
+/// A key or a key member can be annotated with [#centreOnly()], as such a property is serialised.
 ///
 /// Generic auditing records the values of invisible properties as those of any other property, and keeps them on the server:
 /// the audit-property that is generated for an audited property is annotated with `@Invisible` as the audited property is.
