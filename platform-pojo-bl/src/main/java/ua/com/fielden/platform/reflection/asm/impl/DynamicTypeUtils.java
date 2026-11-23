@@ -1,9 +1,14 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
+import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.annotation.Generated;
+import ua.com.fielden.platform.reflection.asm.exceptions.DynamicEntityClassLoaderException;
+
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.List;
 
-import ua.com.fielden.platform.entity.annotation.Generated;
+import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.GET_ORIG_TYPE_METHOD_NAME;
 
 /**
  * A utility class providing various methods for working with dynamically generated types. 
@@ -62,6 +67,48 @@ public class DynamicTypeUtils {
             // only field2 is generated
             else                                           /*field1 < field2*/  return -1;
         }).toList();
+    }
+
+    /// Returns the original type for the specified type (the type from which it was generated).
+    /// If the specified type is not a generated type loaded by this class loader, returns the type itself.
+    ///
+    @SuppressWarnings("unchecked")
+    public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
+        try {
+            return (Class<T>) ORIGINAL_TYPE.get(type);
+        } catch (final NotGeneratedTypeException _) {
+            return (Class<T>) type;
+        }
+    }
+
+    /// The original types of generated types.
+    ///
+    /// If a given type is not generated, the computation throws the marker exception [NotGeneratedTypeException].
+    ///
+    private static final ClassValue<Class<?>> ORIGINAL_TYPE = new ClassValue<>() {
+        @Override
+        protected Class<?> computeValue(final Class<?> type) {
+            final Method getOrigType;
+            try {
+                getOrigType = type.getMethod(GET_ORIG_TYPE_METHOD_NAME);
+            } catch (final NoSuchMethodException ex) {
+                if (type.getClassLoader() instanceof DynamicEntityClassLoader) {
+                    throw new DynamicEntityClassLoaderException("Generated type [%s] does not have required method [%s].".formatted(type.getName(), GET_ORIG_TYPE_METHOD_NAME));
+                }
+                else {
+                    throw NotGeneratedTypeException.INSTANCE;
+                }
+            }
+            try {
+                return (Class<?>) getOrigType.invoke(null);
+            } catch (final Exception ex) {
+                throw new DynamicEntityClassLoaderException("Could not determine the original type for generated type [%s]".formatted(type.getSimpleName()), ex);
+            }
+        }
+    };
+
+    private static final class NotGeneratedTypeException extends RuntimeException {
+        static final NotGeneratedTypeException INSTANCE = new NotGeneratedTypeException();
     }
 
 }

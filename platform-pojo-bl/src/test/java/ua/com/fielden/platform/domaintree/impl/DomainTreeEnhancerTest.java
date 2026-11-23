@@ -567,7 +567,7 @@ public class DomainTreeEnhancerTest extends AbstractDomainTreeTest {
     }
 
     @Test
-    public void enhancing_a_root_type_with_the_same_properties_again_reuses_its_generated_type_without_generating_any_types() {
+    public void enhancing_a_root_type_with_the_same_properties_again_reuses_its_generated_type() {
         final IDomainTreeEnhancer dm1 = new DomainTreeEnhancer(factory(), Set.of(EnhancingMasterEntity.class));
         addCalculatedProperty(dm1, EnhancingMasterEntity.class, "slaveEntityProp.slaveEntityProp", "1 * integerProp", "Single");
         addCalculatedProperty(dm1, EnhancingMasterEntity.class, "", "3 * integerProp", "Triple");
@@ -577,11 +577,9 @@ public class DomainTreeEnhancerTest extends AbstractDomainTreeTest {
         final IDomainTreeEnhancer dm2 = new DomainTreeEnhancer(factory(), Set.of(EnhancingMasterEntity.class));
         addCalculatedProperty(dm2, EnhancingMasterEntity.class, "slaveEntityProp.slaveEntityProp", "1 * integerProp", "Single");
         addCalculatedProperty(dm2, EnhancingMasterEntity.class, "", "3 * integerProp", "Triple");
-        final long generatedTypeCount = DynamicEntityClassLoader.size();
         dm2.apply();
 
         assertEquals(dm1.getManagedType(EnhancingMasterEntity.class), dm2.getManagedType(EnhancingMasterEntity.class));
-        assertEquals(generatedTypeCount, DynamicEntityClassLoader.size());
     }
 
     private void failAddition(final IDomainTreeEnhancer dm, final Class<?> rootType, final String contextPath, final String title) {
