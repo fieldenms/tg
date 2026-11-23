@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static java.util.stream.Collectors.toCollection;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -7,6 +8,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getCachedClass;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 
 import java.lang.reflect.Constructor;
@@ -15,7 +17,9 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
 import java.util.stream.Collectors;
 
 import org.junit.Test;
@@ -220,6 +224,27 @@ public class DynamicEntityTypeGenerationTest {
 
         assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(newType1));
         assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(newType2));
+    }
+
+    @Test
+    public void the_class_loader_of_generated_types_loads_classes_without_locking_itself() throws Exception {
+        final ClassLoader loader = startModification(DEFAULT_ORIG_TYPE).endModification().getClassLoader();
+        final var loading = new FutureTask<>(() -> loader.loadClass(DEFAULT_ORIG_TYPE.getName()));
+
+        // A class loader that is not parallel-capable would wait for this lock to load a class.
+        synchronized (loader) {
+            new Thread(loading).start();
+            assertEquals(DEFAULT_ORIG_TYPE, loading.get(10, SECONDS));
+        }
+    }
+
+    @Test
+    public void the_original_type_of_a_generated_one_is_not_among_generated_classes() {
+        // The superclass of a generated type is loaded through the class loader of generated types, which delegates to its parent.
+        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE).endModification();
+        assertEquals(DEFAULT_ORIG_TYPE, newType.getSuperclass());
+
+        assertEquals(Optional.empty(), getCachedClass(DEFAULT_ORIG_TYPE.getName()));
     }
     
     @Test

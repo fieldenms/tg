@@ -1,196 +1,153 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
+import jakarta.annotation.Nullable;
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
+import org.apache.logging.log4j.Logger;
+import ua.com.fielden.platform.entity.AbstractEntity;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toMap;
 import static org.apache.logging.log4j.LogManager.getLogger;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
-import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.GET_ORIG_TYPE_METHOD_NAME;
-import static ua.com.fielden.platform.types.tuples.T2.t2;
 
-import java.lang.reflect.Method;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.function.Function;
-
-import org.apache.logging.log4j.Logger;
-
-import net.bytebuddy.dynamic.loading.InjectionClassLoader;
-import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.reflection.asm.exceptions.DynamicEntityClassLoaderException;
-import ua.com.fielden.platform.types.tuples.T2;
-
-/**
- * A class loader for dynamically constructed or modified entity types.
- * <p>
- * All created types should be loaded by the same instance as used for type modification.
- * The role of {@link InjectionClassLoader} as a parent type is to allow this class loader to be used by ByteBuddy for injecting new types.
- * <p>
- * <b>2022-08-23</b> {@code TgSystemClassLoader} is no longer used as a parent class loader. Caching is implemented directly by this class.
- * <b>2022-11-23</b> {@code DynamicEntityClassLoader} is thread safe.
- *
- * @author TG Team
- */
+/// A class loader for dynamically constructed or modified entity types.
+///
+/// All created types should be loaded by the same instance as used for type modification.
+///
+/// The role of [InjectionClassLoader] as a parent type is to allow this class loader to be used by ByteBuddy for injecting new types.
+///
+/// A type name is defined at most once: a definition of a name that this class loader has already defined yields the existing type.
+/// This allows the same type to be generated concurrently.
+///
+/// - **2022-08-23**: `TgSystemClassLoader` is no longer used as a parent class loader.
+/// - **2022-11-23**: `DynamicEntityClassLoader` is thread safe.
+///
 public class DynamicEntityClassLoader extends InjectionClassLoader {
+
     private static final Logger LOGGER = getLogger(DynamicEntityClassLoader.class);
-    private static final String MSG_DEFINED_NEW_TYPE = "Gen: %s; defined new [%s] type.";
-    /**
-     * Singleton instance of this {@link DynamicEntityClassLoader}.
-     */
+    private static final String MSG_DEFINED_NEW_TYPE = "Defined new type [%s].";
+
+    // Registration must precede the creation of `instance`, as the `ClassLoader` constructor determines whether an instance is parallel-capable.
+    static {
+        registerAsParallelCapable();
+    }
+
+    /// Singleton instance of this [DynamicEntityClassLoader].
     private static final DynamicEntityClassLoader instance = new DynamicEntityClassLoader(ClassLoader.getSystemClassLoader());
 
-    /**
-     * A cache of generated types.
-     * The key values are the full names of the generated types, which is used as a convenience to get the generated type by name.
-     * The value is a tuple, containing a generated type and the original type, used to produce the generated one.
-     */
-    private static final ConcurrentMap<String, T2<Class<?>, Class<?>>> CACHE = new ConcurrentHashMap<>(/*initialCapacity*/ 1000, /*loadFactor*/ 0.75f, /*concurrencyLevel*/50);
+    /// Returns the original type for the specified type (the type from which it was generated).
+    /// If the specified type is not a generated type loaded by this class loader, returns the type itself.
+    ///
+    public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
+        return DynamicTypeUtils.getOriginalType(type);
+    }
 
-    /**
-     * Optionally returns a cached generated class by {@code className}.
-     *
-     * @param className
-     * @return
-     */
-    public static Optional<Class<?>> getCachedClass(final String className) {
-        return ofNullable(CACHE.get(className)).map(t2 -> t2._1);
+    /// Calls [DynamicEntityClassLoader] to load a class with the specified binary name.
+    /// The lookup never delegates to the parent class loader.
+    /// Returns an empty optional if the class was not found.
+    ///
+    /// @see #loadType(String)
+    ///
+    public static Optional<Class<?>> getCachedClass(final String name) {
+        return ofNullable(instance.findDefinedClass(name));
     }
 
     private DynamicEntityClassLoader(final ClassLoader parent) {
         super(parent, /*sealed*/ false);
     }
 
-    /**
-     * Returns a total number of generated classes currently cached.
-     */
+    /// Returns a total number of generated classes currently cached.
+    ///
+    /// @deprecated  As the cache is no longer maintained, this method always returns zero.
+    ///
+    @Deprecated(forRemoval = true)
     public static long size() {
-        return CACHE.size();
+        return 0;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     protected Map<String, Class<?>> doDefineClasses(final Map<String, byte[]> typeDefinitions) {
         return typeDefinitions.entrySet().stream()
                 .collect(toMap(Map.Entry::getKey, entry -> doDefineClass(entry.getKey(), entry.getValue())));
     }
 
-    /**
-     * Returns already loaded class with {@code name}, if present.
-     * Otherwise, performs {@link #defineClass(String, byte[])} and caches entry in form {@code [genTypeName : (genType, origType)]}.
-     */
+    /// Returns the class with `name` if this class loader has already defined it.
+    /// Otherwise, defines it from `bytes`.
+    ///
     private Class<?> doDefineClass(final String name, final byte[] bytes) {
-        return CACHE.computeIfAbsent(name, key -> {
-            // define the class, load it and cache for later reuse
+        synchronized (getClassLoadingLock(name)) {
+            final Class<?> existing = findDefinedClass(name);
+            if (existing != null) {
+                return existing;
+            }
             final Class<?> klass = defineClass(name, bytes, 0, bytes.length);
-            LOGGER.debug(MSG_DEFINED_NEW_TYPE.formatted(CACHE.size(), klass.getSimpleName()));
-            return t2(klass, determineOriginalType(klass));
-        })._1;
+            LOGGER.debug(() -> MSG_DEFINED_NEW_TYPE.formatted(klass.getSimpleName()));
+            return klass;
+        }
     }
 
-    /**
-     * A static wrapper to call {@code loadClass} for the singleton.
-     * 
-     * @param typeName
-     * @return
-     * @throws ClassNotFoundException
-     */
+    /// Returns the class with the specified binary name that this class loader has defined, or null.
+    /// Unlike [#findLoadedClass(String)], excludes classes that this class loader loaded by delegation to its parent.
+    ///
+    private @Nullable Class<?> findDefinedClass(final String name) {
+        final Class<?> klass = findLoadedClass(name);
+        return klass != null && klass.getClassLoader() == this ? klass : null;
+    }
+
+    /// Calls [DynamicEntityClassLoader] to load a class with the specified binary name.
+    /// The lookup will delegate to the parent class loader if the class is not found in [DynamicEntityClassLoader].
+    ///
+    /// @throws ClassNotFoundException  if the specified class was not found
+    /// @see #getCachedClass(String)
+    ///
     public static Class<?> loadType(final String typeName) throws ClassNotFoundException {
         return instance.loadClass(typeName);
     }
 
-    /**
-     * Initiates modification of the given type. This could be either a dynamic or a static type (created manually by a developer).
-     *
-     * @param origType
-     * @return
-     */
+    /// Initiates modification of the given type, which can be either a dynamic or a static type (created manually by a developer).
+    ///
     public static <T> TypeMaker<T> startModification(final Class<T> origType) {
         return new TypeMaker<T>(instance, origType).startModification();
     }
 
-    /**
-     * Returns already modified type with {@code typeName} full class name, if there is one.
-     * Otherwise generates that type from {@code origType} using {@code modifyType} function (typeMaker -> typeMaker).
-     * <p>
-     * Typical usage:<br><br>
-     * {@code modifiedClass(newTypeName, Entity.class, typeMaker -> typeMaker.addProperties(...).modifyProperties(...).addClassAnnotations(...))}<br><br>
-     * Please note that {@code modifyTypeName(newTypeName)} call is not needed in {@code modifyType} function -- {@code newTypeName} will be assigned automatically.
-     * Also {@code startModification(origType)} call is not needed.
-     * 
-     * @param typeName
-     * @param modifyType
-     * @return
-     */
+    /// Produces a modified type whose fully qualified-name is `typeName`, unless one already exists.
+    ///
+    /// The modified type is generated from `origType` using function `modifyType`.
+    ///
+    /// Typical usage:
+    /// ```
+    /// modifiedClass(newTypeName, Entity.class, typeMaker -> typeMaker.addProperties(...).modifyProperties(...).addClassAnnotations(...))
+    /// ```
+    ///
+    /// The function need not call [TypeMaker#startModification()] and [TypeMaker#modifyTypeName] as this method will do so using `typeName`.
+    ///
     @SuppressWarnings({ "unchecked" })
     public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
         return (Class<T>) getCachedClass(typeName).orElseGet(() -> modifyType.apply(new TypeMaker<T>(instance, origType).startModification().modifyTypeName(typeName)).endModification());
     }
 
-    /**
-     * Generates modified type from {@code origType} using {@code modifyType} function (typeMaker -> typeMaker).
-     * <p>
-     * Typical usage:<br><br>
-     * {@code modifiedClass(origType, typeMaker -> typeMaker.addProperties(...).modifyProperties(...).addClassAnnotations(...))}<br><br>
-     * Please note that {@code modifyTypeName(newTypeName)} call may not be used in {@code modifyType} function -- {@link DynamicTypeNamingService#nextTypeName(String)} will be assigned automatically.
-     * 
-     * @param origType
-     * @param modifyType
-     * @return
-     */
+    /// Produces a modified type whose fully qualified-name is `typeName`, unless one already exists.
+    ///
+    /// The modified type is generated from `origType` using function `modifyType`.
+    ///
+    /// Typical usage:
+    /// ```
+    /// modifiedClass(newTypeName, Entity.class, typeMaker -> typeMaker.addProperties(...).modifyProperties(...).addClassAnnotations(...))
+    /// ```
+    ///
+    /// The function need not call [TypeMaker#startModification()] as this method will do so.
+    ///
     public static <T> Class<? extends T> modifiedClass(final Class<T> origType, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
         return modifyType.apply(new TypeMaker<T>(instance, origType).startModification()).endModification();
     }
 
-    /**
-     * Determines whether <code>type</code> is a generated type.
-     * <p>
-     * Most likely, generated types have one or more calculated (or custom) property. 
-     * But there are also edge-cases. For example, in tests like SerialisationTestResource when a generated type simply has a modified name.
-     * 
-     * @param type
-     * @return
-     */
+    /// Determines whether `type` is a generated type.
+    ///
     public static boolean isGenerated(final Class<?> type) {
         return type.getName().contains(DynamicTypeNamingService.APPENDIX);
-    }
-
-    /**
-     * Returns an original type for the specified one (the type from which {@code type} was generated).
-     * The expectation is that all generated types get cached before they are used.
-     * <p> 
-     * If {@code type} is not a generated one - simply returns that type back.
-     *
-     * @param type
-     * @return
-     */
-    @SuppressWarnings("unchecked")
-    public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
-        final var t2 = CACHE.get(type.getName());
-        if (t2 != null) {
-            return (Class<T>) t2._2;
-        } else {
-            return (Class<T>) type;
-        }
-    }
-
-    /**
-     * Determines the original type by using static method with name {@code GET_ORIG_TYPE_METHOD_NAME}, which is expected to be present in all generated types.
-     *
-     * @param <T>
-     * @param type
-     * @return
-     */
-    @SuppressWarnings("unchecked")
-    private static <T extends AbstractEntity<?>> Class<T> determineOriginalType(final Class<?> type) {
-        try {
-            final Method getOrigType = type.getMethod(GET_ORIG_TYPE_METHOD_NAME);
-            return (Class<T>) getOrigType.invoke(null);
-        } catch (final Exception ex) {
-            throw new DynamicEntityClassLoaderException("Could not determine the original type for generated type [%s]".formatted(type.getSimpleName()), ex);
-        }
     }
 
 }
