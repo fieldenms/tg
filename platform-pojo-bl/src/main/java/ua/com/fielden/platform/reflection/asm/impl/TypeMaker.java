@@ -3,7 +3,8 @@ package ua.com.fielden.platform.reflection.asm.impl;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.stream.Collectors.toCollection;
 import static ua.com.fielden.platform.cypher.Checksum.sha256;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getCachedClass;
+import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
+import static ua.com.fielden.platform.reflection.ClassesRetriever.maybeLoadClassWith;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
@@ -110,7 +111,7 @@ public class TypeMaker<T> {
     private static final String CONSTRUCTOR_FIELD_PREFIX = "constructorInterceptor$";
     private static final String COLLECTIONAL_SETTER_FIELD_PREFIX = "collectionalSetterInterceptor$";
 
-    private final DynamicEntityClassLoader cl;
+    private final ClassLoader cl;
     private final Class<T> origType;
     private DynamicType.Builder<T> builder;
     private String modifiedName;
@@ -133,7 +134,9 @@ public class TypeMaker<T> {
      */
     private final Map<String, T2<NewProperty<?>, Type>> addedProperties = new LinkedHashMap<>();
 
-    public TypeMaker(final DynamicEntityClassLoader loader, final Class<T> origType) {
+    protected TypeMaker(final ClassLoader loader, final Class<T> origType) {
+        requireNotNullArgument(loader, "loader");
+        requireNotNullArgument(origType, "origType");
         this.cl = loader;
         if (skipAdaptation(origType.getName())) {
             throw new TypeMakerException(ERR_JAVA_SYSTEM_CLASS_SHOULD_NOT_BE_ENHANCED.formatted(origType.getName()));
@@ -495,32 +498,29 @@ public class TypeMaker<T> {
         addedProperties.values().forEach(propAndType -> addSetter(propAndType._1.getName(), propAndType._2, propAndType._1.isCollectional(), modifiedName));
 
         // it is possible that this transformation already exists, and so we should simply return an existing class
-        final var maybeClass = DynamicEntityClassLoader.getCachedClass(modifiedName);
+        final var maybeClass = maybeLoadClassWith(modifiedName, cl);
         if (maybeClass.isPresent()) {
             return (Class<? extends T>) maybeClass.get();
         }
-        else {
-            try {
-                // provide a TypePool that uses the class loader of the original type
-                // if origType is a dynamic one, then this will be DynamicEntityClassLoader, which will be able to locate origType
-                return builder.make(TypePool.ClassLoading.of(origType.getClassLoader()))
-                        // provide DynamicEntityClassLoader to be injected with the new dynamic type
-                        // this allows us to use a single class loader for all dynamically created types,
-                        // instead of making ByteBuddy create a separate class loader for each
-                        .load(cl)
-                        .getLoaded();
-            } catch (final Exception ex) {
-                // even in case of an exception, let's try to locate the class with name modifiedName again just in case it was already created concurrently
-                final var maybeClassAgain = DynamicEntityClassLoader.getCachedClass(modifiedName);
-                if (maybeClassAgain.isPresent()) {
-                    logger.warn(WRN_UNSUCCESSFUL_GENERATION_BUT_ALREADY_PRESENT.formatted(modifiedName), ex);
-                    return (Class<? extends T>) maybeClassAgain.get();
-                }
-                else {
-                    throw ex;
-                }
+
+        final Class<? extends T> loadedType;
+        try {
+            loadedType = builder.make(TypePool.ClassLoading.of(origType.getClassLoader()))
+                    .load(cl)
+                    .getLoaded();
+        } catch (final Exception ex) {
+            // even in case of an exception, let's try to locate the class with name modifiedName again just in case it was already created concurrently
+            final var maybeClassAgain = maybeLoadClassWith(modifiedName, cl);
+            if (maybeClassAgain.isPresent()) {
+                logger.warn(WRN_UNSUCCESSFUL_GENERATION_BUT_ALREADY_PRESENT.formatted(modifiedName), ex);
+                return (Class<? extends T>) maybeClassAgain.get();
+            }
+            else {
+                throw ex;
             }
         }
+
+        return loadedType;
     }
 
     public static class ConstructorInterceptor {
