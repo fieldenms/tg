@@ -1,5 +1,8 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
+import jakarta.annotation.Nullable;
+import net.bytebuddy.dynamic.loading.ByteArrayClassLoader;
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.Generated;
 import ua.com.fielden.platform.reflection.asm.exceptions.DynamicEntityClassLoaderException;
@@ -7,6 +10,7 @@ import ua.com.fielden.platform.reflection.asm.exceptions.DynamicEntityClassLoade
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 
 import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.GET_ORIG_TYPE_METHOD_NAME;
 
@@ -79,6 +83,15 @@ public class DynamicTypeUtils {
         } catch (final NotGeneratedTypeException _) {
             return (Class<T>) type;
         }
+    }
+
+    /// Creates a new class loader with an optional parent loader.
+    ///
+    /// The created class loader will be an unsealed instance of [InjectionClassLoader], which allows ByteBuddy to inject
+    /// classes into it directly, without having to create a separate child loader.
+    ///
+    public static InjectionClassLoader newInjectionClassLoader(final @Nullable ClassLoader parent) {
+        return new ByteArrayClassLoader(parent, false, Map.of());
     }
 
     /// The original types of generated types.

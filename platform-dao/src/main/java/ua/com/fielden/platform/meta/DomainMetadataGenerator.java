@@ -24,6 +24,7 @@ import ua.com.fielden.platform.meta.PropertyMetadataKeys.KAuditProperty;
 import ua.com.fielden.platform.meta.PropertyMetadataUtils.SubPropertyNaming;
 import ua.com.fielden.platform.meta.exceptions.DomainMetadataGenerationException;
 import ua.com.fielden.platform.persistence.types.HibernateTypeMappings;
+import ua.com.fielden.platform.reflection.ClassesRetriever;
 import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
 
 import java.lang.reflect.Field;
@@ -765,7 +766,7 @@ final class DomainMetadataGenerator {
     {
         try {
             if (isNotEmpty(atCalculated.value())) {
-                return createExpressionText2ModelConverter(entityType, atCalculated).convert().getModel();
+                return createExpressionText2ModelConverter(entityType, prop, atCalculated).convert().getModel();
             } else {
                 final Field exprField = getFieldByName(entityType, prop.getName() + "_");
                 exprField.setAccessible(true);
@@ -777,21 +778,21 @@ final class DomainMetadataGenerator {
     }
 
     private static ExpressionText2ModelConverter createExpressionText2ModelConverter
-            (final Class<? extends AbstractEntity<?>> entityType, final Calculated atCalculated)
+            (final Class<? extends AbstractEntity<?>> entityType, final Field prop, final Calculated atCalculated)
     {
         if (isContextual(atCalculated)) {
-            return new ExpressionText2ModelConverter(getRootType(atCalculated), atCalculated.contextPath(), atCalculated.value());
+            return new ExpressionText2ModelConverter(getRootType(prop, atCalculated), atCalculated.contextPath(), atCalculated.value());
         } else {
             return new ExpressionText2ModelConverter(entityType, atCalculated.value());
         }
     }
 
-    private static Class<? extends AbstractEntity<?>> getRootType(final Calculated atCalculated) {
-        try {
-            return (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.loadType(atCalculated.rootTypeName());
-        } catch(final Exception ex) {
-            throw new DomainMetadataGenerationException(ERR_COULD_NOT_LOAD_TYPE.formatted(atCalculated.rootTypeName()), ex);
-        }
+    /// Resolves the root type of contextual calculated property `prop` by the class loader of its declaring type,
+    /// which must also have defined the root type being resolved.
+    ///
+    private static Class<? extends AbstractEntity<?>> getRootType(final Field prop, final Calculated atCalculated) {
+        return ClassesRetriever.<AbstractEntity<?>>maybeLoadClassWith(atCalculated.rootTypeName(), prop.getDeclaringClass().getClassLoader())
+                .orElseThrow(() -> new DomainMetadataGenerationException(ERR_COULD_NOT_LOAD_TYPE.formatted(atCalculated.rootTypeName())));
     }
 
     //:::::::::::::::::::::::::::::::::::

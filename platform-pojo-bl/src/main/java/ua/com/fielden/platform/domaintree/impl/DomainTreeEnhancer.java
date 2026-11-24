@@ -40,7 +40,8 @@ import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.reflection.Finder.findFieldByNameOptionally;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.determineClass;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.determinePropertyType;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.*;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.isGenerated;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.modifiedClass;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.generateTypeName;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
@@ -246,9 +247,10 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
     }
 
     @Override
-    public void apply() {
+    public void apply(final Optional<ClassLoader> classLoader) {
         //////////// Performs migration [calculatedProperties => originalAndEnhancedRootTypes] ////////////
-        final Map<Class<?>, Class<?>> freshOriginalAndEnhancedRootTypes = EnhancedTypeGenerator.generateHierarchy(originalAndEnhancedRootTypes.keySet(), calculatedProperties, customProperties);
+        final Map<Class<?>, Class<?>> freshOriginalAndEnhancedRootTypes = EnhancedTypeGenerator.generateHierarchy(
+                originalAndEnhancedRootTypes.keySet(), calculatedProperties, customProperties, classLoader);
         originalAndEnhancedRootTypes.clear();
         originalAndEnhancedRootTypes.putAll(freshOriginalAndEnhancedRootTypes);
     }
@@ -649,13 +651,14 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
         static Map<Class<?>, Class<?>> generateHierarchy(
                 final Set<Class<?>> rootTypes,
                 final Map<Class<?>, List<CalculatedProperty>> calculatedProperties,
-                final Map<Class<?>, List<CustomProperty>> customProperties)
+                final Map<Class<?>, List<CustomProperty>> customProperties,
+                final Optional<ClassLoader> classLoader)
         {
             final Map<String, Object> typeDiff = linkedMapOf(t2(CALCULATED_PROPERTIES, calculatedPropertiesInfo(calculatedProperties, rootTypes)),
                                                              t2(CUSTOM_PROPERTIES, customPropertiesInfo(customProperties)));
             return rootTypes.stream().collect(toMap(Function.identity(), root -> {
                 final var props = concatList(calculatedProperties.getOrDefault(root, List.of()), customProperties.getOrDefault(root, List.of()));
-                return props.isEmpty() ? root : generate(enhancement(root, generateTypeName(root, typeDiff), props));
+                return props.isEmpty() ? root : generate(enhancement(root, generateTypeName(root, typeDiff), props), classLoader);
             }));
         }
 
@@ -796,22 +799,20 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
             }
         }
 
-        /// Generates the type described by `enhancement`, after the types of its retyped properties.
-        /// If a type with the name of `enhancement` has already been generated, it is returned, and nothing is generated.
+        /// Generates the type described by `enhancement`, after the types of its retyped properties, all of which are defined by `classLoader` ([DynamicEntityClassLoader] if empty).
+        /// If that class loader has already defined a type with the name of `enhancement`, it is returned, and nothing is generated.
         ///
-        private static Class<?> generate(final TypeEnhancement enhancement) {
-            final Optional<Class<?>> cachedType = getCachedClass(enhancement.name());
-            if (cachedType.isPresent()) {
-                return cachedType.get();
-            }
-
-            final var genPropTypes = enhancement.retypedProperties().mapValues(EnhancedTypeGenerator::generate);
+        private static Class<?> generate(final TypeEnhancement enhancement, final Optional<ClassLoader> classLoader) {
             try {
-                final var retypedProperties = genPropTypes
-                        .map(propAndType -> retypedProperty(enhancement.type(), propAndType._1, propAndType._2))
-                        .toJavaSet();
-                return modifiedClass(enhancement.name(), enhancement.type(),
-                                     typeMaker -> typeMaker.addProperties(enhancement.addedProperties()).modifyProperties(retypedProperties));
+                return modifiedClass(enhancement.name(), enhancement.type(), classLoader, typeMaker -> {
+                    final var retypedProperties = enhancement.retypedProperties()
+                            .mapValues(propEnhancement -> generate(propEnhancement, classLoader))
+                            .map(propAndType -> retypedProperty(enhancement.type(), propAndType._1, propAndType._2))
+                            .toJavaSet();
+                    return typeMaker
+                            .addProperties(enhancement.addedProperties())
+                            .modifyProperties(retypedProperties);
+                });
             } catch (final Exception ex) {
                 final var typeGenEx = new DomainTreeException(ERR_TYPE_COULD_NOT_BE_GENERATED.formatted(enhancement.type().getSimpleName()), ex);
                 LOGGER.error(typeGenEx);

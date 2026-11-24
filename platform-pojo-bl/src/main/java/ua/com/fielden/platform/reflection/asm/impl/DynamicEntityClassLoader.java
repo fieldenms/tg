@@ -3,6 +3,7 @@ package ua.com.fielden.platform.reflection.asm.impl;
 import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.reflection.ClassesRetriever;
 
 import java.util.Map;
 import java.util.Optional;
@@ -100,12 +101,28 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     }
 
     /// Initiates modification of the given type, which can be either a dynamic or a static type (created manually by a developer).
+    /// The resulting type will be loaded with [DynamicEntityClassLoader].
     ///
     public static <T> TypeMaker<T> startModification(final Class<T> origType) {
-        return new TypeMaker<T>(instance, origType).startModification();
+        return startModification(origType, Optional.of(instance));
     }
 
-    /// Produces a modified type whose fully qualified-name is `typeName`, unless one already exists.
+    /// Initiates modification of the given type, which can be either a dynamic or a static type (created manually by a developer).
+    /// The resulting type will be loaded with the specified class loader.
+    ///
+    public static <T> TypeMaker<T> startModification(final Class<T> origType, final Optional<ClassLoader> classLoader) {
+        return new TypeMaker<>(classLoader.orElse(instance), origType).startModification();
+    }
+
+    /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with [DynamicEntityClassLoader].
+    /// This method is equivalent to [#modifiedClass(String, Class, Optional, Function)] with [DynamicEntityClassLoader] as the class loader.
+    ///
+    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
+        return modifiedClass(typeName, origType, Optional.of(instance), modifyType);
+    }
+
+    /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with `classLoader`.
+    /// If the named type has already been loaded by `classLoader`, it is returned.
     ///
     /// The modified type is generated from `origType` using function `modifyType`.
     ///
@@ -117,23 +134,24 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     /// The function need not call [TypeMaker#startModification()] and [TypeMaker#modifyTypeName] as this method will do so using `typeName`.
     ///
     @SuppressWarnings({ "unchecked" })
-    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
-        return (Class<T>) getCachedClass(typeName).orElseGet(() -> modifyType.apply(new TypeMaker<T>(instance, origType).startModification().modifyTypeName(typeName)).endModification());
+    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Optional<ClassLoader> classLoader, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
+        final var cl = classLoader.orElse(instance);
+        return (Class<? extends T>) ClassesRetriever.maybeLoadClassWith(typeName, cl)
+                .orElseGet(() -> (Class<Object>) modifyType.apply(new TypeMaker<>(cl, origType).startModification().modifyTypeName(typeName)).endModification());
     }
 
-    /// Produces a modified type whose fully qualified-name is `typeName`, unless one already exists.
-    ///
-    /// The modified type is generated from `origType` using function `modifyType`.
+    /// Produces a modified type based on `origType` using function `modifyType`.
+    /// The modified type is assigned a unique name.
     ///
     /// Typical usage:
     /// ```
-    /// modifiedClass(newTypeName, Entity.class, typeMaker -> typeMaker.addProperties(...).modifyProperties(...).addClassAnnotations(...))
+    /// modifiedClass(Entity.class, typeMaker -> typeMaker.addProperties(...).modifyProperties(...).addClassAnnotations(...))
     /// ```
     ///
     /// The function need not call [TypeMaker#startModification()] as this method will do so.
     ///
     public static <T> Class<? extends T> modifiedClass(final Class<T> origType, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
-        return modifyType.apply(new TypeMaker<T>(instance, origType).startModification()).endModification();
+        return modifyType.apply(new TypeMaker<>(instance, origType).startModification()).endModification();
     }
 
     /// Determines whether `type` is a generated type.

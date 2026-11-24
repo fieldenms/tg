@@ -1,20 +1,9 @@
 package ua.com.fielden.platform.domaintree.impl;
 
-import static org.apache.logging.log4j.LogManager.getLogger;
-
-import java.util.*;
-import java.util.Map.Entry;
-
 import org.apache.logging.log4j.Logger;
-
-import ua.com.fielden.platform.domaintree.Function;
-import ua.com.fielden.platform.domaintree.ICalculatedProperty;
+import ua.com.fielden.platform.domaintree.*;
 import ua.com.fielden.platform.domaintree.ICalculatedProperty.CalculatedPropertyAttribute;
-import ua.com.fielden.platform.domaintree.IDomainTreeEnhancer;
-import ua.com.fielden.platform.domaintree.IDomainTreeManager;
 import ua.com.fielden.platform.domaintree.IDomainTreeManager.IDomainTreeManagerAndEnhancer;
-import ua.com.fielden.platform.domaintree.IDomainTreeRepresentation;
-import ua.com.fielden.platform.domaintree.IUsageManager;
 import ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeManager.ITickManagerWithMutability;
 import ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeManager.ITickRepresentationWithMutability;
 import ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeManager.TickManager;
@@ -24,6 +13,11 @@ import ua.com.fielden.platform.reflection.PropertyTypeDeterminator;
 import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
 import ua.com.fielden.platform.utils.EntityUtils;
 import ua.com.fielden.platform.utils.Pair;
+
+import java.util.*;
+import java.util.Map.Entry;
+
+import static org.apache.logging.log4j.LogManager.getLogger;
 
 /**
  * Domain tree manager with "power" of managing domain with calculated properties. The calculated properties can be managed exactly as simple properties.<br>
@@ -135,7 +129,7 @@ public abstract class AbstractDomainTreeManagerAndEnhancer implements IDomainTre
         }
 
         @Override
-        public void apply() {
+        public void apply(final Optional<ClassLoader> classLoader) {
             final Map<Class<?>, List<CalculatedProperty>> oldCalculatedProperties = DomainTreeEnhancer.extractAll(baseEnhancer(), false);
             final Map<Class<?>, List<CalculatedProperty>> newCalculatedProperties = new HashMap<>(baseEnhancer().calculatedProperties());
 
@@ -157,7 +151,7 @@ public abstract class AbstractDomainTreeManagerAndEnhancer implements IDomainTre
             final Set<Pair<Class<?>, String>> removed = subtract(union(was, is), is);
             beforeApplyPopulation(retainedAndSignificantlyChanged, removed);
 
-            baseEnhancer().apply();
+            baseEnhancer().apply(classLoader);
 
             // add new calc properties to included properties list
             final Set<Pair<Class<?>, String>> neew = subtract(union(was, is), was);
