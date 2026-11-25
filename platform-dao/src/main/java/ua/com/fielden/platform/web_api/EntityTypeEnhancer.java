@@ -58,6 +58,7 @@ import static ua.com.fielden.platform.eql.retrieval.EqlQueryTransformer.Stage.st
 import static ua.com.fielden.platform.error.Result.failuref;
 import static ua.com.fielden.platform.error.Result.successful;
 import static ua.com.fielden.platform.reflection.Finder.streamProperties;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeUtils.newInjectionClassLoader;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.web_api.FieldVisibility.visibilityPredicate;
 import static ua.com.fielden.platform.web_api.validators.EnhancedEntityTypeBaseTypeValidator.ERR_NO_SUCH_BASE_TYPE;
@@ -362,13 +363,14 @@ public class EntityTypeEnhancer extends WithTransaction implements IEntityTypeEn
         if (properties.isEmpty()) {
             return new EnhancedEntityType(name, baseType, ImmutableMap.of(), baseType);
         }
+        final var classLoader = newInjectionClassLoader(baseType.getClassLoader());
         final var enhancer = new DomainTreeEnhancer(entityFactory, Set.of(baseType));
         for (final var prop : orderByReferences(properties)) {
             final var expr = properties.get(prop);
             try {
                 enhancer.addCalculatedProperty(baseType, "", prop, expr, prop, expr, NO_ATTR, null, null, null);
                 // Apply must be called after adding each property so that it is visible to subsequent additions.
-                enhancer.apply();
+                enhancer.apply(Optional.of(classLoader));
             } catch (final RuntimeException ex) {
                 throw new WebApiException(ERR_PROPERTY_CANNOT_BE_ADDED.formatted(prop), ex);
             }
