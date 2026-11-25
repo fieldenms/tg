@@ -34,6 +34,8 @@ import ua.com.fielden.platform.web_api.IWebApi.Enhancement;
 import ua.com.fielden.platform.web_api.IWebApi.PropertyDefinition;
 import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
+import java.lang.ref.Reference;
+import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Supplier;
@@ -961,6 +963,25 @@ public class WebApiEnhancedEntityTypeTest extends AbstractDaoTestCase {
     }
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+    // : Unloading of enhanced entity types
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+    @Test
+    public void the_Java_types_of_replaced_and_removed_enhanced_entity_types_are_unloaded() {
+        // The Java types are referenced only weakly, so that this test does not keep them loaded.
+        final var replacedType = new WeakReference<>(enhance("MyVehicle", "TgVehicle", props("myNumber", "2 * 3")).entityType().type());
+        assertThat(errors(execute("{myVehicle {key myNumber}}"))).isEmpty();
+        final var currentType = new WeakReference<>(enhance("MyVehicle", null, props("otherNumber", "4")).entityType().type());
+        assertThat(errors(execute("{myVehicle {key myNumber otherNumber}}"))).isEmpty();
+
+        assertThat(collectGarbageUntilCleared(replacedType)).as("The replaced Java type is unloaded.").isTrue();
+        assertThat(currentType.get()).as("The current Java type stays loaded.").isNotNull();
+
+        webApi.removeEnhancedEntityType("MyVehicle");
+        assertThat(collectGarbageUntilCleared(currentType)).as("The removed Java type is unloaded.").isTrue();
+    }
+
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     // : Utilities
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
@@ -1132,6 +1153,15 @@ public class WebApiEnhancedEntityTypeTest extends AbstractDaoTestCase {
 
     private static List<String> propertyNames(final Map<String, Object> entityType) {
         return ((List<Map<String, Object>>) entityType.get("properties")).stream().map(property -> (String) property.get("name")).toList();
+    }
+
+    /// Runs garbage collection until `reference` is cleared, at most a fixed number of times, and returns whether it was cleared.
+    ///
+    private static boolean collectGarbageUntilCleared(final Reference<?> reference) {
+        for (int i = 0; i < 10 && !reference.refersTo(null); i++) {
+            System.gc();
+        }
+        return reference.refersTo(null);
     }
 
     private <T> T getAs(final String username, final Supplier<T> supplier) {
