@@ -2,6 +2,8 @@ package ua.com.fielden.platform.reflection;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.google.common.util.concurrent.ExecutionError;
+import com.google.common.util.concurrent.UncheckedExecutionException;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.AbstractEntity;
@@ -26,13 +28,8 @@ import static ua.com.fielden.platform.utils.EntityUtils.*;
 public class EntityMetadata {
     private static final Logger LOGGER = getLogger(EntityMetadata.class);
 
-    private static final Cache<Class<? extends AbstractEntity<?>>, Cache<String, Boolean>> CACHE_IS_ENTITY_EXISTS_APPLICABLE = CacheBuilder.newBuilder().initialCapacity(1000).concurrencyLevel(50).build();
-    private static final Cache<Class<? extends AbstractEntity<?>>, Class<? extends Comparable<?>>> CACHE_KEY_TYPE = CacheBuilder.newBuilder().initialCapacity(1000).concurrencyLevel(50).build();
-    private static final Cache<Class<? extends AbstractEntity<?>>, Cache<String, Class<?>>> CACHE_PROP_TYPE = CacheBuilder.newBuilder().initialCapacity(1000).concurrencyLevel(50).build();
-
     public static final String MSG_ENTITY_METADATA_BUILT = "Entity metadata built: entities [%s], properties [%s].";
     public static final String ERR_KEY_TYPE_IS_MISSING = "Entity [%s] is not fully defined -- key type is missing.";
-    public static final String ERR_TRYING_DETERMINE_KEY_TYPE = "Exception while trying determine key type for entity [%s].";
     public static final String ERR_DETERMINING_PROPERTY_TYPE = "Could not determine type for property [%s] of entity [%s].";
     public static final String ERR_ENTITY_EXISTS_VALIDATION_APPLICABILITY = "Could not determine applicability of EntityExists validation for property [%s] of entity [%s].";
 
@@ -59,47 +56,60 @@ public class EntityMetadata {
     /// Determines the type of property KEY.
     ///
     public static Class<? extends Comparable<?>> keyTypeInfo(final Class<? extends AbstractEntity<?>> entityType) {
-        try {
-            return CACHE_KEY_TYPE.get(entityType, () -> {
-                final Class<? extends Comparable<?>> keyType = AnnotationReflector.getKeyType(entityType);
-                if (keyType == null) {
-                    throw new EntityDefinitionException(ERR_KEY_TYPE_IS_MISSING.formatted(entityType.getName()));
-                }
-                return keyType;
-            });
-        } catch (final ExecutionException ex) {
-            throw new EntityDefinitionException(ERR_TRYING_DETERMINE_KEY_TYPE.formatted(entityType.getName()), ex.getCause());
-        }
+        return CLASS_KEY_TYPE.get(entityType);
     }
+
+    private static final ClassValue<Class<? extends Comparable<?>>> CLASS_KEY_TYPE = new ClassValue<>() {
+        @Override
+        protected Class<? extends Comparable<?>> computeValue(final Class<?> type) {
+            final var keyType = AnnotationReflector.getKeyType(type);
+            if (keyType == null) {
+                throw new EntityDefinitionException(ERR_KEY_TYPE_IS_MISSING.formatted(type.getName()));
+            }
+            return keyType;
+        }
+    };
 
     /// Determines property type.
     ///
     public static Class<?> determinePropType(final Class<? extends AbstractEntity<?>> entityType, final Field field) {
        try {
-           return CACHE_PROP_TYPE
-                   .get(entityType, () -> CacheBuilder.newBuilder().initialCapacity(10).concurrencyLevel(50).build())
+           return CLASS_PROP_TYPE_CACHE.get(entityType)
                    .get(field.getName(), () -> KEY.equals(field.getName()) ? keyTypeInfo(entityType) : stripIfNeeded(field.getType()));
-        } catch (final ExecutionException ex) {
+        } catch (final ExecutionException | UncheckedExecutionException | ExecutionError ex) {
             throw new ReflectionException(ERR_DETERMINING_PROPERTY_TYPE.formatted(field.getName(), entityType.getName()), ex.getCause());
         }
     }
+
+    private static final ClassValue<Cache<String, Class<?>>> CLASS_PROP_TYPE_CACHE = new ClassValue<>() {
+        @Override
+        protected Cache<String, Class<?>> computeValue(final Class<?> type) {
+            return CacheBuilder.newBuilder().initialCapacity(10).concurrencyLevel(50).build();
+        }
+    };
 
     /// Determines whether entity exists validation is applicable for the provided type and property.
     ///
     public static boolean isEntityExistsValidationApplicable(final Class<? extends AbstractEntity<?>> entityType, final Field prop) {
         try {
-            return CACHE_IS_ENTITY_EXISTS_APPLICABLE
-                    .get(entityType, () -> CacheBuilder.newBuilder().initialCapacity(10).concurrencyLevel(50).build())
+            return CLASS_ENTITY_EXISTS_APPLICABLE_CACHE.get(entityType)
                     .get(prop.getName(), () -> {
                         final Class<?> propType = determinePropType(entityType, prop);
-                        final SkipEntityExistsValidation seevAnnotation = getAnnotation(prop, SkipEntityExistsValidation.class);
+                        final var seevAnnotation = getAnnotation(prop, SkipEntityExistsValidation.class);
                         final boolean doNotSkipEntityExistsValidation = seevAnnotation == null || seevAnnotation.skipActiveOnly() || seevAnnotation.skipNew();
                         return doNotSkipEntityExistsValidation && (isPersistentEntityType(propType) || isPropertyDescriptor(propType) || isSupportsEntityExistsValidation(propType) || isUnionEntityType(propType));
                     });
-         } catch (final ExecutionException ex) {
-             throw new ReflectionException(ERR_ENTITY_EXISTS_VALIDATION_APPLICABILITY.formatted(prop.getName(), entityType.getName()), ex.getCause());
-         }
+        } catch (final ExecutionException | UncheckedExecutionException | ExecutionError ex) {
+            throw new ReflectionException(ERR_ENTITY_EXISTS_VALIDATION_APPLICABILITY.formatted(prop.getName(), entityType.getName()), ex.getCause());
+        }
     }
+
+    private static final ClassValue<Cache<String, Boolean>> CLASS_ENTITY_EXISTS_APPLICABLE_CACHE = new ClassValue<>() {
+        @Override
+        protected Cache<String, Boolean> computeValue(final Class<?> type) {
+            return CacheBuilder.newBuilder().initialCapacity(10).concurrencyLevel(50).build();
+        }
+    };
 
     private static boolean isSupportsEntityExistsValidation(final Class<?> propType) {
         return getAnnotation(propType, SupportsEntityExistsValidation.class) != null;

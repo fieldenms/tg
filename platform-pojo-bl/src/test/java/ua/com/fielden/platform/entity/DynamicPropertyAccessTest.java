@@ -12,7 +12,9 @@ import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.NoAuthorisation;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.test_entities.*;
+import ua.com.fielden.platform.utils.MiscUtilities;
 
+import java.util.Map;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,15 +22,9 @@ import static org.junit.Assert.*;
 
 public class DynamicPropertyAccessTest {
 
-    private static final Properties props = new Properties();
-    static {
-        // Cache configuration for the dynamic property access
-        props.setProperty("dynamicPropertyAccess.caching", "enabled");
-        props.setProperty("dynamicPropertyAccess.typeCache.concurrencyLevel", "100");
-        props.setProperty("dynamicPropertyAccess.typeCache.expireAfterAccess", "12h");
-        props.setProperty("dynamicPropertyAccess.tempTypeCache.maxSize", "2048");
-        props.setProperty("dynamicPropertyAccess.tempTypeCache.expireAfterWrite", "10m");
-    }
+    private static final Properties props = MiscUtilities.mkProperties(Map.of(
+            "dynamicPropertyAccess.caching", "enabled"
+    ));
 
     private static final Injector injector = new ApplicationInjectorFactory(Workflows.development)
             .add(new CommonEntityTestIocModuleWithPropertyFactory(props))
