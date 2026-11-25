@@ -8,6 +8,7 @@ import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.entity.annotation.*;
 import ua.com.fielden.platform.entity.annotation.Observable;
 import ua.com.fielden.platform.entity.annotation.factory.BeforeChangeAnnotation;
+import ua.com.fielden.platform.entity.annotation.factory.EntityExistsAnnotation;
 import ua.com.fielden.platform.entity.annotation.factory.HandlerAnnotation;
 import ua.com.fielden.platform.entity.annotation.mutator.BeforeChange;
 import ua.com.fielden.platform.entity.annotation.mutator.Handler;
@@ -58,7 +59,6 @@ import static ua.com.fielden.platform.entity.validation.custom.DefaultEntityVali
 import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.error.Result.successful;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.isAnnotationPresentForClass;
-import static ua.com.fielden.platform.reflection.EntityMetadata.entityExistsAnnotation;
 import static ua.com.fielden.platform.reflection.EntityMetadata.isEntityExistsValidationApplicable;
 import static ua.com.fielden.platform.reflection.Finder.isKeyOrKeyMember;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.isNumeric;
@@ -935,9 +935,7 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
     }
 
     private Optional<Annotation> makeEntityExistsAnnotationIfApplicable(final Field propField, final Class<?> propType) {
-        return isEntityExistsValidationApplicable(getType(), propField)
-            ? of(entityExistsAnnotation(getType(), propField.getName(), (Class<? extends AbstractEntity<?>>) propType))
-            : empty();
+        return isEntityExistsValidationApplicable(getType(), propField) ? of(EntityExistsAnnotation.newInstance()) : empty();
     }
 
     /**
