@@ -157,6 +157,12 @@ const template = html`
             z-index: 0; /* required to create separate stacking context for insertion point content, that should be lower than toolbar to make its dropdowns visible */
         }
 
+        /* The content slotted into this insertion point (e.g., the EGI of the centre) takes its whole width, and handles narrower widths itself (e.g., the grid of the EGI gets a horizontal scrollbar). */
+        ::slotted([slot="content"]) {
+            @apply --layout-flex-auto;
+            min-width: 0;
+        }
+
         #resizer {
             position: absolute;
             bottom: 0;
@@ -176,7 +182,7 @@ const template = html`
         }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning tg-entity-centre-styles paper-material-styles"></style>
-    <div id="titleBar" draggable$="[[_titleBarDraggable]]" class="title-bar layout horizontal justified center" hidden$="[[!_hasTitleBar(shortDesc, alternativeView)]]" on-track="moveComponent" tooltip-text$="[[_calcTitleTooltip(longDesc, saveAsName, saveAsDesc)]]">
+    <div id="titleBar" draggable$="[[_titleBarDraggable]]" class="title-bar layout horizontal justified center" style$="[[titleBarStyle]]" hidden$="[[!_hasTitleBar(shortDesc, alternativeView)]]" on-track="moveComponent" tooltip-text$="[[_calcTitleTooltip(longDesc, saveAsName, saveAsDesc)]]">
         <span class="title-text truncate">[[_calcTitle(shortDesc, saveAsName)]]</span>
         <div class="layout horizontal centre">
             <paper-icon-button class="title-bar-button" icon="[[_detachButtonIcon(detachedView)]]" on-tap="_toggleDetach" tooltip-text$="[[_detachTooltip(detachedView)]]"></paper-icon-button>
@@ -192,6 +198,7 @@ const template = html`
             </tg-responsive-toolbar>
             <div id="loadableContent" class="flex layout horizontal relative">
                 <tg-element-loader id="elementLoader"></tg-element-loader>
+                <slot id="contentSlot" name="content"></slot>
             </div>
             <div class="lock-layer" lock$="[[lock]]"></div>
         </div>
@@ -237,6 +244,18 @@ Polymer({
         },
 
         /**
+         * Indicates whether this insertion point shows content slotted into it (`slot="content"`), such as the EGI of its entity centre with a title bar,
+         * instead of loading a functional Entity Master.
+         * It is determined from the children of this insertion point, once it is ready.
+         */
+        slottedContent: {
+            type: Boolean,
+            value: false,
+            readOnly: true,
+            reflectToAttribute: true
+        },
+
+        /**
          * Indicates whether this insertion point should be resizable or not.
          */
         withoutResizing: {
@@ -267,9 +286,18 @@ Polymer({
         /**
          * Uppercased tag name for functional Entity Master [to be] loaded inside this insertion point.
          * This information is early generated and can be accessed before the actual functional Entity Master was loaded into <tg-element-loader>.
+         *
+         * It identifies this insertion point in the local storage keys of its custom settings and in the persisted order of insertion points (see `tg-entity-centre`).
+         * An insertion point with slotted content (see `slottedContent`) has no functional Entity Master, and is identified by its `id` instead.
+         * The `id` is the default value, so that it is available as soon as this element is created.
          */
-        functionalMasterTagName: String,
-        
+        functionalMasterTagName: {
+            type: String,
+            value: function () {
+                return this.id;
+            }
+        },
+
         /**
          * The title for insertion point
          */
@@ -278,6 +306,10 @@ Polymer({
          * The explanation description for insertion point
          */
         longDesc: String,
+        /**
+         * The style of the title bar of this insertion point (e.g., specified with `andStyle` in Centre DSL for the EGI with a title bar).
+         */
+        titleBarStyle: String,
         /**
          * The selection criteria entity binded to this insertion point
          */
@@ -468,6 +500,8 @@ Polymer({
     },
 
     ready: function () {
+        // Content is slotted into this insertion point by its entity centre, which creates it together with its children.
+        this._setSlottedContent(!!this.querySelector(':scope > [slot="content"]'));
         this.addEventListener('tg-config-uuid-before-change', tearDownEvent); // prevent propagating of centre config UUID event to the top (tg-view-with-menu) to avoid browser URI change
         this.addEventListener('tg-config-uuid-changed', tearDownEvent); // prevent propagating of centre config UUID event to the top (tg-view-with-menu) to avoid configUuid change on parent standalone centre
         // 'iron-fit-behavior' related settings:
