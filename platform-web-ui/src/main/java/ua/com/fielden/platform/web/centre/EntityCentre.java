@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web.centre;
 
 import com.google.common.collect.ListMultimap;
 import com.google.inject.Injector;
+import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.IValueMatcherWithCentreContext;
 import ua.com.fielden.platform.basic.autocompleter.FallbackPropertyDescriptorMatcherWithCentreContext;
@@ -181,6 +182,14 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     private static final String TOP_INSERTION_POINT_DOM = "<!--@top_insertion_points-->";
     private static final String BOTTOM_INSERTION_POINT_DOM = "<!--@bottom_insertion_points-->";
     private static final String ALTERNATIVE_VIEW_INSERTION_POINT_DOM = "<!--@alternative_view_insertion_points-->";
+    // EGI title bar
+    private static final String EGI_TITLE_BAR_START = "<!--@egi_title_bar_start-->";
+    private static final String EGI_TITLE_BAR_END = "<!--@egi_title_bar_end-->";
+    private static final String EGI_SLOT = "@egiSlot";
+    /// The slot of the EGI in the entity centre (`tg-entity-centre`), which is also the slot of the insertion point that contains the EGI with a title bar.
+    private static final String EGI_SLOT_IN_CENTRE = "custom-egi";
+    /// The slot of an insertion point (`tg-entity-centre-insertion-point`) for the content placed into it, such as the EGI with a title bar.
+    private static final String INSERTION_POINT_CONTENT_SLOT = "content";
     //centre related  config properties
     private static final String CENTRE_RETRIEVE_ALL_OPTION = "@retrieveAll";
     private static final String CENTRE_SCROLL="@centreScroll";
@@ -1204,7 +1213,11 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
                 replace("@" + ALLOW_CUSTOMISED.name(), allowCustomised() ? "\nself.allowCustomised = true;" : "").
                 replace(CENTRE_SCROLL, dslDefaultConfig.isLockScrollingForInsertionPoints() ? "centre-scroll" : "").
                 replace(READY_CUSTOM_CODE, customCode.map(JsCode::toString).orElse("")).
-                replace(ATTACHED_CUSTOM_CODE, customCodeOnAttach.map(JsCode::toString).orElse(""));
+                replace(ATTACHED_CUSTOM_CODE, customCodeOnAttach.map(JsCode::toString).orElse("")).
+                // The EGI title bar goes last, so that its title and style, specified in Centre DSL, are not affected by other replacements.
+                replace(EGI_TITLE_BAR_START, dslDefaultConfig.hasEgiTitleBar() ? egiTitleBarStartTag() : "").
+                replace(EGI_SLOT, dslDefaultConfig.hasEgiTitleBar() ? INSERTION_POINT_CONTENT_SLOT : EGI_SLOT_IN_CENTRE).
+                replace(EGI_TITLE_BAR_END, dslDefaultConfig.hasEgiTitleBar() ? "</tg-entity-centre-insertion-point>" : "");
         logger.debug("Finishing...");
         final IRenderable representation = new IRenderable() {
             @Override
@@ -1214,6 +1227,20 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         };
         logger.debug("Done.");
         return representation;
+    }
+
+    /// Generates the start tag of the insertion point that contains the EGI with a title bar (see `withTitleBar` in Centre DSL).
+    ///
+    /// The title of the insertion point (`short-desc`) is the title specified with `withTitleBar(title)`.
+    /// For `withTitleBar()`, it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
+    /// The style specified with `andStyle` is the style of the title bar (`title-bar-style`).
+    ///
+    /// The title and style are escaped as HTML attribute values.
+    ///
+    private String egiTitleBarStartTag() {
+        final String title = dslDefaultConfig.getEgiTitle().map(StringEscapeUtils::escapeHtml4).orElse("[[menuItemTitle]]");
+        final String style = dslDefaultConfig.getEgiTitleBarStyle().map(StringEscapeUtils::escapeHtml4).map(" title-bar-style=\"%s\""::formatted).orElse("");
+        return "<tg-entity-centre-insertion-point id=\"egiInsertionPoint\" slot=\"%s\" short-desc=\"%s\"%s>".formatted(EGI_SLOT_IN_CENTRE, title, style);
     }
 
    /// Generates DOM for alternative view actions. Also updates action's order, import path and action object.
