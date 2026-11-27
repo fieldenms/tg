@@ -431,7 +431,7 @@ Polymer({
         this._updateLeftSplitter = this._updateLeftSplitter.bind(this);
         this._updateRightSplitter = this._updateRightSplitter.bind(this);
         this._allViews = [this.$.selectionView, 
-            this.$.customEgiSlot.assignedNodes({ flatten: true })[0], 
+            this._egi(),
             ...this.$.alternativeViewSlot.assignedNodes({ flatten: true })];
         this._confirm = this.confirm.bind(this);
 
@@ -460,6 +460,18 @@ Polymer({
 
         // Restore insertion point order.
         this._restoreInsertionPointOrder();
+    },
+
+    /**
+     * Returns the EGI of this centre.
+     * It is slotted into `custom-egi` either directly or, if it has a title bar (see `withTitleBar` in Centre DSL), as the content of an insertion point slotted there.
+     * The insertion point is recognised by its tag name, because it may not be ready yet when this centre is (see `slottedContent` of the insertion point).
+     */
+    _egi: function () {
+        const egiOrInsertionPoint = this.$.customEgiSlot.assignedNodes({ flatten: true })[0];
+        return egiOrInsertionPoint.localName === 'tg-entity-centre-insertion-point'
+            ? egiOrInsertionPoint.querySelector(':scope > [slot="content"]')
+            : egiOrInsertionPoint;
     },
 
     _resizeEventListener: function (e) {

@@ -334,9 +334,10 @@ const TgEntityCentreTemplateBehaviorImpl = {
 
     /**
      * Returns insertion point element for this entity centre in concrete 'location' ('left', 'top', 'bottom', 'right').
+     * Insertion points with slotted content (e.g., the EGI with a title bar, which can be moved to any location) are skipped.
      */
     _getInsertionPoint: function (location) {
-        return this._dom().$[location + 'InsertionPointContent'].assignedNodes({flatten: true})[0].querySelector('tg-entity-centre-insertion-point');
+        return this._dom().$[location + 'InsertionPointContent'].assignedNodes({flatten: true})[0].querySelector('tg-entity-centre-insertion-point:not([slotted-content])');
     },
 
     /**
