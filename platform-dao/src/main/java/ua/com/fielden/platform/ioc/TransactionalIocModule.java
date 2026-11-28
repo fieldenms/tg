@@ -22,6 +22,7 @@ import ua.com.fielden.platform.ioc.session.SessionInterceptor;
 import ua.com.fielden.platform.meta.DomainMetadataBuilder;
 import ua.com.fielden.platform.meta.IDomainMetadata;
 import ua.com.fielden.platform.minheritance.SynModelInitService;
+import ua.com.fielden.platform.persistence.HibernateServices.EntityFactoryService;
 import ua.com.fielden.platform.persistence.HibernateUtil;
 import ua.com.fielden.platform.persistence.ProxyInterceptor;
 import ua.com.fielden.platform.persistence.types.HibernateTypeMappings;
@@ -87,8 +88,10 @@ public abstract class TransactionalIocModule extends EntityIocModule {
 
     @Provides
     @Singleton
-    Configuration provideHibernateConfiguration(final HibernateMappingsGenerator generator) {
-        return new HibernateConfigurationFactory(props, generator).build();
+    Configuration provideHibernateConfiguration(final HibernateMappingsGenerator generator, final EntityFactory entityFactory) {
+        final Configuration configuration = new HibernateConfigurationFactory(props, generator).build();
+        configuration.getStandardServiceRegistryBuilder().addService(EntityFactoryService.class, new EntityFactoryService(entityFactory));
+        return configuration;
     }
 
     @Provides
