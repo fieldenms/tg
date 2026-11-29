@@ -57,7 +57,7 @@ public class PropertyDescriptorType implements UserType, IPropertyDescriptorType
             return null;
         }
 
-        return PropertyDescriptor.fromString((String) argument, factory, true).beginInitialising();
+        return PropertyDescriptor.fromString((String) argument, factory, false);
     }
 
     @Override

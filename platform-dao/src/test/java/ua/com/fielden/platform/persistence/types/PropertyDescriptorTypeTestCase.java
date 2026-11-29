@@ -49,6 +49,14 @@ public class PropertyDescriptorTypeTestCase extends AbstractDaoTestCase {
     }
 
     @Test
+    public void property_descriptor_retrieved_by_EQL_is_created_uninstrumented_even_for_instrumented_owner() {
+        final TgWorkOrder wo = co$(TgWorkOrder.class).findByKeyAndFetch(fetch(TgWorkOrder.class).with("importantProperty").with("vehicle"), "WO_001");
+        assertTrue(wo.isInstrumented());
+        assertFalse(wo.getImportantProperty().isInstrumented());
+        assertEquals(pd(entityFactory, TgWorkOrder.class, "vehicle"), wo.getImportantProperty());
+    }
+
+    @Test
     public void property_descriptor_loaded_by_Hibernate_is_created_uninstrumented() {
         final Long id = co(TgWorkOrder.class).findByKey("WO_001").getId();
 
