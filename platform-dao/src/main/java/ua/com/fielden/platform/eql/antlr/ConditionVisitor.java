@@ -231,7 +231,7 @@ final class ConditionVisitor extends AbstractEqlVisitor<ICondition1<?>> {
         if (qp == null || qp.isEmptyWithoutMnemonics()) {
             return emptyCondition();
         } else if (token.collectionQueryStart == null) {
-            return buildCondition(qp, token.prop, false, transformer.nowValue.dates);
+            return buildCondition(qp, token.prop, false, transformer.nowValue.dates, transformer.entityFactory);
         } else {
             return collectionalCritConditionOperatorModel(token.collectionQueryStart, token.prop, qp);
         }
@@ -279,7 +279,7 @@ final class ConditionVisitor extends AbstractEqlVisitor<ICondition1<?>> {
         final Boolean originalNot = qp.getNot();
         qp.setOrNull(null);
         qp.setNot(null);
-        final ConditionModel result = qp.isEmptyWithoutMnemonics() ? emptyCondition() : buildCondition(qp, propName, false, transformer.nowValue.dates);
+        final ConditionModel result = qp.isEmptyWithoutMnemonics() ? emptyCondition() : buildCondition(qp, propName, false, transformer.nowValue.dates, transformer.entityFactory);
         qp.setOrNull(originalOrNull);
         qp.setNot(originalNot);
         return result;

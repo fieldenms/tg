@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web_api;
 
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
@@ -35,6 +36,7 @@ public class WebApiMaxQueryDepthTest extends AbstractDaoTestCase {
             getInstance(IApplicationDomainProvider.class),
             getInstance(ICompanionObjectFinder.class),
             getInstance(IDates.class),
+            getInstance(EntityFactory.class),
             getInstance(IAuthorisationModel.class),
             getInstance(ISecurityTokenProvider.class));
     }

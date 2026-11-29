@@ -1,15 +1,17 @@
 package ua.com.fielden.platform.eql.meta;
 
-import com.google.inject.Guice;
 import com.google.inject.Injector;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.Type;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity.query.generation.ioc.HelperTestIocModule;
 import ua.com.fielden.platform.eql.retrieval.EqlQueryTransformer;
 import ua.com.fielden.platform.eql.retrieval.QueryNowValue;
 import ua.com.fielden.platform.eql.stage0.QueryModelToStage1Transformer;
 import ua.com.fielden.platform.eql.stage2.PropPathResolver;
+import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
+import ua.com.fielden.platform.ioc.DynamicPropertyAccessIocModule;
 import ua.com.fielden.platform.meta.DomainMetadataBuilder;
 import ua.com.fielden.platform.meta.DomainMetadataUtils;
 import ua.com.fielden.platform.meta.IDomainMetadata;
@@ -60,8 +62,11 @@ public abstract class EqlTestCase {
     protected static final Type H_BIG_DECIMAL = StandardBasicTypes.BIG_DECIMAL;
     protected static final Type H_BIG_INTEGER = StandardBasicTypes.BIG_INTEGER;
 
-    private static final Injector injector = Guice.createInjector(new HelperTestIocModule());
+    private static final Injector injector = new ApplicationInjectorFactory()
+            .add(new HelperTestIocModule(), new DynamicPropertyAccessIocModule())
+            .getInjector();
     protected static final IDates dates = injector.getInstance(IDates.class);
+    protected static final EntityFactory entityFactory = injector.getInstance(EntityFactory.class);
     protected static final IFilter filter = new SimpleUserFilter();
 
     // TODO let Guice take care of dependencies
@@ -79,7 +84,7 @@ public abstract class EqlTestCase {
         final var domainMetadataUtils = new DomainMetadataUtils(new PlatformTestDomainTypes(), DOMAIN_METADATA);
         QUERY_SOURCE_INFO_PROVIDER = new QuerySourceInfoProvider(DOMAIN_METADATA, domainMetadataUtils, new SyntheticModelProvider(null, null));
         EQL_TABLES = new EqlTables(DOMAIN_METADATA, domainMetadataUtils);
-        EQL_QUERY_TRANSFORMER = new EqlQueryTransformer(filter, dates, EQL_TABLES, QUERY_SOURCE_INFO_PROVIDER, DOMAIN_METADATA, dbVersionProvider, new PropPathResolver(QUERY_SOURCE_INFO_PROVIDER, DOMAIN_METADATA));
+        EQL_QUERY_TRANSFORMER = new EqlQueryTransformer(filter, dates, entityFactory, EQL_TABLES, QUERY_SOURCE_INFO_PROVIDER, DOMAIN_METADATA, dbVersionProvider, new PropPathResolver(QUERY_SOURCE_INFO_PROVIDER, DOMAIN_METADATA));
     }
     
     protected static final QueryModelToStage1Transformer qb() {
@@ -91,7 +96,7 @@ public abstract class EqlTestCase {
     }
 
     protected static final QueryModelToStage1Transformer qb(final IFilter filter, final Optional<String> username, final IDates dates, final Map<String, Object> paramValues) {
-        return new QueryModelToStage1Transformer(filter, username, new QueryNowValue(dates), paramValues);
+        return new QueryModelToStage1Transformer(filter, username, new QueryNowValue(dates), entityFactory, paramValues);
     }
     
     protected static final IDomainMetadata metadata() {

@@ -2,6 +2,7 @@ package ua.com.fielden.platform.eql.stage0;
 
 import jakarta.annotation.Nullable;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity.query.IRetrievalModel;
 import ua.com.fielden.platform.entity.query.model.ConditionModel;
@@ -34,6 +35,7 @@ public class QueryModelToStage1Transformer {
     public static final String ERR_SOURCE_IDS_EXHAUSTED = "Source IDs have been exhausted.";
 
     public final QueryNowValue nowValue;
+    public final EntityFactory entityFactory;
     public final IFilter filter;
     private final Optional<String> username;
     private final Map<String, Object> paramValues = new HashMap<>();
@@ -43,9 +45,10 @@ public class QueryModelToStage1Transformer {
             final IFilter filter,
             final Optional<String> username,
             final QueryNowValue nowValue,
+            final EntityFactory entityFactory,
             final Map<String, Object> paramValues)
     {
-        this(filter, username, nowValue, paramValues, 0);
+        this(filter, username, nowValue, entityFactory, paramValues, 0);
     }
 
     /// Creates a transformer that issues source IDs from `initialSourceId` upwards.
@@ -59,18 +62,20 @@ public class QueryModelToStage1Transformer {
             final IFilter filter,
             final Optional<String> username,
             final QueryNowValue nowValue,
+            final EntityFactory entityFactory,
             final Map<String, Object> paramValues,
             final int initialSourceId)
     {
         this.filter = filter;
         this.username = username;
         this.nowValue = nowValue;
+        this.entityFactory = entityFactory;
         this.paramValues.putAll(paramValues);
         this.sourceId = initialSourceId;
     }
 
     public QueryModelToStage1Transformer() {
-        this(null, Optional.empty(), null, emptyMap());
+        this(null, Optional.empty(), null, null, emptyMap());
     }
 
     /// Issues the next source ID.

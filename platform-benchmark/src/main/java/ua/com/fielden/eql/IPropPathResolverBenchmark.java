@@ -6,6 +6,7 @@ import ua.com.fielden.platform.audit.AuditingIocModule;
 import ua.com.fielden.platform.audit.AuditingMode;
 import ua.com.fielden.platform.basic.config.Workflows;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.EntityRetrievalModel;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity.query.fluent.fetch.FetchCategory;
@@ -90,6 +91,7 @@ public class IPropPathResolverBenchmark {
     /// Retained so that [#beforeInvocation()] can rebuild `gen`.
     private IFilter filter;
     private QueryNowValue nowValue;
+    private EntityFactory entityFactory;
 
     /// Retained so that [#prepare] can build a fetch model.
     private IDomainMetadata domainMetadata;
@@ -176,6 +178,7 @@ public class IPropPathResolverBenchmark {
         propPathResolver = injector.getInstance(IPropPathResolver.class);
         filter = injector.getInstance(IFilter.class);
         nowValue = new QueryNowValue(injector.getInstance(IDates.class));
+        entityFactory = injector.getInstance(EntityFactory.class);
         gen = mkGen(0);
         domainMetadata = injector.getInstance(IDomainMetadata.class);
         querySourceInfoProvider = injector.getInstance(QuerySourceInfoProvider.class);
@@ -197,7 +200,7 @@ public class IPropPathResolverBenchmark {
     }
 
     private QueryModelToStage1Transformer mkGen(final int initialSourceId) {
-        return new QueryModelToStage1Transformer(filter, Optional.empty(), nowValue, Map.of(), initialSourceId);
+        return new QueryModelToStage1Transformer(filter, Optional.empty(), nowValue, entityFactory, Map.of(), initialSourceId);
     }
 
     /// Rebuilds the generator so that a long run neither exhausts source IDs nor drifts into magnitudes that a real

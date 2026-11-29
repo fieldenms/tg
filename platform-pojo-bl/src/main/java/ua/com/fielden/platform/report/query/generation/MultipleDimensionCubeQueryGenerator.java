@@ -6,12 +6,13 @@ import java.util.List;
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer;
 import ua.com.fielden.platform.domaintree.centre.analyses.IPivotDomainTreeManager;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.utils.IDates;
 
 public class MultipleDimensionCubeQueryGenerator<T extends AbstractEntity<?>> extends GroupAnalysisQueryGenerator<T> {
 
-    public MultipleDimensionCubeQueryGenerator(final Class<T> root, final ICentreDomainTreeManagerAndEnhancer cdtme, final IPivotDomainTreeManager adtm, final IDates dates) {
-        super(root, cdtme, adtm, dates);
+    public MultipleDimensionCubeQueryGenerator(final Class<T> root, final ICentreDomainTreeManagerAndEnhancer cdtme, final IPivotDomainTreeManager adtm, final IDates dates, final EntityFactory entityFactory) {
+        super(root, cdtme, adtm, dates, entityFactory);
     }
 
     @SuppressWarnings("unchecked")

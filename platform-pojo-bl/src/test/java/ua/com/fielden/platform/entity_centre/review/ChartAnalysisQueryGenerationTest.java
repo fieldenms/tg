@@ -100,7 +100,7 @@ public class ChartAnalysisQueryGenerationTest {
 
         cdtme.acceptAnalysisManager("simple analysis");
 
-        queryGenerator = new ChartAnalysisQueryGenerator<>(MasterDomainEntity.class, cdtme, analysis, injector.getInstance(IDates.class));
+        queryGenerator = new ChartAnalysisQueryGenerator<>(MasterDomainEntity.class, cdtme, analysis, injector.getInstance(IDates.class), factory);
 
         masterKlass = (Class<AbstractEntity<?>>) dte.getManagedType(MasterDomainEntity.class);
         stringKeyKlass = (Class<AbstractEntity<?>>) PropertyTypeDeterminator.determinePropertyType(masterKlass, "entityProp.entityProp.simpleEntityProp");

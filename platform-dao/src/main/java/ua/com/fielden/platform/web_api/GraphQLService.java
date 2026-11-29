@@ -13,6 +13,7 @@ import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
@@ -82,6 +83,7 @@ public class GraphQLService implements IWebApi {
      * @param applicationDomainProvider
      * @param coFinder
      * @param dates
+     * @param entityFactory
      * @param authorisationModel -- Guice {@link Provider} for {@link IAuthorisationModel}; would create auth model to authorise running of Web API queries and their {@link FieldVisibility}
      * @param securityTokenProvider
      */
@@ -91,6 +93,7 @@ public class GraphQLService implements IWebApi {
         final IApplicationDomainProvider applicationDomainProvider,
         final ICompanionObjectFinder coFinder,
         final IDates dates,
+        final EntityFactory entityFactory,
         final IAuthorisationModel authorisationModel,
         final ISecurityTokenProvider securityTokenProvider
     ) {
@@ -114,7 +117,7 @@ public class GraphQLService implements IWebApi {
             final Map<Class<? extends AbstractEntity<?>>, GraphQLNamedType> dictionary = createDictionary(allTypes);
 
             LOGGER.info("\tBuilding query type...");
-            final GraphQLObjectType queryType = createQueryType(domainTypes, coFinder, dates, codeRegistryBuilder, authorisationModel, securityTokenProvider);
+            final GraphQLObjectType queryType = createQueryType(domainTypes, coFinder, dates, entityFactory, codeRegistryBuilder, authorisationModel, securityTokenProvider);
 
             LOGGER.info("\tBuilding field visibility...");
             codeRegistryBuilder.fieldVisibility(new FieldVisibility(authorisationModel, domainTypes, securityTokenProvider));
@@ -208,12 +211,13 @@ public class GraphQLService implements IWebApi {
      * @param dictionary -- list of supported GraphQL entity types
      * @param coFinder
      * @param dates
+     * @param entityFactory
      * @param codeRegistryBuilder -- a place to register root data fetchers
      * @param authorisationModel -- authorises running of Web API queries
      * @param securityTokenProvider
      * @return
      */
-    private static GraphQLObjectType createQueryType(final Set<Class<? extends AbstractEntity<?>>> dictionary, final ICompanionObjectFinder coFinder, final IDates dates, final GraphQLCodeRegistry.Builder codeRegistryBuilder, final IAuthorisationModel authorisationModel, final ISecurityTokenProvider securityTokenProvider) {
+    private static GraphQLObjectType createQueryType(final Set<Class<? extends AbstractEntity<?>>> dictionary, final ICompanionObjectFinder coFinder, final IDates dates, final EntityFactory entityFactory, final GraphQLCodeRegistry.Builder codeRegistryBuilder, final IAuthorisationModel authorisationModel, final ISecurityTokenProvider securityTokenProvider) {
         final Builder queryTypeBuilder = newObject().name(QUERY_TYPE_NAME).description("Query following **entities** represented as GraphQL root fields:");
         dictionary.stream().forEach(entityType -> {
             final String simpleTypeName = entityType.getSimpleName();
@@ -228,7 +232,7 @@ public class GraphQLService implements IWebApi {
                 .argument(PAGE_CAPACITY_ARGUMENT)
                 .type(new GraphQLList(new GraphQLTypeReference(simpleTypeName)))
             );
-            codeRegistryBuilder.dataFetcher(coordinates(QUERY_TYPE_NAME, fieldName), new RootEntityFetcher<>(entityType, coFinder, dates, authorisationModel, securityTokenProvider));
+            codeRegistryBuilder.dataFetcher(coordinates(QUERY_TYPE_NAME, fieldName), new RootEntityFetcher<>(entityType, coFinder, dates, entityFactory, authorisationModel, securityTokenProvider));
         });
         return queryTypeBuilder.build();
     }
