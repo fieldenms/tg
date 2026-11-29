@@ -128,8 +128,8 @@ public class CriteriaEntityAutocompletionResource<T extends AbstractEntity<?>, M
                 criteriaEntity = null;
                 enhancedCentreEntityQueryCriteria = createCriteriaValidationPrototype(
                     miType, saveAsName,
-                    updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder),
-                    companionFinder, critGenerator, 0L,
+                    updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory),
+                    companionFinder, entityFactory, critGenerator, 0L,
                     user,
                     webUiConfig, sharingModel
                 );
@@ -138,6 +138,7 @@ public class CriteriaEntityAutocompletionResource<T extends AbstractEntity<?>, M
                 criteriaEntity = (M) createCriteriaEntityWithoutConflicts(
                     modifHolder,
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     miType,
                     saveAsName,

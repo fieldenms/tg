@@ -850,7 +850,7 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         if (user == null) {
             return createUserUnspecificDefaultCentre(dslDefaultConfig, injector.getInstance(EntityFactory.class), postCentreCreated);
         } else {
-            return updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder);
+            return updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder, injector.getInstance(EntityFactory.class));
         }
     }
 

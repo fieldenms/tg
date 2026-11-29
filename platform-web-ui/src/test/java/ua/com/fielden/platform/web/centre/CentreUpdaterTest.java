@@ -3,6 +3,7 @@ package ua.com.fielden.platform.web.centre;
 import org.joda.time.DateTime;
 import org.junit.Test;
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.sample.domain.TgCentreDiffSerialisationPersistentChild;
@@ -33,7 +34,7 @@ import static ua.com.fielden.platform.web.utils.EntityResourceUtils.createNotFou
  * Unit tests for {@link CentreUpdater} API methods, particularly for
  * <p>
  * 1. {@link CentreUpdater#createDifferences(ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, Class)}<br>
- * 2. {@link CentreUpdater#applyDifferences(ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, Map, Class, ICompanionObjectFinder)}
+ * 2. {@link CentreUpdater#applyDifferences(ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, Map, Class, ICompanionObjectFinder, EntityFactory)}
  * 
  * @author TG Team
  *
@@ -751,7 +752,7 @@ public class CentreUpdaterTest extends CentreUpdaterTestMixin {
         propDiff("20260315_01", diff).put(DYNAMIC_LAST_SEEN.name(), 1_700_000_000_000L);
 
         final var centre = create();
-        applyDifferences(centre, diff, ROOT, null /* companionFinder — not needed without first-tick VALUE entries */);
+        applyDifferences(centre, diff, ROOT, null, null /* companionFinder and entityFactory — not needed without first-tick VALUE entries */);
 
         assertEquals(of(150), centre.getSecondTick().getDynamicWidth(ROOT, "20260315_01"));
         assertEquals(of(0), centre.getSecondTick().getDynamicGrowFactor(ROOT, "20260315_01"));
@@ -769,7 +770,7 @@ public class CentreUpdaterTest extends CentreUpdaterTestMixin {
         propDiff("disappeared", diff).put(GROW_FACTOR.name(), 0);
 
         final var centre = create();
-        applyDifferences(centre, diff, ROOT, null);
+        applyDifferences(centre, diff, ROOT, null, null);
 
         // Dynamic maps remain empty — width/growFactor were warned-and-dropped (no DYNAMIC_LAST_SEEN signal).
         assertEquals(empty(), centre.getSecondTick().getDynamicWidth(ROOT, "disappeared"));

@@ -164,7 +164,7 @@ public class CentreUpdaterTestMixin {
         final ICentreDomainTreeManagerAndEnhancer defaultCentre = defaultCentreCreator.get();
         
         // apply sampled diff
-        final ICentreDomainTreeManagerAndEnhancer appliedCentre = applyDifferences(defaultCentre, expectedCentreAndDiff._2, ROOT, companionFinder);
+        final ICentreDomainTreeManagerAndEnhancer appliedCentre = applyDifferences(defaultCentre, expectedCentreAndDiff._2, ROOT, companionFinder, FACTORY);
         
         // check expected centre against appliedCentre
         assertEquals(expectedCentreAndDiff._1, appliedCentre); // TODO check whether assertEquals is sufficient or whether some "deep equals" should be envisaged

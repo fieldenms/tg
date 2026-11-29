@@ -7,7 +7,9 @@ import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.IAddTo
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer;
 import ua.com.fielden.platform.domaintree.centre.IOrderingRepresentation.Ordering;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
+import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ICompoundCondition0;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
@@ -199,10 +201,11 @@ public class CentreUpdater {
             final String name,
             final Optional<String> saveAsName,
             final IWebUiConfig webUiConfig,
-            final ICompanionObjectFinder companionFinder) {
+            final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory) {
         final var saveAsSpecificName = saveAsSpecific(name, saveAsName);
         final var updatedDiff = updateDifferences(miType, user, saveAsSpecificName, name, saveAsName, webUiConfig, companionFinder);
-        return loadCentreFromDefaultAndDiff(miType, updatedDiff, webUiConfig, companionFinder);
+        return loadCentreFromDefaultAndDiff(miType, updatedDiff, webUiConfig, companionFinder, entityFactory);
     }
     
     /// Updates (retrieves) current version of centre description.
@@ -459,11 +462,12 @@ public class CentreUpdater {
             final Map<String, Object> diff,
             final String newDesc,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final Function<EntityCentreConfig, EntityCentreConfig> adjustConfig) {
         final var saveAsSpecificName = saveAsSpecific(name, saveAsName);
         // override old 'diff' with recently created one and save it
         saveEntityCentreManager(diff, miType, user, saveAsSpecificName + DIFFERENCES_SUFFIX, newDesc, companionFinder, adjustConfig);
-        return applyDifferences(defaultCentre, diff, getEntityType(miType), companionFinder);
+        return applyDifferences(defaultCentre, diff, getEntityType(miType), companionFinder, entityFactory);
     }
     
     /// Finds loadable configurations for current user and specified `miType`.
@@ -723,21 +727,22 @@ public class CentreUpdater {
         final Optional<String> saveAsName,
         final boolean keepUnsavedChanges,
         final IWebUiConfig webUiConfig,
-        final ICompanionObjectFinder companionFinder
+        final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory
     ) {
         final var preferredProfiles = preferredDeviceProfiles(user, miType, saveAsName, companionFinder);
         final var hasUnsavedChanges = keepUnsavedChanges && isFreshCentreChanged(
-            updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder),
-            updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder)
+            updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory),
+            updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory)
         );
         if (hasUnsavedChanges) {
             removeCentres(user, miType, saveAsName, companionFinder, SAVED_CENTRE_NAME);
         } else {
             removeCentres(user, miType, saveAsName, companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME);
         }
-        final var freshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder);
+        final var freshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory);
         // Do not leave only FRESH centre out of two (FRESH + SAVED) => update SAVED centre explicitly.
-        updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder);
+        updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory);
         restorePreferred(user, miType, saveAsName, preferredProfiles, companionFinder, webUiConfig);
         return freshCentre;
     }
@@ -862,6 +867,7 @@ public class CentreUpdater {
      * @param saveAsName -- user-defined title of 'saveAs' centre configuration or empty {@link Optional} for unnamed centre
      * @param updatedDiff -- updated differences
      * @param companionFinder
+     * @param entityFactory
      *
      * @return
      */
@@ -869,10 +875,11 @@ public class CentreUpdater {
             final Class<? extends MiWithConfigurationSupport<?>> miType,
             final Map<String, Object> updatedDiff,
             final IWebUiConfig webUiConfig,
-            final ICompanionObjectFinder companionFinder) {
+            final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory) {
         final ICentreDomainTreeManagerAndEnhancer defaultCentre = getDefaultCentre(miType, webUiConfig);
         // applies diffCentre on top of defaultCentre to produce loadedCentre:
-        return applyDifferences(defaultCentre, updatedDiff, getEntityType(miType), companionFinder);
+        return applyDifferences(defaultCentre, updatedDiff, getEntityType(miType), companionFinder, entityFactory);
     }
     
     /**
@@ -1028,9 +1035,10 @@ public class CentreUpdater {
      * @param managedTypeSupplier
      * @param property
      * @param companionFinder
+     * @param entityFactory
      * @return
      */
-    private static Object convertFrom(final Object value, final Class<AbstractEntity<?>> root, final Supplier<Class<?>> managedTypeSupplier, final String property, final ICompanionObjectFinder companionFinder) {
+    private static Object convertFrom(final Object value, final Class<AbstractEntity<?>> root, final Supplier<Class<?>> managedTypeSupplier, final String property, final ICompanionObjectFinder companionFinder, final EntityFactory entityFactory) {
         final boolean isEntityItself = "".equals(property); // empty property means "entity itself"
         final Class<?> managedType = managedTypeSupplier.get();
         final Class<?> propertyType = isEntityItself ? managedType : determinePropertyType(managedType, property);
@@ -1046,7 +1054,7 @@ public class CentreUpdater {
             return nullOrConvert(value, STRING_TO_LONG.andThen(LONG_TO_DATE));
         } else if (isEntityType(propertyType) && isCritOnlySingle(managedType, property)) {
             if (isPropertyDescriptor(propertyType)) {
-                return nullOrConvert(value, PROPERTY_DESCRIPTOR_FROM_STRING);
+                return nullOrConvert(value, (final String str) -> entityWithMocksFromString(pdStr -> PropertyDescriptor.fromString(pdStr, entityFactory, false), str, PropertyDescriptor.class));
             } else {
                 return nullOrConvert(value, (final String str) -> entityWithMocksFromString(idOrKey -> {
                     final IEntityDao<AbstractEntity<?>> propertyCompanion = companionFinder.find((Class<AbstractEntity<?>>) propertyType, true);
@@ -1349,9 +1357,10 @@ public class CentreUpdater {
      * @param differencesCentre
      * @param root
      * @param companionFinder -- to process crit-only single entity-typed values
+     * @param entityFactory -- to process crit-only single property descriptor values
      * @return
      */
-    static ICentreDomainTreeManagerAndEnhancer applyDifferences(final ICentreDomainTreeManagerAndEnhancer targetCentre, final Map<String, Object> differences, final Class<AbstractEntity<?>> root, final ICompanionObjectFinder companionFinder) {
+    static ICentreDomainTreeManagerAndEnhancer applyDifferences(final ICentreDomainTreeManagerAndEnhancer targetCentre, final Map<String, Object> differences, final Class<AbstractEntity<?>> root, final ICompanionObjectFinder companionFinder, final EntityFactory entityFactory) {
         final Supplier<Class<?>> managedTypeSupplier = () -> targetCentre.getEnhancer().getManagedType(root);
         final Map<String, Map<String, Object>> propertiesDiff = (Map<String, Map<String, Object>>) differences.get(PROPERTIES);
         
@@ -1369,8 +1378,8 @@ public class CentreUpdater {
             processValue(diff, OR_NULL.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setOrNull(root, property, (Boolean) value), property);
             processValue(diff, NOT.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setNot(root, property, (Boolean) value), property);
             processValue(diff, OR_GROUP.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setOrGroup(root, property, (Integer) value), property);
-            processValue(diff, VALUE.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setValue(root, property, convertFrom(value, root, managedTypeSupplier, property, companionFinder)), property);
-            processValue(diff, VALUE2.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setValue2(root, property, convertFrom(value, root, managedTypeSupplier, property, companionFinder)), property);
+            processValue(diff, VALUE.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setValue(root, property, convertFrom(value, root, managedTypeSupplier, property, companionFinder, entityFactory)), property);
+            processValue(diff, VALUE2.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setValue2(root, property, convertFrom(value, root, managedTypeSupplier, property, companionFinder, entityFactory)), property);
             processValue(diff, AUTOCOMPLETE_ACTIVE_ONLY.name(), selectionCriteriaContains, "selection criteria", (value) -> targetCentre.getFirstTick().setAutocompleteActiveOnly(root, property, (Boolean) value), property);
             
             final boolean resultSetContains = targetCentre.getSecondTick().checkedProperties(root).contains(property);
@@ -1506,7 +1515,7 @@ public class CentreUpdater {
     /**
      * Creates serialisable representation of sorting properties to be used in diff object.
      * This representation should be exactly the same as the representation returning after diff deserialisation.
-     * This is because further restoring logic ({@link #applyDifferences(ICentreDomainTreeManagerAndEnhancer, Map, Class, ICompanionObjectFinder)} method)
+     * This is because further restoring logic ({@link #applyDifferences(ICentreDomainTreeManagerAndEnhancer, Map, Class, ICompanionObjectFinder, EntityFactory)} method)
      * requires <code>ArrayList<LinkedHashMap<String, String>></code> and when base configuration is loaded the diff object is created on-the-fly 
      * by {@link #createDifferences(ICentreDomainTreeManagerAndEnhancer, ICentreDomainTreeManagerAndEnhancer, Class)} method and not directly deserialised.
      * 

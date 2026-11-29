@@ -11,6 +11,7 @@ import org.restlet.data.Method;
 import com.google.inject.Injector;
 
 import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.utils.IDates;
@@ -32,6 +33,7 @@ public class CentreResourceFactory extends Restlet {
     private final IWebUiConfig webUiConfig;
     private final RestServerUtil restUtil;
     private final ICompanionObjectFinder companionFinder;
+    private final EntityFactory entityFactory;
     private final ICriteriaGenerator critGenerator;
     private final IUserProvider userProvider;
     private final IDeviceProvider deviceProvider;
@@ -47,6 +49,7 @@ public class CentreResourceFactory extends Restlet {
         this.restUtil = injector.getInstance(RestServerUtil.class);
         this.critGenerator = injector.getInstance(ICriteriaGenerator.class);
         this.companionFinder = injector.getInstance(ICompanionObjectFinder.class);
+        this.entityFactory = injector.getInstance(EntityFactory.class);
         this.userProvider = injector.getInstance(IUserProvider.class);
         this.deviceProvider = injector.getInstance(IDeviceProvider.class);
         this.dates = injector.getInstance(IDates.class);
@@ -66,6 +69,7 @@ public class CentreResourceFactory extends Restlet {
                     deviceProvider,
                     dates,
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     webUiConfig,
                     sharingModel,

@@ -194,9 +194,9 @@ public class CriteriaResource extends AbstractWebResource {
             final Optional<String> configUuid = wasLoadedPreviouslyAndConfigUuid._2;
             final T2<Optional<String>, Optional<String>> saveAsNameAndConfigUuid;
             if (!getQuery().isEmpty()) {
-                saveAsNameAndConfigUuid = loadLinkConfig(user, miType, webUiConfig, companionFinder);
+                saveAsNameAndConfigUuid = loadLinkConfig(user, miType, webUiConfig, companionFinder, entityFactory);
             } else if (configUuid.isPresent()) {
-                saveAsNameAndConfigUuid = loadConfigByUuid(configUuid.get(), user, miType, webUiConfig, companionFinder, sharingModel);
+                saveAsNameAndConfigUuid = loadConfigByUuid(configUuid.get(), user, miType, webUiConfig, companionFinder, entityFactory, sharingModel);
             } else {
                 saveAsNameAndConfigUuid = loadPreferredConfig(
                     wasLoadedPreviously,
@@ -204,6 +204,7 @@ public class CriteriaResource extends AbstractWebResource {
                     miType,
                     webUiConfig,
                     companionFinder,
+                    entityFactory,
                     sharingModel
                 );
             }
@@ -215,7 +216,8 @@ public class CriteriaResource extends AbstractWebResource {
                 FRESH_CENTRE_NAME,
                 actualSaveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             );
             final var customDesc = updateCentreDesc(user, miType, actualSaveAsName, companionFinder);
             return createCriteriaRetrievalEnvelope(
@@ -225,6 +227,7 @@ public class CriteriaResource extends AbstractWebResource {
                 user,
                 restUtil,
                 companionFinder,
+                entityFactory,
                 critGenerator,
                 customDesc,
                 resolvedConfigUuid,
@@ -245,12 +248,13 @@ public class CriteriaResource extends AbstractWebResource {
         final User user,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
-        final ICompanionObjectFinder companionFinder
+        final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory
     ) {
         // start loading of link configuration with parameters;
         // create two empty FRESH / SAVED centres if not yet created;
         // return saveAsName and generated configUuid for further processing
-        final var saveAsNameAndConfigUuid = prepareLinkConfigInfrastructure(user, miType, webUiConfig, companionFinder);
+        final var saveAsNameAndConfigUuid = prepareLinkConfigInfrastructure(user, miType, webUiConfig, companionFinder, entityFactory);
         final var actualSaveAsName = saveAsNameAndConfigUuid._1;
         // empty link config is taken from SAVED surrogate centre (which is always empty);
         final var emptyCentre = updateCentre(
@@ -259,7 +263,8 @@ public class CriteriaResource extends AbstractWebResource {
             SAVED_CENTRE_NAME,
             actualSaveAsName,
             webUiConfig,
-            companionFinder
+            companionFinder,
+            entityFactory
         );
         // Clear current 'link' surrogate FRESH centre.
         // This makes it empty before the new selection criteria parameters are applied.
@@ -293,6 +298,7 @@ public class CriteriaResource extends AbstractWebResource {
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
         final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory,
         final ICentreConfigSharingModel sharingModel
     ) {
         // start loading of configuration defined by concrete uuid;
@@ -319,6 +325,7 @@ public class CriteriaResource extends AbstractWebResource {
                     miType,
                     webUiConfig,
                     companionFinder,
+                    entityFactory,
                     sharingModel
                 );
             } else {
@@ -335,6 +342,7 @@ public class CriteriaResource extends AbstractWebResource {
                 miType,
                 webUiConfig,
                 companionFinder,
+                entityFactory,
                 sharingModel
             );
         }
@@ -361,6 +369,7 @@ public class CriteriaResource extends AbstractWebResource {
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
         final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory,
         final ICentreConfigSharingModel sharingModel
     ) {
         final Optional<String> actualSaveAsName;
@@ -381,6 +390,7 @@ public class CriteriaResource extends AbstractWebResource {
                     miType,
                     webUiConfig,
                     companionFinder,
+                    entityFactory,
                     sharingModel
                 )._1;
             } else {
@@ -433,6 +443,7 @@ public class CriteriaResource extends AbstractWebResource {
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
         final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory,
         final ICentreConfigSharingModel sharingModel
     ) {
         final String configUuid = upstreamConfig.getConfigUuid();
@@ -445,7 +456,7 @@ public class CriteriaResource extends AbstractWebResource {
             // CentreUpdater.updateCentre and .updateDifferences method should take care of that process;
             // at least FRESH config should be prepared -- making it preferred requires existence
             actualSaveAsName = of(preliminarySaveAsName);
-            updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder);
+            updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder, entityFactory);
             return t2(actualSaveAsName, false);
         } else {
             // if current user does not have access to shared configuration then sharing process should be prevented
@@ -512,6 +523,7 @@ public class CriteriaResource extends AbstractWebResource {
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
         final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory,
         final ICentreConfigSharingModel sharingModel
     ) {
         // look for config creator
@@ -526,7 +538,7 @@ public class CriteriaResource extends AbstractWebResource {
                     // Inherited from base.
                     // Unsaved changes are kept, in which case only SAVED is renewed.
                     // Its preferredness is restored as it was, and loading by uuid makes it preferred afterwards.
-                    renewInheritedFromBase(user, miType, saveAsName, true, webUiConfig, companionFinder);
+                    renewInheritedFromBase(user, miType, saveAsName, true, webUiConfig, companionFinder, entityFactory);
                 } else {
                     if (sharingModel.isSharedWith(configUuid, user).isSuccessful()) {
                         // inherited from shared
@@ -536,7 +548,7 @@ public class CriteriaResource extends AbstractWebResource {
                             saveAsName,
                             user,
                             companionFinder,
-                            of(() -> isCentreChanged(saveAsName, user, miType, webUiConfig, companionFinder))
+                            of(() -> isCentreChanged(saveAsName, user, miType, webUiConfig, companionFinder, entityFactory))
                         );
                         return t2(of(obtainTitleFrom(savedConfig.getTitle(), SAVED_CENTRE_NAME)), true);
                     } // already loaded inherited from shared config was made unshared; the inherited from shared configuration now acts like own save-as configuration
@@ -553,7 +565,8 @@ public class CriteriaResource extends AbstractWebResource {
         final User user,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
-        final ICompanionObjectFinder companionFinder
+        final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory
     ) {
         // 'link' configuration loading is not limited only to first time loading;
         // user can paste 'link' configuration URI into current app context;
@@ -562,7 +575,7 @@ public class CriteriaResource extends AbstractWebResource {
         // in that case it still should act as applying those params against empty configuration on 'link' configuration infrastructure
         final Optional<String> actualSaveAsName = of(LINK_CONFIG_TITLE); // 'link' configuration should saveAsName
         // ensure that FRESH link centre is present (creates automatically without configUuid if not)
-        updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder);
+        updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder, entityFactory);
         // create configUuids there if not yet present
         final var freshConfigOpt = findConfigOpt(
             miType,
@@ -576,7 +589,7 @@ public class CriteriaResource extends AbstractWebResource {
         } else if (freshConfigOpt.get().getConfigUuid() == null) {
             // if FRESH config does not have uuid yet then it was created just recently;
             // so create SAVED config first;
-            updateCentre(user, miType, SAVED_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder);
+            updateCentre(user, miType, SAVED_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder, entityFactory);
             // and update both with newly generated config uuid
             final String newConfigUuid = randomUUID().toString();
             final EntityCentreConfigCo co$EntityCentreConfig = companionFinder.find(EntityCentreConfig.class);
@@ -602,11 +615,12 @@ public class CriteriaResource extends AbstractWebResource {
         final User user,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
-        final ICompanionObjectFinder companionFinder
+        final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory
     ) {
         return isFreshCentreChanged(
-            updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder),
-            updateCentre(user, miType, SAVED_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder)
+            updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder, entityFactory),
+            updateCentre(user, miType, SAVED_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder, entityFactory)
         );
     }
 
@@ -624,6 +638,7 @@ public class CriteriaResource extends AbstractWebResource {
                 createCriteriaEntityWithoutConflicts(
                     modifiedPropertiesHolder,
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     miType,
                     saveAsName,
@@ -642,6 +657,7 @@ public class CriteriaResource extends AbstractWebResource {
                     saveAsName,
                     user,
                     companionFinder,
+                    entityFactory,
                     webUiConfig
                 )
             );
@@ -657,6 +673,7 @@ public class CriteriaResource extends AbstractWebResource {
             final User user,
             final RestServerUtil restUtil,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final ICriteriaGenerator critGenerator,
             final String saveAsDesc,
             final Optional<String> configUuid,
@@ -669,6 +686,7 @@ public class CriteriaResource extends AbstractWebResource {
                 saveAsName,
                 updatedFreshCentre,
                 companionFinder,
+                entityFactory,
                 critGenerator,
                 -1L,
                 user,
@@ -699,6 +717,7 @@ public class CriteriaResource extends AbstractWebResource {
             final User user,
             final RestServerUtil restUtil,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final ICriteriaGenerator critGenerator,
             final CriteriaIndication criteriaIndication,
             final Optional<Optional<String>> saveAsDesc,
@@ -711,6 +730,7 @@ public class CriteriaResource extends AbstractWebResource {
                 saveAsName,
                 updatedFreshCentre,
                 companionFinder,
+                entityFactory,
                 critGenerator,
                 -1L,
                 user,
@@ -746,6 +766,7 @@ public class CriteriaResource extends AbstractWebResource {
             final Optional<String> saveAsName,
             final User user,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final IWebUiConfig webUiConfig) {
         if (wasRun != null) {
             // When changing centre we can change selection criteria and mnemonics, but also columns sorting, order, visibility and width / grow factors.
@@ -758,12 +779,13 @@ public class CriteriaResource extends AbstractWebResource {
                 PREVIOUSLY_RUN_CENTRE_NAME,
                 saveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             ).getFirstTick()
                 .selectionCriteriaEquals(freshCentre.getFirstTick());
             return isCriteriaStale ? STALE : createChangedCriteriaIndication(
                 freshCentre,
-                updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder)
+                updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory)
             );
         }
         return NONE;
@@ -818,7 +840,8 @@ public class CriteriaResource extends AbstractWebResource {
                             FRESH_CENTRE_NAME,
                             saveAsName,
                             webUiConfig,
-                            companionFinder
+                            companionFinder,
+                            entityFactory
                         );
                         final ICentreDomainTreeManagerAndEnhancer defaultCentre = getDefaultCentre(miType, webUiConfig);
 
@@ -842,6 +865,7 @@ public class CriteriaResource extends AbstractWebResource {
                             diff,
                             null /* newDesc */,
                             companionFinder,
+                            entityFactory,
                             ecc -> ecc.setRunAutomatically(true)
                         );
 
@@ -850,6 +874,7 @@ public class CriteriaResource extends AbstractWebResource {
                             saveAsName,
                             updatedFreshCentre,
                             companionFinder,
+                            entityFactory,
                             critGenerator,
                             -1L,
                             user,
@@ -860,6 +885,7 @@ public class CriteriaResource extends AbstractWebResource {
                         freshCentreAppliedCriteriaEntity = createCriteriaEntityWithoutConflicts(
                             centreContextHolder.getModifHolder(),
                             companionFinder,
+                            entityFactory,
                             critGenerator,
                             miType,
                             saveAsName,
@@ -881,6 +907,7 @@ public class CriteriaResource extends AbstractWebResource {
                             saveAsName,
                             user,
                             companionFinder,
+                            entityFactory,
                             webUiConfig
                         );
                         return restUtil.rawListJsonRepresentation(freshCentreAppliedCriteriaEntity, updateResultantCustomObject(freshCentreAppliedCriteriaEntity.centreDirtyCalculator(), miType, saveAsName, updatedFreshCentre, new LinkedHashMap<>(), of(criteriaIndication)));
@@ -896,6 +923,7 @@ public class CriteriaResource extends AbstractWebResource {
                             saveAsName,
                             user,
                             companionFinder,
+                            entityFactory,
                             webUiConfig
                         );
                         return restUtil.resultJSONRepresentation(
@@ -940,6 +968,7 @@ public class CriteriaResource extends AbstractWebResource {
                             saveAsName,
                             user,
                             companionFinder,
+                            entityFactory,
                             webUiConfig
                         );
                         final Result result = generationResult.copyWith(List.of(freshCentreAppliedCriteriaEntity, updateResultantCustomObject(freshCentreAppliedCriteriaEntity.centreDirtyCalculator(), miType, saveAsName, updatedFreshCentre, new LinkedHashMap<>(), of(criteriaIndication))));
@@ -966,13 +995,15 @@ public class CriteriaResource extends AbstractWebResource {
                     PREVIOUSLY_RUN_CENTRE_NAME,
                     saveAsName,
                     webUiConfig,
-                    companionFinder
+                    companionFinder,
+                    entityFactory
                 );
                 final EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ?> previouslyRunCriteriaEntity = createCriteriaValidationPrototype(
                     miType,
                     saveAsName,
                     previouslyRunCentre,
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     0L,
                     user,
@@ -1007,7 +1038,7 @@ public class CriteriaResource extends AbstractWebResource {
                     )
                 );
                 if (isRunning) {
-                    final var updatedSavedCentre = updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder);
+                    final var updatedSavedCentre = updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory);
                     final var changedCriteriaIndication = createChangedCriteriaIndication(updatedFreshCentre, updatedSavedCentre);
                     updateResultantCustomObject(previouslyRunCriteriaEntity.centreDirtyCalculatorWithSavedSupplier().apply(() -> updatedSavedCentre), miType, saveAsName, previouslyRunCentre, pair.getKey(), of(changedCriteriaIndication));
                 }

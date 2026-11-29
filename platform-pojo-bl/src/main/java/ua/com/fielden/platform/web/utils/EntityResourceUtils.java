@@ -31,7 +31,6 @@ import ua.com.fielden.platform.reflection.ClassesRetriever;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.PropertyTypeDeterminator;
 import ua.com.fielden.platform.reflection.Reflector;
-import ua.com.fielden.platform.serialisation.jackson.deserialisers.EntityJsonDeserialiser;
 import ua.com.fielden.platform.types.*;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.utils.EntityUtils;
@@ -97,13 +96,6 @@ public class EntityResourceUtils {
      * Standard {@link PropertyDescriptor}'s convertor to string. Includes handling for 'not found mock' instances.
      */
     public static final Function<PropertyDescriptor<?>, String> PROPERTY_DESCRIPTOR_TO_STRING = entity -> entityWithMocksToString(pd -> pd.toString(), entity);
-    /**
-     * Standard {@link PropertyDescriptor}'s convertor from string. Includes handling for 'not found mock' instances.
-     * <p>
-     * Note that this is applicable only to restore uninstrumented {@link PropertyDescriptor}s. This is common case of {@link PropertyDescriptor} usage -- as a property value of some other entity.
-     * However, we also have similar logic in {@link EntityJsonDeserialiser}, which also deserialises instrumented instances.
-     */
-    public static final Function<String, PropertyDescriptor<?>> PROPERTY_DESCRIPTOR_FROM_STRING = str -> entityWithMocksFromString(PropertyDescriptor::fromString, str, PropertyDescriptor.class);
 
     private EntityResourceUtils() {}
 

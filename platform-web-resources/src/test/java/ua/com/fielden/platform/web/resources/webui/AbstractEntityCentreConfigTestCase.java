@@ -6,6 +6,7 @@ import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
 import ua.com.fielden.platform.dao.IEntityDao;
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.functional.centre.CentreContextHolder;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
@@ -65,6 +66,7 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
         .with("runAutomatically").with("dashboardable");
 
     @Inject protected ICompanionObjectFinder coFinder;
+    @Inject protected EntityFactory entityFactory;
     @Inject protected IWebUiConfig webUiConfig;
     @Inject protected ICriteriaGenerator critGenerator;
     @Inject protected ICentreConfigSharingModel sharingModel;
@@ -106,14 +108,15 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
         final User owner,
         final Optional<String> saveAsName
     ) {
-        final var freshCentre = updateCentre(owner, MI_TYPE, FRESH_CENTRE_NAME, saveAsName, webUiConfig, coFinder);
-        updateCentre(owner, MI_TYPE, SAVED_CENTRE_NAME, saveAsName, webUiConfig, coFinder);
-        updateCentre(owner, MI_TYPE, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, webUiConfig, coFinder);
+        final var freshCentre = updateCentre(owner, MI_TYPE, FRESH_CENTRE_NAME, saveAsName, webUiConfig, coFinder, entityFactory);
+        updateCentre(owner, MI_TYPE, SAVED_CENTRE_NAME, saveAsName, webUiConfig, coFinder, entityFactory);
+        updateCentre(owner, MI_TYPE, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, webUiConfig, coFinder, entityFactory);
         return createCriteriaValidationPrototype(
             MI_TYPE,
             saveAsName,
             freshCentre,
             coFinder,
+            entityFactory,
             critGenerator,
             0L,
             owner,
@@ -127,7 +130,7 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
     /// Returns the name of the opened configuration.
     ///
     protected Optional<String> openByUuid(final User owner, final String configUuid) {
-        final var saveAsName = loadConfigByUuid(configUuid, owner, MI_TYPE, webUiConfig, coFinder, sharingModel)._1;
+        final var saveAsName = loadConfigByUuid(configUuid, owner, MI_TYPE, webUiConfig, coFinder, entityFactory, sharingModel)._1;
         open(owner, saveAsName);
         return saveAsName;
     }
@@ -136,7 +139,7 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
     /// Returns the `configUuid` of the link configuration.
     ///
     protected String openLink(final User owner) {
-        final var saveAsNameAndConfigUuid = loadLinkConfig(owner, MI_TYPE, webUiConfig, coFinder);
+        final var saveAsNameAndConfigUuid = loadLinkConfig(owner, MI_TYPE, webUiConfig, coFinder, entityFactory);
         open(owner, saveAsNameAndConfigUuid._1);
         return saveAsNameAndConfigUuid._2.orElseThrow();
     }
@@ -145,7 +148,7 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
     /// This loads the default configuration, which becomes preferred.
     ///
     protected void openDefault(final User owner) {
-        open(owner, loadPreferredConfig(true, owner, MI_TYPE, webUiConfig, coFinder, sharingModel)._1);
+        open(owner, loadPreferredConfig(true, owner, MI_TYPE, webUiConfig, coFinder, entityFactory, sharingModel)._1);
     }
 
     /// Saves the configuration that `criteria` is open with as a new one named `saveAsName`.
@@ -212,7 +215,7 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
     /// Discards the changes of the `saveAsName`d configuration of `owner`, as the Discard action does.
     ///
     protected DiscardedCentre discard(final User owner, final Optional<String> saveAsName) {
-        return discardCentre(saveAsName, owner, MI_TYPE, webUiConfig, coFinder, sharingModel);
+        return discardCentre(saveAsName, owner, MI_TYPE, webUiConfig, coFinder, entityFactory, sharingModel);
     }
 
     protected static Consumer<ICentreDomainTreeManagerAndEnhancer> withPageCapacity(final int pageCapacity) {
@@ -270,15 +273,15 @@ public abstract class AbstractEntityCentreConfigTestCase extends AbstractWebReso
     }
 
     protected void assertOpensUnchanged(final User owner, final String saveAsName) {
-        final var freshCentre = updateCentre(owner, MI_TYPE, FRESH_CENTRE_NAME, of(saveAsName), webUiConfig, coFinder);
-        final var savedCentre = updateCentre(owner, MI_TYPE, SAVED_CENTRE_NAME, of(saveAsName), webUiConfig, coFinder);
+        final var freshCentre = updateCentre(owner, MI_TYPE, FRESH_CENTRE_NAME, of(saveAsName), webUiConfig, coFinder, entityFactory);
+        final var savedCentre = updateCentre(owner, MI_TYPE, SAVED_CENTRE_NAME, of(saveAsName), webUiConfig, coFinder, entityFactory);
         assertFalse("[%s] must open unchanged.".formatted(saveAsName), isFreshCentreChanged(freshCentre, savedCentre));
     }
 
     /// The page capacity of the `surrogateName` centre of the `saveAsName`d configuration of `owner`.
     ///
     protected int pageCapacity(final User owner, final String surrogateName, final Optional<String> saveAsName) {
-        return updateCentre(owner, MI_TYPE, surrogateName, saveAsName, webUiConfig, coFinder).getSecondTick().getPageCapacity();
+        return updateCentre(owner, MI_TYPE, surrogateName, saveAsName, webUiConfig, coFinder, entityFactory).getSecondTick().getPageCapacity();
     }
 
     protected String uuidOf(final User owner, final String saveAsName) {

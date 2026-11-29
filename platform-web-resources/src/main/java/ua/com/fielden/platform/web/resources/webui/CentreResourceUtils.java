@@ -380,9 +380,10 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final Optional<String> saveAsName,
         final IWebUiConfig webUiConfig,
-        final ICompanionObjectFinder companionFinder
+        final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory
     ) {
-        final var centre = updateCentre(user, miType, surrogateName, saveAsName, webUiConfig, companionFinder);
+        final var centre = updateCentre(user, miType, surrogateName, saveAsName, webUiConfig, companionFinder, entityFactory);
         centreConsumer.accept(centre);
         commitCentreWithoutConflicts(user, miType, surrogateName, saveAsName, centre, null /* newDesc */, webUiConfig, companionFinder);
         return centre;
@@ -503,6 +504,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             final Optional<String> saveAsName,
             final ICentreDomainTreeManagerAndEnhancer cdtmae,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final ICriteriaGenerator critGenerator,
             final Long previousVersion,
             final User user,
@@ -516,10 +518,10 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         // Functions for companion implementations:
 
         // returns an updated version of centre
-        validationPrototype.setFreshCentreSupplier(() -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder));
-        validationPrototype.setSavedCentreSupplier(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder));
+        validationPrototype.setFreshCentreSupplier(() -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory));
+        validationPrototype.setSavedCentreSupplier(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory));
         validationPrototype.setPreviouslyRunCentreSupplier(
-            () -> updateCentre(user, miType, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, webUiConfig, companionFinder)
+            () -> updateCentre(user, miType, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory)
         );
 
         // returns whether centre (defined by 'specificSaveAsName, freshCentreSupplier' arguments) is changed from previously saved (or the very original) configuration version or it is New (aka default, link or inherited)
@@ -533,7 +535,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         );
         validationPrototype.setCentreDirtyCalculator(specificSaveAsName -> freshCentreSupplier ->
             validationPrototype.centreDirtyCalculatorWithSavedSupplier()
-                .apply(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, specificSaveAsName, webUiConfig, companionFinder))
+                .apply(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, specificSaveAsName, webUiConfig, companionFinder, entityFactory))
                 .apply(specificSaveAsName)
                 .apply(freshCentreSupplier)
         );
@@ -541,7 +543,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         // returns whether centre is changed from previously saved (or the very original) configuration version or it is New (aka default, link or inherited)
         validationPrototype.setCentreDirtyGetter(
             () -> validationPrototype.centreDirtyCalculator().apply(saveAsName).apply(
-                () -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder)
+                () -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder, entityFactory)
             )
         );
         // creates criteria validation prototype for concrete saveAsName
@@ -549,8 +551,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             createCriteriaValidationPrototype(
                 miType,
                 validationPrototypeSaveAsName,
-                updateCentre(user, miType, FRESH_CENTRE_NAME, validationPrototypeSaveAsName, webUiConfig, companionFinder),
-                companionFinder, critGenerator, -1L,
+                updateCentre(user, miType, FRESH_CENTRE_NAME, validationPrototypeSaveAsName, webUiConfig, companionFinder, entityFactory),
+                companionFinder, entityFactory, critGenerator, -1L,
                 user,
                 webUiConfig, sharingModel
             )
@@ -576,14 +578,14 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         });
         // performs mutation function centreConsumer against FRESH and PREVIOUSLY_RUN centres and saves them into persistent storage; returns applied FRESH centre
         validationPrototype.setCentreAdjuster(centreConsumer -> {
-            final var centre = loadMutateAndCommitCentre(FRESH_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder);
-            loadMutateAndCommitCentre(PREVIOUSLY_RUN_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder);
+            final var centre = loadMutateAndCommitCentre(FRESH_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder, entityFactory);
+            loadMutateAndCommitCentre(PREVIOUSLY_RUN_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder, entityFactory);
             return centre;
         });
         // performs mutation function centreConsumer (column widths adjustments) against PREVIOUSLY_RUN centre and copies column widths / grow factors directly to FRESH centre; saves them both into persistent storage
         validationPrototype.setCentreColumnWidthsAdjuster(centreConsumer -> {
             // we have diffs that need to be applied against 'previouslyRun' centre
-            loadMutateAndCommitCentre(PREVIOUSLY_RUN_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder);
+            loadMutateAndCommitCentre(PREVIOUSLY_RUN_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder, entityFactory);
 
             // however those diffs are not applicable to 'fresh' centre due to ability of 'fresh' centre to differ from 'previouslyRun' centre
             // the only way to get such mismatch is to press Discard on selection criteria
@@ -595,7 +597,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 PREVIOUSLY_RUN_CENTRE_NAME,
                 saveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             );
             final var freshCentre = updateCentre(
                 user,
@@ -603,7 +606,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 FRESH_CENTRE_NAME,
                 saveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             );
             freshCentre.getSecondTick().setWidthsAndGrowFactors(previouslyRunCentre. getSecondTick().getWidthsAndGrowFactors());
             freshCentre.getSecondTick().setDynamicWidthsAndGrowFactors(previouslyRunCentre.getSecondTick().getDynamicWidthsAndGrowFactors());
@@ -616,7 +620,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         // Intended for housekeeping mutations such as the dynamic-column eviction sweep / lastSeen bumping.
         // See `CriteriaResource.refreshAndEvictDynamicEntries` for the canonical caller.
         validationPrototype.setCentreSilentAdjuster(centreConsumer ->
-            loadMutateAndCommitCentre(SAVED_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder)
+            loadMutateAndCommitCentre(SAVED_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder, entityFactory)
         );
         // performs deletion of current owned configuration
         validationPrototype.setCentreDeleter(() ->
@@ -631,7 +635,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 FRESH_CENTRE_NAME,
                 saveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             );
             commitCentreWithoutConflicts(user, miType, SAVED_CENTRE_NAME, saveAsName, freshCentre, null, webUiConfig, companionFinder);
             return (customObject, criteriaIndicationName) -> {
@@ -649,7 +654,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 FRESH_CENTRE_NAME,
                 saveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             );
             commitCentreWithoutConflicts(user, miType, FRESH_CENTRE_NAME, empty(), freshCentre, null, webUiConfig, companionFinder);
             findConfigOpt(
@@ -668,13 +674,13 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         // updates inherited centre with title 'saveAsNameToLoad' from upstream base user's configuration -- just before LOAD action
         // Unsaved changes are kept, in which case only SAVED is renewed.
         validationPrototype.setInheritedFromBaseCentreUpdater(saveAsNameToLoad ->
-            renewInheritedFromBase(user, miType, of(saveAsNameToLoad), true, webUiConfig, companionFinder)
+            renewInheritedFromBase(user, miType, of(saveAsNameToLoad), true, webUiConfig, companionFinder, entityFactory)
         );
         // updates inherited centre with title 'saveAsNameToLoad' from upstream shared configuration -- just before LOAD action
         validationPrototype.setInheritedFromSharedCentreUpdater(saveAsNameToLoad -> configUuid -> {
             return updateInheritedFromShared(configUuid, miType, of(saveAsNameToLoad), user, companionFinder, of(() -> isFreshCentreChanged(
-                updateCentre(user, miType, FRESH_CENTRE_NAME, of(saveAsNameToLoad), webUiConfig, companionFinder),
-                updateCentre(user, miType, SAVED_CENTRE_NAME, of(saveAsNameToLoad), webUiConfig, companionFinder)
+                updateCentre(user, miType, FRESH_CENTRE_NAME, of(saveAsNameToLoad), webUiConfig, companionFinder, entityFactory),
+                updateCentre(user, miType, SAVED_CENTRE_NAME, of(saveAsNameToLoad), webUiConfig, companionFinder, entityFactory)
             )))
             .map(upstreamConfig -> of(obtainTitleFrom(upstreamConfig.getTitle(), SAVED_CENTRE_NAME)))
             .orElseGet(() -> of(saveAsNameToLoad));
@@ -682,15 +688,16 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         // clears default centre and fully prepares it for usage
         validationPrototype.setDefaultCentreClearer(() -> {
             removeCentres(user, miType, empty(), companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME, PREVIOUSLY_RUN_CENTRE_NAME);
-            updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder);
+            updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder, entityFactory);
             // Do not leave only FRESH centre out of two (FRESH + SAVED) => update SAVED centre explicitly.
-            updateCentre(user, miType, SAVED_CENTRE_NAME, empty(), webUiConfig, companionFinder);
+            updateCentre(user, miType, SAVED_CENTRE_NAME, empty(), webUiConfig, companionFinder, entityFactory);
         });
         // applies new criteria from client application against FRESH centre and returns respective criteria entity
         validationPrototype.setFreshCentreApplier(modifHolder -> {
             return createCriteriaEntityWithoutConflicts(
                 modifHolder,
                 companionFinder,
+                entityFactory,
                 critGenerator,
                 miType,
                 saveAsName,
@@ -731,6 +738,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 createCriteriaEntityWithoutConflicts(
                     validationPrototype.centreContextHolder().getModifHolder(),
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     miType,
                     of(newName),
@@ -752,6 +760,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 createCriteriaEntityWithoutConflicts(
                     validationPrototype.centreContextHolder().getModifHolder(),
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     miType,
                     saveAsName,
@@ -774,7 +783,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 FRESH_CENTRE_NAME,
                 saveAsName,
                 webUiConfig,
-                companionFinder
+                companionFinder,
+                entityFactory
             );
             // save 'freshCentre' with a new name into FRESH / SAVED -- button SAVE will be disabled
             final String newConfigUuid = randomUUID().toString();
@@ -810,6 +820,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 createCriteriaEntityWithoutConflicts(
                     validationPrototype.centreContextHolder().getModifHolder(),
                     companionFinder,
+                    entityFactory,
                     critGenerator,
                     miType,
                     newSaveAsName,
@@ -1102,6 +1113,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
 
         final M criteriaEntity = (M) createCriteriaEntityForPaginating(
             companionFinder,
+            entityFactory,
             critGenerator,
             miType,
             saveAsName,
@@ -1249,6 +1261,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     ///
     protected static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createCriteriaEntityForPaginating(
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final ICriteriaGenerator critGenerator,
             final Class<? extends MiWithConfigurationSupport<?>> miType,
             final Optional<String> saveAsName,
@@ -1261,13 +1274,15 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             PREVIOUSLY_RUN_CENTRE_NAME,
             saveAsName,
             webUiConfig,
-            companionFinder
+            companionFinder,
+            entityFactory
         );
         return createCriteriaValidationPrototype(
             miType,
             saveAsName,
             updatedPreviouslyRunCentre,
             companionFinder,
+            entityFactory,
             critGenerator,
             0L,
             user,
@@ -1283,6 +1298,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     protected static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createCriteriaEntityWithoutConflicts(
         final Map<String, Object> modifiedPropertiesHolder,
         final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory,
         final ICriteriaGenerator critGenerator,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final Optional<String> saveAsName,
@@ -1301,7 +1317,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             FRESH_CENTRE_NAME,
             saveAsName,
             webUiConfig,
-            companionFinder
+            companionFinder,
+            entityFactory
         );
         applyMetaValues(originalCdtmae, getEntityType(miType), modifiedPropertiesHolder);
         final M validationPrototype = createCriteriaValidationPrototype(
@@ -1309,6 +1326,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             saveAsName,
             originalCdtmae,
             companionFinder,
+            entityFactory,
             critGenerator,
             maybeVersion(modifiedPropertiesHolder).getAsLong(),
             user,
