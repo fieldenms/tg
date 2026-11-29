@@ -7,6 +7,7 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.DefaultEntityProducerWithContext;
 import ua.com.fielden.platform.entity.EntityProducingException;
 import ua.com.fielden.platform.entity.IEntityProducer;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
@@ -162,10 +163,11 @@ public class EntityRestorationUtils {
             final T originallyProducedEntity,
             final IEntityDao<T> companion, 
             final IEntityProducer<T> producer,
-            final ICompanionObjectFinder companionFinder) {
+            final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory) {
         final Object arrivedIdVal = modifiedPropertiesHolder.get(AbstractEntity.ID);
         final Long id = arrivedIdVal == null ? null : Long.parseLong(arrivedIdVal + "");
-        return applyModifHolder(modifiedPropertiesHolder, propApplicationErrorHandler, createValidationPrototype(id, originallyProducedEntity, companion, producer), companionFinder);
+        return applyModifHolder(modifiedPropertiesHolder, propApplicationErrorHandler, createValidationPrototype(id, originallyProducedEntity, companion, producer), companionFinder, entityFactory);
     }
 
     /// Creates a validation prototype based on entity `id` (carried in `modifiedPropertiesHolder`), `originallyProducedEntity`, and `context`.
@@ -191,13 +193,14 @@ public class EntityRestorationUtils {
             final int tabCount,
             final IEntityDao<T> companion, 
             final IEntityProducer<T> producer,
-            final ICompanionObjectFinder companionFinder) {
+            final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory) {
         logger.debug(() -> tabs(tabCount) + "constructEntity: started.");
         final Object arrivedIdVal = modifiedPropertiesHolder.get(AbstractEntity.ID);
         final Long id = arrivedIdVal == null ? null : Long.parseLong(arrivedIdVal + "");
         final T validationPrototypeWithContext = createValidationPrototypeWithContext(id, originallyProducedEntity, context, companion, producer);
         logger.debug(() -> tabs(tabCount) + "constructEntity: validationPrototypeWithContext.");
-        final Pair<T, Map<String, Object>> constructed = applyModifHolder(modifiedPropertiesHolder, propApplicationErrorHandler, validationPrototypeWithContext, companionFinder);
+        final Pair<T, Map<String, Object>> constructed = applyModifHolder(modifiedPropertiesHolder, propApplicationErrorHandler, validationPrototypeWithContext, companionFinder, entityFactory);
         logger.debug(() -> tabs(tabCount) + "constructEntity: finished.");
         return constructed;
     }
@@ -208,15 +211,17 @@ public class EntityRestorationUtils {
     /// @param propApplicationErrorHandler a handler for errors that occur during the application of `modifiedPropertiesHolder`
     /// @param validationPrototype         a validation prototype to which `modifiedPropertiesHolder` is applied
     /// @param companionFinder             a companion finder for data retrieval
+    /// @param entityFactory               an entity factory for instantiating converted property values
     ///
     /// @return the applied validation prototype and `modifiedPropertiesHolder`.
     private static <M extends AbstractEntity<?>> Pair<M, Map<String, Object>> applyModifHolder(
             final Map<String, Object> modifiedPropertiesHolder,
             final PropertyAssignmentErrorHandler propApplicationErrorHandler,
             final M validationPrototype, 
-            final ICompanionObjectFinder companionFinder)
+            final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory)
     {
-        return new Pair<>(EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, propApplicationErrorHandler, companionFinder), modifiedPropertiesHolder);
+        return new Pair<>(EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, propApplicationErrorHandler, companionFinder, entityFactory), modifiedPropertiesHolder);
     }
     
 }

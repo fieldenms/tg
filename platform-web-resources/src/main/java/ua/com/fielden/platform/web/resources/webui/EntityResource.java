@@ -472,7 +472,7 @@ public class EntityResource<T extends AbstractEntity<?>> extends AbstractWebReso
         final CentreContextHolder centreContextHolder = !savingInfoHolder.proxiedPropertyNames().contains("centreContextHolder") ? savingInfoHolder.getCentreContextHolder() : null;
         if (centreContextHolder == null) {
             //LOGGER.debug(tabs(tabCount) + "restoreEntityFrom (PRIVATE): constructEntity from modifiedPropertiesHolder.");
-            applied = EntityRestorationUtils.constructEntity(modifiedPropertiesHolder, propApplicationErrorHandler, originallyProducedEntity, companion, producer, companionFinder).getKey();
+            applied = EntityRestorationUtils.constructEntity(modifiedPropertiesHolder, propApplicationErrorHandler, originallyProducedEntity, companion, producer, companionFinder, entityFactory).getKey();
             //LOGGER.debug(tabs(tabCount) + "restoreEntityFrom (PRIVATE): constructEntity from modifiedPropertiesHolder finished.");
         } else {
             //LOGGER.debug(tabs(tabCount) + "restoreEntityFrom (PRIVATE): constructEntity from modifiedPropertiesHolder+centreContextHolder started.");
@@ -509,7 +509,8 @@ public class EntityResource<T extends AbstractEntity<?>> extends AbstractWebReso
                     tabCount + 1,
                     companion,
                     producer,
-                    companionFinder
+                    companionFinder,
+                    entityFactory
                     ).getKey();
             //LOGGER.debug(tabs(tabCount) + "restoreEntityFrom (PRIVATE): constructEntity from modifiedPropertiesHolder+centreContextHolder finished.");
         }

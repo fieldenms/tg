@@ -1337,7 +1337,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 modifiedPropertiesHolder,
                 validationPrototype,
                 getOriginalManagedType(validationPrototype.getType(), originalCdtmae),
-                companionFinder//
+                companionFinder,
+                entityFactory//
         ).getKey();
 
         // need to commit changed fresh centre after modifiedPropertiesHolder has been applied!
@@ -1362,10 +1363,10 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     ///
     /// @return applied `validationPrototype` and `modifiedPropertiesHolder` map
     ///
-    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<M, Map<String, Object>> constructCriteriaEntityAndResetMetaValues(final Map<String, Object> modifiedPropertiesHolder, final M validationPrototype, final Class<?> originalManagedType, final ICompanionObjectFinder companionFinder) {
+    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<M, Map<String, Object>> constructCriteriaEntityAndResetMetaValues(final Map<String, Object> modifiedPropertiesHolder, final M validationPrototype, final Class<?> originalManagedType, final ICompanionObjectFinder companionFinder, final EntityFactory entityFactory) {
         return new Pair<>(
                 resetMetaStateForCriteriaValidationPrototype(
-                        EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, PropertyAssignmentErrorHandler.standard, companionFinder),
+                        EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, PropertyAssignmentErrorHandler.standard, companionFinder, entityFactory),
                         originalManagedType
                 ),
                 modifiedPropertiesHolder//

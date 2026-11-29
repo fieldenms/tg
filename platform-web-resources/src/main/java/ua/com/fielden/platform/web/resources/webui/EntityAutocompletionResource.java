@@ -13,6 +13,7 @@ import ua.com.fielden.platform.basic.autocompleter.FallbackValueMatcherWithConte
 import ua.com.fielden.platform.dao.IEntityDao;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.IEntityProducer;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.functional.centre.CentreContextHolder;
 import ua.com.fielden.platform.types.tuples.T2;
@@ -54,6 +55,7 @@ public class EntityAutocompletionResource<CONTEXT extends AbstractEntity<?>, T e
     private final RestServerUtil restUtil;
     private final IValueMatcherWithContext<CONTEXT, T> valueMatcher;
     private final ICompanionObjectFinder coFinder;
+    private final EntityFactory entityFactory;
     private final IEntityDao<CONTEXT> companion;
     private final IEntityProducer<CONTEXT> producer;
     private final EntityMaster<CONTEXT> master;
@@ -64,6 +66,7 @@ public class EntityAutocompletionResource<CONTEXT extends AbstractEntity<?>, T e
             final IEntityProducer<CONTEXT> entityProducer,
             final IValueMatcherWithContext<CONTEXT, T> valueMatcher,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final RestServerUtil restUtil,
             final IDeviceProvider deviceProvider,
             final IDates dates,
@@ -78,6 +81,7 @@ public class EntityAutocompletionResource<CONTEXT extends AbstractEntity<?>, T e
         this.valueMatcher = valueMatcher;
         this.restUtil = restUtil;
         this.coFinder = companionFinder;
+        this.entityFactory = entityFactory;
         this.companion = companionFinder.<IEntityDao<CONTEXT>, CONTEXT> find(this.entityType);
         this.producer = entityProducer;
         this.master = master;
@@ -95,7 +99,7 @@ public class EntityAutocompletionResource<CONTEXT extends AbstractEntity<?>, T e
 
             final Map<String, Object> modifHolder = !centreContextHolder.proxiedPropertyNames().contains("modifHolder") ? centreContextHolder.getModifHolder() : new HashMap<>();
             final CONTEXT originallyProducedEntity = !centreContextHolder.proxiedPropertyNames().contains("originallyProducedEntity") ? (CONTEXT) centreContextHolder.getOriginallyProducedEntity() : null;
-            final CONTEXT context = EntityRestorationUtils.constructEntity(modifHolder, PropertyAssignmentErrorHandler.standard, originallyProducedEntity, companion, producer, coFinder).getKey();
+            final CONTEXT context = EntityRestorationUtils.constructEntity(modifHolder, PropertyAssignmentErrorHandler.standard, originallyProducedEntity, companion, producer, coFinder, entityFactory).getKey();
             // logger.debug("context = " + context);
 
             valueMatcher.setContext(context);

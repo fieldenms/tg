@@ -124,6 +124,7 @@ public class EntityAutocompletionResourceFactory extends Restlet {
                         entityProducer,
                         valueMatcher,
                         companionFinder,
+                        factory,
                         restUtil,
                         deviceProvider,
                         dates,
