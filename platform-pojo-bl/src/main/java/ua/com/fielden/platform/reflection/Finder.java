@@ -2,6 +2,7 @@ package ua.com.fielden.platform.reflection;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import jakarta.annotation.Nullable;
 import org.apache.commons.lang3.StringUtils;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
@@ -9,6 +10,7 @@ import ua.com.fielden.platform.entity.annotation.CompositeKeyMember;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.annotation.Monitoring;
 import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
@@ -39,6 +41,7 @@ import static java.util.stream.Collectors.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.*;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.commonProperties;
 import static ua.com.fielden.platform.entity.annotation.IsProperty.DEFAULT_LINK_PROPERTY;
+import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
 import static ua.com.fielden.platform.entity.meta.PropertyDescriptor.pd;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.getKeyType;
 import static ua.com.fielden.platform.reflection.Reflector.MAXIMUM_CACHE_SIZE;
@@ -104,22 +107,60 @@ public class Finder {
 
     // ======================================================================================================
     ///////////////////////////////////// Finding/getting MetaProperties and PropertyDescriptors ////////////
-    /**
-     * Produces a list of property descriptors for "real properties" of a given entity type, including properties declared in its type hierarchy.
-     * Properties with denied introspection are excluded.
-     */
+
+    /// Produces a list of property descriptors for "real properties" of a given entity type, including properties declared in its type hierarchy.
+    /// Properties with denied introspection are excluded.
+    ///
+    /// @deprecated Use the overload that requires an entity factory.
+    ///             This method will instantiate property descriptors with `new`, which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
     public static <T extends AbstractEntity<?>> List<PropertyDescriptor<T>> getPropertyDescriptors(final Class<T> entityType) {
-        return getPropertyDescriptors(entityType, f -> false);
+        return getPropertyDescriptors(entityType, _ -> false);
     }
 
-    /**
-     * The same as {@link #getPropertyDescriptors(Class)}, but with the ability to skip some properties.
-     * Properties with denied introspection are always excluded.
-     */
-    public static <T extends AbstractEntity<?>> List<PropertyDescriptor<T>> getPropertyDescriptors(final Class<T> entityType, final Predicate<Field> shouldSkip) {
+    /// Produces a list of property descriptors for "real properties" of a given entity type, including properties declared in its type hierarchy.
+    /// Properties with denied introspection are excluded.
+    ///
+    public static <T extends AbstractEntity<?>> List<PropertyDescriptor<T>> getPropertyDescriptors(final EntityFactory factory, final Class<T> entityType) {
+        return getPropertyDescriptors(factory, entityType, _ -> false);
+    }
+
+
+    /// The same as [#getPropertyDescriptors(Class)], but with the ability to skip some properties.
+    /// Properties with denied introspection are always excluded.
+    ///
+    /// @deprecated Use the overload that requires an entity factory.
+    ///             This method will instantiate property descriptors with `new`, which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
+    public static <T extends AbstractEntity<?>> List<PropertyDescriptor<T>> getPropertyDescriptors(
+            final Class<T> entityType,
+            final Predicate<Field> shouldSkip)
+    {
+        return getPropertyDescriptors_(null, entityType, shouldSkip);
+    }
+
+    /// The same as [#getPropertyDescriptors(EntityFactory, Class)], but with the ability to skip some properties.
+    /// Properties with denied introspection are always excluded.
+    ///
+    public static <T extends AbstractEntity<?>> List<PropertyDescriptor<T>> getPropertyDescriptors(
+            final EntityFactory factory,
+            final Class<T> entityType,
+            final Predicate<Field> shouldSkip)
+    {
+        requireNotNullArgument(factory, "factory");
+        return getPropertyDescriptors_(factory, entityType, shouldSkip);
+    }
+
+    private static <T extends AbstractEntity<?>> List<PropertyDescriptor<T>> getPropertyDescriptors_(
+            final @Nullable EntityFactory factory,
+            final Class<T> entityType,
+            final Predicate<Field> shouldSkip)
+    {
         return streamRealProperties(entityType)
                 .filter(prop -> isIntrospectionAllowed(prop) && !shouldSkip.test(prop))
-                .map(f -> pd(entityType, f.getName()))
+                .map(factory == null ? f -> pd(entityType, f.getName()) : f -> pd(factory, entityType, f.getName()))
                 .collect(toList());
     }
 

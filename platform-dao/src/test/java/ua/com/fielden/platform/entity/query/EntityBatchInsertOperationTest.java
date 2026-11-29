@@ -4,7 +4,7 @@ import org.junit.Test;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
 import ua.com.fielden.platform.dao.exceptions.EntityAlreadyExists;
 import ua.com.fielden.platform.dao.session.TransactionalExecution;
-import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.test.entities.TgEntityWithManyPropTypes;
@@ -22,6 +22,7 @@ import static java.util.Arrays.asList;
 import static java.util.stream.Collectors.toList;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
+import static ua.com.fielden.platform.entity.meta.PropertyDescriptor.pd;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 import static ua.com.fielden.platform.types.Colour.BLACK;
 
@@ -29,6 +30,8 @@ public class EntityBatchInsertOperationTest extends AbstractDaoTestCase {
     
     private final static String ENTITY_ONE_KEY = "EO 1";
     private final static String ENTITY_TWO_KEY = "2";
+
+    private final EntityFactory entityFactory = getInstance(EntityFactory.class);
     
     @Test
     public void batch_insert_operation_works_for_single_enity() {
@@ -125,7 +128,7 @@ public class EntityBatchInsertOperationTest extends AbstractDaoTestCase {
                 setDateProp(date("2022-02-02 00:00:00")).
                 setUtcDateProp(date("2021-01-01 00:00:00")).
                 setHyperlinkProp(new Hyperlink("https://fielden.com")).
-                setPropertyDescriptorProp(new PropertyDescriptor<>(TgEntityWithManyPropTypes.class, "unionProp")).
+                setPropertyDescriptorProp(pd(entityFactory, TgEntityWithManyPropTypes.class, "unionProp")).
                 setMoneyUserTypeProp(new Money(new BigDecimal("100"), Currency.getInstance("USD"))).
                 setMoneyWithTaxAmountUserTypeProp(new Money(new BigDecimal("2000"), 20, Currency.getInstance("AUD"))).
                 setSimpleMoneyTypeProp(new Money("20")).

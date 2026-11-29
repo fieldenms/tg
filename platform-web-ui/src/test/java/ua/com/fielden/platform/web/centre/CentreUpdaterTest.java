@@ -17,6 +17,7 @@ import static java.math.RoundingMode.HALF_UP;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.junit.Assert.assertEquals;
+import static ua.com.fielden.platform.entity.meta.PropertyDescriptor.pd;
 import static ua.com.fielden.platform.entity_centre.mnemonics.DateRangePrefixEnum.NEXT;
 import static ua.com.fielden.platform.entity_centre.mnemonics.DateRangePrefixEnum.PREV;
 import static ua.com.fielden.platform.entity_centre.mnemonics.MnemonicEnum.MONTH;
@@ -43,7 +44,7 @@ public class CentreUpdaterTest extends CentreUpdaterTestMixin {
     private static final Date d2018_time = new DateTime(2018, 1, 1, 5, 6).toDate();
     private static final Date d2019_time = new DateTime(2019, 1, 1, 5, 6).toDate();
     private static final Date d2020 = new DateTime(2020, 1, 1, 0, 0).toDate();
-    
+
     /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     
     @Test
@@ -290,7 +291,7 @@ public class CentreUpdaterTest extends CentreUpdaterTestMixin {
     
     @Test
     public void crit_single_propertyDescriptor_value() {
-        final PropertyDescriptor<TgCentreDiffSerialisationPersistentChild> propertyVal = new PropertyDescriptor<>(TgCentreDiffSerialisationPersistentChild.class, "stringProp");
+        final PropertyDescriptor<TgCentreDiffSerialisationPersistentChild> propertyVal = pd(entityFactory(), TgCentreDiffSerialisationPersistentChild.class, "stringProp");
         testDiffCreationAndApplication(CentreUpdaterTest::create, centre -> centre.getFirstTick().setValue(ROOT, "propertyDescriptorPropCritSingle", propertyVal), expectedDiffWithValue("propertyDescriptorPropCritSingle", VALUE.name(), propertyVal.toString()));
     }
     

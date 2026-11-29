@@ -1,17 +1,14 @@
 package ua.com.fielden.platform.entity.validation.exists;
 
-import com.google.inject.Injector;
 import org.junit.Test;
 import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
 import ua.com.fielden.platform.domaintree.centre.impl.CentreDomainTreeManagerAndEnhancer;
 import ua.com.fielden.platform.entity.annotation.SkipEntityExistsValidation;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.validation.EntityExistsValidator;
-import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
 import ua.com.fielden.platform.sample.domain.TgCategory;
 import ua.com.fielden.platform.sample.domain.TgSubSystem;
 import ua.com.fielden.platform.sample.domain.TgSystem;
-import ua.com.fielden.platform.sample.domain.crit_gen.CriteriaGeneratorTestIocModule;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 
 import java.util.HashSet;
@@ -32,10 +29,7 @@ import static ua.com.fielden.platform.reflection.TitlesDescsGetter.getEntityTitl
 ///
 public class EntityExistsValidationTest extends AbstractDaoTestCase {
 
-    private final CriteriaGeneratorTestIocModule module = new CriteriaGeneratorTestIocModule();
-    private final Injector injector = new ApplicationInjectorFactory().add(module).getInjector();
-    private final EntityFactory entityFactory = injector.getInstance(EntityFactory.class);
-    private final CentreDomainTreeManagerAndEnhancer cdtm = new CentreDomainTreeManagerAndEnhancer(entityFactory, new HashSet<>(asList(TgSystem.class)));
+    private final CentreDomainTreeManagerAndEnhancer cdtm = new CentreDomainTreeManagerAndEnhancer(getInstance(EntityFactory.class), new HashSet<>(asList(TgSystem.class)));
     
     @Test
     public void existing_active_entity_can_be_assigned_to_property_with_default_validation() {
@@ -80,7 +74,7 @@ public class EntityExistsValidationTest extends AbstractDaoTestCase {
     @Test
     public void existing_inactive_entity_can_be_assigned_to_property_of_criteria_entity_with_default_validation() {
         cdtm.getFirstTick().check(TgSystem.class, "critOnlySingleCategory", true);
-        final var cg = injector.getInstance(ICriteriaGenerator.class);
+        final var cg = getInstance(ICriteriaGenerator.class);
         final var criteriaEntity = cg.generateCentreQueryCriteria(cdtm);
         
         final TgCategory cat2 = co$(TgCategory.class).findByKey("Cat2");
@@ -113,9 +107,9 @@ public class EntityExistsValidationTest extends AbstractDaoTestCase {
 
     
     @Test
-    public void non_existing_entity_can_be_assigned_to_property_of_criteria_entity_with_default_validation() {
+    public void non_existing_entity_cannot_be_assigned_to_property_of_criteria_entity_with_default_validation() {
         cdtm.getFirstTick().check(TgSystem.class, "critOnlySingleCategory", true);
-        final var cg = injector.getInstance(ICriteriaGenerator.class);
+        final var cg = getInstance(ICriteriaGenerator.class);
         final var criteriaEntity = cg.generateCentreQueryCriteria(cdtm);
         
         final TgCategory cat2 = co$(TgCategory.class).findByKey("Cat2");
@@ -125,7 +119,8 @@ public class EntityExistsValidationTest extends AbstractDaoTestCase {
         
         criteriaEntity.set("tgSystem_critOnlySingleCategory", cat2);
 
-        assertTrue(criteriaEntity.getProperty("tgSystem_critOnlySingleCategory").isValid());
+        assertThat(criteriaEntity.getProperty("tgSystem_critOnlySingleCategory").getFirstFailure())
+                .hasMessage(format(ERR_ENTITY_WAS_NOT_FOUND, getEntityTitleAndDesc(cat2).getKey(), cat2));
     }
     
     @Test
@@ -233,7 +228,7 @@ public class EntityExistsValidationTest extends AbstractDaoTestCase {
 
     @Test
     public void values_of_type_PropertyDescriptor_are_recognised_as_existent() {
-        final var pd = pd(TgCategory.class, "parent");
+        final var pd = pd(getInstance(EntityFactory.class), TgCategory.class, "parent");
         final var sys = new_(TgSystem.class, "Sys2").setPropDescriptor(pd);
         assertTrue(sys.getProperty("propDescriptor").isValid());
     }

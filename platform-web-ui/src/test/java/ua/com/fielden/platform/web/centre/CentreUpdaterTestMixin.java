@@ -229,5 +229,9 @@ public class CentreUpdaterTestMixin {
         }
         return expectedDiff;
     }
+
+    protected EntityFactory entityFactory() {
+        return FACTORY;
+    }
     
 }

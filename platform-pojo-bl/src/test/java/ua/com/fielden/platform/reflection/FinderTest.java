@@ -82,26 +82,26 @@ public class FinderTest {
 
     @Test
     public void non_filtered_property_descriptor_creation_includes_all_properties_in_entity_hierarchy() {
-        assertEquals("Incorrect number of properties.", 4, Finder.getPropertyDescriptors(SimpleEntity.class).size());
-        assertEquals("Incorrect number of properties.", 4, Finder.getPropertyDescriptors(FirstLevelEntity.class).size());
-        assertEquals("Incorrect number of properties.", 7, Finder.getPropertyDescriptors(SecondLevelEntity.class).size());
+        assertEquals("Incorrect number of properties.", 4, Finder.getPropertyDescriptors(factory, SimpleEntity.class).size());
+        assertEquals("Incorrect number of properties.", 4, Finder.getPropertyDescriptors(factory, FirstLevelEntity.class).size());
+        assertEquals("Incorrect number of properties.", 7, Finder.getPropertyDescriptors(factory, SecondLevelEntity.class).size());
     }
 
     @Test
     public void filtered_out_by_name_properties_are_skipped_from_property_descriptor_creation() {
-        assertEquals("Incorrect number of properties.", 3, Finder.getPropertyDescriptors(FirstLevelEntity.class, f -> "key".equals(f.getName()) || "desc".equals(f.getName())).size());
+        assertEquals("Incorrect number of properties.", 3, Finder.getPropertyDescriptors(factory, FirstLevelEntity.class, f -> "key".equals(f.getName()) || "desc".equals(f.getName())).size());
     }
     
     @Test
     public void properties_lower_than_top_level_type_are_skiped_from_property_descriptor_creation() {
-        final List<PropertyDescriptor<SecondLevelEntity>> propertyDescriptors = Finder.getPropertyDescriptors(SecondLevelEntity.class, f -> f.getDeclaringClass() != SecondLevelEntity.class);
+        final List<PropertyDescriptor<SecondLevelEntity>> propertyDescriptors = Finder.getPropertyDescriptors(factory, SecondLevelEntity.class, f -> f.getDeclaringClass() != SecondLevelEntity.class);
         assertEquals("Incorrect number of properties.", 3, propertyDescriptors.size());
         assertEquals("Result should have properties ordered in accordance with their declaration.", new ArrayList<String>(Arrays.asList(new String[]{"Another", "Self Type", "Dummy Reference"})), propertyDescriptors.stream().map(p -> p.getKey()).collect(Collectors.toList()));
     }
 
     @Test
     public void properties_other_than_from_the_middle_of_type_hierarchy_are_skiped_from_property_descriptor_creation() {
-        final List<PropertyDescriptor<SecondLevelEntity>> propertyDescriptors = Finder.getPropertyDescriptors(SecondLevelEntity.class, f -> f.getDeclaringClass() != FirstLevelEntity.class);
+        final List<PropertyDescriptor<SecondLevelEntity>> propertyDescriptors = Finder.getPropertyDescriptors(factory, SecondLevelEntity.class, f -> f.getDeclaringClass() != FirstLevelEntity.class);
         assertEquals("Incorrect number of properties.", 3, propertyDescriptors.size());
         assertEquals("Result should have properties ordered in accordance with their declaration.", new ArrayList<String>(Arrays.asList(new String[]{"Two", "Property", "Simple Entity"})), propertyDescriptors.stream().map(p -> p.getKey()).collect(Collectors.toList()));
     }

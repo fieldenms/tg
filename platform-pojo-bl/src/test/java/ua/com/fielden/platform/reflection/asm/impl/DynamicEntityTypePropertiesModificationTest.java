@@ -103,8 +103,8 @@ public class DynamicEntityTypePropertiesModificationTest {
                 .endModification();
 
         assertEquals("Incorrect number of property descriptors in the generated type.", 
-                Finder.getPropertyDescriptors(EntityBeingEnhanced.class).size(),
-                Finder.getPropertyDescriptors(newType).size());
+                Finder.getPropertyDescriptors(factory, EntityBeingEnhanced.class).size(),
+                Finder.getPropertyDescriptors(factory, newType).size());
 
         final Field newField = assertFieldExists(newType, np.getName());
         assertEquals("Incorrect type of modified property.", 
@@ -131,8 +131,8 @@ public class DynamicEntityTypePropertiesModificationTest {
                 .endModification();
 
         assertEquals("Incorrect number of property descriptors in the generated type.", 
-                Finder.getPropertyDescriptors(origType).size(),
-                Finder.getPropertyDescriptors(newType).size());
+                Finder.getPropertyDescriptors(factory, origType).size(),
+                Finder.getPropertyDescriptors(factory, newType).size());
 
         for (final var npAndOldField: List.of(pair(np1, oldField1), pair(np2, oldField2), pair(np3, oldField3))) {
             final NewProperty<?> np = npAndOldField.getKey();
@@ -165,8 +165,8 @@ public class DynamicEntityTypePropertiesModificationTest {
         final Class<? extends AbstractEntity<?>> newType = builder.endModification();
 
         assertEquals("Incorrect number of property descriptors in the generated type.", 
-                Finder.getPropertyDescriptors(origType).size(),
-                Finder.getPropertyDescriptors(newType).size());
+                Finder.getPropertyDescriptors(factory, origType).size(),
+                Finder.getPropertyDescriptors(factory, newType).size());
 
         for (final var npAndOldField: List.of(pair(np1, oldField1), pair(np2, oldField2), pair(np3, oldField3))) {
             final NewProperty<?> np = npAndOldField.getKey();

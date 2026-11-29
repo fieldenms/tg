@@ -12,7 +12,7 @@ import ua.com.fielden.platform.ddl.IDdlGenerator;
 import ua.com.fielden.platform.devdb_support.DomainDrivenDataPopulation;
 import ua.com.fielden.platform.devdb_support.SecurityTokenAssociator;
 import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.persistence.HibernateUtil;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.sample.domain.composite.TgMinorComponent;
@@ -37,6 +37,7 @@ import java.util.*;
 import static java.lang.String.format;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.entity.AbstractEntity.DESC;
+import static ua.com.fielden.platform.entity.meta.PropertyDescriptor.pd;
 import static ua.com.fielden.platform.types.RichText.fromHtml;
 import static ua.com.fielden.platform.web.test.server.TgTestApplicationProperties.load;
 
@@ -57,9 +58,11 @@ public class PopulateDb extends DomainDrivenDataPopulation {
     private static final Logger LOGGER = getLogger(PopulateDb.class);
 
     private final ApplicationDomain applicationDomainProvider = new ApplicationDomain();
+    private final EntityFactory entityFactory;
 
     private PopulateDb(final IDomainDrivenTestCaseConfiguration config, final Properties props) {
         super(config, props);
+        this.entityFactory = config.getInstance(EntityFactory.class);
     }
 
     public static void main(final String[] args) throws Exception {
@@ -184,18 +187,18 @@ public class PopulateDb extends DomainDrivenDataPopulation {
 
         // has children -- to be used for collectional crit-only
         final var ewpd1 = save(new_(TgEntityWithPropertyDescriptor.class, "KEY1")
-                                       .setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "integerProp")));
+                                       .setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "integerProp")));
 
         // multi criteria
 
         // has children -- to be used for collectional crit-only multi criteria
         final var ewpd2 = save(new_(TgEntityWithPropertyDescriptor.class, "KEY2").setParent(ewpd1));
-        save(new_(TgEntityWithPropertyDescriptor.class, "KEY3").setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "integerProp")).setParent(ewpd1));
-        save(new_(TgEntityWithPropertyDescriptor.class, "KEY4").setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "bigDecimalProp")));
-        save(new_(TgEntityWithPropertyDescriptor.class, "KEY5").setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "entityProp")).setParent(ewpd2));
-        save(new_(TgEntityWithPropertyDescriptor.class, "KEY6").setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "stringProp")).setParent(ewpd2));
-        save(new_(TgEntityWithPropertyDescriptor.class, "KEY7").setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "booleanProp")).setParent(ewpd2));
-        save(new_(TgEntityWithPropertyDescriptor.class, "KEY8").setPropertyDescriptor(new PropertyDescriptor<>(TgPersistentEntityWithProperties.class, "dateProp")));
+        save(new_(TgEntityWithPropertyDescriptor.class, "KEY3").setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "integerProp")).setParent(ewpd1));
+        save(new_(TgEntityWithPropertyDescriptor.class, "KEY4").setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "bigDecimalProp")));
+        save(new_(TgEntityWithPropertyDescriptor.class, "KEY5").setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "entityProp")).setParent(ewpd2));
+        save(new_(TgEntityWithPropertyDescriptor.class, "KEY6").setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "stringProp")).setParent(ewpd2));
+        save(new_(TgEntityWithPropertyDescriptor.class, "KEY7").setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "booleanProp")).setParent(ewpd2));
+        save(new_(TgEntityWithPropertyDescriptor.class, "KEY8").setPropertyDescriptor(pd(entityFactory, TgPersistentEntityWithProperties.class, "dateProp")));
 
         save(new_(TgEntityWithTimeZoneDates.class, "KEY1").setDatePropUtc(new Date(3609999)));
         save(new_(TgEntityWithTimeZoneDates.class, "KEY2").setDatePropUtc(new Date(1473057180015L)));

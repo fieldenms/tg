@@ -37,7 +37,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
-import static java.util.Optional.of;
 import static java.util.Optional.ofNullable;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
@@ -140,7 +139,7 @@ public class EntityJsonDeserialiser<T extends AbstractEntity<?>> extends StdDese
             final T entity;
             // Property Descriptor: key and desc properties of propDescriptor are set through setters, not through fields; avoid validators on these properties or otherwise isInitialising:=true would be needed here
             if (propertyDescriptorType) {
-                entity = entityWithMocksFromString(str -> (T) (uninstrumented ? fromString(str) : fromString(str, of(factory))), node.get("@pdString").asText(), entityType);
+                entity = entityWithMocksFromString(str -> (T) fromString(str, factory, !uninstrumented), node.get("@pdString").asText(), entityType);
             } else {
                 entity = uninstrumented ? factory.newEntityLightweight(proxy(entityType, proxiedProps), id) : factory.newEntity(proxy(entityType, proxiedProps), id);
             }
