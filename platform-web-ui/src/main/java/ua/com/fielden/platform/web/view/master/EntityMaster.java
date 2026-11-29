@@ -138,8 +138,8 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
         return masterConfig.matcherTypeFor(propertyName)
                 .<IValueMatcherWithContext<T, ?>> map(injector::getInstance)
                 .or(() -> masterConfig.getAutocompleterAssociatedType(entityType, propertyName)
-                                      .map(it -> createDefaultValueMatcherForPropType(it, propertyName, entityType, coFinder)))
-                .orElseGet(() -> createDefaultValueMatcher(propertyName, entityType, coFinder));
+                                      .map(it -> createDefaultValueMatcherForPropType(it, propertyName, entityType, coFinder, injector.getInstance(EntityFactory.class))))
+                .orElseGet(() -> createDefaultValueMatcher(propertyName, entityType, coFinder, injector.getInstance(EntityFactory.class)));
     }
 
     /// Creates a default Entity Master value matcher for concrete property type.
@@ -150,11 +150,14 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
             final Class<V> propertyType,
             final String propertyName,
             final Class<T> entityType,
-            final ICompanionObjectFinder coFinder)
+            final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory)
     {
         // Create standard fallback `PropertyDescriptor` matcher, if the type is applicable.
         if (isPropertyDescriptor(propertyType)) {
-            return (IValueMatcherWithContext<T, V>) new FallbackPropertyDescriptorMatcherWithContext<>((Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, entityType, propertyName).value());
+            final var matcher = new FallbackPropertyDescriptorMatcherWithContext<T, AbstractEntity<?>>((Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, entityType, propertyName).value());
+            matcher.init(entityFactory);
+            return (IValueMatcherWithContext<T, V>) matcher;
         }
         // Otherwise, create standard fallback matcher for all other types.
         else {
@@ -178,11 +181,12 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
     public static <T extends AbstractEntity<?>, V extends AbstractEntity<?>> IValueMatcherWithContext<T, V> createDefaultValueMatcher(
             final String propertyName,
             final Class<T> entityType,
-            final ICompanionObjectFinder coFinder) {
+            final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory) {
 
         final boolean isEntityItself = "".equals(propertyName); // empty property means "entity itself"
         final Class<V> propertyType = (Class<V>) (isEntityItself ? entityType : determinePropertyType(entityType, propertyName));
-        return createDefaultValueMatcherForPropType(propertyType, propertyName, entityType, coFinder);
+        return createDefaultValueMatcherForPropType(propertyType, propertyName, entityType, coFinder, entityFactory);
     }
 
     @Override
