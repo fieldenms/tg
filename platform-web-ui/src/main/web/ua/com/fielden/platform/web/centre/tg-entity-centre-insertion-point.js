@@ -489,7 +489,7 @@ Polymer({
         }
     },
 
-    observers: ['_alternativeViewChanged(alternativeView, contextRetriever)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever)'],
+    observers: ['_alternativeViewChanged(alternativeView, contextRetriever)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever, slottedContent)'],
 
     listeners: {
         'tg-save-as-name-changed': '_updateSaveAsName',
@@ -1208,8 +1208,10 @@ Polymer({
     },
 
     /********************************* Local storage related functions ********************************/
-    _restoreFromLocalStorage: function(_element, contextRetriever) {
-        if (_element && contextRetriever) {
+    _restoreFromLocalStorage: function(_element, contextRetriever, slottedContent) {
+        // The states are restored once the functional Entity Master is loaded or, for slotted content, which is not loaded, right away.
+        // In both cases `contextRetriever` is required to generate the local storage keys.
+        if ((_element || slottedContent) && contextRetriever) {
             this.minimised = !!this._getProp(ST.MINIMISED);
             this.maximised = !!this._getProp(ST.MAXIMISED);
             this.detachedView = !!this._getProp(ST.DETACHED_VIEW);
