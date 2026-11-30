@@ -16,6 +16,7 @@ import ua.com.fielden.platform.entity.DynamicEntityKey;
 import ua.com.fielden.platform.entity.annotation.CritOnly;
 import ua.com.fielden.platform.entity.annotation.EntityType;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.fetch.IFetchProvider;
 import ua.com.fielden.platform.entity.functional.centre.SavingInfoHolder;
@@ -31,7 +32,6 @@ import ua.com.fielden.platform.reflection.ClassesRetriever;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.PropertyTypeDeterminator;
 import ua.com.fielden.platform.reflection.Reflector;
-import ua.com.fielden.platform.serialisation.jackson.deserialisers.EntityJsonDeserialiser;
 import ua.com.fielden.platform.types.*;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.utils.EntityUtils;
@@ -48,7 +48,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static java.lang.Class.forName;
 import static java.lang.String.format;
 import static java.util.Collections.unmodifiableSequencedSet;
 import static java.util.Locale.getDefault;
@@ -97,13 +96,6 @@ public class EntityResourceUtils {
      * Standard {@link PropertyDescriptor}'s convertor to string. Includes handling for 'not found mock' instances.
      */
     public static final Function<PropertyDescriptor<?>, String> PROPERTY_DESCRIPTOR_TO_STRING = entity -> entityWithMocksToString(pd -> pd.toString(), entity);
-    /**
-     * Standard {@link PropertyDescriptor}'s convertor from string. Includes handling for 'not found mock' instances.
-     * <p>
-     * Note that this is applicable only to restore uninstrumented {@link PropertyDescriptor}s. This is common case of {@link PropertyDescriptor} usage -- as a property value of some other entity.
-     * However, we also have similar logic in {@link EntityJsonDeserialiser}, which also deserialises instrumented instances.
-     */
-    public static final Function<String, PropertyDescriptor<?>> PROPERTY_DESCRIPTOR_FROM_STRING = str -> entityWithMocksFromString(PropertyDescriptor::fromString, str, PropertyDescriptor.class);
 
     private EntityResourceUtils() {}
 
@@ -166,7 +158,8 @@ public class EntityResourceUtils {
             final Map<String, Object> modifiedPropertiesHolder,
             final M entity,
             final PropertyAssignmentErrorHandler errorHandler,
-            final ICompanionObjectFinder coFinder)
+            final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory)
     {
         final Class<M> type = (Class<M>) entity.getType();
         final boolean isEntityStale = entity.getVersion() > maybeVersion(modifiedPropertiesHolder).orElse(0);
@@ -184,12 +177,12 @@ public class EntityResourceUtils {
                 // The 'modified' properties are marked using the existence of "val" sub-property.
                 try {
                     if (valAndOrigVal.containsKey("val")) { // this is a modified property
-                        applyModifiedPropertyValue(type, name, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+                        applyModifiedPropertyValue(type, name, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
                         // logPropertyApplication("   Apply untouched   modified", true, true, type, name, isEntityStale, valAndOrigVal, entity /* insert interested properties here for e.g. [, "propX", "propY", "prop1", "prop2"] */);
                     } else { // this is unmodified property
                         // IMPORTANT:
                         // Untouched properties should not be applied, but validation for conflicts should be performed.
-                        validateUnmodifiedPropertyValue(type, name, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+                        validateUnmodifiedPropertyValue(type, name, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
                         // logPropertyApplication("Validate untouched unmodified", false, true, type, name, isEntityStale, valAndOrigVal, entity /* insert interested properties here for e.g. [, "propX", "propY", "prop1", "prop2"] */);
                     }
                 } catch (final RuntimeException e) {
@@ -205,7 +198,7 @@ public class EntityResourceUtils {
             // The 'modified' properties are marked using the existence of "val" sub-property.
             try {
                 if (valAndOrigVal.containsKey("val")) { // this is a modified property
-                    applyModifiedPropertyValue(type, touchedProp, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+                    applyModifiedPropertyValue(type, touchedProp, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
                     // logPropertyApplication("   Apply   touched   modified", true, true, type, touchedProp, isEntityStale, valAndOrigVal, entity /* insert interested properties here for e.g. [, "propX", "propY", "prop1", "prop2"] */);
                 } else { // this is unmodified property
                     // IMPORTANT:
@@ -213,7 +206,7 @@ public class EntityResourceUtils {
                     //  even unmodified ones.
                     // This is necessary in order to mimic the user interaction with the entity (like was in Swing client)
                     //  to have the ACE handlers executed for all touched properties.
-                    applyUnmodifiedPropertyValue(type, touchedProp, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+                    applyUnmodifiedPropertyValue(type, touchedProp, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
                     // logPropertyApplication("   Apply   touched unmodified", true, true, type, touchedProp, isEntityStale, valAndOrigVal, entity /* insert interested properties here for e.g. [, "propX", "propY", "prop1", "prop2"] */);
                 }
             } catch (final RuntimeException e) {
@@ -314,6 +307,7 @@ public class EntityResourceUtils {
             final Map<String, Object> valAndOrigVal,
             final M entity,
             final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory,
             final boolean isEntityStale, final boolean isCriteriaEntity)
     {
         final Optional<String> optActiveProp = ofNullable((String) valAndOrigVal.get("activeProperty"));
@@ -321,7 +315,7 @@ public class EntityResourceUtils {
             // in case where application is necessary (modified touched, modified untouched, unmodified touched) the value (valueToBeApplied) should be checked on existence and then (if successful) it should be applied
             final String valueToBeAppliedName = applyOriginalValue ? "origVal" : "val";
             final Object valToBeApplied = valAndOrigVal.get(valueToBeAppliedName);
-            final Object convertedValue = convert(type, name, valToBeApplied, reflectedValueId(valAndOrigVal, valueToBeAppliedName), optActiveProp, coFinder);
+            final Object convertedValue = convert(type, name, valToBeApplied, reflectedValueId(valAndOrigVal, valueToBeAppliedName), optActiveProp, coFinder, entityFactory);
             final Object valueToBeApplied;
             if (valToBeApplied != null && convertedValue == null) {
                 final Class<?> propType = determinePropertyType(type, name);
@@ -345,7 +339,7 @@ public class EntityResourceUtils {
             }, () -> {
                 return valueToBeApplied;
             }, () -> {
-                return applyOriginalValue ? valueToBeApplied : convert(type, name, valAndOrigVal.get("origVal"), reflectedValueId(valAndOrigVal, "origVal"), optActiveProp, coFinder);
+                return applyOriginalValue ? valueToBeApplied : convert(type, name, valAndOrigVal.get("origVal"), reflectedValueId(valAndOrigVal, "origVal"), optActiveProp, coFinder, entityFactory);
             }, type, name, entity, isEntityStale, isCriteriaEntity);
         } else {
             // in case where no application is needed (unmodified untouched) the value should be validated only
@@ -353,10 +347,10 @@ public class EntityResourceUtils {
                 // do nothing
             }, () -> {
                 return applyOriginalValue
-                        ? convert(type, name, valAndOrigVal.get("origVal"), reflectedValueId(valAndOrigVal, "origVal"), optActiveProp, coFinder)
-                        : convert(type, name, valAndOrigVal.get("val"), reflectedValueId(valAndOrigVal, "val"), optActiveProp, coFinder);
+                        ? convert(type, name, valAndOrigVal.get("origVal"), reflectedValueId(valAndOrigVal, "origVal"), optActiveProp, coFinder, entityFactory)
+                        : convert(type, name, valAndOrigVal.get("val"), reflectedValueId(valAndOrigVal, "val"), optActiveProp, coFinder, entityFactory);
             }, () -> {
-                return convert(type, name, valAndOrigVal.get("origVal"), reflectedValueId(valAndOrigVal, "origVal"), optActiveProp, coFinder);
+                return convert(type, name, valAndOrigVal.get("origVal"), reflectedValueId(valAndOrigVal, "origVal"), optActiveProp, coFinder, entityFactory);
             }, type, name, entity, isEntityStale, isCriteriaEntity);
         }
     }
@@ -504,10 +498,11 @@ public class EntityResourceUtils {
             final Map<String, Object> valAndOrigVal,
             final M entity,
             final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory,
             final boolean isEntityStale,
             final boolean isCriteriaEntity)
     {
-        processPropertyValue(true, false, type, name, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+        processPropertyValue(true, false, type, name, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
     }
 
     /**
@@ -518,10 +513,11 @@ public class EntityResourceUtils {
             final Map<String, Object> valAndOrigVal,
             final M entity,
             final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory,
             final boolean isEntityStale,
             final boolean isCriteriaEntity)
     {
-        processPropertyValue(true, true, type, name, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+        processPropertyValue(true, true, type, name, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
     }
 
     /**
@@ -532,10 +528,11 @@ public class EntityResourceUtils {
             final Map<String, Object> valAndOrigVal,
             final M entity,
             final ICompanionObjectFinder coFinder,
+            final EntityFactory entityFactory,
             final boolean isEntityStale,
             final boolean isCriteriaEntity)
     {
-        processPropertyValue(false, true, type, name, valAndOrigVal, entity, coFinder, isEntityStale, isCriteriaEntity);
+        processPropertyValue(false, true, type, name, valAndOrigVal, entity, coFinder, entityFactory, isEntityStale, isCriteriaEntity);
     }
 
     /**
@@ -642,7 +639,8 @@ public class EntityResourceUtils {
             final Class<M> type, final String propertyName,
             final Object reflectedValue, final Optional<Long> reflectedValueId,
             final Optional<String> optActiveProp,
-            final ICompanionObjectFinder companionFinder)
+            final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory)
     {
         if (reflectedValue == null) {
             return null;
@@ -662,7 +660,7 @@ public class EntityResourceUtils {
             final String reflectedValueAsString = (String) reflectedValue;
             if (EntityUtils.isPropertyDescriptor(entityPropertyType)) {
                 final Class<AbstractEntity<?>> enclosingEntityType = (Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, type, propertyName).value();
-                return extractPropertyDescriptor(reflectedValueAsString, enclosingEntityType).orElse(null);
+                return extractPropertyDescriptor(reflectedValueAsString, enclosingEntityType, entityFactory).orElse(null);
             } else {
                 final fetch<AbstractEntity<?>> fetch = fetchForProperty(companionFinder, type, propertyName).fetchModel();
                 final IEntityDao<AbstractEntity<?>> propertyCompanion = companionFinder.<IEntityDao<AbstractEntity<?>>, AbstractEntity<?>> find(entityPropertyType, !isUnionEntityType(entityPropertyType));
@@ -671,7 +669,7 @@ public class EntityResourceUtils {
                     // regardless of whether entityPropertyType is composite or not, the entity should be retrieved by non-empty reflectedValueId that has been arrived from the client application
                     return propertyCompanion.findById(true, reflectedValueId.get(), fetch);
                 } else {
-                    return findAndFetchBy(reflectedValueAsString, entityPropertyType, optActiveProp, fetch, propertyCompanion);
+                    return findAndFetchBy(reflectedValueAsString, entityPropertyType, optActiveProp, fetch, propertyCompanion, entityFactory);
                 }
             }
             // prev implementation => return propertyCompanion.findByKeyAndFetch(getFetchProvider().fetchFor(propertyName).fetchModel(), reflectedValue);
@@ -811,11 +809,12 @@ public class EntityResourceUtils {
     public static AbstractEntity<?> findAndFetchBy(
             final String searchString, final Class<AbstractEntity<?>> entityType,
             final Optional<String> optActiveProp, final fetch<AbstractEntity<?>> fetch,
-            final IEntityDao<AbstractEntity<?>> companion)
+            final IEntityDao<AbstractEntity<?>> companion,
+            final EntityFactory entityFactory)
     {
         if (isCompositeEntity(entityType)) {
             //logger.debug(format("KEY-based restoration of value: type [%s] property [%s] propertyType [%s] id [%s] reflectedValue [%s].", type.getSimpleName(), propertyName, entityPropertyType.getSimpleName(), reflectedValueId, reflectedValue));
-            final String compositeKeyAsString = MiscUtilities.prepare(prepSearchStringForCompositeKey(entityType, searchString));
+            final String compositeKeyAsString = MiscUtilities.prepare(prepSearchStringForCompositeKey(entityType, searchString, entityFactory));
             final var qem = from(
                     select(entityType).where().prop(KEY).iLike().val(compositeKeyAsString).model().setFilterable(true))
                     .with(fetch).model();
@@ -915,7 +914,11 @@ public class EntityResourceUtils {
      * for property descriptors to the required form.
      * </ul>
      */
-    private static String prepSearchStringForCompositeKey(final Class<AbstractEntity<?>> entityPropertyType, final String compositeKeyAsString) {
+    private static String prepSearchStringForCompositeKey(
+            final Class<AbstractEntity<?>> entityPropertyType,
+            final String compositeKeyAsString,
+            final EntityFactory entityFactory)
+    {
         // If one or more composite key members are of type PropertyDescriptor then those values need to be converted to a DB-aware representation.
         // Regrettable this process is error-prone due to a potential use of the key member separator as part of property titles...
         final List<Field> keyMembers = Finder.getKeyMembers(entityPropertyType);
@@ -942,7 +945,7 @@ public class EntityResourceUtils {
                 final Field field = keyMembers.get(index);
                 if (EntityUtils.isPropertyDescriptor(field.getType())) {
                     final Class<AbstractEntity<?>> enclosingEntityType = (Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, entityPropertyType, field.getName()).value();
-                    final Optional<PropertyDescriptor<AbstractEntity<?>>> propDesc = extractPropertyDescriptor(value, enclosingEntityType);
+                    final Optional<PropertyDescriptor<AbstractEntity<?>>> propDesc = extractPropertyDescriptor(value, enclosingEntityType, entityFactory);
                     if (!propDesc.isPresent()) {
                         throw new IllegalArgumentException(format("Could not convert value [%s] to a property descriptor within type [%s].", value, enclosingEntityType.getSimpleName()));
                     }
@@ -962,8 +965,12 @@ public class EntityResourceUtils {
     /**
      * Tries to extract a property descriptor from a given string value.
      */
-    private static Optional<PropertyDescriptor<AbstractEntity<?>>> extractPropertyDescriptor(final String value, final Class<AbstractEntity<?>> enclosingEntityType) {
-        final var allPropertyDescriptors = getPropertyDescriptors(enclosingEntityType);
+    private static Optional<PropertyDescriptor<AbstractEntity<?>>> extractPropertyDescriptor(
+            final String value,
+            final Class<AbstractEntity<?>> enclosingEntityType,
+            final EntityFactory entityFactory)
+    {
+        final var allPropertyDescriptors = getPropertyDescriptors(entityFactory, enclosingEntityType);
         final var matchedPropertyDescriptors = new PojoValueMatcher<>(allPropertyDescriptors, KEY, allPropertyDescriptors.size()).findMatches(value);
         if (matchedPropertyDescriptors.size() != 1) {
             return empty();

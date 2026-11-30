@@ -18,7 +18,7 @@ import static ua.com.fielden.platform.web.utils.EntityResourceUtils.*;
  * Unit tests for {@link CentreUpdater} API methods, particularly for
  * <p>
  * 1. {@link CentreUpdater#createDifferences(ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, Class)}<br>
- * 2. {@link CentreUpdater#applyDifferences(ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, java.util.Map, Class)}
+ * 2. {@link CentreUpdater#applyDifferences(ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer, java.util.Map, Class, ua.com.fielden.platform.entity.factory.ICompanionObjectFinder, ua.com.fielden.platform.entity.factory.EntityFactory)}
  * <p>
  * This is a db-driven continuation of {@link CentreUpdaterTest} covering entity-typed crit-only single properties.
  * 

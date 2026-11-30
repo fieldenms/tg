@@ -2,6 +2,7 @@ package ua.com.fielden.eql;
 
 import com.google.inject.Injector;
 import org.openjdk.jmh.annotations.*;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity.query.model.QueryModel;
 import ua.com.fielden.platform.eql.retrieval.QueryNowValue;
@@ -22,15 +23,17 @@ public class EqlStage0Benchmark extends AbstractEqlBenchmark {
 
     private IFilter filter;
     private IDates dates;
+    private EntityFactory entityFactory;
 
     @Override
     protected void afterSetup(final Injector injector) {
         this.filter = injector.getInstance(IFilter.class);
         this.dates = injector.getInstance(IDates.class);
+        this.entityFactory = injector.getInstance(EntityFactory.class);
     }
 
     protected Object finish(final QueryModel<?> queryModel) {
-        final var gen = new QueryModelToStage1Transformer(filter, Optional.empty(), new QueryNowValue(dates), Map.of());
+        final var gen = new QueryModelToStage1Transformer(filter, Optional.empty(), new QueryNowValue(dates), entityFactory, Map.of());
         return gen.generateAsResultQuery(queryModel, null, null);
     }
 

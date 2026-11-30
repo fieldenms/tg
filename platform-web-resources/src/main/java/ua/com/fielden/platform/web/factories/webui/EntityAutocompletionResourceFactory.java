@@ -115,7 +115,7 @@ public class EntityAutocompletionResourceFactory extends Restlet {
                     valueMatcher = master.createValueMatcher(propertyName);
                     entityProducer = master.createEntityProducer();
                 } else { // in case where no master is registered for the type -- use default producer and value matcher
-                    valueMatcher = EntityMaster.createDefaultValueMatcher(propertyName, entityType, companionFinder);
+                    valueMatcher = EntityMaster.createDefaultValueMatcher(propertyName, entityType, companionFinder, factory);
                     entityProducer = EntityMaster.createDefaultEntityProducer(factory, entityType, companionFinder);
                 }
                 new EntityAutocompletionResource(
@@ -124,6 +124,7 @@ public class EntityAutocompletionResourceFactory extends Restlet {
                         entityProducer,
                         valueMatcher,
                         companionFinder,
+                        factory,
                         restUtil,
                         deviceProvider,
                         dates,

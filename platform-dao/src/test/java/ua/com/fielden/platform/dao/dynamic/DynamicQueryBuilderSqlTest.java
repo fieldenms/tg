@@ -61,6 +61,7 @@ import static ua.com.fielden.platform.utils.CollectionUtil.setOf;
 public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
 
     private IDates dates;
+    private EntityFactory entityFactory;
 
     private String alias;
     private Class<? extends AbstractEntity<?>> masterKlass, slaveCollectionType, evenSlaverCollectionType;
@@ -173,7 +174,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
 
     @Before
     public void set_up() {
-        final EntityFactory entityFactory = getInstance(EntityFactory.class);
+        entityFactory = getInstance(EntityFactory.class);
         dates = getInstance(IDates.class);
 
         init(entityFactory);
@@ -196,7 +197,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
     @Test
     public void test_empty_query_composition_for_empty_query_properties() {
         final ICompleted<? extends AbstractEntity<?>> expected = iJoin;
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -210,7 +211,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
 
         final ICompleted<? extends AbstractEntity<?>> expected = //
         /**/iJoin; //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -225,7 +226,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
 
         final ICompleted<? extends AbstractEntity<?>> expected = //
         /**/iJoin; //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -239,7 +240,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
 
         final ICompleted<? extends AbstractEntity<?>> expected = //
         /**/iJoin; //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
         assertEquals(expected.model(), actual.model());
     }
 
@@ -316,7 +317,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(from).and().prop(cbn).lt().iVal(to).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -346,7 +347,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(null).and().prop(cbn).lt().iVal(to).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -376,7 +377,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(from).and().prop(cbn).lt().iVal(null).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -396,7 +397,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(3).and().prop(cbn).le().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -417,7 +418,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).gt().iVal(3).and().prop(cbn).le().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -438,7 +439,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(3).and().prop(cbn).lt().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -460,7 +461,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).gt().iVal(3).and().prop(cbn).lt().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -491,7 +492,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).eq().val(false).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -510,7 +511,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).eq().val(true).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -533,7 +534,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).iLike().anyOfValues(new Object[] { "%Some string value%" }).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
     }
@@ -554,7 +555,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).iLike().anyOfValues(critValue.replace("*", "%").split(",")).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
     }
@@ -574,7 +575,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).iLike().anyOfValues(new String[] {"%Some string value%", "%Some string value", "Some string %value", "%Some string% value"}).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
     }
@@ -598,7 +599,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbnNoKey).in().model(select(SlaveEntity.class).where().prop(KEY).iLike().anyOfValues(prepCritValuesForEntityTypedProp(values)).model()).model())
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
     }
@@ -622,7 +623,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*  */.condition(cond().prop(cbnNoKey).in().model(select(SlaveEntity.class).where().prop("key").in().values("some val 1", "some val 2").model()).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
     }
@@ -657,7 +658,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         final ICompleted<? extends AbstractEntity<?>> expected = //
         /**/iJoin.where().condition(whereCondition);
 
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
     }
@@ -681,7 +682,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*  */.condition(cond().prop(getPropertyNameWithoutKeyPart(cbn)).isNull() //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -701,7 +702,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*  */.condition(cond().prop(getPropertyNameWithoutKeyPart(cbn)).isNotNull() //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -724,7 +725,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(3).and().prop(cbn).le().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -746,7 +747,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.negatedCondition(cond().prop(cbn).ge().iVal(3).and().prop(cbn).le().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -768,7 +769,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(cbn).ge().iVal(3).and().prop(cbn).le().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -791,7 +792,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.negatedCondition(cond().prop(cbn).ge().iVal(3).and().prop(cbn).le().iVal(7).model()) //
         /*  */.model()) //
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -822,7 +823,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*  */.model()).and() //
         /*  */.condition(cond().prop(getPropertyNameWithoutKeyPart(cbn3)).isNotNull().model()) // dateProp
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -897,7 +898,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.condition(cond().prop(getPropertyNameWithoutKeyPart(integerProp)).isNull().model())
         /*  */.model())
         /**/.model());
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals(expected.model(), actual.model());
     }
@@ -913,7 +914,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
 
         final ICompleted<? extends AbstractEntity<?>> expected = //
         /**/iJoin; //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -946,7 +947,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.model()) // ANY block ends
         /*  */.model()) // collection ends
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -985,7 +986,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.model()) // ANY block ends
         /*  */.model()) // collection ends
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -1037,7 +1038,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.model()) // ALL block ends
         /*  */.model()) // collection ends
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -1098,7 +1099,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*    */.model()) // ALL block ends
         /*  */.model()) // collection ends
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -1180,7 +1181,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
                 /*    */.model()) // ALL block ends
                 /*  */.model()) // collection ends
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -1345,7 +1346,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
                         /*    */.model()) // ALL block ends
                         /*  */.model()) // collection ends
                 /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(masterKlass, new ArrayList<>(queryProperties.values()), dates, entityFactory);
 
         assertEquals("Incorrect query model has been built.", expected.model(), actual.model());
         //assertEquals("Incorrect query parameter values has been built.", expected.model().getFinalModelResult(mappingExtractor).getParamValues(), actual.model().getFinalModelResult(mappingExtractor).getParamValues());
@@ -1425,7 +1426,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         /*	    */.condition(cond().prop(alias + ".location.wagonSlot.position").ge().iVal(3).and().prop(alias + ".location.wagonSlot.position").le().iVal(7).model())//
         /*	  */.model())//
         /**/.model()); //
-        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(TgBogie.class, new ArrayList<>(unionProps.values()), dates);
+        final ICompleted<? extends AbstractEntity<?>> actual = createQuery(TgBogie.class, new ArrayList<>(unionProps.values()), dates, entityFactory);
         assertEquals("Incorrect query model for union entities has been built.", expected.model(), actual.model());
     }
 
@@ -1444,7 +1445,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         property.setValue(3);
         property.setValue2(7);
 
-        assertThatCode(() -> createCompletedQuery(MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates))
+        assertThatCode(() -> createCompletedQuery(MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates, entityFactory))
                 .hasMessage("Permission denied due to token [Master Entity Can Read property [unauthorisedProp]] restriction.");
     }
 
@@ -1455,7 +1456,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
         final QueryProperty property = queryProperties.get("unauthorisedProp");
         property.setOrNull(true);
 
-        assertThatCode(() -> createCompletedQuery(MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates))
+        assertThatCode(() -> createCompletedQuery(MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates, entityFactory))
                 .hasMessage("Permission denied due to token [Master Entity Can Read property [unauthorisedProp]] restriction.");
 
     }

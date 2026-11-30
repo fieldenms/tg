@@ -10,6 +10,7 @@ import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.IAddTo
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.IAddToResultTickManager;
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ICompleted;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ICompoundCondition0;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.IJoin;
@@ -38,11 +39,13 @@ public class GridAnalysisQueryGenerator<T extends AbstractEntity<?>, CDTME exten
     private final Class<T> root;
     private final CDTME cdtme;
     private final IDates dates;
+    private final EntityFactory entityFactory;
 
-    public GridAnalysisQueryGenerator(final Class<T> root, final CDTME cdtme, final IDates dates) {
+    public GridAnalysisQueryGenerator(final Class<T> root, final CDTME cdtme, final IDates dates, final EntityFactory entityFactory) {
         this.root = root;
         this.cdtme = cdtme;
         this.dates = dates;
+        this.entityFactory = entityFactory;
     }
 
     @Override
@@ -86,7 +89,7 @@ public class GridAnalysisQueryGenerator<T extends AbstractEntity<?>, CDTME exten
      * @return
      */
     public ICompleted<T> createQuery() {
-        return DynamicQueryBuilder.createQuery(enhancedType(), ReportQueryGenerationUtils.createQueryProperties(root, cdtme), dates);
+        return DynamicQueryBuilder.createQuery(enhancedType(), ReportQueryGenerationUtils.createQueryProperties(root, cdtme), dates, entityFactory);
     }
 
     /**

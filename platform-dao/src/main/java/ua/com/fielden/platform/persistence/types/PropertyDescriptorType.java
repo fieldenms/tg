@@ -5,6 +5,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.usertype.UserType;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
+import ua.com.fielden.platform.persistence.HibernateServices.EntityFactoryService;
 import ua.com.fielden.platform.types.markers.IPropertyDescriptorType;
 
 import java.io.Serializable;
@@ -12,7 +13,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.Optional;
 
 import static org.apache.logging.log4j.LogManager.getLogger;
 
@@ -39,15 +39,16 @@ public class PropertyDescriptorType implements UserType, IPropertyDescriptorType
         return PropertyDescriptor.class;
     }
 
+    /// Hibernate calls this method when it loads an entity itself (e.g., to save changes to a persisted entity), whereas EQL calls [#instantiate(Object, EntityFactory)].
+    ///
     @Override
     public Object nullSafeGet(final ResultSet resultSet, final String[] names, final SharedSessionContractImplementor session, final Object owner) throws SQLException {
-        final String propertyDescriptor = resultSet.getString(names[0]);
-        if (resultSet.wasNull()) {
+        final var string = resultSet.getString(names[0]);
+        if (string == null) {
             return null;
         }
-        else {
-            return PropertyDescriptor.fromString(propertyDescriptor, Optional.empty()).beginInitialising();
-        }
+        final var factory = session.getFactory().getServiceRegistry().requireService(EntityFactoryService.class).entityFactory();
+        return PropertyDescriptor.fromString(string, factory, false);
     }
 
     @Override
@@ -56,7 +57,7 @@ public class PropertyDescriptorType implements UserType, IPropertyDescriptorType
             return null;
         }
 
-        return PropertyDescriptor.fromString((String) argument, Optional.of(factory)).beginInitialising();
+        return PropertyDescriptor.fromString((String) argument, factory, false);
     }
 
     @Override

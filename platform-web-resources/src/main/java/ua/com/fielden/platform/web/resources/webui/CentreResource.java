@@ -8,6 +8,7 @@ import org.restlet.resource.Put;
 import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentreDomainTreeManagerAndEnhancer;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
@@ -45,6 +46,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
     
     private final IUserProvider userProvider;
     private final ICompanionObjectFinder companionFinder;
+    private final EntityFactory entityFactory;
     private final ICriteriaGenerator critGenerator;
     
     private final IWebUiConfig webUiConfig;
@@ -60,6 +62,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
             final IDeviceProvider deviceProvider,
             final IDates dates,
             final ICompanionObjectFinder companionFinder,
+            final EntityFactory entityFactory,
             final ICriteriaGenerator critGenerator,
             final IWebUiConfig webUiConfig,
             final ICentreConfigSharingModel sharingModel,
@@ -75,6 +78,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
         this.saveAsName = saveAsName;
         this.userProvider = userProvider;
         this.companionFinder = companionFinder;
+        this.entityFactory = entityFactory;
         this.critGenerator = critGenerator;
         this.webUiConfig = webUiConfig;
         this.sharingModel = sharingModel;
@@ -89,7 +93,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
             final User user = userProvider.getUser();
             final Map<String, Object> wasRunHolder = restoreModifiedPropertiesHolderFrom(envelope, restUtil);
             final String wasRun = (String) wasRunHolder.get("@@wasRun");
-            final var discarded = discardCentre(saveAsName, user, miType, webUiConfig, companionFinder, sharingModel);
+            final var discarded = discardCentre(saveAsName, user, miType, webUiConfig, companionFinder, entityFactory, sharingModel);
             
             final var criteriaIndication = createCriteriaIndication(
                 wasRun,
@@ -98,6 +102,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
                 discarded.saveAsName(),
                 user,
                 companionFinder,
+                entityFactory,
                 webUiConfig
             );
             return createCriteriaDiscardEnvelope(
@@ -107,6 +112,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
                 user,
                 restUtil,
                 companionFinder,
+                entityFactory,
                 critGenerator,
                 criteriaIndication,
                 discarded.inherited() ? of(ofNullable(updateCentreDesc(user, miType, discarded.saveAsName(), companionFinder))) : empty(),
@@ -138,6 +144,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
         final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory,
         final ICentreConfigSharingModel sharingModel
     ) {
         final ICentreDomainTreeManagerAndEnhancer newFreshCentre;
@@ -154,7 +161,7 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
                 // Inherited from base.
                 // Discarding renews FRESH too, so that the changes of the base user are loaded.
                 // Its preferredness is restored as it was, so Discard never changes which configuration is preferred.
-                newFreshCentre = renewInheritedFromBase(user, miType, saveAsName, false, webUiConfig, companionFinder);
+                newFreshCentre = renewInheritedFromBase(user, miType, saveAsName, false, webUiConfig, companionFinder, entityFactory);
                 actualSaveAsName = saveAsName;
             } else {
                 // Inherited from shared.
@@ -168,17 +175,17 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
                 );
                 if (upstreamConfig.isPresent()) {
                     actualSaveAsName = of(obtainTitleFrom(upstreamConfig.get().getTitle(), SAVED_CENTRE_NAME));
-                    newFreshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder);
+                    newFreshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, actualSaveAsName, webUiConfig, companionFinder, entityFactory);
                 } else {
                     actualSaveAsName = saveAsName;
                     // Very unlikely, but the shared config may have been deleted since `findLoadableConfig` above.
                     // Need to fallback to discarding as if the configuration is own save-as.
-                    newFreshCentre = discardOwnSaveAsConfig(actualSaveAsName, user, miType, webUiConfig, companionFinder);
+                    newFreshCentre = discardOwnSaveAsConfig(actualSaveAsName, user, miType, webUiConfig, companionFinder, entityFactory);
                 }
             }
         } else {
             actualSaveAsName = saveAsName;
-            newFreshCentre = discardOwnSaveAsConfig(actualSaveAsName, user, miType, webUiConfig, companionFinder);
+            newFreshCentre = discardOwnSaveAsConfig(actualSaveAsName, user, miType, webUiConfig, companionFinder, entityFactory);
         }
         return new DiscardedCentre(newFreshCentre, actualSaveAsName, isInherited);
     }
@@ -190,7 +197,8 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
         final User user,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final IWebUiConfig webUiConfig,
-        final ICompanionObjectFinder companionFinder
+        final ICompanionObjectFinder companionFinder,
+        final EntityFactory entityFactory
     ) {
         final var updatedSavedCentre = updateCentre(
             user,
@@ -198,7 +206,8 @@ public class CentreResource<CRITERIA_TYPE extends AbstractEntity<?>> extends Abs
             SAVED_CENTRE_NAME,
             actualSaveAsName,
             webUiConfig,
-            companionFinder
+            companionFinder,
+            entityFactory
         );
         // discards fresh centre's changes (fresh centre could have no changes)
         return commitCentreWithoutConflicts(

@@ -850,7 +850,7 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         if (user == null) {
             return createUserUnspecificDefaultCentre(dslDefaultConfig, injector.getInstance(EntityFactory.class), postCentreCreated);
         } else {
-            return updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder);
+            return updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder, injector.getInstance(EntityFactory.class));
         }
     }
 
@@ -1443,7 +1443,7 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
             .map(customMatcherAndConfig -> t3((IValueMatcherWithCentreContext<V>) injector.getInstance(customMatcherAndConfig._1), customMatcherAndConfig._2, t2(originalPropertyName, propType))) // instantiate the matcher: [matcherType; config] => [matcherInstance; config]
             .orElseGet(() -> t3( // if no custom matcher was created then create default matcher
                 isPropDescriptor
-                    ? (IValueMatcherWithCentreContext<V>) new FallbackPropertyDescriptorMatcherWithCentreContext<>((Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, getOriginalType(criteriaType), originalPropertyName).value())
+                    ? (IValueMatcherWithCentreContext<V>) createFallbackPropertyDescriptorMatcher((Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, getOriginalType(criteriaType), originalPropertyName).value())
                     : new FallbackValueMatcherWithCentreContext<>(companionFinder.find(propType)),
                 empty(),
                 t2(originalPropertyName, propType)
@@ -1454,6 +1454,12 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
             matcherAndConfigAndPropWithType._1.setFetch(createFetchModelForAutocompleter(originalPropertyName, propType));
         }
         return matcherAndConfigAndPropWithType;
+    }
+
+    private FallbackPropertyDescriptorMatcherWithCentreContext<AbstractEntity<?>> createFallbackPropertyDescriptorMatcher(final Class<AbstractEntity<?>> enclosingEntityType) {
+        final var matcher = new FallbackPropertyDescriptorMatcherWithCentreContext<>(enclosingEntityType);
+        matcher.init(injector.getInstance(EntityFactory.class));
+        return matcher;
     }
 
     /// Creates fetch model for entity-typed criteria autocompleted values. Fetches key and description complemented with additional properties specified in Centre DSL configuration.

@@ -2,6 +2,7 @@ package ua.com.fielden.platform.eql.stage1;
 
 import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ICompoundCondition0;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.IWhere0;
 import ua.com.fielden.platform.entity.query.model.ConditionModel;
@@ -264,10 +265,10 @@ public class CritConditionOperatorTest extends EqlStage1TestCase {
         return queryProperty;
     }
     
-    /// A helper function to remove confusion that has to do with passing `false` as the last argument value for calls to [DynamicQueryBuilder#buildCondition(QueryProperty, String, boolean, IDates)].
+    /// A helper function to remove confusion that has to do with passing `false` as an argument value for calls to [DynamicQueryBuilder#buildCondition(QueryProperty, String, boolean, IDates, EntityFactory)].
     ///
     private static <ET extends AbstractEntity<?>> ConditionModel dqbBuildCondition(final QueryProperty property, final String propertyName, final IDates dates) {
-        return buildCondition(property, propertyName, false, dates);
+        return buildCondition(property, propertyName, false, dates, entityFactory);
     }
 
     private static Conditions1 conditions(final ICompoundCondition0<?> condition) {

@@ -24,9 +24,6 @@ public class PojoValueMatcher<T extends AbstractEntity<?>> implements IValueMatc
 
     public static final Pattern SPECIAL_REGEX_CHARS = Pattern.compile("[{}()\\[\\].+*?^$\\\\|]");
 
-    private static final String ERR_UNSUPPORTED_MATCH_AGAINST =
-            "[" + PojoValueMatcher.class.getTypeName() + "] does not support matching against [%s].";
-
     private final Collection<T> instances;
     private final BiPredicate<Pattern, T> matchingPredicate;
 

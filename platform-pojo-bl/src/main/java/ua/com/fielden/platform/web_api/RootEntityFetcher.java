@@ -9,6 +9,7 @@ import graphql.schema.GraphQLArgument;
 import graphql.schema.PropertyDataFetcher;
 import ua.com.fielden.platform.dao.QueryExecutionModel;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.error.Result;
@@ -35,6 +36,7 @@ public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetch
     private final Class<T> entityType;
     private final ICompanionObjectFinder coFinder;
     private final IDates dates;
+    private final EntityFactory entityFactory;
     private final IAuthorisationModel authorisationModel;
     private final ISecurityTokenProvider securityTokenProvider;
     
@@ -42,11 +44,13 @@ public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetch
             final Class<T> entityType,
             final ICompanionObjectFinder coFinder,
             final IDates dates,
+            final EntityFactory entityFactory,
             final IAuthorisationModel authorisationModel,
             final ISecurityTokenProvider securityTokenProvider) {
         this.entityType = entityType;
         this.coFinder = coFinder;
         this.dates = dates;
+        this.entityFactory = entityFactory;
         this.authorisationModel = authorisationModel;
         this.securityTokenProvider = securityTokenProvider;
     }
@@ -68,7 +72,7 @@ public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetch
             environment.getGraphQLSchema(),
             environment.getGraphQlContext(),
             environment.getLocale()
-        ).apply(dates);
+        ).apply(dates, entityFactory);
         final Builder<List<T>> result = DataFetcherResult.<List<T>>newResult().data(coFinder.findAsReader(entityType, true).getPage( // reader must be uninstrumented
             warningAndModel._2,
             extractValue(

@@ -83,7 +83,7 @@ public abstract class CommonAuditPropDao<E extends AbstractEntity<?>>
 
     @Override
     public PropertyDescriptor<? extends AbstractSynAuditEntity<E>> pd(final String propName) {
-        return PropertyDescriptor.pd(synAuditEntityType, propName);
+        return PropertyDescriptor.pd(getEntityFactory(), synAuditEntityType, propName);
     }
 
     @Override

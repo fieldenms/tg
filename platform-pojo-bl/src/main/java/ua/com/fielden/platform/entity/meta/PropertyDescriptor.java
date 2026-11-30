@@ -1,27 +1,23 @@
 package ua.com.fielden.platform.entity.meta;
 
-import static java.lang.String.format;
-import static org.apache.logging.log4j.LogManager.getLogger;
-import static ua.com.fielden.platform.reflection.TitlesDescsGetter.*;
-import static ua.com.fielden.platform.utils.EntityUtils.equalsEx;
-import static ua.com.fielden.platform.utils.EntityUtils.isIntrospectionDenied;
+import jakarta.annotation.Nullable;
+import org.apache.logging.log4j.Logger;
+import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.annotation.*;
+import ua.com.fielden.platform.entity.exceptions.EntityException;
+import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
 
-import org.apache.logging.log4j.Logger;
-
-import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.entity.annotation.DescTitle;
-import ua.com.fielden.platform.entity.annotation.IsProperty;
-import ua.com.fielden.platform.entity.annotation.KeyTitle;
-import ua.com.fielden.platform.entity.annotation.KeyType;
-import ua.com.fielden.platform.entity.annotation.Observable;
-import ua.com.fielden.platform.entity.annotation.SkipDefaultStringKeyMemberValidation;
-import ua.com.fielden.platform.entity.annotation.Title;
-import ua.com.fielden.platform.entity.exceptions.EntityException;
-import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
-import ua.com.fielden.platform.entity.factory.EntityFactory;
+import static java.lang.String.format;
+import static org.apache.logging.log4j.LogManager.getLogger;
+import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
+import static ua.com.fielden.platform.reflection.TitlesDescsGetter.getTitleAndDesc;
+import static ua.com.fielden.platform.reflection.TitlesDescsGetter.nonBlankPropertyTitle;
+import static ua.com.fielden.platform.utils.EntityUtils.equalsEx;
+import static ua.com.fielden.platform.utils.EntityUtils.isIntrospectionDenied;
 
 /**
  * A class that describes entity property. It is like {@link Field}, but for types descendant from {@link AbstractEntity} and simpler holding only property name and description.
@@ -39,7 +35,6 @@ import ua.com.fielden.platform.entity.factory.EntityFactory;
  * <li><code>entityType</key> -- class of the enclosing entity type
  * <li><code>propertyName</key> -- the name of the property as present in the enclosing entity type
  * </ul>
- * Instantiation can be done with ordinary <code>new</code> -- there is no need to use {@link EntityFactory}.
  *
  * @author TG Team
  *
@@ -62,21 +57,20 @@ public class PropertyDescriptor<T extends AbstractEntity<?>> extends AbstractEnt
     @SkipDefaultStringKeyMemberValidation
     private String key;
 
-    /**
-     * Default constructor is required for serialisation.
-     */
+    /// Default constructor is required for serialisation.
+    ///
     protected PropertyDescriptor() {
         super(null, null, null);
     }
 
-    /**
-     * Instantiates property descriptor based on the provided entity type and property name.
-     *
-     * @param entityType
-     *            -- any descendant of {@link AbstractEntity}.
-     * @param propertyName
-     *            -- name of the property that directly belongs to the specified entity (i.e. support for dot notation does not make any sense in this case)
-     */
+    /// Instantiates a property descriptor based on the provided entity type and property name.
+    ///
+    /// @param propertyName  simple name of the property of the specified entity type
+    ///
+    /// @deprecated Visibility will be reduced to `protected`.
+    ///             Use the static method that requires a factory, [#pd(EntityFactory, Class, CharSequence)].
+    ///
+    @Deprecated(forRemoval = true)
     public PropertyDescriptor(final Class<T> entityType, final CharSequence propertyName) {
         validateArguments(entityType, propertyName);
 
@@ -86,31 +80,48 @@ public class PropertyDescriptor<T extends AbstractEntity<?>> extends AbstractEnt
         this.propertyName = propertyName.toString();
     }
 
+    /// @deprecated Visibility will be reduced to `protected`.
+    ///             Use the static method that requires a factory, [#pd(EntityFactory, Class, CharSequence)].
+    ///
+    @Deprecated(forRemoval = true)
     public PropertyDescriptor(final Class<T> entityType, final String propertyName) {
         this(entityType, (CharSequence) propertyName);
     }
 
-    /**
-     * A convenient factory method.
-     */
+    /// Creates an uninstrumented [PropertyDescriptor].
+    ///
+    /// @deprecated Use the overload that requires a factory, [#pd(EntityFactory, Class, CharSequence)].
+    ///             This method uses `new` to instantiate [PropertyDescriptor], which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
     public static <T extends AbstractEntity<?>> PropertyDescriptor<T> pd(final Class<T> entityType, final String propName) {
         return new PropertyDescriptor<>(entityType, propName);
     }
 
-    /**
-     * A convenient factory method.
-     */
+    /// Creates an uninstrumented [PropertyDescriptor].
+    ///
+    /// @deprecated Use the overload that requires a factory, [#pd(EntityFactory, Class, CharSequence)].
+    ///             This method uses `new` to instantiate [PropertyDescriptor], which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
     public static <T extends AbstractEntity<?>> PropertyDescriptor<T> pd(final Class<T> entityType, final CharSequence propName) {
         return new PropertyDescriptor<>(entityType, propName);
     }
 
-    /**
-     * A convenience factory method to produce a parameterised class {@link PropertyDescriptor} for a specific {@code entityType}.
-     *
-     * @param <T>
-     * @param entityType
-     * @return
-     */
+    /// Creates an uninstrumented [PropertyDescriptor].
+    ///
+    public static <T extends AbstractEntity<?>> PropertyDescriptor<T> pd(final EntityFactory factory, final Class<T> entityType, final CharSequence propertyName) {
+        validateArguments(entityType, propertyName);
+        final var pd = factory.newEntityLightweight(PropertyDescriptor.class, null);
+        pd.setKey(nonBlankPropertyTitle(propertyName, entityType));
+        pd.setDesc(getTitleAndDesc(propertyName, entityType).getValue());
+        pd.entityType = entityType;
+        pd.propertyName = propertyName.toString();
+        return pd;
+    }
+
+    /// A convenience factory method to produce a parameterised class [PropertyDescriptor] for the specified entity type.
+    ///
     public static <T extends AbstractEntity<?>> Class<PropertyDescriptor<T>> pdTypeFor(final Class<T> entityType) {
         return (Class) PropertyDescriptor.class;
     }
@@ -159,15 +170,58 @@ public class PropertyDescriptor<T extends AbstractEntity<?>> extends AbstractEnt
         return equalsEx(this.entityType, that.entityType) && equalsEx(this.propertyName, that.propertyName);
     }
 
-    /** A convenient factory method, which instantiates property descriptor from its toString representation. */
-    public static <T extends AbstractEntity<?>> PropertyDescriptor<T> fromString(final String toStringRepresentation) {
-        return fromString(toStringRepresentation, Optional.empty());
+    /// Creates a [PropertyDescriptor] from the specified string representation.
+    ///
+    /// @deprecated Use the overload that requires a factory, [#fromString(String, EntityFactory, boolean)].
+    ///             This method uses `new` to instantiate [PropertyDescriptor], which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
+    public static <T extends AbstractEntity<?>> PropertyDescriptor<T> fromString(final String str) {
+        return fromString(str, Optional.empty());
     }
 
-    /** A convenient factory method, which instantiates property descriptor from its toString representation. */
-    public static <T extends AbstractEntity<?>> PropertyDescriptor<T> fromString(final String toStringRepresentation, final Optional<EntityFactory> maybeFactory) {
+    /// Creates a [PropertyDescriptor] from the specified string representation.
+    ///
+    /// @param maybeFactory if present, the property descriptor will be created instrumented using the factory.
+    ///                     Otherwise, it will be created using `new`, which is discouraged.
+    ///
+    /// @deprecated Use the overload that requires a factory, [#fromString(String, EntityFactory, boolean)].
+    ///             This method permits the factory to be absent, resulting in the property descriptor instantiated with `new`,
+    ///             which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
+    public static <T extends AbstractEntity<?>> PropertyDescriptor<T> fromString(final String str, final Optional<EntityFactory> maybeFactory) {
+        return maybeFactory
+                .map(factory -> PropertyDescriptor.<T>fromString_(str, factory, true))
+                .orElseGet(() -> fromString_(str, null, false));
+    }
+
+    /// Creates a [PropertyDescriptor] from the specified string representation.
+    ///
+    /// @param instrument  whether the property descriptor will be instrumented
+    ///
+    public static <T extends AbstractEntity<?>> PropertyDescriptor<T> fromString(
+            final String str,
+            final EntityFactory factory,
+            final boolean instrument)
+    {
+        requireNotNullArgument(factory, "factory");
+        return fromString_(str, factory, instrument);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends AbstractEntity<?>> PropertyDescriptor<T> fromString_(
+            final String str,
+            final @Nullable EntityFactory factory,
+            final boolean instrument)
+    {
+        requireNotNullArgument(str, "str");
+        if (factory == null && instrument) {
+            throw new InvalidArgumentException("Instrumentation was requested, but no factory was provided.");
+        }
+
         try {
-            final String[] parts = toStringRepresentation.split(":");
+            final String[] parts = str.split(":");
             final Class<T> entityType = (Class<T>) Class.forName(parts[0]);
             final String propertyName = parts[1];
 
@@ -177,14 +231,16 @@ public class PropertyDescriptor<T extends AbstractEntity<?>> extends AbstractEnt
             // which will cause an error during retrieval with EQL. To prevent this, let's always use a non-blank title.
             final String propTitle = nonBlankPropertyTitle(propertyName, entityType);
 
-            final PropertyDescriptor<T> pd = maybeFactory.map(f -> f.newByKey(PropertyDescriptor.class, propTitle)).orElseGet(PropertyDescriptor<T>::new);
+            final PropertyDescriptor<T> pd = factory == null
+                    ? new PropertyDescriptor<>()
+                    : (instrument ? factory.newByKey(PropertyDescriptor.class, propTitle) : factory.newEntityLightweight(PropertyDescriptor.class, null));
             pd.setKey(propTitle);
             pd.setDesc(getTitleAndDesc(propertyName, entityType).getValue());
             pd.entityType = entityType;
             pd.propertyName = propertyName;
             return pd;
         } catch (final Exception ex) {
-            final String msg = format(ERR_COULD_NOT_BE_CREATED, toStringRepresentation);
+            final String msg = format(ERR_COULD_NOT_BE_CREATED, str);
             LOGGER.error(msg, ex);
             throw EntityException.wrapIfNecessary(msg, ex);
         }

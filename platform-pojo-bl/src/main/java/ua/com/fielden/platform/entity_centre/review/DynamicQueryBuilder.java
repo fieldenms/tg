@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.entity_centre.review;
 
+import jakarta.annotation.Nullable;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.autocompleter.PojoValueMatcher;
@@ -10,6 +11,7 @@ import ua.com.fielden.platform.entity.annotation.Calculated;
 import ua.com.fielden.platform.entity.annotation.CritOnly;
 import ua.com.fielden.platform.entity.annotation.CritOnly.Type;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.*;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils;
@@ -45,6 +47,7 @@ import static java.util.stream.Stream.concat;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
+import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.cond;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
 import static ua.com.fielden.platform.entity_centre.mnemonics.DateMnemonicUtils.dateOfRangeThatIncludes;
@@ -542,7 +545,7 @@ public class DynamicQueryBuilder {
 
     /// Enhances current query by property conditions (property could form part of "exists"/"not_exists" statements for collections or part of simple "where" statement).
     ///
-    private static <ET extends AbstractEntity<?>> ICompleted<ET> buildConditions(final IJoin<ET> query, final List<QueryProperty> properties, final Optional<Pair<IQueryEnhancer<ET>, Optional<CentreContext<ET, ?>>>> queryEnhancerAndContext, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ICompleted<ET> buildConditions(final IJoin<ET> query, final List<QueryProperty> properties, final Optional<Pair<IQueryEnhancer<ET>, Optional<CentreContext<ET, ?>>>> queryEnhancerAndContext, final IDates dates, final @Nullable EntityFactory entityFactory) {
         final IStandAloneConditionOperand<ET> condOperand = EntityQueryUtils.<ET> cond();
         IStandAloneConditionCompoundCondition<ET> compoundCondition = null;
 
@@ -581,23 +584,23 @@ public class DynamicQueryBuilder {
                     }
                     orGroupProps.add(property);
                 } else { // main query should be enhanced in case of simple property
-                    compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildCondition(property, false, dates));
+                    compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildCondition(property, false, dates, entityFactory));
                 }
             }
         }
         // enhances query with OR groups
         for (final List<QueryProperty> orGroup : orGroups.values()) {
-            compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildOrGroup(orGroup, dates)); // please note that '.condition(' construction adds parentheses itself when converting to SQL -- no need to provide explicit parentheses
+            compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildOrGroup(orGroup, dates, entityFactory)); // please note that '.condition(' construction adds parentheses itself when converting to SQL -- no need to provide explicit parentheses
         }
 
         //enhances query with union property condition
         for (final Map<String, List<QueryProperty>> unionGroup : unionProperties.values()) {
-            compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildUnion(unionGroup, dates));
+            compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildUnion(unionGroup, dates, entityFactory));
         }
         // enhance main model with collectional hierarchies models
         for (final CollectionProperties collectionProperties : collectionalProperties.values()) {
             if (collectionProperties.hasAggregatedCondition()) {
-                compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildCollection(collectionProperties, ALIAS, dates));
+                compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildCollection(collectionProperties, ALIAS, dates, entityFactory));
             } else {
                 // TODO
                 logger.warn("There are no aggregated conditions for collection [" + collectionProperties + "] in type " + collectionProperties
@@ -615,11 +618,11 @@ public class DynamicQueryBuilder {
 
     /// Creates condition model for union group.
     ///
-    private static <ET extends AbstractEntity<?>> ConditionModel buildUnion(final Map<String, List<QueryProperty>> unionGroup, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ConditionModel buildUnion(final Map<String, List<QueryProperty>> unionGroup, final IDates dates, final @Nullable EntityFactory entityFactory) {
         final IStandAloneConditionOperand<ET> condOperand = EntityQueryUtils.<ET> cond();
         IStandAloneConditionCompoundCondition<ET> compoundCondition = null;
         for (final List<QueryProperty> properties : unionGroup.values()) {
-            compoundCondition = getConditionOperatorOr(condOperand, compoundCondition).condition(buildUnionGroup(properties, dates));
+            compoundCondition = getConditionOperatorOr(condOperand, compoundCondition).condition(buildUnionGroup(properties, dates, entityFactory));
         }
         return compoundCondition.model();
     }
@@ -628,11 +631,11 @@ public class DynamicQueryBuilder {
     ///
     /// @param properties non-empty [QueryProperty] list depicting the group of OR-glued conditions
     ///
-    private static <ET extends AbstractEntity<?>> ConditionModel buildOrGroup(final List<QueryProperty> properties, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ConditionModel buildOrGroup(final List<QueryProperty> properties, final IDates dates, final @Nullable EntityFactory entityFactory) {
         final IStandAloneConditionOperand<ET> cond = EntityQueryUtils.<ET> cond(); // to avoid creating it each time accumulator function is performed
         return properties.stream()
             .reduce((IStandAloneConditionCompoundCondition<ET>) null,
-                    (partialCompoundCondition, queryProperty) -> getConditionOperatorOr(cond, partialCompoundCondition).condition(buildCondition(queryProperty, false, dates)),
+                    (partialCompoundCondition, queryProperty) -> getConditionOperatorOr(cond, partialCompoundCondition).condition(buildCondition(queryProperty, false, dates, entityFactory)),
                     (c1, c2) -> {throw new UnsupportedOperationException("Combining is not applicable here.");}
             ).model(); // 'properties' are never empty, so it is NPE-safe
     }
@@ -641,11 +644,11 @@ public class DynamicQueryBuilder {
     ///
     /// @param properties
     /// @return
-    private static <ET extends AbstractEntity<?>> ConditionModel buildUnionGroup(final List<QueryProperty> properties, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ConditionModel buildUnionGroup(final List<QueryProperty> properties, final IDates dates, final @Nullable EntityFactory entityFactory) {
         final IStandAloneConditionOperand<ET> condOperand = EntityQueryUtils.<ET> cond();
         IStandAloneConditionCompoundCondition<ET> compoundCondition = null;
         for (final QueryProperty qp : properties) {
-            compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildCondition(qp, false, dates));
+            compoundCondition = getConditionOperator(condOperand, compoundCondition).condition(buildCondition(qp, false, dates, entityFactory));
         }
         return compoundCondition.model();
     }
@@ -735,7 +738,7 @@ public class DynamicQueryBuilder {
     /// (**NEGATED** condition will be concatenated with previous conditions using **OR**!) models for collection will be enhanced (+**NOT_EXISTS** without conditions will
     /// be created and concatenated using **OR**!).
     ///
-    private static <ET extends AbstractEntity<?>> ConditionModel buildCollection(final CollectionProperties collectionProperties, final String alias, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ConditionModel buildCollection(final CollectionProperties collectionProperties, final String alias, final IDates dates, final @Nullable EntityFactory entityFactory) {
         // e.g. : "WorkOrder.vehicle.statusChanges.[vehicleKey/status.active]". Then:
         // property.getCollectionContainerType() == VehicleStatusChange.class
         // property.getCollectionContainerParentType() == Vehicle.class
@@ -752,32 +755,32 @@ public class DynamicQueryBuilder {
         // enhance collection by ANY part
         if (!collectionProperties.getAnyProperties().isEmpty()) {
             final Iterator<QueryProperty> anyIter = collectionProperties.getAnyProperties().iterator();
-            IStandAloneConditionCompoundCondition<AbstractEntity<?>> anyExists_withDirectConditions = cond().condition(buildCondition(anyIter.next(), false, dates));
+            IStandAloneConditionCompoundCondition<AbstractEntity<?>> anyExists_withDirectConditions = cond().condition(buildCondition(anyIter.next(), false, dates, entityFactory));
             while (anyIter.hasNext()) { // enhance EXISTS model with appropriate condition
-                anyExists_withDirectConditions = anyExists_withDirectConditions.and().condition(buildCondition(anyIter.next(), false, dates));
+                anyExists_withDirectConditions = anyExists_withDirectConditions.and().condition(buildCondition(anyIter.next(), false, dates, entityFactory));
             }
 
-            final ICompoundCondition0<? extends AbstractEntity<?>> subModel = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates).and().condition(anyExists_withDirectConditions.model());
+            final ICompoundCondition0<? extends AbstractEntity<?>> subModel = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates, entityFactory).and().condition(anyExists_withDirectConditions.model());
 
             compoundCondition = getConditionOperator(collectionBegin, compoundCondition).condition(cond().exists(subModel.model()).model());
         }
         // enhance collection by ALL part
         if (!collectionProperties.getAllProperties().isEmpty()) {
             final Iterator<QueryProperty> allIter = collectionProperties.getAllProperties().iterator();
-            final EntityResultQueryModel<?> allNotExists_withNoConditions = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates).model();
+            final EntityResultQueryModel<?> allNotExists_withNoConditions = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates, entityFactory).model();
             final QueryProperty firstProperty = allIter.next();
-            IStandAloneConditionCompoundCondition<AbstractEntity<?>> allExists_withDirectConditions = cond().condition(buildCondition(firstProperty, false, dates));
+            IStandAloneConditionCompoundCondition<AbstractEntity<?>> allExists_withDirectConditions = cond().condition(buildCondition(firstProperty, false, dates, entityFactory));
             //createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties()).and().begin();
-            IStandAloneConditionCompoundCondition<AbstractEntity<?>> allNotExists_withNegatedConditions = cond().condition(buildCondition(firstProperty, true, dates));
+            IStandAloneConditionCompoundCondition<AbstractEntity<?>> allNotExists_withNegatedConditions = cond().condition(buildCondition(firstProperty, true, dates, entityFactory));
             //createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties()).and().begin();
             while (allIter.hasNext()) { // enhance EXISTS / NOT_EXISTS model with appropriate direct / negated condition
                 final QueryProperty nextProperty = allIter.next();
-                allExists_withDirectConditions = allExists_withDirectConditions.and().condition(buildCondition(nextProperty, false, dates));
-                allNotExists_withNegatedConditions = allNotExists_withNegatedConditions.or().condition(buildCondition(nextProperty, true, dates));
+                allExists_withDirectConditions = allExists_withDirectConditions.and().condition(buildCondition(nextProperty, false, dates, entityFactory));
+                allNotExists_withNegatedConditions = allNotExists_withNegatedConditions.or().condition(buildCondition(nextProperty, true, dates, entityFactory));
             }
 
-            final ICompoundCondition0<? extends AbstractEntity<?>> subModel_allExists = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates).and().condition(allExists_withDirectConditions.model());
-            final ICompoundCondition0<? extends AbstractEntity<?>> subModel_allNotExists = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates).and().condition(allNotExists_withNegatedConditions.model());
+            final ICompoundCondition0<? extends AbstractEntity<?>> subModel_allExists = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates, entityFactory).and().condition(allExists_withDirectConditions.model());
+            final ICompoundCondition0<? extends AbstractEntity<?>> subModel_allNotExists = createSubmodel(collectionContainerType, nameOfCollectionController, mainModelProperty, collectionProperties.getFilteringProperties(), dates, entityFactory).and().condition(allNotExists_withNegatedConditions.model());
 
             // enhance main model by EXISTS / NOT_EXISTS models relevant to ALL properties in collectional hierarchy
             compoundCondition = getConditionOperator(collectionBegin, compoundCondition).condition(cond().notExists(allNotExists_withNoConditions)// entities with empty collection should be included!
@@ -793,14 +796,14 @@ public class DynamicQueryBuilder {
 
     /// Creates sub-model for collection, enhanced with FILTERING properties.
     ///
-    private static <ET extends AbstractEntity<?>> ICompoundCondition0<ET> createSubmodel(final Class<ET> collectionContainerType, final String nameOfCollectionController, final String mainModelProperty, final List<QueryProperty> filteringProperties, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ICompoundCondition0<ET> createSubmodel(final Class<ET> collectionContainerType, final String nameOfCollectionController, final String mainModelProperty, final List<QueryProperty> filteringProperties, final IDates dates, final @Nullable EntityFactory entityFactory) {
         final ICompoundCondition0<ET> submodelThroghLinkProperty = select(collectionContainerType).where().prop(nameOfCollectionController).eq().prop(mainModelProperty);
         if (filteringProperties.isEmpty()) {
             return submodelThroghLinkProperty;
         }
-        IStandAloneConditionCompoundCondition<ET> aloneCompCond = EntityQueryUtils.<ET> cond().condition(buildCondition(filteringProperties.get(0), false, dates)); // enhance sub-model with first FILTERING property
+        IStandAloneConditionCompoundCondition<ET> aloneCompCond = EntityQueryUtils.<ET> cond().condition(buildCondition(filteringProperties.get(0), false, dates, entityFactory)); // enhance sub-model with first FILTERING property
         for (int i = 1; i < filteringProperties.size(); i++) {
-            aloneCompCond = aloneCompCond.and().condition(buildCondition(filteringProperties.get(i), false, dates)); // enhance sub-model with rest FILTERING properties
+            aloneCompCond = aloneCompCond.and().condition(buildCondition(filteringProperties.get(i), false, dates, entityFactory)); // enhance sub-model with rest FILTERING properties
         }
         return submodelThroghLinkProperty.and().condition(aloneCompCond.model());
     }
@@ -813,6 +816,16 @@ public class DynamicQueryBuilder {
         return compoundCondition == null ? collectionBegin : compoundCondition.or();
     }
 
+    /// The same as [#buildCondition(QueryProperty, String, boolean, IDates, EntityFactory)].
+    ///
+    /// @deprecated Use the overload that requires an entity factory.
+    ///             This method builds conditions for [PropertyDescriptor]-typed criteria from property descriptors instantiated with `new`, which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
+    public static <ET extends AbstractEntity<?>> ConditionModel buildCondition(final QueryProperty property, final String propertyName, final boolean isNegated, final IDates dates) {
+        return buildCondition_(property, propertyName, isNegated, dates, null);
+    }
+
     /// Builds condition for a criterion in application to another property.
     /// This method takes into account negation and interpretation of null values.
     ///
@@ -820,7 +833,24 @@ public class DynamicQueryBuilder {
     /// @param propertyName  a property against which the criterion is applied
     /// @param isNegated  whether the condition should be negated
     ///
-    public static <ET extends AbstractEntity<?>> ConditionModel buildCondition(final QueryProperty property, final String propertyName, final boolean isNegated, final IDates dates) {
+    public static <ET extends AbstractEntity<?>> ConditionModel buildCondition(
+            final QueryProperty property,
+            final String propertyName,
+            final boolean isNegated,
+            final IDates dates,
+            final EntityFactory entityFactory)
+    {
+        requireNotNullArgument(entityFactory, "entityFactory");
+        return buildCondition_(property, propertyName, isNegated, dates, entityFactory);
+    }
+
+    private static <ET extends AbstractEntity<?>> ConditionModel buildCondition_(
+            final QueryProperty property,
+            final String propertyName,
+            final boolean isNegated,
+            final IDates dates,
+            final @Nullable EntityFactory entityFactory)
+    {
         final boolean orNull = Boolean.TRUE.equals(property.getOrNull());
         final boolean not = Boolean.TRUE.equals(property.getNot());
         // IMPORTANT : in order not to make extra joins properties like "alias.key", "alias.property1.key" and so on will be enhanced by
@@ -837,18 +867,18 @@ public class DynamicQueryBuilder {
             // indicates whether nulls should be considered in a query
             final boolean considerNulls = negate ^ orNull;
             final IStandAloneConditionOperand<ET> whereAtGroup2 = considerNulls ? sc.isNull().or() : sc.isNotNull().and();
-            final ConditionModel subModel = buildAtomicCondition(property, propertyName, dates);
+            final ConditionModel subModel = buildAtomicCondition(property, propertyName, dates, entityFactory);
             return negate ? whereAtGroup2.negatedCondition(subModel).model() : whereAtGroup2.condition(subModel).model();
         }
     }
 
-    /// More specific use of the previous method [#buildCondition(QueryProperty,String,boolean,IDates)].
+    /// More specific use of the previous method [#buildCondition_(QueryProperty, String, boolean, IDates, EntityFactory)].
     ///
-    private static <ET extends AbstractEntity<?>> ConditionModel buildCondition(final QueryProperty property, final boolean isNegated, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ConditionModel buildCondition(final QueryProperty property, final boolean isNegated, final IDates dates, final @Nullable EntityFactory entityFactory) {
         if (property.isCritOnlyWithModel()) {
             return cond().critCondition(property.critOnlyModel, property.propertyUnderCondition, property.propertyName).model();
         }
-        return buildCondition(property, property.getConditionBuildingName(), isNegated, dates);
+        return buildCondition_(property, property.getConditionBuildingName(), isNegated, dates, entityFactory);
     }
 
     /// Builds an atomic condition for a criterion in application to another property.
@@ -858,7 +888,7 @@ public class DynamicQueryBuilder {
     /// @param propertyName  a property against which the criterion is applied
     ///
     @SuppressWarnings("unchecked")
-    private static <ET extends AbstractEntity<?>> ConditionModel buildAtomicCondition(final QueryProperty property, final String propertyName, final IDates dates) {
+    private static <ET extends AbstractEntity<?>> ConditionModel buildAtomicCondition(final QueryProperty property, final String propertyName, final IDates dates, final @Nullable EntityFactory entityFactory) {
         if (property.isSingle()) {
             if (isString(property.getType()) || isRichText(property.getType())) {
                 return cond().prop(propertyName).iLike().val(prepCritValuesForSingleStringTypedProp(property)).model();
@@ -890,7 +920,7 @@ public class DynamicQueryBuilder {
             return cond().prop(propertyName).iLike().anyOfValues((Object[]) prepCritValuesForStringTypedProp((String) property.getValue())).model();
         } else if (isEntityType(property.getType())) {
             return isPropertyDescriptor(property.getType())
-                    ? propertyDescriptorLike(propertyName, (List<String>) property.getValue(), (Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, property.getEntityClass(), property.getPropertyName()).value())
+                    ? propertyDescriptorLike(propertyName, (List<String>) property.getValue(), (Class<AbstractEntity<?>>) getPropertyAnnotation(IsProperty.class, property.getEntityClass(), property.getPropertyName()).value(), entityFactory)
                     : propertyLike(propertyName, (List<String>) property.getValue(), baseEntityType((Class<AbstractEntity<?>>) property.getType()));
         } else {
             throw new UnsupportedTypeException(property.getType());
@@ -911,9 +941,17 @@ public class DynamicQueryBuilder {
     /// @param propertyNameWithKey the name of property concatenated with ".key"
     /// @param searchValues represent search strings for the titles of properties modeled by [PropertyDescriptor]
     /// @param enclosingEntityType the type parameter in _PropertyDescriptor<...>_ property definition, which is the type that holds "described" properties
+    /// @param entityFactory instantiates property descriptors; if absent, they are instantiated with `new`
     ///
-    private static ConditionModel propertyDescriptorLike(final String propertyNameWithKey, final List<String> searchValues, final Class<AbstractEntity<?>> enclosingEntityType) {
-        final List<PropertyDescriptor<AbstractEntity<?>>> allPropertyDescriptors = getPropertyDescriptors(enclosingEntityType);
+    private static ConditionModel propertyDescriptorLike(
+            final String propertyNameWithKey,
+            final List<String> searchValues,
+            final Class<AbstractEntity<?>> enclosingEntityType,
+            final @Nullable EntityFactory entityFactory)
+    {
+        final List<PropertyDescriptor<AbstractEntity<?>>> allPropertyDescriptors = entityFactory != null
+                ? getPropertyDescriptors(entityFactory, enclosingEntityType)
+                : getPropertyDescriptors(enclosingEntityType);
         final Map<Boolean, List<String>> searchVals = searchValues.stream().collect(groupingBy(str -> str.contains("*")));
         final Set<PropertyDescriptor<AbstractEntity<?>>> matchedPropDescriptors = new LinkedHashSet<>();
         concat(
@@ -1001,16 +1039,49 @@ public class DynamicQueryBuilder {
         return createConditionProperty(property.toPath());
     }
 
+    /// The same as [#createQuery(Class, List, Optional, IDates, EntityFactory)].
+    ///
+    /// @deprecated Use the overload that requires an entity factory.
+    ///             This method builds conditions for [PropertyDescriptor]-typed criteria from property descriptors instantiated with `new`, which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
+    public static <E extends AbstractEntity<?>> ICompleted<E> createQuery(final Class<E> managedType, final List<QueryProperty> queryProperties, final Optional<Pair<IQueryEnhancer<E>, Optional<CentreContext<E, ?>>>> queryEnhancerAndContext, final IDates dates) {
+        return buildConditions(createJoinCondition(managedType), queryProperties, queryEnhancerAndContext, dates, null);
+    }
+
     /// Creates the query with configured conditions and enhances it using optional [IQueryEnhancer].
     ///
-    public static <E extends AbstractEntity<?>> ICompleted<E> createQuery(final Class<E> managedType, final List<QueryProperty> queryProperties, final Optional<Pair<IQueryEnhancer<E>, Optional<CentreContext<E, ?>>>> queryEnhancerAndContext, final IDates dates) {
-        return buildConditions(createJoinCondition(managedType), queryProperties, queryEnhancerAndContext, dates);
+    public static <E extends AbstractEntity<?>> ICompleted<E> createQuery(
+            final Class<E> managedType,
+            final List<QueryProperty> queryProperties,
+            final Optional<Pair<IQueryEnhancer<E>, Optional<CentreContext<E, ?>>>> queryEnhancerAndContext,
+            final IDates dates,
+            final EntityFactory entityFactory)
+    {
+        requireNotNullArgument(entityFactory, "entityFactory");
+        return buildConditions(createJoinCondition(managedType), queryProperties, queryEnhancerAndContext, dates, entityFactory);
+    }
+
+    /// The same as [#createQuery(Class, List, IDates, EntityFactory)].
+    ///
+    /// @deprecated Use the overload that requires an entity factory.
+    ///             This method builds conditions for [PropertyDescriptor]-typed criteria from property descriptors instantiated with `new`, which is discouraged.
+    ///
+    @Deprecated(forRemoval = true)
+    public static <E extends AbstractEntity<?>> ICompleted<E> createQuery(final Class<E> managedType, final List<QueryProperty> queryProperties, final IDates dates) {
+        return buildConditions(createJoinCondition(managedType), queryProperties, Optional.empty(), dates, null);
     }
 
     /// Creates the query with configured conditions.
     ///
-    public static <E extends AbstractEntity<?>> ICompleted<E> createQuery(final Class<E> managedType, final List<QueryProperty> queryProperties, final IDates dates) {
-        return buildConditions(createJoinCondition(managedType), queryProperties, Optional.empty(), dates);
+    public static <E extends AbstractEntity<?>> ICompleted<E> createQuery(
+            final Class<E> managedType,
+            final List<QueryProperty> queryProperties,
+            final IDates dates,
+            final EntityFactory entityFactory)
+    {
+        requireNotNullArgument(entityFactory, "entityFactory");
+        return buildConditions(createJoinCondition(managedType), queryProperties, Optional.empty(), dates, entityFactory);
     }
 
     /// Creates the aggregation query that groups by distribution properties and aggregates by aggregation properties.

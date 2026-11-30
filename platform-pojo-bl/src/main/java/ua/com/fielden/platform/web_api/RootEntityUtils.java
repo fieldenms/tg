@@ -12,6 +12,7 @@ import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.dao.QueryExecutionModel;
 import ua.com.fielden.platform.domaintree.centre.IOrderingRepresentation.Ordering;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.StandaloneOrderBy.IOrderingItem;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.StandaloneOrderBy.IOrderingItemCloseable;
@@ -28,7 +29,7 @@ import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import static graphql.execution.CoercedVariables.of;
@@ -82,7 +83,8 @@ public class RootEntityUtils {
 
     /**
      * Returns function for generation of EQL query execution model for retrieving {@code rootField} and its selection set in GraphQL query or mutation [and optional warning about ordering].
-     * The argument of function is {@link IDates} instance from which 'now' moment can properly be retrieved and used for date property filtering.
+     * The arguments of function are {@link IDates} instance from which 'now' moment can properly be retrieved and used for date property filtering,
+     * and {@link EntityFactory} instance, which instantiates property descriptors for criteria of {@link ua.com.fielden.platform.entity.meta.PropertyDescriptor}-typed properties.
      * 
      * @param rootField -- root field for GraphQL query or mutation
      * @param variables -- existing coerced variable values by names in the query; they can be used in {@code rootField.selectionSet}
@@ -93,7 +95,7 @@ public class RootEntityUtils {
      * @param locale -- locale in current data fetching request
      * @return
      */
-    public static <T extends AbstractEntity<?>> Function<IDates, T2<Optional<String>, QueryExecutionModel<T, EntityResultQueryModel<T>>>> generateQueryModelFrom(
+    public static <T extends AbstractEntity<?>> BiFunction<IDates, EntityFactory, T2<Optional<String>, QueryExecutionModel<T, EntityResultQueryModel<T>>>> generateQueryModelFrom(
         final Field rootField,
         final Map<String, Object> variables,
         final Map<String, FragmentDefinition> fragmentDefinitions,
@@ -139,7 +141,7 @@ public class RootEntityUtils {
             .collect(toList()); // make list -- order is important
         final List<Pair<String, Ordering>> orderingProperties = specifiedOrderingProperties.isEmpty() ? asList(pair("", ASCENDING)) : specifiedOrderingProperties; // ordering by default: ascending by keys
         final Iterator<Pair<String, Ordering>> orderingPropertiesIterator = orderingProperties.iterator();
-        return dates -> t2(optionalWarning, from(createQuery(entityType, queryProperties, dates).model().setFilterable(true)) // must be filterable to support IFilter part of the model
+        return (dates, entityFactory) -> t2(optionalWarning, from(createQuery(entityType, queryProperties, dates, entityFactory).model().setFilterable(true)) // must be filterable to support IFilter part of the model
             .with(fetchNotInstrumentedWithKeyAndDesc(entityType) // KEY_AND_DESC strategy for root entities is required for loading collectional associations linked through key of root entity; explicit fetching of all keys in GraphQL query does not always work
                 .with(propertiesAndArguments.keySet().stream()
                     .filter(name -> !name.endsWith(__TYPENAME)) // do not include built-in data introspection __typename field (possibly dot-notated) as it does not exist in TG entities; resolving of this field is governed by graphql-java internal logic

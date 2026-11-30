@@ -13,6 +13,7 @@ import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.ICentr
 import ua.com.fielden.platform.domaintree.centre.IOrderingRepresentation.Ordering;
 import ua.com.fielden.platform.domaintree.centre.analyses.IAbstractAnalysisDomainTreeManager;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ICompleted;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
@@ -31,12 +32,14 @@ public abstract class GroupAnalysisQueryGenerator<T extends AbstractEntity<?>> i
     private final ICentreDomainTreeManagerAndEnhancer cdtme;
     private final IAbstractAnalysisDomainTreeManager adtm;
     private final IDates dates;
+    private final EntityFactory entityFactory;
 
-    public GroupAnalysisQueryGenerator(final Class<T> root, final ICentreDomainTreeManagerAndEnhancer cdtme, final IAbstractAnalysisDomainTreeManager adtm, final IDates dates) {
+    public GroupAnalysisQueryGenerator(final Class<T> root, final ICentreDomainTreeManagerAndEnhancer cdtme, final IAbstractAnalysisDomainTreeManager adtm, final IDates dates, final EntityFactory entityFactory) {
         this.root = root;
         this.cdtme = cdtme;
         this.adtm = adtm;
         this.dates = dates;
+        this.entityFactory = entityFactory;
     }
 
     protected IAbstractAnalysisDomainTreeManager adtm() {
@@ -60,7 +63,7 @@ public abstract class GroupAnalysisQueryGenerator<T extends AbstractEntity<?>> i
         yieldMap.putAll(createAnalysisPropertyMap(aggregationProperties));
 
         //Create base sub-query and query models.
-        final EntityResultQueryModel<T> subQueryModel = DynamicQueryBuilder.createQuery(managedType, ReportQueryGenerationUtils.createQueryProperties(getRoot(), getCdtme()), dates).model();
+        final EntityResultQueryModel<T> subQueryModel = DynamicQueryBuilder.createQuery(managedType, ReportQueryGenerationUtils.createQueryProperties(getRoot(), getCdtme()), dates, entityFactory).model();
         //TODO the DynamicQueryBuilder.createAggregationQuery method must not receive genClass this is interim solution in order to distinguish money properties and add .mount prefix.
         final EntityResultQueryModel<T> queryModel = DynamicQueryBuilder.createAggregationQuery(subQueryModel, distributionProperties, genClass, yieldMap).modelAsEntity(genClass);
 

@@ -9,6 +9,7 @@ import ua.com.fielden.platform.domaintree.IDomainTreeEnhancer.IncorrectCalcPrope
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.IAddToCriteriaTickManager;
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager.IAddToResultTickManager;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces;
 import ua.com.fielden.platform.entity.query.model.ExpressionModel;
 import ua.com.fielden.platform.entity_centre.review.DynamicQueryBuilder;
@@ -88,7 +89,8 @@ public class EntityQueryCriteriaUtils {
         final Optional<IQueryEnhancer<T>> additionalQueryEnhancer,
         final Optional<CentreContext<T, ?>> centreContextForQueryEnhancer,
         final Optional<User> createdByUserConstraint,
-        final IDates dates)
+        final IDates dates,
+        final EntityFactory entityFactory)
     {
         authoriseReading(type.getSimpleName(), READ, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);
         authoriseCriteria(queryProperties, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);
@@ -100,9 +102,9 @@ public class EntityQueryCriteriaUtils {
             queryProperties.add(queryProperty);
         }
         if (additionalQueryEnhancer.isPresent()) {
-            return DynamicQueryBuilder.createQuery(managedType, queryProperties, Optional.of(new Pair<>(additionalQueryEnhancer.get(), centreContextForQueryEnhancer)), dates);
+            return DynamicQueryBuilder.createQuery(managedType, queryProperties, Optional.of(new Pair<>(additionalQueryEnhancer.get(), centreContextForQueryEnhancer)), dates, entityFactory);
         } else {
-            return DynamicQueryBuilder.createQuery(managedType, queryProperties, dates);
+            return DynamicQueryBuilder.createQuery(managedType, queryProperties, dates, entityFactory);
         }
     }
 

@@ -3,6 +3,7 @@ package ua.com.fielden.platform.eql.retrieval;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.IDbVersionProvider;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity.query.QueryProcessingModel;
@@ -61,6 +62,7 @@ public final class EqlQueryTransformer {
 
     private final IFilter filter;
     private final IDates dates;
+    private final EntityFactory entityFactory;
     private final EqlTables eqlTables;
     private final QuerySourceInfoProvider querySourceInfoProvider;
     private final IDomainMetadata domainMetadata;
@@ -72,6 +74,7 @@ public final class EqlQueryTransformer {
     public EqlQueryTransformer(
             final IFilter filter,
             final IDates dates,
+            final EntityFactory entityFactory,
             final EqlTables eqlTables,
             final QuerySourceInfoProvider querySourceInfoProvider,
             final IDomainMetadata domainMetadata,
@@ -80,6 +83,7 @@ public final class EqlQueryTransformer {
     {
         this.filter = filter;
         this.dates = dates;
+        this.entityFactory = entityFactory;
         this.eqlTables = eqlTables;
         this.querySourceInfoProvider = querySourceInfoProvider;
         this.domainMetadata = domainMetadata;
@@ -109,7 +113,7 @@ public final class EqlQueryTransformer {
             final QueryProcessingModel<E, ?> qem,
             final Optional<String> username)
     {
-        final QueryModelToStage1Transformer gen = new QueryModelToStage1Transformer(filter, username, new QueryNowValue(dates), qem.getParamValues());
+        final QueryModelToStage1Transformer gen = new QueryModelToStage1Transformer(filter, username, new QueryNowValue(dates), entityFactory, qem.getParamValues());
         final ResultQuery1 query1 = gen.generateAsResultQuery(qem.queryModel, qem.orderModel, qem.fetchModel);
 
         final TransformationContextFromStage1To2 context1 = TransformationContextFromStage1To2.mkContext(querySourceInfoProvider, domainMetadata);
