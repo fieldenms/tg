@@ -85,7 +85,8 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
     static final String
         ERR_EGI_TITLE_BAR_FOR_HIDDEN_EGI = "A title bar cannot be specified for a hidden EGI.",
         ERR_EGI_TITLE_BLANK = "The title of the EGI title bar must not be blank.",
-        ERR_EGI_TITLE_BAR_STYLE_BLANK = "The style of the EGI title bar must not be blank.";
+        ERR_EGI_TITLE_BAR_STYLE_BLANK = "The style of the EGI title bar must not be blank.",
+        ERR_EGI_TOTAL_HEIGHT_BLANK = "The height of the EGI together with its title bar must not be blank.";
 
     protected final EntityCentreBuilder<T> builder;
     private final ResultSetSecondaryActionsBuilder secondaryActionBuilder = new ResultSetSecondaryActionsBuilder();
@@ -344,11 +345,20 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
     }
 
     @Override
-    public ICollapsedCardLayoutConfig<T> withTitleBarStyle(final String style) {
+    public IResultSetBuilder5cTotalHeight<T> withTitleBarStyle(final String style) {
         if (StringUtils.isBlank(style)) {
             throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BAR_STYLE_BLANK);
         }
         builder.egiTitleBarStyle = style;
+        return this;
+    }
+
+    @Override
+    public ICollapsedCardLayoutConfig<T> withTotalHeight(final String height) {
+        if (StringUtils.isBlank(height)) {
+            throw new EntityCentreConfigurationException(ERR_EGI_TOTAL_HEIGHT_BLANK);
+        }
+        builder.egiTotalHeight = height;
         return this;
     }
 

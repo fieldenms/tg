@@ -30,6 +30,7 @@ import ua.com.fielden.platform.web.centre.api.resultset.IDynamicColumnBuilder;
 import ua.com.fielden.platform.web.centre.api.resultset.IRenderingCustomiser;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5aTitleBar;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitleBarStyle;
+import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5cTotalHeight;
 import ua.com.fielden.platform.web.centre.api.resultset.PropDef;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
 import ua.com.fielden.platform.web.centre.api.resultset.scrolling.IScrollConfig;
@@ -87,6 +88,10 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
     /// The styles (CSS declarations) to be applied to the EGI title bar (see [IResultSetBuilder5bTitleBarStyle]).
     ///
     private final String egiTitleBarStyle;
+    /// The height of the EGI together with its title bar (see [IResultSetBuilder5cTotalHeight]).
+    /// It is specified if and only if the EGI has a title bar.
+    ///
+    private final String egiTotalHeight;
 
     /////////////////////////////////////////////
     ///////////// TOP LEVEL ACTIONS /////////////
@@ -521,7 +526,8 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
             final boolean insertionPointCustomLayoutEnabled,
             final boolean egiTitleBar,
             final String egiTitle,
-            final String egiTitleBarStyle)
+            final String egiTitleBarStyle,
+            final String egiTotalHeight)
     {
         this.egiHidden = egiHidden;
         this.gridViewIcon = gridViewIcon;
@@ -606,6 +612,7 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
         this.egiTitleBar = egiTitleBar;
         this.egiTitle = egiTitle;
         this.egiTitleBarStyle = egiTitleBarStyle;
+        this.egiTotalHeight = egiTotalHeight;
     }
 
     ///////////////////////////////////////////
@@ -1066,6 +1073,13 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
     ///
     public Optional<String> getEgiTitleBarStyle() {
         return ofNullable(egiTitleBarStyle);
+    }
+
+    /// Returns the height of the EGI together with its title bar, specified with [IResultSetBuilder5cTotalHeight#withTotalHeight(String)].
+    /// It is empty if and only if there is no title bar.
+    ///
+    public Optional<String> getEgiTotalHeight() {
+        return ofNullable(egiTotalHeight);
     }
 
     /// Indicates whether 'active only' action was deliberately hidden by specifying [MatcherOptions#HIDE_ACTIVE_ONLY_ACTION] option in following methods:\

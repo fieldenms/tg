@@ -1237,14 +1237,16 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     /// The title of the insertion point (`short-desc`) is the title specified with `withTitleBar(title)`.
     /// For `withTitleBar()`, it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
     /// The style specified with `withTitleBarStyle` is the style of the title bar (`title-bar-style`).
+    /// The height specified with `withTotalHeight` is the height of the insertion point (`preferred-height`), which the user can change by resizing.
     ///
-    /// The title and style are escaped as HTML attribute values.
+    /// The title, style and height are escaped as HTML attribute values.
     ///
     private String egiTitleBarStartTag() {
         final String title = dslDefaultConfig.getEgiTitle().map(StringEscapeUtils::escapeHtml4).orElse("[[menuItemTitle]]");
         final String style = dslDefaultConfig.getEgiTitleBarStyle().map(StringEscapeUtils::escapeHtml4).map(" title-bar-style=\"%s\""::formatted).orElse("");
-        return "<tg-entity-centre-insertion-point id=\"egiInsertionPoint\" slot=\"%s\" context-retriever=\"[[insertionPointContextRetriever]]\" short-desc=\"%s\"%s>"
-                .formatted(EGI_SLOT_IN_CENTRE, title, style);
+        final String height = dslDefaultConfig.getEgiTotalHeight().map(StringEscapeUtils::escapeHtml4).orElseThrow();
+        return "<tg-entity-centre-insertion-point id=\"egiInsertionPoint\" slot=\"%s\" context-retriever=\"[[insertionPointContextRetriever]]\" short-desc=\"%s\"%s preferred-height=\"%s\">"
+                .formatted(EGI_SLOT_IN_CENTRE, title, style, height);
     }
 
    /// Generates DOM for alternative view actions. Also updates action's order, import path and action object.

@@ -75,6 +75,7 @@ public class EntityCentreBuilder<T extends AbstractEntity<?>> implements IEntity
     protected boolean egiTitleBar = false;
     protected String egiTitle = null;
     protected String egiTitleBarStyle = null;
+    protected String egiTotalHeight = null;
 
     ////////////////////////////////////////////////
     //////////////// SELECTION CRITERIA ////////////
@@ -267,7 +268,8 @@ public class EntityCentreBuilder<T extends AbstractEntity<?>> implements IEntity
                 insertionPointCustomLayoutEnabled,
                 egiTitleBar,
                 egiTitle,
-                egiTitleBarStyle);
+                egiTitleBarStyle,
+                egiTotalHeight);
     }
 
     public Class<T> getEntityType() {

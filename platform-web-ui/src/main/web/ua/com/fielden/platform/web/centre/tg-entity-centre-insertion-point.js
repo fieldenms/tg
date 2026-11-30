@@ -311,6 +311,11 @@ Polymer({
          */
         titleBarStyle: String,
         /**
+         * The height of this insertion point (e.g., specified with `withTotalHeight` in Centre DSL for the EGI with a title bar).
+         * It applies in both the attached and detached views (see `_getPrefDim`), unless the user has changed the height by resizing or the functional Entity Master has preferred dimensions.
+         */
+        preferredHeight: String,
+        /**
          * The selection criteria entity binded to this insertion point
          */
         selectionCriteriaEntity: {
@@ -1174,6 +1179,9 @@ Polymer({
             const width = (typeof prefDim.width === 'function' ? prefDim.width() : prefDim.width) + prefDim.widthUnit;
             const height = (typeof prefDim.height === 'function' ? prefDim.height() : prefDim.height) + prefDim.heightUnit;
             return [width, prefDim.heightUnit === '%' ? height : `calc(${height} + ${this._titleBarHeight()})`];
+        } else if (this.preferredHeight) {
+            // The height of the whole insertion point, title bar included (e.g., `withTotalHeight` in Centre DSL for the EGI with a title bar).
+            return [undefined, this.preferredHeight];
         }
     },
 
@@ -1187,7 +1195,9 @@ Polymer({
     _getPrefDimForDetachedView: function () {
         const prefDim = this._getPrefDim();
         if (prefDim) {
-            prefDim[0] = (this.parentElement.offsetWidth - INSERTION_POINT_MARGIN * 2) + 'px';
+            // An insertion point slotted directly into the centre (e.g., the one with the EGI that has a title bar) takes the width of the container of its slot, the same as insertion points inside a container of insertion points.
+            const container = this.assignedSlot ? this.assignedSlot.parentElement : this.parentElement;
+            prefDim[0] = (container.offsetWidth - INSERTION_POINT_MARGIN * 2) + 'px';
             prefDim[1] = this._getProp(ST.ATTACHED_HEIGHT) || prefDim[1];
         }
         return prefDim;

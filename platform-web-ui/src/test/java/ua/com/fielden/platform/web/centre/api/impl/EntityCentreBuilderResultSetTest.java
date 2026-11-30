@@ -423,6 +423,7 @@ public class EntityCentreBuilderResultSetTest {
         assertFalse(config.hasEgiTitleBar());
         assertFalse(config.getEgiTitle().isPresent());
         assertFalse(config.getEgiTitleBarStyle().isPresent());
+        assertFalse(config.getEgiTotalHeight().isPresent());
     }
 
     @Test
@@ -432,6 +433,7 @@ public class EntityCentreBuilderResultSetTest {
                 .also()
                 .addProp("desc")
                 .withTitleBar("Work Orders")
+                .withTotalHeight("400px")
                 .build();
 
         assertTrue(config.hasEgiTitleBar());
@@ -446,6 +448,7 @@ public class EntityCentreBuilderResultSetTest {
         final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
                 .addProp("desc")
                 .withTitleBar()
+                .withTotalHeight("400px")
                 .build();
 
         assertTrue(config.hasEgiTitleBar());
@@ -459,10 +462,24 @@ public class EntityCentreBuilderResultSetTest {
                 .addProp("desc")
                 .withTitleBar()
                 .withTitleBarStyle("background-color: var(--paper-grey-700)")
+                .withTotalHeight("400px")
                 .build();
 
         assertTrue(config.hasEgiTitleBar());
         assertEquals(Optional.of("background-color: var(--paper-grey-700)"), config.getEgiTitleBarStyle());
+        assertEquals(Optional.of("400px"), config.getEgiTotalHeight());
+    }
+
+    @Test
+    public void total_height_can_be_specified_for_EGI_with_title_bar_without_a_style() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .withTitleBar("Work Orders")
+                .withTotalHeight("50%")
+                .build();
+
+        assertFalse(config.getEgiTitleBarStyle().isPresent());
+        assertEquals(Optional.of("50%"), config.getEgiTotalHeight());
     }
 
     @Test
@@ -471,6 +488,7 @@ public class EntityCentreBuilderResultSetTest {
                 .addProp("desc")
                 .withTitleBar("Work Orders")
                 .withTitleBarStyle("background-color: var(--paper-grey-700)")
+                .withTotalHeight("400px")
                 .addPrimaryAction(action(FunctionalEntity.class).withContext(context().withCurrentEntity().build()).build())
                 .setRenderingCustomiser(ResultSetRenderingCustomiser.class)
                 .build();
@@ -485,6 +503,7 @@ public class EntityCentreBuilderResultSetTest {
         final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
                 .addEditableProp("desc")
                 .withTitleBar("Work Orders")
+                .withTotalHeight("400px")
                 .build();
 
         assertTrue(config.hasEgiTitleBar());
@@ -497,6 +516,7 @@ public class EntityCentreBuilderResultSetTest {
         final EntityCentreConfig<TgVehicle> config = centreFor(TgVehicle.class)
                 .addProps("fuelUsages", DynamicColumnBuilderForTest.class, (entity, ctx) -> {}, context().withCurrentEntity().build())
                 .withTitleBar()
+                .withTotalHeight("400px")
                 .build();
 
         assertTrue(config.hasEgiTitleBar());
@@ -521,6 +541,16 @@ public class EntityCentreBuilderResultSetTest {
             fail();
         } catch (final EntityCentreConfigurationException ex) {
             assertEquals(ResultSetBuilder.ERR_EGI_TITLE_BAR_STYLE_BLANK, ex.getMessage());
+        }
+    }
+
+    @Test
+    public void blank_total_height_for_EGI_with_title_bar_is_not_permitted() {
+        try {
+            centreFor(TgWorkOrder.class).addProp("desc").withTitleBar().withTotalHeight(" ");
+            fail();
+        } catch (final EntityCentreConfigurationException ex) {
+            assertEquals(ResultSetBuilder.ERR_EGI_TOTAL_HEIGHT_BLANK, ex.getMessage());
         }
     }
 
