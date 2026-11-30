@@ -458,7 +458,7 @@ public class EntityCentreBuilderResultSetTest {
         final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
                 .addProp("desc")
                 .withTitleBar()
-                .andStyle("background-color: var(--paper-grey-700)")
+                .withTitleBarStyle("background-color: var(--paper-grey-700)")
                 .build();
 
         assertTrue(config.hasEgiTitleBar());
@@ -470,7 +470,7 @@ public class EntityCentreBuilderResultSetTest {
         final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
                 .addProp("desc")
                 .withTitleBar("Work Orders")
-                .andStyle("background-color: var(--paper-grey-700)")
+                .withTitleBarStyle("background-color: var(--paper-grey-700)")
                 .addPrimaryAction(action(FunctionalEntity.class).withContext(context().withCurrentEntity().build()).build())
                 .setRenderingCustomiser(ResultSetRenderingCustomiser.class)
                 .build();
@@ -517,7 +517,7 @@ public class EntityCentreBuilderResultSetTest {
     @Test
     public void blank_style_for_EGI_title_bar_is_not_permitted() {
         try {
-            centreFor(TgWorkOrder.class).addProp("desc").withTitleBar().andStyle("");
+            centreFor(TgWorkOrder.class).addProp("desc").withTitleBar().withTitleBarStyle("");
             fail();
         } catch (final EntityCentreConfigurationException ex) {
             assertEquals(ResultSetBuilder.ERR_EGI_TITLE_BAR_STYLE_BLANK, ex.getMessage());

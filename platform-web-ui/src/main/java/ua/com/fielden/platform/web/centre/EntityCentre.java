@@ -1236,7 +1236,7 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     ///
     /// The title of the insertion point (`short-desc`) is the title specified with `withTitleBar(title)`.
     /// For `withTitleBar()`, it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
-    /// The style specified with `andStyle` is the style of the title bar (`title-bar-style`).
+    /// The style specified with `withTitleBarStyle` is the style of the title bar (`title-bar-style`).
     ///
     /// The title and style are escaped as HTML attribute values.
     ///

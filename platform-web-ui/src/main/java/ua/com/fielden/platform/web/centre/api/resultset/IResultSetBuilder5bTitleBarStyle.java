@@ -15,6 +15,6 @@ public interface IResultSetBuilder5bTitleBarStyle<T extends AbstractEntity<?>> e
     ///
     /// @param style CSS declarations, e.g. `"background-color: var(--paper-grey-700)"`; it must not be blank
     ///
-    ICollapsedCardLayoutConfig<T> andStyle(final String style);
+    ICollapsedCardLayoutConfig<T> withTitleBarStyle(final String style);
 
 }

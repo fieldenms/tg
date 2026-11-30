@@ -307,7 +307,7 @@ Polymer({
          */
         longDesc: String,
         /**
-         * The style of the title bar of this insertion point (e.g., specified with `andStyle` in Centre DSL for the EGI with a title bar).
+         * The style of the title bar of this insertion point (e.g., specified with `withTitleBarStyle` in Centre DSL for the EGI with a title bar).
          */
         titleBarStyle: String,
         /**

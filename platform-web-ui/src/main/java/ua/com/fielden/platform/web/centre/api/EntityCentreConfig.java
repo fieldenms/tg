@@ -1062,7 +1062,7 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
         return ofNullable(egiTitle);
     }
 
-    /// Returns the styles specified with [IResultSetBuilder5bTitleBarStyle#andStyle(String)] for the EGI title bar.
+    /// Returns the styles specified with [IResultSetBuilder5bTitleBarStyle#withTitleBarStyle(String)] for the EGI title bar.
     ///
     public Optional<String> getEgiTitleBarStyle() {
         return ofNullable(egiTitleBarStyle);

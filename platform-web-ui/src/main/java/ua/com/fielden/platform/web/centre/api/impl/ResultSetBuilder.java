@@ -344,7 +344,7 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
     }
 
     @Override
-    public ICollapsedCardLayoutConfig<T> andStyle(final String style) {
+    public ICollapsedCardLayoutConfig<T> withTitleBarStyle(final String style) {
         if (StringUtils.isBlank(style)) {
             throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BAR_STYLE_BLANK);
         }
