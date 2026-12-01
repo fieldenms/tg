@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import com.google.inject.Injector;
 import com.google.inject.Singleton;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.DynamicEntityKey;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.Reflector;
@@ -172,6 +173,12 @@ public class EntityFactory {
     /// Convenience method for setting entity id value.
     ///
     private static <T> void setId(final Class<T> entityClass, final Long id, final T entity) {
+        // Union entities derive ID from their union members, so their own ID field is never used.
+        if (entity instanceof AbstractUnionEntity) {
+            return;
+        }
+        // TODO Use DynamicPropertyAccess.writeProperty once this method becomes an instance method.
+        // It must remain static while method `newPlainEntity` exists.
         ID_HANDLES.get(entityClass).set(entity, id);
     }
 
