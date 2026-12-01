@@ -484,7 +484,7 @@ public final class EntityRetrievalModel<T extends AbstractEntity<?>> implements 
                         with(unionMember.name(), fetchIdOnly(unionMember.type().asEntity().orElseThrow().javaType()));
                     });
                 }
-                if (pm.type().isCompositeKey()) {
+                else if (pm.type().isCompositeKey()) {
                     // Do not include the key itself.
                     // See the documentation of this class.
                     includeAllCompositeKeyMembers();
