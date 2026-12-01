@@ -7,7 +7,10 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.DynamicEntityKey;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.Reflector;
+import ua.com.fielden.platform.reflection.exceptions.ReflectionException;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -151,23 +154,25 @@ public class EntityFactory {
         return newEntity(entityClass, id, key, null);
     }
 
-    /// Field `id` of each entity type, looked up from the type itself, as some entity types (e.g., synthetic ones) redeclare `id`.
-    /// [Finder#getFieldByName] creates a new [Field] on every call, and thus is called once per type.
-    /// The cached fields are made accessible once and never handed out, so that their accessibility is not shared with other code.
+    /// [VarHandle] for field `id` of each entity type, looked up from the type itself, as some entity types (e.g., synthetic ones) redeclare `id`.
+    /// A [VarHandle] is cached rather than a [Field], as a [Field] retains its annotations, and thus consumes more memory.
     ///
-    private static final ClassValue<Field> ID_FIELDS = new ClassValue<>() {
+    private static final ClassValue<VarHandle> ID_HANDLES = new ClassValue<>() {
         @Override
-        protected Field computeValue(final Class<?> type) {
+        protected VarHandle computeValue(final Class<?> type) {
             final Field field = Finder.getFieldByName(type, ID);
-            field.setAccessible(true);
-            return field;
+            try {
+                return MethodHandles.privateLookupIn(field.getDeclaringClass(), MethodHandles.lookup()).unreflectVarHandle(field);
+            } catch (final IllegalAccessException ex) {
+                throw new ReflectionException(ex);
+            }
         }
     };
 
     /// Convenience method for setting entity id value.
     ///
-    private static <T> void setId(final Class<T> entityClass, final Long id, final T entity) throws IllegalAccessException {
-        ID_FIELDS.get(entityClass).set(entity, id);
+    private static <T> void setId(final Class<T> entityClass, final Long id, final T entity) {
+        ID_HANDLES.get(entityClass).set(entity, id);
     }
 
     /// Convenience method for setting entity key value.

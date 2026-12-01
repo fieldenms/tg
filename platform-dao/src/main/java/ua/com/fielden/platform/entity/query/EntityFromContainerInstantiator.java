@@ -5,7 +5,10 @@ import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.exceptions.EntityContainerInstantiationException;
 import ua.com.fielden.platform.reflection.Finder;
+import ua.com.fielden.platform.reflection.exceptions.ReflectionException;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -105,7 +108,7 @@ public class EntityFromContainerInstantiator {
             if (EntityAggregates.class.equals(resultType) || propValue instanceof Set) {
                 entity.set(propName, propValue);
             } else {
-                setPropertyToField(entity, propName, propValue, resultType);
+                varHandle(resultType, propName).set(entity, propValue);
             }
         } catch (final Exception ex) {
             throw new EntityContainerInstantiationException(
@@ -117,29 +120,27 @@ public class EntityFromContainerInstantiator {
         }
     }
 
-    private <R extends AbstractEntity<?>> void setPropertyToField(final R entity, final String propName, final Object propValue, final Class<R> resultType) throws Exception {
-        accessibleField(resultType, propName).set(entity, propValue);
-    }
-
-    /// Fields of properties assigned during instantiation, by entity type and property name.
+    /// VarHandles of properties assigned during instantiation, by entity type and property name.
     ///
-    /// Looking up a field ([Finder#findFieldByName]) resolves the property path and creates a new [Field] on every call, which is too costly to repeat for every property of every retrieved entity.
-    /// [ClassValue] keeps the cached fields with their entity type, for as long as the type exists.
+    /// VarHandles are preferred over [Field]s as they store less information and thus consume less memory.
+    /// In particular, [Field]s retain their annotations in full, and entity properties often store non-trivial amounts of information in them,
+    /// such as titles, descriptions, and class references.
     ///
-    /// The cached fields are made accessible once, and are never handed out, so that their accessibility is not shared with other code.
-    ///
-    private static final ClassValue<ConcurrentMap<String, Field>> ACCESSIBLE_FIELDS = new ClassValue<>() {
+    private static final ClassValue<ConcurrentMap<String, VarHandle>> CLASS_VAR_HANDLES = new ClassValue<>() {
         @Override
-        protected ConcurrentMap<String, Field> computeValue(final Class<?> type) {
+        protected ConcurrentMap<String, VarHandle> computeValue(final Class<?> type) {
             return new ConcurrentHashMap<>();
         }
     };
 
-    private static Field accessibleField(final Class<?> type, final String propName) {
-        return ACCESSIBLE_FIELDS.get(type).computeIfAbsent(propName, name -> {
-            final Field field = Finder.findFieldByName(type, name);
-            field.setAccessible(true);
-            return field;
+    private static VarHandle varHandle(final Class<?> type, final String propName) {
+        return CLASS_VAR_HANDLES.get(type).computeIfAbsent(propName, _ -> {
+            final var field = Finder.findFieldByName(type, propName);
+            try {
+                return MethodHandles.privateLookupIn(field.getDeclaringClass(), MethodHandles.lookup()).unreflectVarHandle(field);
+            } catch (final IllegalAccessException ex) {
+                throw new ReflectionException(ex);
+            }
         });
     }
 }
