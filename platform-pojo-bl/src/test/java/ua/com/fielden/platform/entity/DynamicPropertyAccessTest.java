@@ -3,10 +3,12 @@ package ua.com.fielden.platform.entity;
 import com.google.inject.Injector;
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.Workflows;
+import ua.com.fielden.platform.entity.exceptions.EntityException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.proxy.EntityProxyContainer;
 import ua.com.fielden.platform.entity.proxy.StrictProxyException;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
+import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.NoAuthorisation;
@@ -17,6 +19,7 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.*;
+import static ua.com.fielden.platform.entity.DynamicPropertyAccess.ERR_NO_VAR_HANDLE;
 
 public class DynamicPropertyAccessTest {
 
@@ -35,6 +38,7 @@ public class DynamicPropertyAccessTest {
             .add($ -> $.bind(IAuthorisationModel.class).to(NoAuthorisation.class))
             .getInjector();
     private static final EntityFactory factory = injector.getInstance(EntityFactory.class);
+    private static final DynamicPropertyAccess dynamicPropertyAccess = injector.getInstance(DynamicPropertyAccess.class);
 
     @Test
     public void value_of_declared_property_can_be_accessed() {
@@ -305,6 +309,56 @@ public class DynamicPropertyAccessTest {
         assertTrue(location.getWagonSlot().proxiedPropertyNames().contains("desc"));
         assertThatThrownBy(() -> location.get("wagonSlot.desc")).isInstanceOf(StrictProxyException.class);
         assertThatThrownBy(location::getDesc).isInstanceOf(StrictProxyException.class);
+    }
+
+    @Test
+    public void writeProperty_writes_the_value_to_the_property_field() {
+        final var entity = factory.newEntity(TgAuthor.class);
+        assertNull(fieldValue(entity, "surname"));
+        dynamicPropertyAccess.writeProperty(entity, "surname", "Stephenson");
+        assertEquals("Stephenson", fieldValue(entity, "surname"));
+    }
+
+    @Test
+    public void writeProperty_does_not_invoke_the_setter() {
+        final var entity = factory.newEntity(EntityWithRedefinedKey.class);
+        assertEquals(0, entity.getSetterWitness());
+        dynamicPropertyAccess.writeProperty(entity, "key", "New Value");
+        assertEquals("writeProperty does not invoke a setter.", 0, entity.getSetterWitness());
+        assertEquals("New Value", fieldValue(entity, "key"));
+    }
+
+    @Test
+    public void writeProperty_writes_union_members() {
+        final var location = factory.newEntity(TgBogieLocation.class);
+        final var workshop = factory.newByKey(TgWorkshop.class, "W1");
+        assertNull(fieldValue(location, "workshop"));
+        dynamicPropertyAccess.writeProperty(location, "workshop", workshop);
+        assertSame(workshop, fieldValue(location, "workshop"));
+    }
+
+    @Test
+    public void writeProperty_fails_for_properties_key_id_desc_and_common_properties_of_union_entity() {
+        // With an assigned union member, these properties could be written into it, as `set` does.
+        final var location = factory.newEntity(TgBogieLocation.class)
+                .setWorkshop(factory.newByKey(TgWorkshop.class, "W1"));
+        assertEquals("workshop", location.activePropertyName());
+        assertTrue(AbstractUnionEntity.commonProperties(TgBogieLocation.class).contains("fuelType"));
+
+        assertWritePropertyFailsWithNoVarHandle(location, "key", "W2");
+        assertWritePropertyFailsWithNoVarHandle(location, "id", 1L);
+        assertWritePropertyFailsWithNoVarHandle(location, "desc", "my description");
+        assertWritePropertyFailsWithNoVarHandle(location, "fuelType", factory.newByKey(TgFuelType.class, "FT1"));
+    }
+
+    private static void assertWritePropertyFailsWithNoVarHandle(final AbstractEntity<?> entity, final String prop, final Object value) {
+        assertThatThrownBy(() -> dynamicPropertyAccess.writeProperty(entity, prop, value))
+                .isInstanceOf(EntityException.class)
+                .hasMessage(ERR_NO_VAR_HANDLE.formatted(prop, entity.getClass().getTypeName()));
+    }
+
+    private static Object fieldValue(final AbstractEntity<?> entity, final String fieldName) {
+        return Finder.getFieldValue(Finder.getFieldByName(entity.getClass(), fieldName), entity);
     }
 
 }
