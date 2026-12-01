@@ -107,12 +107,13 @@ public class EntityFromContainerInstantiator {
             } else {
                 setPropertyToField(entity, propName, propValue, resultType);
             }
-        } catch (final Exception e) {
+        } catch (final Exception ex) {
             throw new EntityContainerInstantiationException(
                     format("Cannot assign value of type [%s] to property [%s.%s] of type [%s]. Value: %s.",
                            propValue != null ? propValue.getClass().getTypeName() : "null",
                            resultType.getSimpleName(), propName, determinePropertyType(resultType, propName),
-                           propValue));
+                           propValue),
+                    ex);
         }
     }
 
