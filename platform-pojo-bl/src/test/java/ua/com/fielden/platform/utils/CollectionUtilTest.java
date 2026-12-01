@@ -77,6 +77,21 @@ public class CollectionUtilTest {
         assertArrayEquals(new Integer[] {2, 3}, tail(new Integer[] {1, 2, 3}).get());
     }
 
+    @Test
+    public void unsnoc_returns_empty_optional_for_an_empty_list() {
+        assertEmpty(unsnoc(List.of()));
+    }
+
+    @Test
+    public void unsnoc_decomposes_a_singleton_list_into_an_empty_prefix_and_its_only_element() {
+        assertOptEquals(t2(List.of(), "a"), unsnoc(List.of("a")));
+    }
+
+    @Test
+    public void unsnoc_decomposes_a_list_into_all_elements_except_the_last_one_and_the_last_element() {
+        assertOptEquals(t2(List.of("a", "b"), "c"), unsnoc(List.of("a", "b", "c")));
+    }
+
      @Test
     public void collections_of_different_types_but_the_same_elements_are_equal_by_contents() {
         final List<Integer> list = List.of(1, 4, 2, 5);
