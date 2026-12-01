@@ -85,7 +85,8 @@ import static ua.com.fielden.platform.utils.ToString.separateLines;
 ///   (key members are converted to string and concatenated with a key member separator).
 ///   If such `key` were to be retrieved, then it would be required to parse its string value into a [DynamicEntityKey].
 ///   Instead, a composite `key` is never included in a retrieval model, and the constructor of [AbstractEntity] takes care of initialising its value.
-/// * If an entity is a union, `key` is included together with all the union members, which are always explored further.
+/// * If an entity is a union, the retrieval model is expanded to include all the union members, which are always explored further.
+///   Property `key` itself is never included, as [AbstractUnionEntity] derives its value from the active union member.
 ///
 /// #### Implementation details
 ///
@@ -488,7 +489,8 @@ public final class EntityRetrievalModel<T extends AbstractEntity<?>> implements 
                     // See the documentation of this class.
                     includeAllCompositeKeyMembers();
                 } else if (entityMetadata.isUnion() && propName.equals(KEY)) {
-                    primProps.add(KEY);
+                    // Do not include the key itself.
+                    // See the documentation of this class.
                     includeAllUnionEntityKeyMembers();
                 } else if (entityMetadata.isUnion() && propName.equals(DESC)) {
                     includeCommonUnionProperty(DESC, Optional.empty());
