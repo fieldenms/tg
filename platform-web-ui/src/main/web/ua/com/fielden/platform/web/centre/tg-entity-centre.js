@@ -921,7 +921,12 @@ Polymer({
         if (this._insertionPointToDrag && this.$.placeHolder.style.display !== "none") {
             const containerToDrop = this.$.placeHolder.parentElement;
             if (containerToDrop) {
-                containerToDrop.insertBefore(this._insertionPointToDrag, this.$.placeHolder);
+                if (this._dropsIntoEgiSlot()) {
+                    // The insertion point returns to its place as per Centre DSL, where it is not part of the persisted order of insertion points.
+                    this.appendChild(this._insertionPointToDrag);
+                } else {
+                    containerToDrop.insertBefore(this._insertionPointToDrag, this.$.placeHolder);
+                }
                 this._insertionPointToDrag.detachedView = false;
                 this._saveInsertionPointOrder();
                 this.notifyResize();
@@ -938,7 +943,11 @@ Polymer({
             if (insertionPoints) {
                 const nextInsertionPoint = this._getNearestElementInVerticalContainer(insertionPoints, dragEvent);
                 containerToDrop.insertBefore(this.$.placeHolder, nextInsertionPoint);
-                if (this._insertionPointToDrag.detachedView || (this.$.placeHolder.nextElementSibling !== this._insertionPointToDrag && this.$.placeHolder.previousElementSibling !== this._insertionPointToDrag)) {
+                // The placeholder is hidden where a drop would not visibly move the insertion point (next to itself, or where the slot of the EGI is if it is already there),
+                //   unless it is detached, in which case the drop attaches it.
+                const staysInPlace = this.$.placeHolder.nextElementSibling === this._insertionPointToDrag || this.$.placeHolder.previousElementSibling === this._insertionPointToDrag
+                    || this._dropsIntoEgiSlot() && this._insertionPointToDrag.assignedSlot === this.$.customEgiSlot;
+                if (this._insertionPointToDrag.detachedView || !staysInPlace) {
                     this.$.placeHolder.style.display = "initial";
                 } else {
                     this.$.placeHolder.style.display = "none";
@@ -960,6 +969,19 @@ Polymer({
                 }
             }
         }
+    },
+
+    /**
+     * Determines whether the dragged insertion point is to be dropped into the slot of the EGI, i.e., returned to its place as per Centre DSL.
+     * This is the case only for the insertion point that belongs to that slot (e.g., the one with the EGI that has a title bar),
+     *   when the placeholder is after the last element of the top container or before the first element of the bottom container, i.e., where the slot is.
+     * The insertion point is recognised by its `slot` attribute, which it keeps in the containers of insertion points, where the attribute has no effect.
+     */
+    _dropsIntoEgiSlot: function () {
+        const placeHolder = this.$.placeHolder;
+        return this._insertionPointToDrag.slot === this.$.customEgiSlot.name && (
+            placeHolder.parentElement === this.$.topInsertionPointContent.assignedNodes()[0] && !placeHolder.nextElementSibling ||
+            placeHolder.parentElement === this.$.bottomInsertionPointContent.assignedNodes()[0] && !placeHolder.previousElementSibling);
     },
 
     /**
@@ -1043,7 +1065,11 @@ Polymer({
         // Otherwise, IPs are already in correct placements from generated Entity Centre source configuration.
         if (persistedIps.size > 0) {
             const ips = [...this.querySelectorAll("tg-entity-centre-insertion-point")];
-            const dslIps = new Set(ips.map(ip => ip.functionalMasterTagName));
+            // An insertion point in the slot of the EGI (e.g., the one with the EGI that has a title bar) is outside the containers of insertion points.
+            // Its order is persisted only while it is in one of the containers, i.e., after it is moved there and until it is returned to the slot (see `_dropsIntoEgiSlot`).
+            const egiSlotNode = this.$.customEgiSlot.assignedNodes({ flatten: true })[0];
+            const unmovedIp = ips.find(ip => ip === egiSlotNode && !persistedIps.has(ip.functionalMasterTagName));
+            const dslIps = new Set(ips.filter(ip => ip !== unmovedIp).map(ip => ip.functionalMasterTagName));
             // If all previously persisted insertion points in custom layout exist in Centre DSL list of IPs and vice versa
             //   (effectively meaning that nothing was added / removed to / from DSL IPs, i.e. persistedIps === dslIps as sets).
             if (persistedIps.isSubsetOf(dslIps) && dslIps.isSubsetOf(persistedIps)) {
@@ -1063,6 +1089,10 @@ Polymer({
                 // These IPs may include those, removed from DSL config (garbage).
                 // And these IPs DO NOT include those, added to DSL config (no custom settings exist for them).
                 persistedIps.forEach(tagName => resetCustomSettings(this.miType, tagName));
+                // The settings of an unmoved insertion point in the slot of the EGI (e.g., its height) are also part of the custom layout.
+                if (unmovedIp) {
+                    resetCustomSettings(this.miType, unmovedIp.functionalMasterTagName);
+                }
                 // Remove all IP orders from each container and splitter positions too.
                 this.resetCustomSettingsForInsertionPoints();
             }
