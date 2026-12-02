@@ -1209,13 +1209,27 @@ Polymer({
 
     /********************************* Local storage related functions ********************************/
     _restoreFromLocalStorage: function(_element, contextRetriever, slottedContent) {
-        // The states are restored once the functional Entity Master is loaded or, for slotted content, which is not loaded, right away.
+        // The states are restored once the functional Entity Master is loaded or, for slotted content, which is not loaded, once this insertion point is rendered.
+        // Slotted content is available as soon as the centre is created, while its result view may still be hidden,
+        //   where the detached view would get neither its width (see `_getPrefDimForDetachedView`) nor its position (see `refit`).
         // In both cases `contextRetriever` is required to generate the local storage keys.
-        if ((_element || slottedContent) && contextRetriever) {
-            this.minimised = !!this._getProp(ST.MINIMISED);
-            this.maximised = !!this._getProp(ST.MAXIMISED);
-            this.detachedView = !!this._getProp(ST.DETACHED_VIEW);
+        if (_element && contextRetriever) {
+            this._restoreStates();
+        } else if (slottedContent && contextRetriever) {
+            const observer = new ResizeObserver(() => {
+                if (this.getClientRects().length > 0) {
+                    observer.disconnect();
+                    this._restoreStates();
+                }
+            });
+            observer.observe(this);
         }
+    },
+
+    _restoreStates: function () {
+        this.minimised = !!this._getProp(ST.MINIMISED);
+        this.maximised = !!this._getProp(ST.MAXIMISED);
+        this.detachedView = !!this._getProp(ST.DETACHED_VIEW);
     },
 
     _generateKey: function (name) {
