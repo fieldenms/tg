@@ -1000,7 +1000,8 @@ Polymer({
             }
             centreContainers.push(this.$.bottomInsertionPointContent.assignedNodes()[0]);
             const nextContainer = this._getNearestElementInVerticalContainer(centreContainers, dragEvent);
-            if (nextContainer === egi) {
+            // The slot of the EGI is empty while the insertion point from it (e.g., the one with the EGI that has a title bar) is in one of the containers.
+            if (egi && nextContainer === egi) {
                 return centreContainers[0];
             } else if (!nextContainer) {
                 return centreContainers[centreContainers.length - 1];
