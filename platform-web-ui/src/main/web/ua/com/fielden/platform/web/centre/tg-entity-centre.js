@@ -1065,7 +1065,8 @@ Polymer({
         // Only proceed with restoring in case if `persistedIps` is not empty.
         // Otherwise, IPs are already in correct placements from generated Entity Centre source configuration.
         if (persistedIps.size > 0) {
-            const ips = [...this.querySelectorAll("tg-entity-centre-insertion-point")];
+            // The custom layout consists of the insertion points of the result view, which are restored and reset here; alternative views stay as they are.
+            const ips = [...this.querySelectorAll("tg-entity-centre-insertion-point:not([alternative-view])")];
             // An insertion point in the slot of the EGI (e.g., the one with the EGI that has a title bar) is outside the containers of insertion points.
             // Its order is persisted only while it is in one of the containers, i.e., after it is moved there and until it is returned to the slot (see `_dropsIntoEgiSlot`).
             const egiSlotNode = this.$.customEgiSlot.assignedNodes({ flatten: true })[0];
