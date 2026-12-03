@@ -3,6 +3,7 @@ import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
 import { L, leafletStylesName } from '/resources/gis/leaflet/leaflet-lib.js';
 import { easyButton, leafletEasybuttonStylesName } from '/resources/gis/leaflet/easybutton/leaflet-easybutton-lib.js';
 import { _featureType, appendStylesTo } from '/resources/gis/tg-gis-utils.js';
+import { BaseLayers } from '/resources/gis/tg-base-layers.js';
 import { MarkerFactory, tgIconFactoryStylesName } from '/resources/gis/tg-marker-factory.js';
 import { TgReflector } from '/app/tg-reflector.js';
 import { createStyleModule } from '/resources/polymer/lib/tg-style-utils.js';
@@ -206,20 +207,13 @@ MasterGisComponent.prototype.createMarkerClusterGroup = function () {
     return null;
 };
 
-/**
- * Creates base layers with 'getBaseLayer(name)' and 'getBaseLayers()', as 'BaseLayers' provides; by default, only OpenStreetMap.
- */
+/// Creates base layers with `getBaseLayer(name)` and `getBaseLayers()`.
+/// By default, these are the `BaseLayers` of centre maps, i.e. only OpenStreetMap.
+/// So, master maps request tiles exactly as centre maps do, including the referrer policy that OpenStreetMap requires.
+/// Base layers of other tile providers can be added by passing them to the `BaseLayers` constructor (see `tg-base-layers.js`).
+///
 MasterGisComponent.prototype.createBaseLayers = function () {
-    const layers = {};
-    layers[OPEN_STREET_MAP] = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        minZoom: 0,
-        attribution: '&copy; <a href="http://openstreetmap.org">OpenStreetMap</a> Contributors'
-    });
-    return {
-        getBaseLayer: name => layers[name],
-        getBaseLayers: () => layers
-    };
+    return new BaseLayers();
 };
 
 MasterGisComponent.prototype.defaultBaseLayer = function () {
