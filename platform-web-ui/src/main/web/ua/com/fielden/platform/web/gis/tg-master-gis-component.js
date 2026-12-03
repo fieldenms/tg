@@ -38,31 +38,39 @@ const AltScrollWheelZoom = L.Map.ScrollWheelZoom.extend({
     }
 });
 
-/**
- * A map of entities in an entity master, such as the master entity, an entity it refers to, or the entities of its collectional property.
- * It is created by 'tg-map-component', which passes the entities to draw to 'show'.
- *
- * Each entity is drawn as a feature derived from it with 'Object.create', in the GeoJSON form used by 'GisComponent':
- * the feature has 'type', 'properties' and 'geometry' of its own, and the properties of the entity through its prototype.
- * The entity itself is left intact, as it belongs to the master.
- *
- * The extension points, which an application overrides in a subclass, have the same names as in 'GisComponent',
- * so that the methods of a 'GisComponent' subclass for the same entity types can be reused: 'featureType', 'createGeometry', 'createMarkerFactory',
- * 'createBaseLayers', 'defaultBaseLayer', 'defaultCoordinates', 'defaultZoomLevel' and 'additionalPopupProps'.
- * Clustering is declared with 'createMarkerClusterGroup', which returns a Leaflet layer group, such as 'L.markerClusterGroup(...)';
- * the 'createMarkerCluster' of 'GisComponent' returns a 'MarkerCluster', which is specific to centre maps.
- *
- * The map zooms with its controls, and with the mouse wheel with Option (Alt) around the cursor, as charts in masters zoom;
- * the mouse wheel without Option scrolls the master.
- * As for centre maps, the controls start with a Fit to bounds button, which fits the drawn features into view as 'show' does.
- *
- * If creating the GIS component fails, as when an extension point fails, the Leaflet map, if it is created, and the styles appended to 'host' are removed before the error is rethrown,
- * so that 'tg-map-component' can create the GIS component again in the same element, without a second map or a second copy of the styles.
- *
- * @param mapDiv -- the element of the map
- * @param host -- the element with Shadow DOM that contains 'mapDiv', where the styles are inserted
- * @param otherStyles -- the names of style modules of the subclass, such as those of its marker factory
- */
+/// A map of entities in an entity master.
+/// Such entities are the master entity, an entity it refers to, or the entities of its collectional property.
+/// It is created by a map component, a subclass of `TgMapComponent` that returns it from `gisComponentClass`.
+/// The map component passes the entities to draw to `show`.
+///
+/// Each entity is drawn as a feature derived from it with `Object.create`, in the GeoJSON form used by `GisComponent`.
+/// The feature has `type`, `properties` and `geometry` of its own.
+/// It has the properties of the entity through its prototype.
+/// The entity itself is left intact, as it belongs to the master.
+///
+/// The extension points, which an application overrides in a subclass, have the same names as in `GisComponent`.
+/// So, the methods of a `GisComponent` subclass for the same entity types can be reused.
+/// These are `featureType`, `createGeometry`, `createMarkerFactory` and `createBaseLayers`.
+/// They also include `defaultBaseLayer`, `defaultCoordinates`, `defaultZoomLevel` and `additionalPopupProps`.
+/// Clustering is declared with `createMarkerClusterGroup`.
+/// It returns a Leaflet layer group, such as `L.markerClusterGroup(...)`.
+/// In contrast, `createMarkerCluster` of `GisComponent` returns a `MarkerCluster`, which is specific to centre maps.
+///
+/// The map zooms with its controls, and with the mouse wheel with Option (Alt) around the cursor.
+/// This is how charts in masters zoom.
+/// The mouse wheel without Option scrolls the master.
+/// As for centre maps, the controls start with a Fit to bounds button.
+/// It fits the drawn features into view as `show` does.
+///
+/// Creating the GIS component may fail, as when an extension point fails.
+/// Then the Leaflet map, if it is created, and the styles appended to `host` are removed before the error is rethrown.
+/// So, the map component can create the GIS component again in the same element.
+/// There is then neither a second map nor a second copy of the styles.
+///
+/// @param mapDiv -- the element of the map
+/// @param host -- the element with Shadow DOM that contains `mapDiv`, where the styles are inserted
+/// @param otherStyles -- the names of style modules of the subclass, such as those of its marker factory
+///
 export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
     this._host = host;
     this._reflector = new TgReflector();
@@ -210,7 +218,8 @@ MasterGisComponent.prototype.createMarkerClusterGroup = function () {
 /// Creates base layers with `getBaseLayer(name)` and `getBaseLayers()`.
 /// By default, these are the `BaseLayers` of centre maps, i.e. only OpenStreetMap.
 /// So, master maps request tiles exactly as centre maps do, including the referrer policy that OpenStreetMap requires.
-/// Base layers of other tile providers can be added by passing them to the `BaseLayers` constructor (see `tg-base-layers.js`).
+/// Base layers of other tile providers are added by passing them to the `BaseLayers` constructor.
+/// This is described in `tg-base-layers.js`.
 ///
 MasterGisComponent.prototype.createBaseLayers = function () {
     return new BaseLayers();

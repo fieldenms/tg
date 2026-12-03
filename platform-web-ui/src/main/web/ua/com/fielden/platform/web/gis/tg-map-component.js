@@ -81,36 +81,73 @@ const template = html`
     </div>
 `;
 
-/**
- * A map component for entity masters, which draws the master entity, an entity it refers to, or the entities of its collectional property.
- * It is declared in the Entity Master DSL, in place of the editor of a property, which may be dot-notated, or bound to the entity:
- *
- *     .addProp(Equipment_.location().gisInfo()).asComponent("gis/tg-map-component")
- *         .withAttr("gis-component-uri", "gis/location/tg-location-gis-master-component")
- *         .withAttr("gis-component-name", "LocationGisMasterComponent")
- *
- * The entities are drawn by the GIS component of the application, a subclass of 'MasterGisComponent' exported as 'gis-component-name' from module 'gis-component-uri'.
- * What is drawn is the value of 'property-name' for a component in place of an editor, and the entity itself for a component bound to the entity;
- * the value is a single entity or a collection of entities, which must be fetched with the master entity.
- *
- * The map is created once, the first time it has a size, and is kept while the component is detached, as the map of a centre is, so that a cached master shows it again;
- * later changes of size, including the attaching of the component again, update it.
- * A GIS component that cannot be loaded or created, such as one whose extension point fails, is reported to the user as an unexpected error,
- * once while the component is attached: it is created again, and reported again if it fails, only once the component is attached again, as when its master is opened again.
- * The component fills the height of its layout cell, so that it grows with the master in a flexible row of the master layout, such as 'FLEXIBLE_ROW' of 'LayoutComposer'.
- * Its height is not less than 'min-height', which is also its height in a row laid out to the heights of its content.
- * With a height declared with 'withHeight' in the Entity Master DSL, the component is resizable by the user, and keeps that height, or the height set by the user, at least, as described in 'TgMasterComponentBehavior'.
- *
- * The title of the map is followed by a responsive toolbar, which moves the actions that do not fit into a dropdown.
- * The toolbar has the property actions, and a toggle that shows and hides the labels of map features, as the labels toggle of centre maps, if attribute 'labels-toggle' is set.
- * A property action reaches the map as 'action.mapComponent', wherever the toolbar places the action, and the GIS component as 'action.mapComponent.gisComponent' once the map is created.
- *
- * The component is focused as a whole at the element that holds the toolbar and the map, below the title, as described in 'TgMasterComponentBehavior', so that its focus ring surrounds them, as that of an embedded centre surrounds the centre.
- * The actions of the toolbar, including the property actions, and the map with its controls, such as those of zooming, are its content:
- * Enter moves the focus into it, and the map itself, which the map makes focusable once it is created, can then be focused, so that the keys of the map, such as the arrows that move it, can be used.
- * A click on the map focuses the map, as an element of the content, and a click elsewhere in the toolbar focuses the component as a whole.
- */
-class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], PolymerElement) {
+/// The base class of map components for entity masters.
+/// A map component draws the master entity, an entity it refers to, or the entities of its collectional property.
+///
+/// The class is abstract: only its subclasses are defined as custom elements.
+/// An application defines a map component as a subclass, which overrides getter `gisComponentClass`.
+/// It returns the GIS component of the application, a subclass of `MasterGisComponent`, which draws the entities.
+/// The subclass imports the GIS component statically, and is defined as a custom element in its own module:
+///
+/// ```js
+/// import { TgMapComponent } from '/resources/gis/tg-map-component.js';
+/// import { LocationGisMasterComponent } from '/resources/gis/location/tg-location-gis-master-component.js';
+///
+/// class TgLocationMapComponent extends TgMapComponent {
+///
+///     get gisComponentClass() {
+///         return LocationGisMasterComponent;
+///     }
+/// }
+///
+/// customElements.define('tg-location-map-component', TgLocationMapComponent);
+/// ```
+///
+/// The map component is declared in the Entity Master DSL by the path of that module.
+/// It is declared in place of the editor of a property, which may be dot-notated, or bound to the entity:
+///
+/// ```java
+/// .addProp(Equipment_.location().gisInfo()).asComponent("gis/location/tg-location-map-component")
+/// ```
+///
+/// So, the master imports the module statically, and the module imports the GIS component statically.
+/// This way, in deployment mode, the GIS component is vulcanised into the startup resources together with the master.
+///
+/// What is drawn is the value of `property-name` for a component in place of an editor.
+/// For a component bound to the entity, it is the entity itself.
+/// The value is a single entity or a collection of entities, which must be fetched with the master entity.
+///
+/// The map is created once, the first time it has a size.
+/// It is kept while the component is detached, as the map of a centre is, so that a cached master shows it again.
+/// Later changes of size, including the attaching of the component again, update it.
+/// A GIS component may fail to be created, such as when one of its extension points fails.
+/// Such a failure is reported to the user as an unexpected error, once while the component is attached.
+/// The GIS component is created again only once the component is attached again, as when its master is opened again.
+/// The component fills the height of its layout cell.
+/// So, it grows with the master in a flexible row of the master layout, such as `FLEXIBLE_ROW` of `LayoutComposer`.
+/// Its height is not less than `min-height`, which is also its height in a row laid out to the heights of its content.
+/// With a height declared with `withHeight` in the Entity Master DSL, the component is resizable by the user.
+/// It then keeps that height, or the height set by the user, at least, as described in `TgMasterComponentBehavior`.
+///
+/// The title of the map is followed by a responsive toolbar, which moves the actions that do not fit into a dropdown.
+/// The toolbar has the property actions.
+/// With attribute `labels-toggle`, it also has a toggle that shows and hides the labels of map features.
+/// The toggle is the same as the labels toggle of centre maps.
+/// A property action reaches the map as `action.mapComponent`, wherever the toolbar places the action.
+/// It reaches the GIS component as `action.mapComponent.gisComponent` once the map is created.
+///
+/// The component is focused as a whole at the element that holds the toolbar and the map, below the title.
+/// This is described in `TgMasterComponentBehavior`.
+/// So, its focus ring surrounds them, as that of an embedded centre surrounds the centre.
+/// Its content is the actions of the toolbar, including the property actions.
+/// The map with its controls, such as those of zooming, is its content too.
+/// Enter moves the focus into the content.
+/// The map itself becomes focusable once it is created.
+/// Once it is focused, the keys of the map can be used, such as the arrows that move it.
+/// A click on the map focuses the map, as an element of the content.
+/// A click elsewhere in the toolbar focuses the component as a whole.
+///
+export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], PolymerElement) {
 
     static get template() {
         return template;
@@ -118,20 +155,6 @@ class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], Polymer
 
     static get properties() {
         return {
-
-            /**
-             * The path of the module with the GIS component, relative to '/resources/' and without the '.js' extension.
-             */
-            gisComponentUri: {
-                type: String
-            },
-
-            /**
-             * The name under which the module exports the GIS component.
-             */
-            gisComponentName: {
-                type: String
-            },
 
             /**
              * The property whose entity or entities are drawn, for a component in place of an editor, which may be dot-notated;
@@ -201,13 +224,15 @@ class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], Polymer
         this._propertyActions.forEach(action => action.mapComponent = this);
     }
 
+    /// The GIS component that draws the entities, a subclass of `MasterGisComponent`.
+    /// Each subclass overrides this getter to return the GIS component of its application.
+    ///
+    get gisComponentClass() {
+        throw new UnexpectedCustomError(`${this.localName}: getter 'gisComponentClass' is not overridden to return the GIS component.`);
+    }
+
     connectedCallback() {
         super.connectedCallback();
-        if (!this._gisComponentClass) {
-            this._gisComponentClass = this._loadGisComponentClass();
-            // a failure to load is reported once the map has a size, as described in '_sizeChanged', rather than as soon as the component is attached
-            this._gisComponentClass.catch(() => {});
-        }
         this._resizeObserver = new ResizeObserver(() => this._sizeChangedAsync());
         this._resizeObserver.observe(this.$.map);
     }
@@ -277,12 +302,14 @@ class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], Polymer
         this._sizeChangedFrame = requestAnimationFrame(() => this._sizeChanged());
     }
 
-    /**
-     * Creates the GIS component once the map has a size, and updates the map after later changes of size; the map has no size while hidden.
-     * The toolbar is resized with the map, as they have the same width.
-     * An error in loading or creating the GIS component, or in drawing the entities, is reported to the user and to the server by 'tg-global-error-handler', as an unhandled rejection;
-     * a GIS component that cannot be loaded or created is not created again while the component stays attached, so that the error is reported once rather than at every change of size.
-     */
+    /// Creates the GIS component once the map has a size, and updates the map after later changes of size.
+    /// The map has no size while hidden.
+    /// The toolbar is resized with the map, as they have the same width.
+    /// An error in creating the GIS component, or in drawing the entities, is rethrown.
+    /// So, `tg-global-error-handler` reports it to the user and to the server.
+    /// A GIS component that cannot be created is not created again while the component stays attached.
+    /// So, the error is reported once rather than at every change of size.
+    ///
     _sizeChanged() {
         const mapDiv = this.$.map;
         if (mapDiv.offsetWidth === 0 || mapDiv.offsetHeight === 0) {
@@ -293,39 +320,18 @@ class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], Polymer
         }
         if (this.gisComponent) {
             this.gisComponent.invalidateSize();
-        } else if (!this._creatingGis && !this._gisComponentFailed) {
-            this._creatingGis = true;
-            this._gisComponentClass.then(GisComponentClass => {
-                this._creatingGis = false;
-                if (this.isConnected && !this.gisComponent) {
-                    // the GIS component is kept as soon as it creates the map, so that an error in drawing never leads to a second map in the same element
-                    this._setGisComponent(new GisComponentClass(mapDiv, this));
-                    this.gisComponent.showLabels(this._labelsShown);
-                    this.gisComponent.show(this._entities || []);
-                }
-            }).catch(error => {
-                this._creatingGis = false;
+        } else if (!this._gisComponentFailed) {
+            try {
+                const GisComponentClass = this.gisComponentClass;
+                // The GIS component is kept as soon as it creates the map.
+                // So, an error in drawing never leads to a second map in the same element.
+                this._setGisComponent(new GisComponentClass(mapDiv, this));
+                this.gisComponent.showLabels(this._labelsShown);
+                this.gisComponent.show(this._entities || []);
+            } catch (error) {
                 this._gisComponentFailed = !this.gisComponent;
                 throw error;
-            });
-        }
-    }
-
-    /**
-     * Loads the GIS component class, rejecting if the attributes that name it are missing, or its module cannot be loaded or does not export it, in which case the component shows no map.
-     */
-    _loadGisComponentClass() {
-        const uri = this.gisComponentUri, name = this.gisComponentName;
-        if (!uri || !name) {
-            return Promise.reject(new UnexpectedCustomError(`tg-map-component: attributes 'gis-component-uri' and 'gis-component-name' are required, but are [${uri}] and [${name}].`));
-        }
-        return import(`/resources/${uri}.js`).then(module => {
-            if (typeof module[name] !== 'function') {
-                throw new UnexpectedCustomError(`tg-map-component: module [/resources/${uri}.js] does not export GIS component [${name}].`);
             }
-            return module[name];
-        });
+        }
     }
 }
-
-customElements.define('tg-map-component', TgMapComponent);

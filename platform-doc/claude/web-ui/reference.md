@@ -155,17 +155,15 @@ There are two forms:
 - `.addComponent(importPath)` — a component bound to the entity rather than to a property, placed next to the editors.
   It has no title or description unless declared, and its action has no chosen property.
 
-`importPath` is resolved as `/resources/<importPath>.js`, and the element name defaults to its last segment, such as `tg-map-component` for `gis/tg-map-component`.
+`importPath` is resolved as `/resources/<importPath>.js`, and the element name defaults to its last segment, such as `tg-location-map-component` for `gis/location/tg-location-map-component`.
 
 ```java
 final IMaster<Location> masterConfig = new SimpleMasterBuilder<Location>()
     .forEntity(Location.class)
     .addProp(Location_.key()).asSinglelineText().also()
     .addProp(Location_.desc()).asMultilineText().also()
-    // a map in place of an editor of the GIS information of the location
-    .addProp(Location_.gisInfo()).asComponent("gis/tg-map-component")
-        .withAttr("gis-component-uri", "gis/location/tg-location-gis-master-component")
-        .withAttr("gis-component-name", "LocationGisMasterComponent")
+    // a map in place of an editor of the GIS information of the location, a subclass of `TgMapComponent`
+    .addProp(Location_.gisInfo()).asComponent("gis/location/tg-location-map-component")
         .withAttr("labels-toggle", "")
         .skipBlockingWhenUnsaved()          // the map shows a value of the entity itself, which is consistent while it is unsaved
         .withAction(editGisInfoAction)      // a property action, as for editors
@@ -263,9 +261,26 @@ So `refreshWhen`, and the refresh of a component in place of an editor on change
 - The centre and the masters of its views do not take the focus from the master when they load or refresh, only when the user acts on them.
 - A toolbar without selection criteria suits a centre restricted to the master entity, such as `CentreToolbar.withTopActionsViewSwitchPaginationAndRefresh()`, with `standardEmbeddedScrollingConfig(0)`.
 
-**`gis/tg-map-component`** draws the value of its property, an entity or a collection of entities, with `asComponent`, or the master entity itself with `addComponent`.
+**`gis/tg-map-component`** exports `TgMapComponent`, the base class of map components, which is not a custom element by itself.
+A map component draws the value of its property, an entity or a collection of entities, with `asComponent`, or the master entity itself with `addComponent`.
 
-- Attribute `gis-component-uri` is the path of the module of the GIS component, relative to `/resources/` and without `.js`, and `gis-component-name` is the name under which the module exports it.
+- An application defines a map component in its own module: a subclass that overrides getter `gisComponentClass` to return its GIS component, which the module imports statically.
+- The master imports that module statically, so the GIS component is vulcanised into the startup resources with the master, as for centre maps of `AbstractMapMaster`.
+
+```js
+import { TgMapComponent } from '/resources/gis/tg-map-component.js';
+import { LocationGisMasterComponent } from '/resources/gis/location/tg-location-gis-master-component.js';
+
+class TgLocationMapComponent extends TgMapComponent {
+
+    get gisComponentClass() {
+        return LocationGisMasterComponent;
+    }
+}
+
+customElements.define('tg-location-map-component', TgLocationMapComponent);
+```
+
 - The GIS component is a subclass of `MasterGisComponent` (`gis/tg-master-gis-component.js`), with the extension points of `GisComponent`, such as `featureType`, `createGeometry`, `createMarkerFactory` and `createBaseLayers`, so the methods of a centre map for the same entity types can be reused; clustering is declared with `createMarkerClusterGroup`.
 - Boolean attribute `labels-toggle` adds a toggle of the labels of map features to its toolbar, and `zoom` is the zoom for a single point, and the greatest zoom when the map fits several features into view, `14` by default.
 - A Fit to bounds button fits the drawn features into view.
@@ -382,7 +397,7 @@ customElements.define('tg-gauge-component', TgGaugeComponent);
       this._getMasterEntity = () => this.masterEntityContext();
   }
   ```
-- Binding to `entity` follows every change of the master entity, including each validation of a change made by the user, as `tg-map-component` does, while `refresh()` takes place only at the moments above, which suits work such as a request to the server, or presenting the value of the property of the component, as the gauge does.
+- Binding to `entity` follows every change of the master entity, including each validation of a change made by the user, as map components (`TgMapComponent`) do, while `refresh()` takes place only at the moments above, which suits work such as a request to the server, or presenting the value of the property of the component, as the gauge does.
 - The values that a component reads from the entity must be fetched with the master entity.
 
 ## Master With Centre
