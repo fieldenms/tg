@@ -6,7 +6,7 @@ const styleElement = document.createElement('dom-module');
 styleElement.innerHTML = `
     <template>
         <style>
-            .left-insertion-point, .right-insertion-point, .bottom-insertion-point, .top-insertion-point {
+            .left-insertion-point, .right-insertion-point, .centre-insertion-point {
                 @apply --layout-vertical;
             }
             .left-insertion-point, .right-insertion-point {

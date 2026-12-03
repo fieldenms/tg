@@ -30,10 +30,12 @@ import { IronResizableBehavior } from '/resources/polymer/@polymer/iron-resizabl
  */
 const ST = {
     // Constants related to insertion point custom order in each container:
-    TOP_INSERTION_POINT_ORDER: 'topInsertionPointOrder',
     LEFT_INSERTION_POINT_ORDER: 'leftInsertionPointOrder',
-    BOTTOM_INSERTION_POINT_ORDER: 'bottomInsertionPointOrder',
+    CENTRE_INSERTION_POINT_ORDER: 'centreInsertionPointOrder',
     RIGHT_INSERTION_POINT_ORDER: 'rightInsertionPointOrder',
+    // Constants related to insertion point custom order in the top and bottom containers, which preceded the centre one; such orders are only removed (see `resetCustomSettingsForInsertionPoints`):
+    TOP_INSERTION_POINT_ORDER: 'topInsertionPointOrder',
+    BOTTOM_INSERTION_POINT_ORDER: 'bottomInsertionPointOrder',
     // Constants related to insertion point splitter positions:
     LEFT_SPLITTER_POSITION: 'leftSplitterPosition',
     ACTUAL_LEFT_SPLITTER_POSITION: 'actualLeftSplitterPosition',
@@ -273,9 +275,7 @@ const template = html`
                 <div class="arrow-right" tooltip-text="Expand" on-tap="_expandLeftInsertionPoint"></div>
             </div>
             <div id="centreInsertionPointContainer" class="insertion-point-slot layout vertical flex" style="min-width:0" scroll-container$="[[!centreScroll]]">
-                <slot id="topInsertionPointContent" name="top-insertion-point"></slot>
-                <slot id="customEgiSlot" name="custom-egi"></slot>
-                <slot id="bottomInsertionPointContent" name="bottom-insertion-point"></slot>
+                <slot id="centreInsertionPointContent" name="centre-insertion-point"></slot>
             </div>
             <div id="rightSplitter" class="splitter" hidden$="[[!rightInsertionPointPresent]]" on-down="_setUpCursor" on-up="_resetCursor" on-track="_changeRightInsertionPointSize">
                 <div class="arrow-left" tooltip-text="Expand" on-tap="_expandRightInsertionPoint"></div>
@@ -464,14 +464,23 @@ Polymer({
 
     /**
      * Returns the EGI of this centre.
-     * It is slotted into `custom-egi` either directly or, if it is shown as an insertion point (see `asInsertionPoint` in Centre DSL), as the content of an insertion point slotted there.
+     * It is in the centre container of insertion points either directly or, if it is shown as an insertion point (see `asInsertionPoint` in Centre DSL), as the content of that insertion point.
      * The insertion point is recognised by its tag name, because it may not be ready yet when this centre is (see `slottedContent` of the insertion point).
+     * It is used when this centre becomes ready, before the custom layout of insertion points is restored, which may move the insertion point with the EGI to another container.
      */
     _egi: function () {
-        const egiOrInsertionPoint = this.$.customEgiSlot.assignedNodes({ flatten: true })[0];
+        const egiOrInsertionPoint = this._egiInCentreContainer();
         return egiOrInsertionPoint.localName === 'tg-entity-centre-insertion-point'
             ? egiOrInsertionPoint.querySelector(':scope > [slot="content"]')
             : egiOrInsertionPoint;
+    },
+
+    /**
+     * Returns the EGI of this centre or, if it is shown as an insertion point (see `asInsertionPoint` in Centre DSL), that insertion point, which separates the top and bottom insertion points in the centre container.
+     * Returns `null` if the insertion point with the EGI is moved to another container.
+     */
+    _egiInCentreContainer: function () {
+        return this.$.centreInsertionPointContent.assignedNodes({ flatten: true })[0].querySelector(':scope > #egi, :scope > #egiInsertionPoint');
     },
 
     _resizeEventListener: function (e) {
@@ -921,12 +930,7 @@ Polymer({
         if (this._insertionPointToDrag && this.$.placeHolder.style.display !== "none") {
             const containerToDrop = this.$.placeHolder.parentElement;
             if (containerToDrop) {
-                if (this._dropsIntoEgiSlot()) {
-                    // The insertion point returns to its place as per Centre DSL, where it is not part of the persisted order of insertion points.
-                    this.appendChild(this._insertionPointToDrag);
-                } else {
-                    containerToDrop.insertBefore(this._insertionPointToDrag, this.$.placeHolder);
-                }
+                containerToDrop.insertBefore(this._insertionPointToDrag, this.$.placeHolder);
                 this._insertionPointToDrag.detachedView = false;
                 this._saveInsertionPointOrder();
                 this.notifyResize();
@@ -943,11 +947,7 @@ Polymer({
             if (insertionPoints) {
                 const nextInsertionPoint = this._getNearestElementInVerticalContainer(insertionPoints, dragEvent);
                 containerToDrop.insertBefore(this.$.placeHolder, nextInsertionPoint);
-                // The placeholder is hidden where a drop would not visibly move the insertion point (next to itself, or where the slot of the EGI is if it is already there),
-                //   unless it is detached, in which case the drop attaches it.
-                const staysInPlace = this.$.placeHolder.nextElementSibling === this._insertionPointToDrag || this.$.placeHolder.previousElementSibling === this._insertionPointToDrag
-                    || this._dropsIntoEgiSlot() && this._insertionPointToDrag.assignedSlot === this.$.customEgiSlot;
-                if (this._insertionPointToDrag.detachedView || !staysInPlace) {
+                if (this._insertionPointToDrag.detachedView || (this.$.placeHolder.nextElementSibling !== this._insertionPointToDrag && this.$.placeHolder.previousElementSibling !== this._insertionPointToDrag)) {
                     this.$.placeHolder.style.display = "initial";
                 } else {
                     this.$.placeHolder.style.display = "none";
@@ -972,41 +972,14 @@ Polymer({
     },
 
     /**
-     * Determines whether the dragged insertion point is to be dropped into the slot of the EGI, i.e., returned to its place as per Centre DSL.
-     * This is the case only for the insertion point that belongs to that slot (e.g., the one with the EGI that has a title bar),
-     *   when the placeholder is after the last element of the top container or before the first element of the bottom container, i.e., where the slot is.
-     * The insertion point is recognised by its `slot` attribute, which it keeps in the containers of insertion points, where the attribute has no effect.
-     */
-    _dropsIntoEgiSlot: function () {
-        const placeHolder = this.$.placeHolder;
-        return this._insertionPointToDrag.slot === this.$.customEgiSlot.name && (
-            placeHolder.parentElement === this.$.topInsertionPointContent.assignedNodes()[0] && !placeHolder.nextElementSibling ||
-            placeHolder.parentElement === this.$.bottomInsertionPointContent.assignedNodes()[0] && !placeHolder.previousElementSibling);
-    },
-
-    /**
-     * Determines container into which IP will be inserted.
+     * Determines container into which IP will be inserted: the left, centre or right container of insertion points under the cursor.
+     * In the centre container, the place of the IP before or after the EGI (or the insertion point with it) makes the IP a top or a bottom one.
      */
     _getInsertionPointContainer: function (dragEvent) {
-        const sideContainers = [this.$.leftInsertionPointContainer, this.$.rightInsertionPointContainer];
-        let container = sideContainers.find(c => this._insertionPointContainerContainsEvent(c, dragEvent));
+        const containers = [this.$.leftInsertionPointContainer, this.$.centreInsertionPointContainer, this.$.rightInsertionPointContainer];
+        const container = containers.find(c => this._insertionPointContainerContainsEvent(c, dragEvent));
         if (container) {
             return container.children[0].assignedNodes()[0];
-        } else if (this._insertionPointContainerContainsEvent(this.$.centreInsertionPointContainer, dragEvent)) {
-            const centreContainers = [this.$.topInsertionPointContent.assignedNodes()[0]];
-            const egi = this.$.customEgiSlot.assignedNodes()[0];
-            if (egi && egi.offsetParent !== null) {
-                centreContainers.push(egi);
-            }
-            centreContainers.push(this.$.bottomInsertionPointContent.assignedNodes()[0]);
-            const nextContainer = this._getNearestElementInVerticalContainer(centreContainers, dragEvent);
-            // The slot of the EGI is empty while the insertion point from it (e.g., the one with the EGI that has a title bar) is in one of the containers.
-            if (egi && nextContainer === egi) {
-                return centreContainers[0];
-            } else if (!nextContainer) {
-                return centreContainers[centreContainers.length - 1];
-            }
-            return nextContainer;
         }
     },
 
@@ -1038,25 +1011,50 @@ Polymer({
         return localStorageKeyForCentre(this.miType, `${name}`);
     },
 
+    /**
+     * Returns the containers of insertion points in the order of their keys in `_saveInsertionPointOrder` and `_restoreInsertionPointOrder`.
+     */
+    _insertionPointContainers: function () {
+        return [this.$.leftInsertionPointContent.assignedNodes()[0],
+                this.$.centreInsertionPointContent.assignedNodes()[0],
+                this.$.rightInsertionPointContent.assignedNodes()[0]];
+    },
+
+    /**
+     * Returns the elements of the specified container of insertion points that make up the custom layout:
+     *   insertion points of the result view and, in the centre container, the EGI if it is not shown as an insertion point.
+     * Alternative views are in a slot of their own, and are not part of the custom layout.
+     */
+    _layoutElements: function (container) {
+        return [...container.children].filter(child => child.matches('tg-entity-centre-insertion-point, #egi'));
+    },
+
+    /**
+     * Returns the key of the specified element in the persisted order of insertion points:
+     *   `functionalMasterTagName` of an insertion point (`egiInsertionPoint` for the one with the EGI), or `egi` for the EGI that is not shown as an insertion point.
+     * The different keys of the EGI and the insertion point with it make adding or removing `asInsertionPoint` in Centre DSL reset the custom layout.
+     */
+    _layoutKey: function (element) {
+        return element.localName === 'tg-entity-centre-insertion-point' ? element.functionalMasterTagName : element.id;
+    },
+
+    /**
+     * Saves the order of elements in each container of insertion points (see `_layoutElements`).
+     * The order in the centre container includes the EGI (or the insertion point with it), which separates the top and bottom insertion points.
+     */
     _saveInsertionPointOrder: function () {
-        const containers = [this.$.topInsertionPointContent.assignedNodes()[0],
-                            this.$.leftInsertionPointContent.assignedNodes()[0],
-                            this.$.bottomInsertionPointContent.assignedNodes()[0],
-                            this.$.rightInsertionPointContent.assignedNodes()[0]];
-        const keys = [this._generateKey(ST.TOP_INSERTION_POINT_ORDER),
-                      this._generateKey(ST.LEFT_INSERTION_POINT_ORDER),
-                      this._generateKey(ST.BOTTOM_INSERTION_POINT_ORDER),
+        const keys = [this._generateKey(ST.LEFT_INSERTION_POINT_ORDER),
+                      this._generateKey(ST.CENTRE_INSERTION_POINT_ORDER),
                       this._generateKey(ST.RIGHT_INSERTION_POINT_ORDER)];
-        containers.forEach((c, i) => {
-            const toSave = [...c.children].filter(child => child.tagName && child.tagName === 'TG-ENTITY-CENTRE-INSERTION-POINT').map(child => child.functionalMasterTagName);
+        this._insertionPointContainers().forEach((c, i) => {
+            const toSave = this._layoutElements(c).map(element => this._layoutKey(element));
             localStorage.setItem(keys[i], JSON.stringify(toSave));
         });
     },
 
     _restoreInsertionPointOrder: function() {
-        const keys = [this._generateKey(ST.TOP_INSERTION_POINT_ORDER),
-                      this._generateKey(ST.LEFT_INSERTION_POINT_ORDER),
-                      this._generateKey(ST.BOTTOM_INSERTION_POINT_ORDER),
+        const keys = [this._generateKey(ST.LEFT_INSERTION_POINT_ORDER),
+                      this._generateKey(ST.CENTRE_INSERTION_POINT_ORDER),
                       this._generateKey(ST.RIGHT_INSERTION_POINT_ORDER)];
         const ipOrders = keys.map(key => JSON.parse(localStorage.getItem(key) || "[]"));
         const persistedIps = new Set(ipOrders.flat());
@@ -1065,23 +1063,16 @@ Polymer({
         // Only proceed with restoring in case if `persistedIps` is not empty.
         // Otherwise, IPs are already in correct placements from generated Entity Centre source configuration.
         if (persistedIps.size > 0) {
-            // The custom layout consists of the insertion points of the result view, which are restored and reset here; alternative views stay as they are.
-            const ips = [...this.querySelectorAll("tg-entity-centre-insertion-point:not([alternative-view])")];
-            // An insertion point in the slot of the EGI (e.g., the one with the EGI that has a title bar) is outside the containers of insertion points.
-            // Its order is persisted only while it is in one of the containers, i.e., after it is moved there and until it is returned to the slot (see `_dropsIntoEgiSlot`).
-            const egiSlotNode = this.$.customEgiSlot.assignedNodes({ flatten: true })[0];
-            const unmovedIp = ips.find(ip => ip === egiSlotNode && !persistedIps.has(ip.functionalMasterTagName));
-            const dslIps = new Set(ips.filter(ip => ip !== unmovedIp).map(ip => ip.functionalMasterTagName));
+            // The custom layout consists of the elements in the containers of insertion points, which are restored and reset here.
+            const containers = this._insertionPointContainers();
+            const ips = containers.flatMap(container => this._layoutElements(container));
+            const dslIps = new Set(ips.map(ip => this._layoutKey(ip)));
             // If all previously persisted insertion points in custom layout exist in Centre DSL list of IPs and vice versa
             //   (effectively meaning that nothing was added / removed to / from DSL IPs, i.e. persistedIps === dslIps as sets).
             if (persistedIps.isSubsetOf(dslIps) && dslIps.isSubsetOf(persistedIps)) {
                 // Iterate through all persisted container orders and restore.
-                const containers = [this.$.topInsertionPointContent.assignedNodes()[0],
-                                    this.$.leftInsertionPointContent.assignedNodes()[0],
-                                    this.$.bottomInsertionPointContent.assignedNodes()[0],
-                                    this.$.rightInsertionPointContent.assignedNodes()[0]];
-                keys.forEach((key, i) => {
-                    this._restoreOrderForContainer(containers[i], ipOrders[i], ips);
+                containers.forEach((container, i) => {
+                    this._restoreOrderForContainer(container, ipOrders[i], ips);
                 });
             }
             // Otherwise, some IP(s) has been added / removed to / from Centre DSL.
@@ -1091,10 +1082,6 @@ Polymer({
                 // These IPs may include those, removed from DSL config (garbage).
                 // And these IPs DO NOT include those, added to DSL config (no custom settings exist for them).
                 persistedIps.forEach(tagName => resetCustomSettings(this.miType, tagName));
-                // The settings of an unmoved insertion point in the slot of the EGI (e.g., its height) are also part of the custom layout.
-                if (unmovedIp) {
-                    resetCustomSettings(this.miType, unmovedIp.functionalMasterTagName);
-                }
                 // Remove all IP orders from each container and splitter positions too.
                 this.resetCustomSettingsForInsertionPoints();
             }
@@ -1111,7 +1098,7 @@ Polymer({
     _restoreOrderForContainer: function (container, ipOrder, ips) {
         let nextSibling = container.children[0];
         for (let ipIdx = ipOrder.length - 1; ipIdx >= 0; ipIdx--) {
-            const ipIdxToAdd = ips.findIndex(ip => ip.functionalMasterTagName === ipOrder[ipIdx]);
+            const ipIdxToAdd = ips.findIndex(ip => this._layoutKey(ip) === ipOrder[ipIdx]);
             if (ipIdxToAdd >= 0) {
                 container.insertBefore(ips[ipIdxToAdd], nextSibling);
                 nextSibling = ips[ipIdxToAdd];

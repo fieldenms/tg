@@ -790,8 +790,7 @@ Polymer({
      */
     _resizeAttached: function (event) {
         // Choose the container that is scrollable. Which container is scrollable depends on whether scrolling is locked to insertion point or to the whole centre.
-        // An insertion point is slotted into the centre either inside a container of insertion points or directly (e.g., the one with the EGI that has a title bar).
-        const scrollingContainer = this.contextRetriever()._dom().centreScroll ? this.contextRetriever()._dom().$.views : (this.assignedSlot || this.parentElement.assignedSlot).parentElement;
+        const scrollingContainer = this.contextRetriever()._dom().centreScroll ? this.contextRetriever()._dom().$.views : this.parentElement.assignedSlot.parentElement;
         // Get the mouse position relative to the scrolling container.
         const mousePos = getRelativePos(event.detail.x, event.detail.y, scrollingContainer);
         const containerHeight = scrollingContainer.offsetHeight;
@@ -1195,9 +1194,7 @@ Polymer({
     _getPrefDimForDetachedView: function () {
         const prefDim = this._getPrefDim();
         if (prefDim) {
-            // An insertion point slotted directly into the centre (e.g., the one with the EGI that has a title bar) takes the width of the container of its slot, the same as insertion points inside a container of insertion points.
-            const container = this.assignedSlot ? this.assignedSlot.parentElement : this.parentElement;
-            prefDim[0] = (container.offsetWidth - INSERTION_POINT_MARGIN * 2) + 'px';
+            prefDim[0] = (this.parentElement.offsetWidth - INSERTION_POINT_MARGIN * 2) + 'px';
             prefDim[1] = this._getProp(ST.ATTACHED_HEIGHT) || prefDim[1];
         }
         return prefDim;

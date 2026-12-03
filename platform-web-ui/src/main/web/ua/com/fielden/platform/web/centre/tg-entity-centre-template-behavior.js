@@ -333,11 +333,24 @@ const TgEntityCentreTemplateBehaviorImpl = {
     },
 
     /**
-     * Returns insertion point element for this entity centre in concrete 'location' ('left', 'top', 'bottom', 'right').
-     * Insertion points with slotted content (e.g., the EGI with a title bar, which can be moved to any location) are skipped.
+     * Returns the first insertion point element for this entity centre in concrete 'location' ('left', 'top', 'bottom', 'right').
+     * Top and bottom insertion points are those in the centre container before and after the EGI (or the insertion point with it), respectively;
+     *   there are none while the insertion point with the EGI is in another container.
+     * Insertion points with slotted content (e.g., the one with the EGI, which can be moved to any location) are skipped.
      */
     _getInsertionPoint: function (location) {
-        return this._dom().$[location + 'InsertionPointContent'].assignedNodes({flatten: true})[0].querySelector('tg-entity-centre-insertion-point:not([slotted-content])');
+        const selector = 'tg-entity-centre-insertion-point:not([slotted-content])';
+        if (location === 'top' || location === 'bottom') {
+            const egi = this._dom()._egiInCentreContainer();
+            if (!egi) {
+                return null;
+            }
+            const siblings = [...egi.parentElement.children];
+            const egiIndex = siblings.indexOf(egi);
+            const candidates = location === 'top' ? siblings.slice(0, egiIndex) : siblings.slice(egiIndex + 1);
+            return candidates.find(element => element.matches(selector)) || null;
+        }
+        return this._dom().$[location + 'InsertionPointContent'].assignedNodes({flatten: true})[0].querySelector(selector);
     },
 
     /**
