@@ -29,7 +29,7 @@ import ua.com.fielden.platform.web.centre.api.resultset.IAlsoSecondaryAction;
 import ua.com.fielden.platform.web.centre.api.resultset.ICustomPropsAssignmentHandler;
 import ua.com.fielden.platform.web.centre.api.resultset.IRenderingCustomiser;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5WithPropAction;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitleBarStyle;
+import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitlebarStyle;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder9RenderingCustomiser;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilderAlsoDynamicProps;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilderDynamicProps;
@@ -56,13 +56,13 @@ public class ResultSetDynamicPropertyBuilder<T extends AbstractEntity<?>> implem
     }
 
     @Override
-    public IResultSetBuilder5bTitleBarStyle<T> withTitleBar(final String title) {
-        return builder.withTitleBar(title);
+    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint(final String title) {
+        return builder.asInsertionPoint(title);
     }
 
     @Override
-    public IResultSetBuilder5bTitleBarStyle<T> withTitleBar() {
-        return builder.withTitleBar();
+    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint() {
+        return builder.asInsertionPoint();
     }
 
     @Override

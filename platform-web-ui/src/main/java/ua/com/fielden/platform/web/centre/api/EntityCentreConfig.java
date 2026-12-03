@@ -28,9 +28,9 @@ import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPointCon
 import ua.com.fielden.platform.web.centre.api.resultset.ICustomPropsAssignmentHandler;
 import ua.com.fielden.platform.web.centre.api.resultset.IDynamicColumnBuilder;
 import ua.com.fielden.platform.web.centre.api.resultset.IRenderingCustomiser;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5aTitleBar;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitleBarStyle;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5cTotalHeight;
+import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5aEgiInsertionPoint;
+import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitlebarStyle;
+import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5cEgiInsertionPointHeight;
 import ua.com.fielden.platform.web.centre.api.resultset.PropDef;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
 import ua.com.fielden.platform.web.centre.api.resultset.scrolling.IScrollConfig;
@@ -78,17 +78,17 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
     private final boolean fitToHeight;
     private final String rowHeight;
 
-    /// Determines whether the EGI is shown with a title bar (see [IResultSetBuilder5aTitleBar]).
+    /// Determines whether the EGI is shown with a title bar (see [IResultSetBuilder5aEgiInsertionPoint]).
     ///
     private final boolean egiTitleBar;
     /// The title displayed in the EGI title bar.
     /// If it is `null`, the title bar displays the same title as the entity centre has.
     ///
     private final String egiTitle;
-    /// The styles (CSS declarations) to be applied to the EGI title bar (see [IResultSetBuilder5bTitleBarStyle]).
+    /// The styles (CSS declarations) to be applied to the EGI title bar (see [IResultSetBuilder5bTitlebarStyle]).
     ///
     private final String egiTitleBarStyle;
-    /// The height of the EGI together with its title bar (see [IResultSetBuilder5cTotalHeight]).
+    /// The height of the EGI together with its title bar (see [IResultSetBuilder5cEgiInsertionPointHeight]).
     /// It is specified if and only if the EGI has a title bar.
     ///
     private final String egiTotalHeight;
@@ -1056,26 +1056,26 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
         return rowHeight;
     }
 
-    /// Indicates whether the EGI is shown with a title bar, specified with one of the `withTitleBar` methods of [IResultSetBuilder5aTitleBar].
+    /// Indicates whether the EGI is shown as an insertion point with a title bar, specified with one of the `asInsertionPoint` methods of [IResultSetBuilder5aEgiInsertionPoint].
     ///
     public boolean hasEgiTitleBar() {
         return egiTitleBar;
     }
 
-    /// Returns the title specified for the EGI title bar with [IResultSetBuilder5aTitleBar#withTitleBar(String)].
-    /// It is empty if the title bar was specified with [IResultSetBuilder5aTitleBar#withTitleBar()], which displays the same title as the entity centre has, or if there is no title bar.
+    /// Returns the title specified for the EGI title bar with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint(String)].
+    /// It is empty if the EGI is shown as an insertion point with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint()], whose title bar displays the same title as the entity centre has, or if the EGI is not shown as an insertion point.
     ///
     public Optional<String> getEgiTitle() {
         return ofNullable(egiTitle);
     }
 
-    /// Returns the styles specified with [IResultSetBuilder5bTitleBarStyle#withTitleBarStyle(String)] for the EGI title bar.
+    /// Returns the styles specified with [IResultSetBuilder5bTitlebarStyle#withTitlebarStyle(String)] for the EGI title bar.
     ///
     public Optional<String> getEgiTitleBarStyle() {
         return ofNullable(egiTitleBarStyle);
     }
 
-    /// Returns the height of the EGI together with its title bar, specified with [IResultSetBuilder5cTotalHeight#withTotalHeight(String)].
+    /// Returns the height of the EGI together with its title bar, specified with [IResultSetBuilder5cEgiInsertionPointHeight#withHeight(String)].
     /// It is empty if and only if there is no title bar.
     ///
     public Optional<String> getEgiTotalHeight() {

@@ -1229,15 +1229,15 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         return representation;
     }
 
-    /// Generates the start tag of the insertion point that contains the EGI with a title bar (see `withTitleBar` in Centre DSL).
+    /// Generates the start tag of the insertion point that shows the EGI (see `asInsertionPoint` in Centre DSL).
     ///
     /// The insertion point shows the EGI, which is slotted into it (see [#INSERTION_POINT_CONTENT_SLOT]), instead of loading a functional master.
     /// It gets the context of the centre (`context-retriever`), the same as other insertion points of the centre.
     ///
-    /// The title of the insertion point (`short-desc`) is the title specified with `withTitleBar(title)`.
-    /// For `withTitleBar()`, it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
-    /// The style specified with `withTitleBarStyle` is the style of the title bar (`title-bar-style`).
-    /// The height specified with `withTotalHeight` is the height of the insertion point (`preferred-height`), which the user can change by resizing.
+    /// The title of the insertion point (`short-desc`) is the title specified with `asInsertionPoint(title)`.
+    /// For `asInsertionPoint()`, it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
+    /// The style specified with `withTitlebarStyle` is the style of the title bar (`title-bar-style`).
+    /// The height specified with `withHeight` is the height of the insertion point (`preferred-height`), which the user can change by resizing.
     ///
     /// The title, style and height are escaped as HTML attribute values.
     ///

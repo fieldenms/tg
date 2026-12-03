@@ -903,7 +903,7 @@ const TgEntityCentreBehaviorImpl = {
         // Configures the egi's margin.
         const egiInsertionPoints = this.shadowRoot.querySelectorAll('tg-entity-centre-insertion-point:not([alternative-view])');
         const showMarginAround = egiInsertionPoints.length > 0;
-        // The EGI with a title bar (see `withTitleBar` in Centre DSL) is the content of an insertion point, which has a margin of its own.
+        // The EGI shown as an insertion point (see `asInsertionPoint` in Centre DSL) is the content of that insertion point, which has a margin of its own.
         this.$.egi.showMarginAround = showMarginAround && this.$.egi.parentElement.localName !== 'tg-entity-centre-insertion-point';
         this._dom().showMarginAroundInsertionPoints = showMarginAround;
         // Configure all views to be able to switch between them

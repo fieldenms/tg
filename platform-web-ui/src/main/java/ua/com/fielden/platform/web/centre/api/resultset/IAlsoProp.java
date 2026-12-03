@@ -9,6 +9,6 @@ import ua.com.fielden.platform.entity.AbstractEntity;
  *
  * @param <T>
  */
-public interface IAlsoProp<T extends AbstractEntity<?>> extends IResultSetBuilder5aTitleBar<T> {
+public interface IAlsoProp<T extends AbstractEntity<?>> extends IResultSetBuilder5aEgiInsertionPoint<T> {
     IResultSetBuilder2Properties<T> also();
 }

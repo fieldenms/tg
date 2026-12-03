@@ -307,11 +307,11 @@ Polymer({
          */
         longDesc: String,
         /**
-         * The style of the title bar of this insertion point (e.g., specified with `withTitleBarStyle` in Centre DSL for the EGI with a title bar).
+         * The style of the title bar of this insertion point (e.g., specified with `withTitlebarStyle` in Centre DSL for the EGI shown as an insertion point).
          */
         titleBarStyle: String,
         /**
-         * The height of this insertion point (e.g., specified with `withTotalHeight` in Centre DSL for the EGI with a title bar).
+         * The height of this insertion point (e.g., specified with `withHeight` in Centre DSL for the EGI shown as an insertion point).
          * It applies in both the attached and detached views (see `_getPrefDim`), unless the user has changed the height by resizing or the functional Entity Master has preferred dimensions.
          */
         preferredHeight: String,
@@ -1180,7 +1180,7 @@ Polymer({
             const height = (typeof prefDim.height === 'function' ? prefDim.height() : prefDim.height) + prefDim.heightUnit;
             return [width, prefDim.heightUnit === '%' ? height : `calc(${height} + ${this._titleBarHeight()})`];
         } else if (this.preferredHeight) {
-            // The height of the whole insertion point, title bar included (e.g., `withTotalHeight` in Centre DSL for the EGI with a title bar).
+            // The height of the whole insertion point, title bar included (e.g., `withHeight` in Centre DSL for the EGI shown as an insertion point).
             return [undefined, this.preferredHeight];
         }
     },

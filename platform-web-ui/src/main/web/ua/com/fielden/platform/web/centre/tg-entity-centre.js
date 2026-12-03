@@ -464,7 +464,7 @@ Polymer({
 
     /**
      * Returns the EGI of this centre.
-     * It is slotted into `custom-egi` either directly or, if it has a title bar (see `withTitleBar` in Centre DSL), as the content of an insertion point slotted there.
+     * It is slotted into `custom-egi` either directly or, if it is shown as an insertion point (see `asInsertionPoint` in Centre DSL), as the content of an insertion point slotted there.
      * The insertion point is recognised by its tag name, because it may not be ready yet when this centre is (see `slottedContent` of the insertion point).
      */
     _egi: function () {

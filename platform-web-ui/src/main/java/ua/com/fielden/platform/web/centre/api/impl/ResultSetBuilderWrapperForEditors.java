@@ -82,13 +82,13 @@ public class ResultSetBuilderWrapperForEditors<T extends AbstractEntity<?>> impl
     }
 
     @Override
-    public IResultSetBuilder5bTitleBarStyle<T> withTitleBar(final String title) {
-        return builder.withTitleBar(title);
+    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint(final String title) {
+        return builder.asInsertionPoint(title);
     }
 
     @Override
-    public IResultSetBuilder5bTitleBarStyle<T> withTitleBar() {
-        return builder.withTitleBar();
+    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint() {
+        return builder.asInsertionPoint();
     }
 
     @Override
