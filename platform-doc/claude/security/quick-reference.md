@@ -125,6 +125,7 @@ See *Login Lockout and Password Reset Cooldown* in `reference.md` for the exact 
 - it is never serialised (`EntitySerialiser.createCachedProperties`), whether or not the property is fetched, and clients do not know of the property (it is absent from the type information);
 - a value that a client supplies for it is not applied (`EntityResourceUtils.apply`), and is ignored upon deserialisation;
 - it is excluded from entity centres and the Web API (`AbstractDomainTreeRepresentation.isExcluded`);
+- a common property of a union entity is available to clients only if no union member annotates it with `@Invisible`; EQL and fetch models use it as a common property regardless;
 - its audited values are invisible too: the generated audit-property carries the same annotation, so audit centres do not show them.
   After a change in `@Invisible` of a property that is, or was, audited, rerun `GenAudit`: the application does not start until the audit types agree with the audited type.
 

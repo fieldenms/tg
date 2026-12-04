@@ -6,6 +6,7 @@ import com.google.inject.ProvisionException;
 import org.junit.Ignore;
 import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.exceptions.EntityDefinitionException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
@@ -39,6 +40,7 @@ import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
 import static ua.com.fielden.platform.serialisation.jackson.entities.FactoryForTestingEntities.INVISIBLE_VALUE;
 import static ua.com.fielden.platform.error.Result.*;
+import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
 
 /**
@@ -80,6 +82,10 @@ public class EntitySerialisationWithJacksonTest {
                 EntityWithKeyMemberInvisibleInCentres.class,
                 EntityWithInvisibleDesc.class,
                 EntityWithDescInvisibleInCentres.class,
+                UnionMemberOpen.class,
+                UnionMemberReserved.class,
+                UnionEntityWithCommonProperties.class,
+                UnionEntityWithPropertyInvisibleInCentres.class,
                 EntityWithBoolean.class,
                 EntityWithDate.class,
                 EntityWithOtherEntity.class,
@@ -792,6 +798,71 @@ public class EntitySerialisationWithJacksonTest {
         assertEquals(entity, restoredEntity);
         assertEquals(entity.hashCode(), restoredEntity.hashCode());
         assertEquals(0, restoredEntity.compareTo(entity));
+    }
+
+    @Test
+    public void union_property_that_is_invisible_in_centres_only_is_known_to_clients_and_is_restored_as_the_active_one() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(UnionEntityWithPropertyInvisibleInCentres.class.getName());
+        assertNotNull(typeInfo);
+        assertEquals(List.of("open", "reserved"), typeInfo.get_unionProps());
+        assertTrue(typeInfo.get_props().containsKey("reserved"));
+
+        final UnionMemberReserved reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
+        reserved.beginInitialising();
+        reserved.setKey("Reserved1");
+        definersExecutor().execute(reserved);
+        final UnionEntityWithPropertyInvisibleInCentres union = factory.getFactory().newEntity(UnionEntityWithPropertyInvisibleInCentres.class);
+        union.setUnionProperty(reserved);
+        assertEquals("reserved", union.activePropertyName());
+
+        final var restoredUnion = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(union), UnionEntityWithPropertyInvisibleInCentres.class);
+        assertEquals("reserved", restoredUnion.activePropertyName());
+        assertEquals(reserved, restoredUnion.activeEntity());
+        // A restored union entity has its active entity, so it can be identified, represented, compared and hashed.
+        assertEquals(Long.valueOf(2L), restoredUnion.getId());
+        assertEquals("Reserved1", restoredUnion.getKey());
+        assertEquals(union, restoredUnion);
+        assertEquals(union.hashCode(), restoredUnion.hashCode());
+    }
+
+    /// A client reads a common property of a union entity from its active entity, which may be of any member type.
+    /// So the type information for a union names only the common properties that every member makes available to clients.
+    ///
+    @Test
+    public void type_information_for_a_union_does_not_include_common_properties_that_are_invisible_in_any_union_member() {
+        // The server-side logic (e.g., EQL) treats all of them as common properties.
+        assertEquals(Set.of("key", "shared", "mixed", "mixedInCentres", "hidden"), AbstractUnionEntity.commonProperties(UnionEntityWithCommonProperties.class));
+
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(UnionEntityWithCommonProperties.class.getName());
+        assertNotNull(typeInfo);
+        assertEquals(List.of("open", "reserved"), typeInfo.get_unionProps());
+        assertEquals(Set.of("key", "shared", "mixedInCentres"), Set.copyOf(typeInfo.get_unionCommonProps()));
+        assertEquals(Set.of("open", "reserved", "key", "shared", "mixedInCentres"), typeInfo.get_props().keySet());
+    }
+
+    @Test
+    public void common_property_that_clients_know_is_available_through_a_restored_union_whichever_member_is_active() {
+        final UnionMemberOpen open = factory.getFactory().newEntity(UnionMemberOpen.class, 1L);
+        open.beginInitialising();
+        open.setKey("Open1");
+        open.setShared("Shared1").setMixed("Mixed1").setHidden(INVISIBLE_VALUE);
+        definersExecutor().execute(open);
+        final UnionMemberReserved reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
+        reserved.beginInitialising();
+        reserved.setKey("Reserved1");
+        reserved.setShared("Shared2").setMixed(INVISIBLE_VALUE).setHidden(INVISIBLE_VALUE);
+        definersExecutor().execute(reserved);
+
+        for (final var activeEntityAndShared : List.of(t2(open, "Shared1"), t2(reserved, "Shared2"))) {
+            final UnionEntityWithCommonProperties union = factory.getFactory().newEntity(UnionEntityWithCommonProperties.class);
+            union.setUnionProperty(activeEntityAndShared._1);
+
+            final byte[] serialised = jacksonSerialiser.serialise(union);
+            assertFalse(new String(serialised, UTF_8).contains(INVISIBLE_VALUE));
+            final var restoredUnion = jacksonDeserialiser.deserialise(serialised, UnionEntityWithCommonProperties.class);
+            assertEquals(activeEntityAndShared._1, restoredUnion.activeEntity());
+            assertEquals(activeEntityAndShared._2, restoredUnion.get("shared"));
+        }
     }
 
     @Test

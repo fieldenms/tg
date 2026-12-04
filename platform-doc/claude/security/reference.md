@@ -192,6 +192,15 @@ A persisted entity is retrieved again by its ID for every request, so its invisi
 
 **Entity centres and the Web API** — `AbstractDomainTreeRepresentation.isExcluded` excludes invisible properties, including those with `centreOnly = true`, so they can be neither selection criteria nor result-set properties, and have no GraphQL fields.
 
+**Common properties of union entities** — a property that is common to the members of a union entity is declared by each member, so the members may annotate it with `@Invisible` differently.
+A client reads a common property from the active entity of a union entity, which may be of any member type, hence a common property is available to clients only if no member hides it:
+- the type information for a union entity (`_unionCommonProps` and its `_props`) names the common properties that are not invisible in any member (`EntitySerialiser.commonPropertiesForClients`);
+- `isExcluded` excludes a common property that any member annotates with `@Invisible`, in either form, from entity centres and the Web API; other lookups of the annotations of a common property resolve to the first union member.
+
+`Finder.streamUnionCommonPropertyFields` provides the declarations of a common property in all members.
+For the server-side logic such a property remains a common property (`AbstractUnionEntity.commonProperties`): EQL, fetch models and domain metadata refer to it through the union entity as to any other.
+A property that is reached through a union member (`union.member.prop`) is that of the member.
+
 **Keys and union properties** — none of the properties that identify an entity can be invisible: property `key`, a composite key member, and a union property of a union entity (`AnnotationReflector.isInvisibleIdentifyingProperty`).
 The key of an entity identifies it to clients, which compose it from all key members, and the server represents, compares and hashes an entity by its key (`toString`, `equals`, `hashCode`, `compareTo`).
 An entity that returns from a client with a part of its key proxied would fail in all four with `StrictProxyException`, e.g., as a selected entity of a centre action.

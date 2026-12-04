@@ -108,6 +108,18 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
                 });
     }
 
+    /// Returns the common properties of `unionType` that clients know: those that are not invisible in any of the union members.
+    ///
+    /// A client reads a common property of a union entity from its active entity.
+    /// An entity has no such property for a client if its type declares the property as invisible, so the property is common to the union members for the server-side logic only.
+    /// Entity centres and the Web API exclude such a property likewise (`AbstractDomainTreeRepresentation.isExcluded`).
+    ///
+    private static List<String> commonPropertiesForClients(final Class<? extends AbstractUnionEntity> unionType) {
+        return commonProperties(unionType).stream()
+                .filter(commonProp -> Finder.streamUnionCommonPropertyFields(unionType, commonProp).noneMatch(AnnotationReflector::isInvisible))
+                .toList();
+    }
+
     private static <T extends AbstractEntity<?>> EntityType createEntityTypeInfo(final Class<T> type, final List<CachedProperty> properties, final EntityTypeInfoGetter entityTypeInfoGetter, final ISerialisationTypeEncoder serialisationTypeEncoder) {
         final EntityType entityTypeInfo = newPlainEntity(EntityType.class, 1L); // use id to have not dirty properties (reduce the amount of serialised JSON)
         entityTypeInfo.setKey(type.getName());
@@ -158,7 +170,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
             entityTypeInfo.set_keyDesc(titleAndDesc.getValue());
         }
         if (isUnionEntityType(type)) {
-            entityTypeInfo.set_unionCommonProps(new ArrayList<>(commonProperties((Class<AbstractUnionEntity>) type)));
+            entityTypeInfo.set_unionCommonProps(new ArrayList<>(commonPropertiesForClients((Class<AbstractUnionEntity>) type)));
             entityTypeInfo.set_unionProps(unionProperties((Class<AbstractUnionEntity>) type).stream().map(filed -> filed.getName()).collect(toList()));
             final var titleAndDesc = getTitleAndDesc(KEY, type);
             entityTypeInfo.set_keyTitle(titleAndDesc.getKey());
@@ -186,7 +198,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         propertiesWithCommonUnionProps.addAll(properties);
         if (isUnionEntityType(type)) {
             propertiesWithCommonUnionProps.addAll(
-                commonProperties((Class<? extends AbstractUnionEntity>) type).stream() // composite 'key' property is never included in common props set
+                commonPropertiesForClients((Class<? extends AbstractUnionEntity>) type).stream() // composite 'key' property is never included in common props set
                 .map(commonProp -> new CachedProperty(getFieldByName(type, commonProp), type))
                 .collect(toList())
             );

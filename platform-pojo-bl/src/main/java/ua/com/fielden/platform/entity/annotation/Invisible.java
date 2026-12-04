@@ -25,6 +25,11 @@ import java.lang.annotation.Target;
 /// A value that only the server should know is declared as a property outside of the key, annotated with `@Unique` where it identifies the entity.
 /// A key, a key member or a union property can be annotated with [#centreOnly()], as such a property is serialised.
 ///
+/// A property that is common to the members of a union entity is declared by each member, and is read by clients from the active entity of a union entity.
+/// Hence, clients know such a property as a common one only if none of the union members declares it as invisible,
+/// and entity centres and the Web API exclude it if any of the members annotates it with `@Invisible`, in either form.
+/// The server-side logic (e.g., EQL and fetch models) uses it as a common property regardless.
+///
 /// Generic auditing records the values of invisible properties as those of any other property, and keeps them on the server:
 /// the audit-property that is generated for an audited property is annotated with `@Invisible` as the audited property is.
 /// So audit records are not a way to read such values at a client, while changes to them are still reported, by the name of the property.
