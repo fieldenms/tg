@@ -464,14 +464,8 @@ public final class AnnotationReflector {
     /// This predicate is true if the specified property is invisible ([#isInvisible(Field)]).
     ///
     public static boolean isInvisibleProperty(final Class<?> entityType, final CharSequence propPath) {
-        try {
-            final var invisible = getPropertyAnnotation(Invisible.class, entityType, propPath.toString());
-            return invisible != null && !invisible.centreOnly();
-        } catch (final Exception ex) {
-            // There is no such property.
-            // For example, a custom property of a holder of modified properties or a property of a generated criteria type.
-            return false;
-        }
+        final var invisible = getPropertyAnnotation(Invisible.class, entityType, propPath.toString());
+        return invisible != null && !invisible.centreOnly();
     }
 
 }
