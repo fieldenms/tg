@@ -489,7 +489,7 @@ Polymer({
         }
     },
 
-    observers: ['_alternativeViewChanged(alternativeView, contextRetriever)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever, slottedContent)'],
+    observers: ['_alternativeViewChanged(alternativeView, contextRetriever, slottedContent)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever, slottedContent)'],
 
     listeners: {
         'tg-save-as-name-changed': '_updateSaveAsName',
@@ -997,13 +997,14 @@ Polymer({
     },
 
     /**
-     * Performs alternativeView adjustments including position / dimensions; maintains focusability and tab-focusability for non-alternative views.
+     * Performs alternativeView adjustments including position / dimensions; maintains focusability and tab-focusability for non-alternative views without slotted content.
      */
-    _alternativeViewChanged: function (alternativeView, contextRetriever) {
+    _alternativeViewChanged: function (alternativeView, contextRetriever, slottedContent) {
         if (contextRetriever) {
             // As for selection crit / grid views, the tab index for alternative view should be undefined to enable targeting of keyboard events to 'tg-menu-item-view'.
+            // The same applies to an insertion point with slotted content (e.g., the EGI with a title bar), so that keyboard events of that content target the same element as without this insertion point.
             // For simple insertion points, target of keyboard events should be this 'tg-entity-centre-insertion-point'.
-            if (alternativeView) {
+            if (alternativeView || slottedContent) {
                 // Originally, for alternative views, we used tabindex='-1' to ensure proper redirection of keyboard events to 'tg-menu-item-view'.
                 // However, non-existent tabindex can also be used for this purpose (see 'tg-polymer-utils.getKeyEventTarget' method).
                 // In case of tabindex='-1' Shadow DOM elements are not tab-focusable (https://github.com/WICG/webcomponents/issues/774), which breaks usual focus circulation on TAB/Shift+TAB (as in selection crit or EGI).
