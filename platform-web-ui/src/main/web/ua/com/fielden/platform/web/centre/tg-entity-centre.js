@@ -33,7 +33,7 @@ const ST = {
     LEFT_INSERTION_POINT_ORDER: 'leftInsertionPointOrder',
     CENTRE_INSERTION_POINT_ORDER: 'centreInsertionPointOrder',
     RIGHT_INSERTION_POINT_ORDER: 'rightInsertionPointOrder',
-    // Constants related to insertion point custom order in the top and bottom containers, which preceded the centre one; such orders are only removed (see `resetCustomSettingsForInsertionPoints`):
+    // Constants related to insertion point custom order in the top and bottom containers, which preceded the centre one; such orders are converted into the order of the centre container (see `_convertTopAndBottomInsertionPointOrders`):
     TOP_INSERTION_POINT_ORDER: 'topInsertionPointOrder',
     BOTTOM_INSERTION_POINT_ORDER: 'bottomInsertionPointOrder',
     // Constants related to insertion point splitter positions:
@@ -1053,6 +1053,7 @@ Polymer({
     },
 
     _restoreInsertionPointOrder: function() {
+        this._convertTopAndBottomInsertionPointOrders();
         const keys = [this._generateKey(ST.LEFT_INSERTION_POINT_ORDER),
                       this._generateKey(ST.CENTRE_INSERTION_POINT_ORDER),
                       this._generateKey(ST.RIGHT_INSERTION_POINT_ORDER)];
@@ -1085,6 +1086,31 @@ Polymer({
                 // Remove all IP orders from each container and splitter positions too.
                 this.resetCustomSettingsForInsertionPoints();
             }
+        }
+    },
+
+    /**
+     * Converts the persisted orders of the top and bottom containers of insertion points, which preceded the centre one, into the order of the centre container:
+     *   the top insertion points, the EGI (or the insertion point with it) and the bottom insertion points.
+     * The EGI gets the key of its generated element (see `_layoutKey`), and is added only if no persisted order contains it already
+     *   (the insertion point with the EGI could be moved into any container, and is persisted while it is there).
+     * The order of the centre container is saved instead of the orders of the top and bottom containers, which are removed.
+     * It is used before the custom layout is restored, while the EGI (or the insertion point with it) is in the centre container.
+     */
+    _convertTopAndBottomInsertionPointOrders: function () {
+        const topKey = this._generateKey(ST.TOP_INSERTION_POINT_ORDER);
+        const bottomKey = this._generateKey(ST.BOTTOM_INSERTION_POINT_ORDER);
+        const centreKey = this._generateKey(ST.CENTRE_INSERTION_POINT_ORDER);
+        const [topOrder, bottomOrder] = [topKey, bottomKey].map(key => localStorage.getItem(key));
+        if ((topOrder !== null || bottomOrder !== null) && localStorage.getItem(centreKey) === null) {
+            const top = JSON.parse(topOrder || "[]");
+            const bottom = JSON.parse(bottomOrder || "[]");
+            const sides = [ST.LEFT_INSERTION_POINT_ORDER, ST.RIGHT_INSERTION_POINT_ORDER].flatMap(name => JSON.parse(localStorage.getItem(this._generateKey(name)) || "[]"));
+            const egiKey = this._layoutKey(this._egiInCentreContainer());
+            const egi = [...top, ...bottom, ...sides].includes(egiKey) ? [] : [egiKey];
+            localStorage.setItem(centreKey, JSON.stringify([...top, ...egi, ...bottom]));
+            localStorage.removeItem(topKey);
+            localStorage.removeItem(bottomKey);
         }
     },
 
