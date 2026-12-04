@@ -38,10 +38,11 @@ import java.util.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
-import static ua.com.fielden.platform.serialisation.jackson.entities.FactoryForTestingEntities.INVISIBLE_VALUE;
 import static ua.com.fielden.platform.error.Result.*;
+import static ua.com.fielden.platform.serialisation.jackson.entities.FactoryForTestingEntities.INVISIBLE_VALUE;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
+import static ua.com.fielden.platform.utils.EntityUtils.isCompositeEntity;
 
 /**
  * Unit tests to ensure correct {@link AbstractEntity} descendants serialisation / deserialisation using JACKSON engine.
@@ -102,6 +103,7 @@ public class EntitySerialisationWithJacksonTest {
                 SubBaseEntity1.class,
                 SubBaseEntity2.class,
                 EntityWithCompositeKey.class,
+                EntityWithSingleMemberCompositeKey.class,
                 EntityWithMoney.class,
                 EntityWithPolymorphicAEProp.class,
                 PropertyDescriptor.class,
@@ -914,12 +916,13 @@ public class EntitySerialisationWithJacksonTest {
                 EntityWithInvisibleDesc.class,
                 EntityWithDescInvisibleInCentres.class,
                 EntityWithCompositeKey.class,
+                EntityWithSingleMemberCompositeKey.class,
                 EntityWithString.class);
         for (final var entityType : entityTypes) {
             final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(entityType.getName());
             assertNotNull(typeInfo);
             final AbstractEntity<?> entity = factory.getFactory().newEntity(entityType, 1L);
-            final boolean hasCompositeKey = Finder.getKeyMembers(entityType).size() > 1;
+            final boolean hasCompositeKey = isCompositeEntity(entityType);
             assertFalse(entity.getProperties().isEmpty());
             entity.getProperties().forEach((name, metaProp) -> {
                 final String prop = "%s.%s".formatted(entityType.getSimpleName(), name);

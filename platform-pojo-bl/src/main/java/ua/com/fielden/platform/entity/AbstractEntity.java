@@ -599,6 +599,7 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
         this.metaPropertyFactory = of(metaPropertyFactory);
 
         final List<Field> keyMembers = Finder.getKeyMembers(getType());
+        final boolean hasCompositeKey = isCompositeEntity(getType());
         final Set<Field> fieldsForProperties = fieldsForProperties();
         final boolean isEntityPersistent = isPersistent();
         final boolean shouldNotSkipKeyChangeValidation = !isAnnotationPresentForClass(SkipKeyChangeValidation.class, this.getClass());
@@ -652,8 +653,8 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                     // Entity centres, the Web API and the Domain Explorer check for annotation `@Invisible` itself, as `centreOnly` excludes a property from them too.
                     // This matters for `desc`, which is otherwise initialised differently from other properties (see `initProperty`):
                     // an entity type may redeclare it, and annotate it with `@Invisible`.
-                    // In addition, `key` of an entity with a composite key is not visible, as such a key is represented by its members.
-                    final boolean isVisible = !AnnotationReflector.isInvisible(field) && !(KEY.equals(propName) && keyMembers.size() > 1);
+                    // In addition, `key` of an entity with a composite key is not visible, as its value is not serialised: clients compose it from the key members.
+                    final boolean isVisible = !AnnotationReflector.isInvisible(field) && !(KEY.equals(propName) && hasCompositeKey);
                     final MetaProperty<?> metaProperty = new MetaPropertyFull(
                             this,
                             field,
