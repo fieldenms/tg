@@ -12,6 +12,7 @@ import ua.com.fielden.platform.reflection.AnnotationReflector;
 import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.reflection.TitlesDescsGetter;
 import ua.com.fielden.platform.serialisation.api.ISerialisationTypeEncoder;
+import ua.com.fielden.platform.serialisation.api.impl.TgJackson;
 import ua.com.fielden.platform.serialisation.jackson.deserialisers.EntityJsonDeserialiser;
 import ua.com.fielden.platform.serialisation.jackson.serialisers.EntityJsonSerialiser;
 import ua.com.fielden.platform.utils.EntityUtils;
@@ -95,8 +96,8 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
     ///
     /// An entity is identified to clients by these properties, and an entity that returns from a client is recognised by them on the server.
     /// So a type whose instances are serialised without a part of what identifies them is rejected here, when a serialiser is created:
-    /// for the entity types of an application when it starts, and for a type generated at runtime when it is registered (`TgJackson.registerNewEntityType`).
-    /// This happens once per entity type, hence it does not depend on the mode of model verification (`AbstractEntity.isStrictModelVerification`),
+    /// for the entity types of an application when it starts, and for a type generated at runtime when it is registered ([TgJackson#registerNewEntityType]).
+    /// This happens once per entity type, hence it does not depend on the mode of model verification ([AbstractEntity#isStrictModelVerification]),
     /// which relaxes the verification of every instantiated entity.
     ///
     private static void assertIdentifyingPropertiesAreNotInvisible(final Class<? extends AbstractEntity<?>> type) {

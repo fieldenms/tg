@@ -3,6 +3,7 @@ package ua.com.fielden.platform.entity.query;
 import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.sample.domain.TgUnion;
 import ua.com.fielden.platform.sample.domain.TgUnionType1;
 import ua.com.fielden.platform.sample.domain.TgUnionType2;
@@ -11,7 +12,7 @@ import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 
-/// Tests of querying by a common property of a union entity that union members declare as invisible (`@Invisible`).
+/// Tests of querying by a common property of a union entity that union members declare as invisible ([Invisible]).
 ///
 /// Invisibility concerns clients: such a property is not sent to them, and is known to them as a common property only if no union member hides it.
 /// For EQL it is a common property as any other, so that a query can refer to it through the union entity instead of identifying the active union property.

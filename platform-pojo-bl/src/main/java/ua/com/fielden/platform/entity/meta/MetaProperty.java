@@ -2,6 +2,7 @@ package ua.com.fielden.platform.entity.meta;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.CritOnly;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.entity.proxy.StrictProxyException;
 import ua.com.fielden.platform.entity.validation.IBeforeChangeEventHandler;
 import ua.com.fielden.platform.entity.validation.annotation.ValidationAnnotation;
@@ -326,7 +327,7 @@ public class MetaProperty<T> implements Comparable<MetaProperty<T>> {
     }
 
     /// Indicates whether the property is visible, which is determined by its definition and does not change.
-    /// A property annotated with `@Invisible` (without `centreOnly`) is not visible, including `key` and `desc` that an entity type redeclares.
+    /// A property annotated with [Invisible] (without `centreOnly`) is not visible, including `key` and `desc` that an entity type redeclares.
     /// Property `key` of an entity with a composite key is not visible either.
     ///
     public boolean isVisible() {
