@@ -1414,17 +1414,17 @@ Polymer({
     
     //Invoked when master is about to change it's type.
     _handleMasterBeforeChange: function (e) {
+        //Set new title, also while this dialog is minimised or maximised, or its master is still changing the type.
+        if (this.opened && e && e.detail && e.detail.currType) {
+            const masterInfo = this._reflector.getType(e.detail.currType).entityMaster();
+            if (masterInfo && this._lastAction.dynamicAction) {
+                this.staticTitle = this._lastAction._originalShortDesc || masterInfo.shortDesc;
+                // The shown master (e.g., `EntityManipulationMaster`) gets the changed title and passes it on to the embedded master of the new type (see `menuItemTitle` of the centre).
+                this._lastElement.menuItemTitle = this.staticTitle;
+            }
+        }
         //Check _masterLayoutChanges: if it is already true, there is no need to start the resize animation since it has already been initiated.
         if (this.opened && !this._masterLayoutChanges && !this._minimised && !this._maximised) {
-            //Set new title
-            if (e && e.detail && e.detail.currType) {
-                const masterInfo = this._reflector.getType(e.detail.currType).entityMaster();
-                if (masterInfo && this._lastAction.dynamicAction) {
-                    this.staticTitle = this._lastAction._originalShortDesc || masterInfo.shortDesc;
-                    // The shown master (e.g., `EntityManipulationMaster`) gets the changed title and passes it on to the embedded master of the new type (see `menuItemTitle` of the centre).
-                    this._lastElement.menuItemTitle = this.staticTitle;
-                }
-            }
             //First animate the blocking pane.
             this._showBlockingPane();
             //Indicate that master is about to change it's type
