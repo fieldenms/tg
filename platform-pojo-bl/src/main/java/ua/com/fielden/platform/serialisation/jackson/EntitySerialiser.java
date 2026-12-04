@@ -56,7 +56,6 @@ import static ua.com.fielden.platform.utils.EntityUtils.*;
 public class EntitySerialiser<T extends AbstractEntity<?>> {
     public static final String ENTITY_JACKSON_REFERENCES = "entity-references";
     public static final String ID_ONLY_PROXY_PREFIX = "_______id_only_proxy_______";
-    private final List<CachedProperty> properties;
     private final EntityType entityTypeInfo;
 
     public EntitySerialiser(final Class<T> type, final TgJacksonModule module, final ObjectMapper mapper, final EntityFactory factory, final EntityTypeInfoGetter entityTypeInfoGetter, final ISerialisationTypeEncoder serialisationTypeEncoder, final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache) {
@@ -79,8 +78,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
      */
     public EntitySerialiser(final Class<T> type, final TgJacksonModule module, final ObjectMapper mapper, final EntityFactory factory, final EntityTypeInfoGetter entityTypeInfoGetter, final boolean excludeNulls, final ISerialisationTypeEncoder serialisationTypeEncoder, final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache, final boolean propertyDescriptorType) {
         assertIdentifyingPropertiesAreNotInvisible(type);
-        // cache all properties annotated with @IsProperty
-        properties = createCachedProperties(type);
+        final var properties = createCachedProperties(type);
         this.entityTypeInfo = createEntityTypeInfo(type, properties, entityTypeInfoGetter, serialisationTypeEncoder);
 
         final EntityJsonSerialiser<T> serialiser = new EntityJsonSerialiser<>(type, properties, this.entityTypeInfo, excludeNulls, propertyDescriptorType);
