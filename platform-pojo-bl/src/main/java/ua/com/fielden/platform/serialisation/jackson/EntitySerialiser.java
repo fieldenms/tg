@@ -35,7 +35,7 @@ import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresen
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.commonProperties;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
-import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_KEY_MSG;
+import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.getKeyType;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.isInvisible;
@@ -78,7 +78,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
      *            -- <code>true</code> to create {@link EntitySerialiser} for {@link PropertyDescriptor} entity type, <code>false</code> otherwise
      */
     public EntitySerialiser(final Class<T> type, final TgJacksonModule module, final ObjectMapper mapper, final EntityFactory factory, final EntityTypeInfoGetter entityTypeInfoGetter, final boolean excludeNulls, final ISerialisationTypeEncoder serialisationTypeEncoder, final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache, final boolean propertyDescriptorType) {
-        assertKeyIsNotInvisible(type);
+        assertIdentifyingPropertiesAreNotInvisible(type);
         // cache all properties annotated with @IsProperty
         properties = createCachedProperties(type);
         this.entityTypeInfo = createEntityTypeInfo(type, properties, entityTypeInfoGetter, serialisationTypeEncoder);
@@ -91,20 +91,20 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         module.addDeserializer(type, deserialiser);
     }
 
-    /// Ensures that neither property `key` nor a composite key member of `type` is invisible.
+    /// Ensures that none of the properties that identify an entity of `type` is invisible: property `key`, the composite key members, and the union properties of a union entity.
     ///
-    /// The key of an entity identifies it to clients, and an entity that returns from a client is recognised by its key on the server.
-    /// So a type whose instances are serialised without a part of their key is rejected here, when a serialiser is created:
+    /// An entity is identified to clients by these properties, and an entity that returns from a client is recognised by them on the server.
+    /// So a type whose instances are serialised without a part of what identifies them is rejected here, when a serialiser is created:
     /// for the entity types of an application when it starts, and for a type generated at runtime when it is registered (`TgJackson.registerNewEntityType`).
     /// This happens once per entity type, hence it does not depend on the mode of model verification (`AbstractEntity.isStrictModelVerification`),
     /// which relaxes the verification of every instantiated entity.
     ///
-    private static void assertKeyIsNotInvisible(final Class<? extends AbstractEntity<?>> type) {
+    private static void assertIdentifyingPropertiesAreNotInvisible(final Class<? extends AbstractEntity<?>> type) {
         Stream.concat(streamRealProperties(type), Stream.of(getFieldByName(type, KEY)))
-                .filter(AnnotationReflector::isInvisibleKeyOrKeyMember)
+                .filter(AnnotationReflector::isInvisibleIdentifyingProperty)
                 .findFirst()
                 .ifPresent(field -> {
-                    throw new EntityDefinitionException(INVISIBLE_KEY_MSG.formatted(field.getName(), type.getName()));
+                    throw new EntityDefinitionException(INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(field.getName(), type.getName()));
                 });
     }
 

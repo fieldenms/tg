@@ -36,7 +36,7 @@ import java.util.*;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.*;
-import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_KEY_MSG;
+import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
 import static ua.com.fielden.platform.serialisation.jackson.entities.FactoryForTestingEntities.INVISIBLE_VALUE;
 import static ua.com.fielden.platform.error.Result.*;
 import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
@@ -49,10 +49,11 @@ import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
  */
 public class EntitySerialisationWithJacksonTest {
 
-    /// Entity types that are defined incorrectly, with their invisible properties that represent a key.
-    private static final Map<Class<? extends AbstractEntity<?>>, String> TYPES_WITH_INVISIBLE_KEYS = Map.of(
+    /// Entity types that are defined incorrectly, with their invisible properties that identify an entity: a key, a key member, a union property.
+    private static final Map<Class<? extends AbstractEntity<?>>, String> TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES = Map.of(
             EntityWithInvisibleKeyMember.class, "code",
-            EntityWithInvisibleKey.class, "key");
+            EntityWithInvisibleKey.class, "key",
+            UnionEntityWithInvisibleProperty.class, "other");
 
     private final Module module = new CommonEntityTestIocModuleWithPropertyFactory();
     private final Injector injector = new ApplicationInjectorFactory().add(module).getInjector();
@@ -712,14 +713,14 @@ public class EntitySerialisationWithJacksonTest {
     }
 
     @Test
-    public void entity_type_with_an_invisible_key_or_key_member_cannot_be_instantiated() {
-        for (final var typeAndProp : TYPES_WITH_INVISIBLE_KEYS.entrySet()) {
+    public void entity_type_with_an_invisible_key_or_key_member_or_union_property_cannot_be_instantiated() {
+        for (final var typeAndProp : TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.entrySet()) {
             final Class<? extends AbstractEntity<?>> entityType = typeAndProp.getKey();
             for (final Long id : Arrays.asList(null, 1L)) {
                 // The definition of an entity is verified when Guice provides its meta-property factory, hence the wrapping exception.
                 final var ex = assertThrows(ProvisionException.class, () -> factory.getFactory().newEntity(entityType, id));
                 assertTrue(ex.getCause() instanceof EntityDefinitionException);
-                assertEquals(INVISIBLE_KEY_MSG.formatted(typeAndProp.getValue(), entityType.getName()), ex.getCause().getMessage());
+                assertEquals(INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(typeAndProp.getValue(), entityType.getName()), ex.getCause().getMessage());
             }
         }
     }
@@ -727,10 +728,10 @@ public class EntitySerialisationWithJacksonTest {
     /// The verification of every instantiated entity is relaxed without strict model verification, which is the mode of deployment.
     ///
     @Test
-    public void entity_type_with_an_invisible_key_or_key_member_can_be_instantiated_without_strict_model_verification() {
+    public void entity_type_with_an_invisible_key_or_key_member_or_union_property_can_be_instantiated_without_strict_model_verification() {
         AbstractEntity.useNonStrictModelVerification();
         try {
-            for (final var entityType : TYPES_WITH_INVISIBLE_KEYS.keySet()) {
+            for (final var entityType : TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.keySet()) {
                 assertNotNull(factory.getFactory().newEntity(entityType, 1L));
             }
         } finally {
@@ -742,8 +743,8 @@ public class EntitySerialisationWithJacksonTest {
     /// Such entities are serialised too (e.g., the entities of an entity centre), which is why a serialiser verifies the types it is created for.
     ///
     @Test
-    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member() {
-        for (final var typeAndProp : TYPES_WITH_INVISIBLE_KEYS.entrySet()) {
+    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member_or_union_property() {
+        for (final var typeAndProp : TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.entrySet()) {
             final Class<? extends AbstractEntity<?>> entityType = typeAndProp.getKey();
             assertNotNull(EntityFactory.newPlainEntity(entityType, 1L));
             assertSerialiserCannotBeCreated(entityType, typeAndProp.getValue());
@@ -753,10 +754,10 @@ public class EntitySerialisationWithJacksonTest {
     /// A serialiser verifies an entity type once, when an application starts, so this does not depend on the mode of model verification.
     ///
     @Test
-    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member_without_strict_model_verification() {
+    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member_or_union_property_without_strict_model_verification() {
         AbstractEntity.useNonStrictModelVerification();
         try {
-            TYPES_WITH_INVISIBLE_KEYS.forEach(this::assertSerialiserCannotBeCreated);
+            TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.forEach(this::assertSerialiserCannotBeCreated);
         } finally {
             AbstractEntity.useStrictModelVerification();
         }
@@ -768,7 +769,7 @@ public class EntitySerialisationWithJacksonTest {
                 new ProvidedSerialisationClassProvider(entityType),
                 createSerialisationTypeEncoder(),
                 createIdOnlyProxiedEntityTypeCache()));
-        assertEquals(INVISIBLE_KEY_MSG.formatted(invisibleKeyProperty, entityType.getName()), ex.getMessage());
+        assertEquals(INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(invisibleKeyProperty, entityType.getName()), ex.getMessage());
     }
 
     @Test

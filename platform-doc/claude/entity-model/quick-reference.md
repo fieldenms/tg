@@ -28,7 +28,7 @@ Exception: generative entities (implement `WithCreatedByUser<T>`).
 **`@Invisible` keeps the value of a property on the server**: it is never serialised, a value supplied by a client is not applied, and the property is excluded from entity centres and the Web API (GraphQL).
 The property is an ordinary one for the server-side logic.
 `@Invisible(centreOnly = true)` only excludes a property from entity centres and the Web API.
-Neither `key` nor a composite key member can be invisible (`EntityDefinitionException`).
+None of `key`, a composite key member and a union property of a union entity can be invisible (`EntityDefinitionException`).
 See *Values That Stay on the Server* in `security/quick-reference.md`.
 
 ## Property Declaration

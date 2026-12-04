@@ -192,10 +192,11 @@ A persisted entity is retrieved again by its ID for every request, so its invisi
 
 **Entity centres and the Web API** — `AbstractDomainTreeRepresentation.isExcluded` excludes invisible properties, including those with `centreOnly = true`, so they can be neither selection criteria nor result-set properties, and have no GraphQL fields.
 
-**Keys** — neither property `key` nor a composite key member can be invisible (`AnnotationReflector.isInvisibleKeyOrKeyMember`).
+**Keys and union properties** — none of the properties that identify an entity can be invisible: property `key`, a composite key member, and a union property of a union entity (`AnnotationReflector.isInvisibleIdentifyingProperty`).
 The key of an entity identifies it to clients, which compose it from all key members, and the server represents, compares and hashes an entity by its key (`toString`, `equals`, `hashCode`, `compareTo`).
 An entity that returns from a client with a part of its key proxied would fail in all four with `StrictProxyException`, e.g., as a selected entity of a centre action.
-Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISIBLE_KEY_MSG`) in two places:
+A union entity takes its `id`, `key` and `desc` from its active union property, so one with an invisible active property would reach a client, and return, with no active property at all.
+Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISIBLE_IDENTIFYING_PROPERTY_MSG`) in two places:
 - `AbstractEntity.setMetaPropertyFactory`, when an instrumented entity is instantiated (Guice reports it as `ProvisionException` with that cause).
   This check is part of strict model verification (`AbstractEntity.isStrictModelVerification`), which is in effect during development and in tests, and is relaxed in deployment for performance (`useNonStrictModelVerification`);
 - the constructor of `EntitySerialiser`, when a serialiser is created for the types of an application, i.e., when the application starts.
@@ -204,7 +205,7 @@ Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISI
 
 The string representation of an entity includes its key, and is used in messages that reach clients, so a key is not a place for a secret in any case.
 Declare a value that only the server should know as an invisible property outside of the key, with `@Unique` if it identifies the entity, and compose the key from properties that clients may know.
-`@Invisible(centreOnly = true)` is accepted on a key or a key member, as such a property is serialised.
+`@Invisible(centreOnly = true)` is accepted on a key, a key member or a union property, as such a property is serialised.
 
 **Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
 The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.

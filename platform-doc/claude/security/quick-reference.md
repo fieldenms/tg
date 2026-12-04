@@ -133,7 +133,7 @@ Such a property has no place on an entity master, as clients do not know of it; 
 `@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres and the Web API, and the property is serialised.
 `AnnotationReflector.isInvisible` tells the two apart.
 
-Neither `key` nor a composite key member can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
+None of `key`, a composite key member and a union property of a union entity can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
 The key identifies an entity to clients, and its string representation appears in messages.
 Keep a secret that identifies an entity in an invisible `@Unique` property outside of the key.
 

@@ -18,11 +18,12 @@ import java.lang.annotation.Target;
 ///
 /// Neither property `key` nor a composite key member can be invisible.
 /// The key of an entity identifies it to clients, and an entity that returns from a client is represented, compared and hashed by its key on the server.
-/// An entity type with an invisible key or key member is rejected with `EntityDefinitionException`:
+/// The same applies to the union properties of a union entity, as the active one determines the `id`, `key` and `desc` of the union entity.
+/// An entity type with an invisible key, key member or union property is rejected with `EntityDefinitionException`:
 /// when an entity of that type is instantiated with strict model verification (`AbstractEntity.isStrictModelVerification`), which is the mode of development,
 /// and when a serialiser is created for the type, which is when an application starts, in any mode.
 /// A value that only the server should know is declared as a property outside of the key, annotated with `@Unique` where it identifies the entity.
-/// A key or a key member can be annotated with [#centreOnly()], as such a property is serialised.
+/// A key, a key member or a union property can be annotated with [#centreOnly()], as such a property is serialised.
 ///
 /// Generic auditing records the values of invisible properties as those of any other property, and keeps them on the server:
 /// the audit-property that is generated for an audited property is annotated with `@Invisible` as the audited property is.

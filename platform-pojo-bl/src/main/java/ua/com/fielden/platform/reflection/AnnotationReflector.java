@@ -443,11 +443,22 @@ public final class AnnotationReflector {
         return invisible != null && !invisible.centreOnly();
     }
 
-    /// Returns `true` if `field` is property `key` or a composite key member, and is invisible (see [#isInvisible(Field)]).
-    /// An entity type with such a property is defined incorrectly: the key of an entity identifies it to clients (see [Invisible]).
+    /// Returns `true` if `field` is a property that identifies an entity, and is invisible (see [#isInvisible(Field)]).
+    /// The properties that identify an entity are property `key`, the composite key members, and the union properties of a union entity,
+    /// whose active one determines the `id`, `key` and `desc` of the union entity.
+    /// An entity type with such an invisible property is defined incorrectly: an entity is identified to clients by these properties (see [Invisible]).
     ///
-    public static boolean isInvisibleKeyOrKeyMember(final Field field) {
-        return (AbstractEntity.KEY.equals(field.getName()) || isAnnotationPresent(field, CompositeKeyMember.class)) && isInvisible(field);
+    public static boolean isInvisibleIdentifyingProperty(final Field field) {
+        return (AbstractEntity.KEY.equals(field.getName()) || isAnnotationPresent(field, CompositeKeyMember.class) || isUnionProperty(field))
+               && isInvisible(field);
+    }
+
+    /// Returns `true` if `field` is a union property: an entity-typed property declared by a union entity type (as `Finder.unionProperties` defines them).
+    ///
+    private static boolean isUnionProperty(final Field field) {
+        return AbstractUnionEntity.class.isAssignableFrom(field.getDeclaringClass())
+               && AbstractEntity.class.isAssignableFrom(field.getType())
+               && isAnnotationPresent(field, IsProperty.class);
     }
 
     /// Returns `true` if `propName` is an invisible property of `entityType` (see [#isInvisible(Field)]),

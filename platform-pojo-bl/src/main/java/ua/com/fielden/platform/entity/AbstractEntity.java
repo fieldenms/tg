@@ -611,10 +611,11 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                 // throws exception if method does not exists
                 Reflector.obtainPropertyAccessor(getType(), propName); // computationally heavy
             }
-            // The key of an entity identifies it to clients, hence neither `key` nor a composite key member can be invisible.
+            // An entity is identified to clients by its key, or by its union properties if it is a union entity.
+            // Hence, none of `key`, a composite key member and a union property can be invisible.
             // `EntitySerialiser` verifies the same once per entity type, in any mode.
-            if (STRICT_MODEL_VERIFICATION && AnnotationReflector.isInvisibleKeyOrKeyMember(field)) {
-                final String error = INVISIBLE_KEY_MSG.formatted(propName, getType().getName());
+            if (STRICT_MODEL_VERIFICATION && AnnotationReflector.isInvisibleIdentifyingProperty(field)) {
+                final String error = INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(propName, getType().getName());
                 logger.error(error);
                 throw new EntityDefinitionException(error);
             }
