@@ -171,7 +171,7 @@ Expiry of reset links and user sessions is computed with `serverNow()`, not `now
 
 `@Invisible` (without `centreOnly`) makes a property invisible: its value is not available to clients.
 `AnnotationReflector.isInvisible(Field)` and `isInvisibleProperty(Class, String)` are the predicates for it: serialisation, the application of values from clients and meta-properties use them.
-Entity centres and the Web API check for the annotation itself, as `centreOnly` properties are excluded from them too.
+Entity centres, the Web API and the Domain Explorer check for the annotation itself, as `centreOnly` properties are excluded from them too.
 
 **Serialisation** — `EntitySerialiser.createCachedProperties` leaves invisible properties out of the properties of an entity type.
 This one list drives the serialiser (`EntityJsonSerialiser`), the deserialiser (`EntityJsonDeserialiser`) and the type information for clients (`EntityType`), so that:
@@ -191,6 +191,10 @@ A persisted entity is retrieved again by its ID for every request, so its invisi
 **Values from clients** — `EntityResourceUtils.apply` does not apply a value supplied for an invisible property, touched or not, and logs a warning, as the Web UI never sends one.
 
 **Entity centres and the Web API** — `AbstractDomainTreeRepresentation.isExcluded` excludes invisible properties, including those with `centreOnly = true`, so they can be neither selection criteria nor result-set properties, and have no GraphQL fields.
+
+**Domain Explorer** — the data for the Domain Explorer is generated with the same rule (`DomainMetadataModelGenerator.generateDomainPropsData` skips the properties that `isExcluded` excludes).
+Hence, a property annotated with `@Invisible`, in either form, is not listed among the properties of its entity type there.
+A key member with `centreOnly = true` is absent too, so the Domain Explorer lists the key of its entity type without that member: the key order of the remaining members has a gap.
 
 **Common properties of union entities** — a property that is common to the members of a union entity is declared by each member, so the members may annotate it with `@Invisible` differently.
 A client reads a common property from the active entity of a union entity, which may be of any member type, hence a common property is available to clients only if no member hides it:

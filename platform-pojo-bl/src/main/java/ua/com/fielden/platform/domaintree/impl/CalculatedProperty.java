@@ -50,6 +50,7 @@ public/* final */class CalculatedProperty extends AbstractEntity<DynamicEntityKe
     @CompositeKeyMember(1)
     @Title(value = "Root type", desc = "A higher order type that contains calculated property (not enhanced)")
     @Readonly
+    @Invisible(centreOnly = true)
     private/* final */Class<?> root;
 
     @IsProperty
@@ -57,6 +58,7 @@ public/* final */class CalculatedProperty extends AbstractEntity<DynamicEntityKe
     @Optional
     @Title(value = "Context path", desc = "A path to the calculated property context")
     @Readonly
+    @Invisible(centreOnly = true)
     @AfterChange(AceCalculatedPropertyContextTypePopulation.class)
     private/* final */String contextPath;
 

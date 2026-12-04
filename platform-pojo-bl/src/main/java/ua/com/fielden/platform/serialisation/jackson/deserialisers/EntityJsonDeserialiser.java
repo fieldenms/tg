@@ -245,9 +245,8 @@ public class EntityJsonDeserialiser<T extends AbstractEntity<?>> extends StdDese
     /// - `prevValue` / `lastInvalidValue`,
     /// - `valueChangeCount`,
     /// - `assigned`,
-    /// - `editable`,
-    /// - `required`, and
-    /// - `visible`.
+    /// - `editable`, and
+    /// - `required`.
     ///
     /// Regarding the original value, in case of non-existence of the `changedFromOriginal` information, the `originalValue` and dirtiness must be reset by [#resetState()] method.
     ///

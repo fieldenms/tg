@@ -25,9 +25,9 @@ Entities annotated with `@MapEntityTo` are persistent.
 **`@CritOnly` on persistent entities is an anti-pattern** — use a synthetic `Re*` wrapper.
 Exception: generative entities (implement `WithCreatedByUser<T>`).
 
-**`@Invisible` keeps the value of a property on the server**: it is never serialised, a value supplied by a client is not applied, and the property is excluded from entity centres and the Web API (GraphQL).
+**`@Invisible` keeps the value of a property on the server**: it is never serialised, a value supplied by a client is not applied, and the property is excluded from entity centres, the Web API (GraphQL) and the Domain Explorer.
 The property is an ordinary one for the server-side logic.
-`@Invisible(centreOnly = true)` only excludes a property from entity centres and the Web API.
+`@Invisible(centreOnly = true)` only excludes a property from entity centres, the Web API and the Domain Explorer.
 None of `key`, a composite key member and a union property of a union entity can be invisible (`EntityDefinitionException`).
 See *Values That Stay on the Server* in `security/quick-reference.md`.
 

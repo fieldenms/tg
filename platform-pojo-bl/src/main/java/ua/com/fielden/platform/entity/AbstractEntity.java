@@ -647,8 +647,9 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                     // create meta-property
                     final boolean isUpperCase = AnnotationReflector.isAnnotationPresent(field, UpperCase.class);
                     // Attribute `visible` of a meta-property states whether the value of its property is available to clients.
-                    // Serialisation, the application of values that clients supply, and entity centres decide that by `AnnotationReflector.isInvisible` alone.
+                    // Serialisation and the application of values that clients supply decide that by `AnnotationReflector.isInvisible` alone.
                     // The attribute is determined by the same predicate, for every property, so that it cannot disagree with them.
+                    // Entity centres, the Web API and the Domain Explorer check for annotation `@Invisible` itself, as `centreOnly` excludes a property from them too.
                     // This matters for `desc`, which is otherwise initialised differently from other properties (see `initProperty`):
                     // an entity type may redeclare it, and annotate it with `@Invisible`.
                     // In addition, `key` of an entity with a composite key is not visible, as such a key is represented by its members.

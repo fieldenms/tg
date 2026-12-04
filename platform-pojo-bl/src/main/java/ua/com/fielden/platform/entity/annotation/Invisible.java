@@ -10,7 +10,8 @@ import java.lang.annotation.Target;
 /// - The value of an invisible property is not serialised, hence it never reaches a client, even if the property has been fetched.
 ///   To a client, an invisible property is a property that the entity type does not have.
 /// - A value supplied by a client for an invisible property is not applied to an entity.
-/// - An invisible property cannot be used in an entity centre (neither as a selection criterion nor in the result set), and has no field in the Web API (GraphQL).
+/// - An invisible property cannot be used in an entity centre (neither as a selection criterion nor in the result set), has no field in the Web API (GraphQL),
+///   and is not listed among the properties of its entity type in the Domain Explorer.
 /// - On the server, attribute `visible` of its meta-property is `false` (`MetaProperty.isVisible()`).
 ///
 /// An invisible property is an ordinary property otherwise: it can be persisted, retrieved, calculated, validated and assigned by the server-side logic.
@@ -37,15 +38,16 @@ import java.lang.annotation.Target;
 /// Audit types are generated sources, so they need to be generated again when this annotation is added to, changed on or removed from a property that is, or was, audited.
 /// An application with auditing enabled does not start while its audit types disagree with an audited type on this annotation.
 ///
-/// With [#centreOnly()], a property is excluded from entity centres and the Web API only.
+/// With [#centreOnly()], a property is excluded from entity centres, the Web API and the Domain Explorer only.
 /// Such a property is not invisible: its value is serialised, so that it can be used on entity masters.
 /// Accordingly, attribute `visible` of its meta-property is `true`.
+/// A key member annotated this way is absent from the Domain Explorer, which then lists the key of its entity type without that member.
 ///
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.FIELD })
 public @interface Invisible {
 
-    /// If `true`, the property is excluded from entity centres and the Web API only, and is otherwise available to clients.
+    /// If `true`, the property is excluded from entity centres, the Web API and the Domain Explorer only, and is otherwise available to clients.
     ///
     boolean centreOnly() default false;
 

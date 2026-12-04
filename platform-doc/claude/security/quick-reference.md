@@ -124,14 +124,14 @@ See *Login Lockout and Password Reset Cooldown* in `reference.md` for the exact 
 **`@Invisible` properties** — the value of a property annotated with `@Invisible` is not available to clients:
 - it is never serialised (`EntitySerialiser.createCachedProperties`), whether or not the property is fetched, and clients do not know of the property (it is absent from the type information);
 - a value that a client supplies for it is not applied (`EntityResourceUtils.apply`), and is ignored upon deserialisation;
-- it is excluded from entity centres and the Web API (`AbstractDomainTreeRepresentation.isExcluded`);
+- it is excluded from entity centres, the Web API and the Domain Explorer (`AbstractDomainTreeRepresentation.isExcluded`);
 - a common property of a union entity is available to clients only if no union member annotates it with `@Invisible`; EQL and fetch models use it as a common property regardless;
 - its audited values are invisible too: the generated audit-property carries the same annotation, so audit centres do not show them.
   After a change in `@Invisible` of a property that is, or was, audited, rerun `GenAudit`: the application does not start until the audit types agree with the audited type.
 
 Use it for values that only the server should know, e.g. tokens and identifiers that grant access.
 Such a property has no place on an entity master, as clients do not know of it; assign it in the server-side logic.
-`@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres and the Web API, and the property is serialised.
+`@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres, the Web API and the Domain Explorer, and the property is serialised.
 `AnnotationReflector.isInvisible` tells the two apart.
 
 None of `key`, a composite key member and a union property of a union entity can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
