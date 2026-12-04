@@ -131,6 +131,7 @@ See *Login Lockout and Password Reset Cooldown* in `reference.md` for the exact 
 
 Use it for values that only the server should know, e.g. tokens and identifiers that grant access.
 Such a property has no place on an entity master, as clients do not know of it; assign it in the server-side logic.
+An entity that the server does not retrieve again, such as a selected entity of a centre action, has no values for its invisible properties: refetch it by ID to read them (see *Invisible properties* in `reference.md`).
 `@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres, the Web API and the Domain Explorer, and the property is serialised.
 `AnnotationReflector.isInvisible` tells the two apart.
 
