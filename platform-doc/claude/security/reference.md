@@ -170,7 +170,7 @@ Expiry of reset links and user sessions is computed with `serverNow()`, not `now
 ### Invisible properties
 
 `@Invisible` (without `centreOnly`) makes a property invisible: its value is not available to clients.
-`AnnotationReflector.isInvisible(Field)` and `isInvisibleProperty(Class, String)` are the predicates for it: serialisation, the application of values from clients and meta-properties use them.
+`AnnotationReflector.isInvisible(Field)` and `isInvisibleProperty(Class, CharSequence)` are the predicates for it: serialisation, the application of values from clients and meta-properties use them.
 Entity centres, the Web API and the Domain Explorer check for the annotation itself, as `centreOnly` properties are excluded from them too.
 
 **Serialisation** — `EntitySerialiser.createCachedProperties` leaves invisible properties out of the properties of an entity type.

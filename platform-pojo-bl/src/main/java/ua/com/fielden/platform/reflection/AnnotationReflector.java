@@ -461,12 +461,11 @@ public final class AnnotationReflector {
                && isAnnotationPresent(field, IsProperty.class);
     }
 
-    /// Returns `true` if `propName` is an invisible property of `entityType` (see [#isInvisible(Field)]),
-    /// and `false` otherwise, including the case where `entityType` has no such property.
+    /// This predicate is true if the specified property is invisible ([#isInvisible(Field)]).
     ///
-    public static boolean isInvisibleProperty(final Class<?> entityType, final String propName) {
+    public static boolean isInvisibleProperty(final Class<?> entityType, final CharSequence propPath) {
         try {
-            final Invisible invisible = getPropertyAnnotation(Invisible.class, entityType, propName);
+            final var invisible = getPropertyAnnotation(Invisible.class, entityType, propPath.toString());
             return invisible != null && !invisible.centreOnly();
         } catch (final Exception ex) {
             // There is no such property.
