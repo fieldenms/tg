@@ -327,7 +327,7 @@ public class MetaProperty<T> implements Comparable<MetaProperty<T>> {
     }
 
     /// Indicates whether the property is visible, which is determined by its definition and does not change.
-    /// A property annotated with [Invisible] (without `centreOnly`) is not visible, including `key` and `desc` that an entity type redeclares.
+    /// A property annotated with [Invisible] (without `centreOnly`) is not visible.
     /// Property `key` of an entity with a composite key is not visible either.
     ///
     public boolean isVisible() {

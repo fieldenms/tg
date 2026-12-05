@@ -231,7 +231,7 @@ Declare a value that only the server should know as an invisible property outsid
 
 **Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
 The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.
-This holds for every property, including `key` and `desc` that an entity type redeclares; `key` of an entity with a composite key is not visible either.
+`key` of an entity with a composite key is not visible either.
 
 **Auditing** — generic auditing records the values of invisible properties as those of any other property, and keeps them on the server.
 The audit-property generated for an audited property is annotated with `@Invisible` as the audited property is (including `centreOnly`), in the persistent audit-entity types and in the synthetic one, which is the type that audit centres query and whose instances are serialised.

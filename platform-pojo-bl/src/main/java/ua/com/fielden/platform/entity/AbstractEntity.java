@@ -647,13 +647,9 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                     final IAfterChangeEventHandler<?> definer = metaPropertyFactory.create(this, field);
                     // create meta-property
                     final boolean isUpperCase = AnnotationReflector.isAnnotationPresent(field, UpperCase.class);
-                    // Attribute `visible` of a meta-property states whether the value of its property is available to clients.
-                    // Serialisation and the application of values that clients supply decide that by `AnnotationReflector.isInvisible` alone.
-                    // The attribute is determined by the same predicate, for every property, so that it cannot disagree with them.
-                    // Entity centres, the Web API and the Domain Explorer check for annotation `@Invisible` itself, as `centreOnly` excludes a property from them too.
-                    // This matters for `desc`, which is otherwise initialised differently from other properties (see `initProperty`):
-                    // an entity type may redeclare it, and annotate it with `@Invisible`.
-                    // In addition, `key` of an entity with a composite key is not visible, as its value is not serialised: clients compose it from the key members.
+                    // A property is visible if its value is available to clients.
+                    // `AnnotationReflector.isInvisible` decides that, as it does for serialisation, so the two cannot disagree.
+                    // `key` of an entity with a composite key is not visible, as its value is not serialised: clients compose it from the key members.
                     final boolean isVisible = !AnnotationReflector.isInvisible(field) && !(KEY.equals(propName) && hasCompositeKey);
                     final MetaProperty<?> metaProperty = new MetaPropertyFull(
                             this,
