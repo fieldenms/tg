@@ -36,6 +36,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
 import static ua.com.fielden.platform.error.Result.*;
@@ -807,13 +808,13 @@ public class EntitySerialisationWithJacksonTest {
         final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(UnionEntityWithPropertyInvisibleInCentres.class.getName());
         assertNotNull(typeInfo);
         assertEquals(List.of("open", "reserved"), typeInfo.get_unionProps());
-        assertTrue(typeInfo.get_props().containsKey("reserved"));
+        assertThat(typeInfo.get_props()).containsKey("reserved");
 
-        final UnionMemberReserved reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
+        final var reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
         reserved.beginInitialising();
         reserved.setKey("Reserved1");
         definersExecutor().execute(reserved);
-        final UnionEntityWithPropertyInvisibleInCentres union = factory.getFactory().newEntity(UnionEntityWithPropertyInvisibleInCentres.class);
+        final var union = factory.getFactory().newEntity(UnionEntityWithPropertyInvisibleInCentres.class);
         union.setUnionProperty(reserved);
         assertEquals("reserved", union.activePropertyName());
 
@@ -844,19 +845,19 @@ public class EntitySerialisationWithJacksonTest {
 
     @Test
     public void common_property_that_clients_know_is_available_through_a_restored_union_whichever_member_is_active() {
-        final UnionMemberOpen open = factory.getFactory().newEntity(UnionMemberOpen.class, 1L);
+        final var open = factory.getFactory().newEntity(UnionMemberOpen.class, 1L);
         open.beginInitialising();
         open.setKey("Open1");
         open.setShared("Shared1").setMixed("Mixed1").setHidden(INVISIBLE_VALUE);
         definersExecutor().execute(open);
-        final UnionMemberReserved reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
+        final var reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
         reserved.beginInitialising();
         reserved.setKey("Reserved1");
         reserved.setShared("Shared2").setMixed(INVISIBLE_VALUE).setHidden(INVISIBLE_VALUE);
         definersExecutor().execute(reserved);
 
         for (final var activeEntityAndShared : List.of(t2(open, "Shared1"), t2(reserved, "Shared2"))) {
-            final UnionEntityWithCommonProperties union = factory.getFactory().newEntity(UnionEntityWithCommonProperties.class);
+            final var union = factory.getFactory().newEntity(UnionEntityWithCommonProperties.class);
             union.setUnionProperty(activeEntityAndShared._1);
 
             final byte[] serialised = jacksonSerialiser.serialise(union);
