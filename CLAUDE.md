@@ -106,7 +106,7 @@ Validators chain in declaration order.
 **Title strings — no backticks, no straight quotes.**
 The platform serialises `@Title` / `@EntityTitle` / `@KeyTitle` values (`value` and `desc`) into generated JavaScript as string literals; embedded `` ` `` or `"` characters break that JS at parse time.
 If you need quotation marks or an apostrophe, use the Unicode equivalents — U+2019 `’` for apostrophe, U+201C `“` and U+201D `”` for double quotes — they survive serialisation cleanly.
-This rule covers only `@Title`/`@EntityTitle`/`@KeyTitle` annotation values; surrounding Javadoc is unrestricted (Markdown backticks remain the right tool there).
+This rule covers only `@Title`/`@EntityTitle`/`@KeyTitle` annotation values; surrounding Javadoc is unrestricted.
 
 **Title constants — opt in when a title is referenced elsewhere.**
 The dominant style in the codebase is inline string titles (`@Title(value = "Bowser ID", desc = "...")`); ~97% of `@Title` annotations follow it.
@@ -119,7 +119,12 @@ Example: `MeterReading.TOTAL_READING_TITLE` is declared on the entity because it
 - Each sentence on its own line (better diffs)
 - End sentences with a full stop
 - Use Markdown for Javadoc (not HTML tags)
-- Use Markdown backticks (`` ` ``) for inline code, identifiers, and literals; in new code do **not** use the `{@code …}` Javadoc tag (predates Markdown support, is now noise — more characters, breaks Markdown rendering of the surrounding text). Same for paths and shell snippets. Legacy `{@code}` is still widespread; touch it opportunistically rather than mass-rewriting.
+- In Javadoc, reference types and their members with Markdown links, not backticks: `[Invisible]`, `[Invisible#centreOnly()]`, `[#centreOnly()]`, or `[invisible properties][Invisible]` for custom text — the Markdown forms of `{@link …}` and `{@linkplain …}`.
+  `javadoc` verifies links, IDEs follow them, and refactorings update them.
+  Prefer importing the type and linking by its simple name to a fully qualified name, even if the import serves only the Javadoc.
+  If the type is not visible from the source file, e.g., it belongs to a module that this one does not depend on, the link cannot resolve, so prefer backticks with a simple name over a fully qualified name.
+  Links render only in Javadoc, so backticks suit references in other comments (`//`, `/* */`).
+- Use Markdown backticks (`` ` ``) for inline code, other identifiers (e.g., parameter names), and literals; in new code do **not** use the `{@code …}` Javadoc tag (predates Markdown support, is now noise — more characters, breaks Markdown rendering of the surrounding text). Same for paths and shell snippets. Legacy `{@code}` is still widespread; touch it opportunistically rather than mass-rewriting.
 
 **String formatting:** in new code, prefer the `String#formatted` instance method over `String.format(…)`.
 Reads as the format string operating on its arguments (`"foo [%s]".formatted(x)`) and avoids the `java.lang.String.format` import.
