@@ -386,9 +386,9 @@ final class AuditTypeFinder implements IAuditTypeFinder {
                               (Class) synAuditPropGroup.stream().findFirst().orElse(null));
     }
 
-    /// Returns the audit-properties of `auditType`, as `Type.property`, that are not annotated with `@Invisible` as their audited properties are.
+    /// Returns the audit-properties of `auditType`, as `Type.property`, that are not annotated with [Invisible] as their audited properties are.
     ///
-    /// An audit-property holds the values of its audited property, and is generated with the same annotation `@Invisible` (including `centreOnly`),
+    /// An audit-property holds the values of its audited property, and is generated with the same annotation [Invisible] (including [Invisible#centreOnly]),
     /// so that the recorded values are available to clients on the same terms as the audited ones.
     /// Audit types are generated sources, and get out of line when the annotation of a property that is already audited changes.
     /// Then the values recorded for an invisible property would be serialised and shown by audit centres, until the audit types are generated again.

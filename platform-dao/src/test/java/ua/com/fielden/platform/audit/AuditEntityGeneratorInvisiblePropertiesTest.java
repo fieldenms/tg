@@ -86,7 +86,7 @@ public class AuditEntityGeneratorInvisiblePropertiesTest extends AbstractDaoTest
     }
 
     /// The audit-property of `str1` is inactive, and is not invisible.
-    /// Here `str1` is a property whose auditing is disabled, and which is annotated with `@Invisible` afterwards.
+    /// Here `str1` is a property whose auditing is disabled, and which is annotated with [Invisible] afterwards.
     ///
     @Test
     public void inactive_audit_property_is_declared_anew_with_Invisible_if_its_audited_property_became_invisible() {

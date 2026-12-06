@@ -3,8 +3,10 @@ package ua.com.fielden.platform.audit;
 import com.google.inject.Inject;
 import org.apache.commons.text.RandomStringGenerator;
 import org.junit.Test;
+import ua.com.fielden.platform.audit.annotations.DisableAuditing;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.security.user.IUser;
@@ -240,7 +242,7 @@ public class AuditingTest extends AbstractDaoTestCase {
         }
     }
 
-    /// An invisible property is audited as any other: annotation `@Invisible` concerns what clients receive, and `@DisableAuditing` what is recorded.
+    /// An invisible property is audited as any other: annotation [Invisible] concerns what clients receive, and [DisableAuditing] what is recorded.
     ///
     @Test
     public void values_of_invisible_properties_are_audited_and_their_changes_are_recorded() {

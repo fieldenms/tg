@@ -111,7 +111,7 @@ public class AuditEntityStructureTest extends AbstractDaoTestCase {
                 .isEmpty();
     }
 
-    /// Property `date1` has been audited since version 1 of the audit-entity type, and was annotated with `@Invisible` after version 3 had been generated.
+    /// Property `date1` has been audited since version 1 of the audit-entity type, and was annotated with [Invisible] after version 3 had been generated.
     ///
     @Test
     public void audit_property_is_declared_anew_when_Invisible_is_declared_on_its_audited_property() {
@@ -130,7 +130,7 @@ public class AuditEntityStructureTest extends AbstractDaoTestCase {
     }
 
     /// Property `token` was invisible when it was removed from the audited entity.
-    /// Property `note` was annotated with `@Invisible` at the same time as its auditing was disabled.
+    /// Property `note` was annotated with [Invisible] at the same time as its auditing was disabled.
     ///
     @Test
     public void inactive_audit_properties_for_invisible_properties_are_invisible() {

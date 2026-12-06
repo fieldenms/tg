@@ -20,7 +20,7 @@ import ua.com.fielden.platform.entity.validation.ActivePropertyValidator;
 
 /// First type from [TgUnion] types.
 ///
-/// Properties `commonInvisibleInUnion2` and `commonInvisible` are common to both union types, which annotate them with `@Invisible` differently:
+/// Properties `commonInvisibleInUnion2` and `commonInvisible` are common to both union types, which annotate them with [Invisible] differently:
 /// this type declares the first one as a visible property, and the second one as an invisible property.
 ///
 @EntityTitle("TG Union Type 1")

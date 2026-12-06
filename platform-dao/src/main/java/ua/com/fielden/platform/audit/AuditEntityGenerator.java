@@ -347,7 +347,7 @@ final class AuditEntityGenerator implements IAuditEntityGenerator {
 
     /// Builds an audit-property for an audited property.
     ///
-    /// Annotation `@Invisible` is declared on the audit-property as it is on the audited property (including `centreOnly`).
+    /// Annotation [Invisible] is declared on the audit-property as it is on the audited property (including [Invisible#centreOnly]).
     /// An audit-property holds the values of its audited property, so they are made available to clients on the same terms:
     /// the values of an invisible property are recorded in audit records, but are not serialised, and are excluded from entity centres and the Web API.
     ///
@@ -393,7 +393,7 @@ final class AuditEntityGenerator implements IAuditEntityGenerator {
         return propBuilder.build();
     }
 
-    /// Returns annotation `@Invisible` for an inactive audit-property, if it should have one.
+    /// Returns annotation [Invisible] for an inactive audit-property, if it should have one.
     ///
     /// An inactive audit-property keeps the values that were recorded while it was active, and they remain in audit records.
     /// If the audited property is still declared (i.e., its auditing was disabled), its annotation is used.
