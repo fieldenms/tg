@@ -29,7 +29,7 @@ import java.lang.annotation.Target;
 ///
 /// ## Properties that cannot be invisible
 ///
-/// Neither property `key`, nor a composite key member, nor a union member can be invisible.
+/// Neither property `key`, nor a composite key member, nor a union property of a union entity can be invisible.
 /// The key of an entity identifies it to clients, and an entity that returns from a client is represented, compared and hashed by its key on the server.
 /// In a union entity, the active property determines the union's `id`, `key` and `desc`.
 ///
@@ -40,8 +40,14 @@ import java.lang.annotation.Target;
 /// A value that only the server should know is declared as a property outside of the key, annotated with [Unique] if it identifies the entity.
 /// A key, a key member or a union property is allowed to be annotated with [#centreOnly()], as such a property is serialised.
 ///
-/// A common property of a union entity is considered invisible if any union member declares it as such.
-/// Equivalently, a common property is available to clients only if no union member hides it.
+/// ## Common properties of union entities
+///
+/// A property that is common to the members of a union entity is declared by each member, so the members may annotate it differently.
+/// Clients read a common property from the active entity of a union entity, which may be of any member type.
+/// Hence, clients know such a property as a common one only if no union member declares it as invisible.
+/// Its value remains available to clients as a property of each member that declares it without this annotation.
+/// Entity centres and the Web API exclude a common property if any union member annotates it with [Invisible], with or without [#centreOnly()].
+/// The server-side logic (e.g., EQL and fetch models) uses it as a common property regardless.
 ///
 /// ## Generic auditing
 ///
