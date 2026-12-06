@@ -236,9 +236,9 @@ public class EntityResourceUtils {
         return entity;
     }
 
-    /// Indicates whether property `name` of `type` is available to clients, and so may be applied to an entity with a value that a client supplied.
+    /// Indicates whether the specified property is available to clients, and so may be applied to an entity with a value that a client supplied.
     ///
-    /// Invisible properties are not ([Invisible]): their values are not sent to clients, hence a value for such a property does not originate from the Web UI.
+    /// Invisible properties ([Invisible]) are not: their values are not sent to clients, hence a value for such a property does not originate from the Web UI.
     /// Such a value is not applied, which is logged.
     ///
     private static boolean isAvailableToClients(final Class<?> type, final String name) {

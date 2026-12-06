@@ -198,7 +198,7 @@ final class AuditWebUiConfigFactory implements IAuditWebUiConfigFactory {
 
     /// Returns the audit-properties of a synthetic audit-entity type that are used as criteria and result-set properties of its centres.
     ///
-    /// Audit-properties annotated with `@Invisible` (with or without `centreOnly`) are left out:
+    /// Audit-properties annotated with [Invisible] (with or without [Invisible#centreOnly]) are left out:
     /// they hold the values of audited properties that are excluded from entity centres, and are themselves excluded.
     /// Changes to such properties are still reported among the changed properties of an audit record, by name.
     ///

@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.domaintree.impl;
 
 import org.junit.Test;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.serialisation.EntityWithUnionOfCommonProperties;
 import ua.com.fielden.platform.serialisation.UnionEntityWithCommonProperties;
 
@@ -11,7 +12,7 @@ import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresen
 /// Tests of the exclusion of common properties of a union entity from entity centres and the Web API, which share one rule ([AbstractDomainTreeRepresentation#isExcluded(Class, String)]).
 ///
 /// A common property is read from the active entity of a union entity, which may be of any member type.
-/// Hence, a common property that any of the union members annotates with `@Invisible` is excluded, in either form of the annotation.
+/// Hence, a common property that any of the union members annotates with [Invisible] is excluded, in either form of the annotation.
 /// The first member of [UnionEntityWithCommonProperties] is the one that declares the properties in question without the annotation.
 ///
 public class UnionCommonPropertiesExclusionTest {

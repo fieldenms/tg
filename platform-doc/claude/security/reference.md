@@ -170,7 +170,7 @@ Expiry of reset links and user sessions is computed with `serverNow()`, not `now
 ### Invisible properties
 
 `@Invisible` (without `centreOnly`) makes a property invisible: its value is not available to clients.
-`AnnotationReflector.isInvisible(Field)` and `isInvisibleProperty(Class, String)` are the predicates for it: serialisation, the application of values from clients and meta-properties use them.
+`AnnotationReflector.isInvisible(Field)` and `isInvisibleProperty(Class, CharSequence)` are the predicates for it: serialisation, the application of values from clients and meta-properties use them.
 Entity centres, the Web API and the Domain Explorer check for the annotation itself, as `centreOnly` properties are excluded from them too.
 
 **Serialisation** — `EntitySerialiser.createCachedProperties` leaves invisible properties out of the properties of an entity type.
@@ -183,10 +183,19 @@ This one list drives the serialiser (`EntityJsonSerialiser`), the deserialiser (
 For a persisted entity (one with an ID) they are proxied, as properties that were not fetched: the values exist, but are not known, and reading or assigning one fails with `StrictProxyException`, rather than yielding `null` or replacing a value that is not known.
 For a new entity they are not proxied: they are left without values, so that the server-side logic can assign them.
 
-**New entities** — a new entity is produced once, serialised, and restored from what the client sends back (`CentreContextHolder.originallyProducedEntity`, see `EntityRestorationUtils.createValidationPrototype`).
-Hence, a value that a producer assigns to an invisible property is not retained until the entity is saved.
+**Entities of masters** — the entity of a master, and the master entity of a centre context (`CentreContext.masterEntity`), is restored on the server for every request (`EntityRestorationUtils.createValidationPrototype`).
+A persisted entity is refetched by ID, so its invisible properties have their values, if the fetch model includes them.
+A new entity is produced once, serialised, and restored from what the client sends back (`originallyProducedEntity` of `SavingInfoHolder` and `CentreContextHolder`).
+Hence, a value that a producer assigns to an invisible property of a new entity is not retained until the entity is saved.
 Assign invisible properties upon saving, in the companion.
-A persisted entity is retrieved again by its ID for every request, so its invisible properties have their values, if the fetch model includes them.
+
+**Other entities of a centre context** — the selected entities (`CentreContext.selectedEntities`, which include the current entity), the chosen entity (`chosenEntity`) and the instance-based continuation (`instanceBasedContinuation`) are not refetched.
+`CentreResourceUtils.createCentreContext` passes them to the server-side logic, such as the producer of an action, as the client sends them back.
+Their invisible properties have no values, even if the centre fetches them (e.g., with `setFetchProvider`):
+- for an entity with an ID they are proxied, so reading one fails with `StrictProxyException`;
+- for an entity without an ID, such as a synthetic entity whose model yields no ID, they are `null`.
+
+To read an invisible property of such an entity, refetch the entity by ID with the property.
 
 **Values from clients** — `EntityResourceUtils.apply` does not apply a value supplied for an invisible property, touched or not, and logs a warning, as the Web UI never sends one.
 
@@ -222,7 +231,7 @@ Declare a value that only the server should know as an invisible property outsid
 
 **Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
 The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.
-This holds for every property, including `key` and `desc` that an entity type redeclares; `key` of an entity with a composite key is not visible either.
+`key` of an entity with a composite key is not visible either.
 
 **Auditing** — generic auditing records the values of invisible properties as those of any other property, and keeps them on the server.
 The audit-property generated for an audited property is annotated with `@Invisible` as the audited property is (including `centreOnly`), in the persistent audit-entity types and in the synthetic one, which is the type that audit centres query and whose instances are serialised.

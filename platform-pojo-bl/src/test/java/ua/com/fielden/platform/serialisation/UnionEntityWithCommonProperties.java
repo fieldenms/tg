@@ -1,11 +1,12 @@
 package ua.com.fielden.platform.serialisation;
 
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.annotation.Observable;
 import ua.com.fielden.platform.entity.annotation.Title;
 
-/// A union entity whose members have common properties that they annotate with `@Invisible` differently:
+/// A union entity whose members have common properties that they annotate with [Invisible] differently:
 /// - `shared` is visible in both members;
 /// - `mixed` is invisible in the second member only;
 /// - `mixedInCentres` is invisible in entity centres only, in the second member only;

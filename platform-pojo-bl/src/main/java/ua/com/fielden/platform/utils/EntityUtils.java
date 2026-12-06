@@ -1058,10 +1058,8 @@ public class EntityUtils {
                 .findAny();
     }
 
-    ///
-    /// Returns a tuple of `(key, relative name)`, if `type` has a key with a single, entity-typed member.
-    /// This is applicable to entities with composite keys that have a single entity-typed member, and entities representing one-2-one relationships.
-    ///
+    /// If `type` has a composite key with a single, entity-typed member, returns `(memberType, memberName)`.
+    /// If `type` has a simple entity-typed key, returns `(keyType, "key")`.
     /// Returns empty [Optional] otherwise.
     ///
     @SuppressWarnings("unchecked")

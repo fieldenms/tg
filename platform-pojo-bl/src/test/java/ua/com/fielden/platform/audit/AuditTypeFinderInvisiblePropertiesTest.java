@@ -16,7 +16,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 
-/// Tests that [AuditTypeFinder] requires audit types to agree with their audited types on annotation `@Invisible`, when auditing is enabled.
+/// Tests that [AuditTypeFinder] requires audit types to agree with their audited types on annotation [Invisible], when auditing is enabled.
 ///
 /// Audit types are generated sources.
 /// The ones declared here are reduced to what the finder needs, and are written by hand to represent audit types that were generated before their audited types changed.

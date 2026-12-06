@@ -5,7 +5,6 @@ import ua.com.fielden.platform.audit.IAuditEntityGenerator.SourceInfo;
 import ua.com.fielden.platform.audit.IAuditEntityGenerator.VersionStrategy;
 import ua.com.fielden.platform.audit.annotations.Audited;
 import ua.com.fielden.platform.audit.annotations.DisableAuditing;
-import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.*;
 import ua.com.fielden.platform.meta.IDomainMetadata;
 import ua.com.fielden.platform.sample.domain.AuditedEntity;
@@ -22,11 +21,14 @@ import static org.junit.Assert.assertEquals;
 import static ua.com.fielden.platform.audit.AuditUtils.auditPropertyName;
 import static ua.com.fielden.platform.audit.AuditUtils.getAuditTypeVersion;
 
-/// Tests for the generation of audit-properties with respect to annotation `@Invisible`.
+/// Tests for the generation of audit-properties with respect to annotation [Invisible].
 ///
 /// Each test generates audit types for a variant of [AuditedEntity]: a subtype that redeclares some of its properties.
 /// A variant stands for [AuditedEntity] after a change to those properties, with the audit types of [AuditedEntity] as the audit types generated before the change.
 /// Hence, the generated sources are those of the next version of the audit-entity type and of the synthetic audit-entity type.
+///
+/// TODO: Assertions can be improved by analysing the structure of generated audit types.
+/// The present approach uses pattern matching on generated source code.
 ///
 public class AuditEntityGeneratorInvisiblePropertiesTest extends AbstractDaoTestCase {
 
@@ -84,7 +86,7 @@ public class AuditEntityGeneratorInvisiblePropertiesTest extends AbstractDaoTest
     }
 
     /// The audit-property of `str1` is inactive, and is not invisible.
-    /// Here `str1` is a property whose auditing is disabled, and which is annotated with `@Invisible` afterwards.
+    /// Here `str1` is a property whose auditing is disabled, and which is annotated with [Invisible] afterwards.
     ///
     @Test
     public void inactive_audit_property_is_declared_anew_with_Invisible_if_its_audited_property_became_invisible() {

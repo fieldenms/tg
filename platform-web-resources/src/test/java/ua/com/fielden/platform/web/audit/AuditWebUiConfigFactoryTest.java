@@ -175,7 +175,7 @@ public class AuditWebUiConfigFactoryTest extends AbstractWebResourceWithDaoTestC
                                        AuditedEntity.class, AuditedEntity.Property.hyperlink, Hyperlink.class);
     }
 
-    /// Asserts that the audit-properties of `AuditedEntity` that are annotated with `@Invisible` are neither criteria nor result-set properties of `ecc`.
+    /// Asserts that the audit-properties of [AuditedEntity] that are annotated with [Invisible] are neither criteria nor result-set properties of `ecc`.
     /// This includes inactive audit-properties, and those that are invisible in entity centres only.
     ///
     private void assertInvisibleAuditPropertiesNotInCentre(final EntityCentreConfig<?> ecc) {
