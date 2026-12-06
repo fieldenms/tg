@@ -131,18 +131,19 @@ See *Login Lockout and Password Reset Cooldown* in `reference.md` for the exact 
 
 Use it for values that only the server should know, e.g. tokens and identifiers that grant access.
 Such a property has no place on an entity master, as clients do not know of it; assign it in the server-side logic.
-An entity that the server does not retrieve again, such as a selected entity of a centre action, has no values for its invisible properties: refetch it by ID to read them (see *Invisible properties* in `reference.md`).
+An entity that the server does not retrieve again, such as a selected entity of a centre action, has no values for its invisible properties: retrieve it again to read them, by ID if it has one, otherwise by the values that identify it (see *Invisible properties* in `reference.md`).
 `@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres, the Web API and the Domain Explorer, and the property is serialised.
 `AnnotationReflector.isInvisible` tells the two apart.
 
 None of `key`, a composite key member and a union property of a union entity can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
 The key identifies an entity to clients, and its string representation appears in messages.
 Keep a secret that identifies an entity in an invisible `@Unique` property outside of the key.
+`@Invisible(centreOnly = true)` is accepted on all three; on a union property it excludes the paths through that property from entity centres and the Web API, while the entities of that union member remain values of the union entity (e.g., in autocompleters) and the property remains listed in the Domain Explorer.
 
 **Logs** — values that are sufficient to use or to end a session (authenticators, series IDs, SSO session identifiers, tokens) are not written to logs.
 Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of the SHA-256 digest) and `Authenticator.logRef()`, which identify a value across log messages without disclosing it.
 
-See *Values That Stay on the Server* in `reference.md` for deserialisation, new entities, key members (including the positions of key members at clients) and meta-properties.
+See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
 
 ## Topic-Specific Gotcha
 

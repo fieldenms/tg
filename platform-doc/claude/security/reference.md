@@ -180,8 +180,10 @@ This one list drives the serialiser (`EntityJsonSerialiser`), the deserialiser (
 - a value supplied for the property in the JSON of an entity is ignored.
 
 **Deserialisation** — an entity received from a client has no values for its invisible properties.
-For a persisted entity (one with an ID) they are proxied, as properties that were not fetched: the values exist, but are not known, and reading or assigning one fails with `StrictProxyException`, rather than yielding `null` or replacing a value that is not known.
-For a new entity they are not proxied: they are left without values, so that the server-side logic can assign them.
+The deserialiser represents them by the ID of the entity alone.
+For an entity with an ID they are proxied, as properties that were not fetched: the values exist, but are not known, and reading or assigning one fails with `StrictProxyException`, rather than yielding `null` or replacing a value that is not known.
+For an entity without an ID they are not proxied: they are left without values, so that the server-side logic can assign them.
+An entity without an ID is a new one, or a retrieved one that has no ID, such as a synthetic entity whose model yields none.
 
 **Entities of masters** — the entity of a master, and the master entity of a centre context (`CentreContext.masterEntity`), is restored on the server for every request (`EntityRestorationUtils.createValidationPrototype`).
 A persisted entity is refetched by ID, so its invisible properties have their values, if the fetch model includes them.
@@ -195,7 +197,8 @@ Their invisible properties have no values, even if the centre fetches them (e.g.
 - for an entity with an ID they are proxied, so reading one fails with `StrictProxyException`;
 - for an entity without an ID, such as a synthetic entity whose model yields no ID, they are `null`.
 
-To read an invisible property of such an entity, refetch the entity by ID with the property.
+To read an invisible property of such an entity, retrieve the entity again with the property: by ID if it has one, otherwise by the values that identify it.
+Without an ID there is no exception to signal the missing value, as `null` is indistinguishable from an empty one.
 
 **Values from clients** — `EntityResourceUtils.apply` does not apply a value supplied for an invisible property, touched or not, and logs a warning, as the Web UI never sends one.
 
@@ -204,6 +207,8 @@ To read an invisible property of such an entity, refetch the entity by ID with t
 **Domain Explorer** — the data for the Domain Explorer is generated with the same rule (`DomainMetadataModelGenerator.generateDomainPropsData` skips the properties that `isExcluded` excludes).
 Hence, a property annotated with `@Invisible`, in either form, is not listed among the properties of its entity type there.
 A key member with `centreOnly = true` is absent too, so the Domain Explorer lists the key of its entity type without that member: the key order of the remaining members has a gap.
+The rule applies to the properties of entity types.
+Union properties are listed as sub-properties of each persistent property typed with their union entity, without that rule, so a union property with `centreOnly = true` remains listed.
 
 **Common properties of union entities** — a property that is common to the members of a union entity is declared by each member, so the members may annotate it with `@Invisible` differently.
 A client reads a common property from the active entity of a union entity, which may be of any member type, hence a common property is available to clients only if no member hides it:
@@ -228,6 +233,8 @@ Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISI
 The string representation of an entity includes its key, and is used in messages that reach clients, so a key is not a place for a secret in any case.
 Declare a value that only the server should know as an invisible property outside of the key, with `@Unique` if it identifies the entity, and compose the key from properties that clients may know.
 `@Invisible(centreOnly = true)` is accepted on a key, a key member or a union property, as such a property is serialised.
+On a union property it excludes the property, and the paths through it, from entity centres and the Web API (`isExcluded` excludes the descendants of an excluded property).
+The entities of that union member remain values of the union entity: an autocompleter for the union entity offers them, as it queries all union members.
 
 **Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
 The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.
