@@ -599,6 +599,7 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
         this.metaPropertyFactory = of(metaPropertyFactory);
 
         final List<Field> keyMembers = Finder.getKeyMembers(getType());
+        final boolean hasCompositeKey = isCompositeEntity(getType());
         final Set<Field> fieldsForProperties = fieldsForProperties();
         final boolean isEntityPersistent = isPersistent();
         final boolean shouldNotSkipKeyChangeValidation = !isAnnotationPresentForClass(SkipKeyChangeValidation.class, this.getClass());
@@ -610,6 +611,14 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                 // ensure that there is an accessor -- with out it field is not a property
                 // throws exception if method does not exists
                 Reflector.obtainPropertyAccessor(getType(), propName); // computationally heavy
+            }
+            // An entity is identified to clients by its key, or by its union properties if it is a union entity.
+            // Hence, none of `key`, a composite key member and a union property can be invisible.
+            // `EntitySerialiser` verifies the same once per entity type, in any mode.
+            if (STRICT_MODEL_VERIFICATION && AnnotationReflector.isInvisibleIdentifyingProperty(field)) {
+                final String error = INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(propName, getType().getName());
+                logger.error(error);
+                throw new EntityDefinitionException(error);
             }
             // determine property type and adjacent virtues
             final Class<?> type = EntityMetadata.determinePropType(getType(), field);
@@ -638,12 +647,17 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                     final IAfterChangeEventHandler<?> definer = metaPropertyFactory.create(this, field);
                     // create meta-property
                     final boolean isUpperCase = AnnotationReflector.isAnnotationPresent(field, UpperCase.class);
+                    // A property is visible if its value is available to clients.
+                    // `AnnotationReflector.isInvisible` decides that, as it does for serialisation, so the two cannot disagree.
+                    // `key` of an entity with a composite key is not visible, as its value is not serialised: clients compose it from the key members.
+                    final boolean isVisible = !AnnotationReflector.isInvisible(field) && !(KEY.equals(propName) && hasCompositeKey);
                     final MetaProperty<?> metaProperty = new MetaPropertyFull(
                             this,
                             field,
                             type,
                             false,
                             isKey,
+                            isVisible,
                             isCollectional,
                             isPropertyAnnotation.assignBeforeSave(),
                             propertyAnnotationType,
@@ -654,7 +668,7 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                             definer,
                             extractDependentProperties(field, fieldsForProperties));
                     // define meta-property properties used most commonly for UI construction: required, editable, title and desc //
-                    initProperty(keyMembers, field, metaProperty);
+                    initProperty(field, metaProperty);
                     // put meta-property in the map associating it with a corresponding property name
                     properties.put(propName, metaProperty);
                 } catch (final Exception e) {
@@ -943,13 +957,11 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
     /**
      * Initialises meta-property properties used most commonly for UI construction such as required, editable, title and desc.
      *
-     * @param keyMembers
      * @param field
      * @param metaProperty
      */
-    private void initProperty(final List<Field> keyMembers, final Field field, final MetaProperty<?> metaProperty) {
+    private void initProperty(final Field field, final MetaProperty<?> metaProperty) {
         if (KEY.equals(field.getName())) {
-            metaProperty.setVisible(!(KEY.equals(field.getName()) && keyMembers.size() > 1)); // if entity is composite then "key" should be inactive
             metaProperty.setEditable(!isAnnotationPresentForClass(KeyReadonly.class, getType()));
             metaProperty.setRequired(true);
             if (isAnnotationPresentForClass(KeyTitle.class, getType())) {
@@ -966,8 +978,6 @@ public abstract class AbstractEntity<K extends Comparable> implements Comparable
                 metaProperty.setDesc(StringUtils.isEmpty(title.desc()) ? title.value() : title.desc());
             }
         } else {
-            metaProperty.setVisible(!AnnotationReflector.isAnnotationPresent(field, Invisible.class)
-                    || (AnnotationReflector.isAnnotationPresent(field, Invisible.class) && AnnotationReflector.getAnnotation(field, Invisible.class).centreOnly()));
             metaProperty.setEditable(!AnnotationReflector.isAnnotationPresent(field, Readonly.class));
 
             // TODO may need to relax this condition for composite key member in order to support empty composite members
