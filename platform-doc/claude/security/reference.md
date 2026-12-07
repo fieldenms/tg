@@ -263,6 +263,61 @@ None of them is written to logs.
 `UserSessionDao`, `LogoutResource` and `SseServlet` log references only.
 A reference is the same for the same value, so log messages about one session can be related, and the reference of a known value can be computed to find them.
 
+## SSO Session Contract
+
+`ISsoSessionController` is the contract by which an application, or a library for it, integrates Single Sign-On (SSO) with an OpenID Connect Provider (OP) into the life cycle of application sessions (`UserSession`).
+The platform calls it; the default implementation does nothing.
+An SSO session is what an implementation keeps for a session identifier, tokens in particular.
+The Javadoc of the interface is the full statement of the contract; this section summarises it.
+
+### Session identifiers
+
+An application session that was started by SSO has a session identifier (`UserSession.sid`), which the implementation supplies to `IUserSession.newSession(user, isDeviceTrusted, sid)`.
+A session without one (`sid` is `null`) is a password session: the platform does not call the controller for it, and rejects it once it has expired.
+An SSO session that has expired is still regenerated, if its refresh is successful.
+
+The identifier marks a session as started by SSO, is the key by which an implementation keeps the SSO session, and identifies the sessions to end in a front-channel logout request of the OP, `/logout?sid=...`, which is not authenticated.
+Hence, it must be unique to a session and unguessable.
+Claim `sid` of an ID token is such an identifier; where the OP provides none, an implementation generates a random one when the session is established.
+An identifier of a person, such as claim `sub`, is unsuitable: all sessions of that person would share it, and anyone who knows it could end them.
+
+A generated identifier never has to be part of a request: upon logout in the application, the session is identified by its authenticator, and the identifier is read from the session.
+Logout that is initiated by the OP requires an OP that issues `sid`: the OP makes the front-channel request from a page of its own, so the browser does not include the authenticator cookie (`SameSite=Lax`), and without `sid` nothing identifies the sessions to end.
+The application then finds out at the next refresh, and only if the OP refuses it.
+
+### When the controller is called
+
+| Method | When | Notes |
+|---|---|---|
+| `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`) | `sid` is never `null` |
+| `invalidate(sid)` | Application sessions are removed by `sid` (`IUserSession.clearAllWithSid`): logout, a front-channel logout request, an unsuccessful refresh | Called before the sessions are deleted, in the same transaction; an exception is logged and does not prevent the deletion. `sid` may be any value, as a front-channel request is not authenticated, and the call may be repeated |
+| `tokens(sid)` | Logout of an application session with `sid`, before it is removed | Only the ID token is used, as `id_token_hint` in the redirect to the sign-out URI of the OP; the refresh and access tokens are for an implementation's own use, and may be placeholders |
+
+### Results of `refresh`
+
+- A successful result keeps the application sessions with `sid`: the session is regenerated, and the SSO session is refreshed again at the next regeneration.
+- An unsuccessful result ends them: the platform removes all application sessions with `sid`, and calls `invalidate`.
+  It is for a refusal by the OP, and for an SSO session that does not exist.
+- A failure to obtain an answer (the OP is unreachable, a timeout) is for the implementation to judge.
+  Reported as unsuccessful, it ends the sessions of every user whose application session is regenerated during an outage of the OP.
+  Reported as successful, it keeps a session without a confirmation by the OP, so an implementation does that only for as long as it is prepared to go without one (e.g., for a limited time since the last confirmation).
+- Outcomes are reported by the result, not by exceptions.
+  An exception is caught together with the failures to save the regenerated session: the request proceeds with the previous session, unless that has expired, but by then the regenerated session has been saved and the expiry time of the previous one has been changed.
+
+### SSO sessions without application sessions
+
+Only the removal of sessions by `sid` calls `invalidate`.
+The other operations of `IUserSession` that remove sessions (`clearSession`, `clearAll`, `clearUntrusted`, `clearExpired`), and the removal of all sessions of a user upon a suspected theft of an authenticator, may leave an SSO session without an application session that refers to it.
+Such an SSO session cannot be used through the application, but its tokens remain stored.
+Removing such sessions is the responsibility of an implementation.
+An SSO session is established before its first application session, so an implementation tells a session that is being established from an abandoned one by the time it was established or last refreshed.
+
+### Tests
+
+`SsoSessionControllerForTesting` (test sources of `platform-dao`) is the controller of the platform test configuration.
+It records the identifiers it is called with (`refreshedSids()`, `invalidatedSids()`), refuses refreshes on request (`refuseRefresh(true)`), and can make invalidation fail.
+`UserSessionSsoSessionControllerCallsTestCase` and `LogoutResourceSsoTest` test when the platform calls the controller.
+
 ## Runtime-generated tokens for audit types
 
 Security tokens for audit types (`Re{E}_a3t_CanRead_Token`, `Re{E}_a3t_CanReadModel_Token`) are generated at application startup by `ISecurityTokenGenerator` and served through `ISecurityTokenProvider`.

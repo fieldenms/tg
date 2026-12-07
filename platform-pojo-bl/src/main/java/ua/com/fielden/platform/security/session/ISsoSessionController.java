@@ -8,47 +8,117 @@ import java.util.Objects;
 import java.util.Optional;
 
 
-/// This is a contract for integrating Single Sign-On (SSO) session management into the TG authentication life cycle.
-/// The actual implementation would be at the level of specific TG-based applications or specialised libraries.
+/// A contract for integrating Single Sign-On (SSO) with an OpenID Connect Provider into the life cycle of application sessions.
+/// It is implemented by TG-based applications, or by libraries for them, and is called by the platform.
+/// The default implementation does nothing.
 ///
 /// Some terms:
-/// * OP – OpenID Connect Provider
-/// * RP – Relying Party
+/// * OP – OpenID Connect Provider;
+/// * RP – Relying Party, which is the application;
+/// * an application session – a [UserSession];
+/// * an SSO session – what an implementation keeps for a session identifier, tokens in particular.
+///
+/// ### Session identifiers
+///
+/// An application session that was started by SSO has a session identifier ([UserSession#getSid()]),
+/// which an implementation supplies when it creates the session ([IUserSession#newSession(ua.com.fielden.platform.security.user.User, boolean, String)]).
+/// An application session without a session identifier is a password session, for which the platform does not call this controller.
+///
+/// A session identifier serves three purposes:
+/// * it marks an application session as one started by SSO, which is confirmed with the OP by [#refresh(String)];
+/// * it is the key by which an implementation keeps the SSO session;
+/// * it identifies the application sessions to end in a front-channel logout request of the OP, `/logout?sid=...`, which is not authenticated, as it is the OP that makes it.
+///
+/// Hence, a session identifier must be unique to a session and unguessable.
+/// Claim `sid` of an ID token is such an identifier.
+/// The claim is optional, and where the OP provides none, an implementation generates a random identifier when the session is established.
+/// An identifier of a person, such as claim `sub`, is unsuitable: all sessions of that person would share it, and anyone who knows it could end them.
+///
+/// A generated identifier never has to be part of a request.
+/// When a user logs out in the application, the platform identifies the application session by its authenticator, and reads the session identifier from that session.
+/// Parameter `sid` of `/logout` is used by the OP only, with identifiers that it issued.
+///
+/// Logout that is initiated by the OP requires an OP that issues `sid`.
+/// The OP makes a front-channel logout request from a page of its own, so the browser does not include the authenticator cookie, which is `SameSite=Lax`,
+/// and without `sid` nothing in the request identifies the sessions to end.
+/// The application then finds out that the user signed out at the OP when it next refreshes the SSO session, and only if the OP refuses to refresh it.
+///
+/// ### When the platform calls the controller
+///
+/// * [#refresh(String)] – whenever an application session with a session identifier is regenerated,
+///   which happens for a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`).
+/// * [#invalidate(String)] – when application sessions are removed by their session identifier ([IUserSession#clearAllWithSid(String)]):
+///   upon logout, upon a front-channel logout request, and when a refresh is unsuccessful.
+/// * [#tokens(String)] – upon logout of an application session with a session identifier, before the session is removed.
+///
+/// The other operations of [IUserSession] that remove application sessions do not call the controller: `clearSession`, `clearAll`, `clearUntrusted` and `clearExpired`.
+/// Neither does the removal of all sessions of a user upon a suspected theft of an authenticator.
+/// Any of them may leave an SSO session without an application session that refers to it.
+/// Such an SSO session cannot be used through the application, as its tokens are used only for a request that is made with an application session that refers to it.
+/// Its tokens remain stored, however, and removing the SSO sessions that no longer have application sessions is the responsibility of an implementation.
+/// An SSO session is established before its first application session, so an implementation tells a session that is being established from an abandoned one
+/// by the time it was established or last refreshed.
 ///
 @ImplementedBy(DefaultDoNothingSsoSessionControllerImpl.class)
 public interface ISsoSessionController {
 
-    /// This method should issue a request to refresh an access token, for example,
-    /// by using the refresh token and account information of an SSO session, identified by `sid`.
-    /// Its implementation should take into account app server restarts and concurrent requests,
-    /// where an established SSO session was not yet restored from its persistent state.
+    /// Confirms with the OP that the SSO session identified by `sid` is still honoured, e.g., by refreshing its tokens with the refresh token.
+    /// An implementation should take into account restarts of application servers and concurrent requests,
+    /// where an established SSO session is yet to be restored from its persistent state.
     ///
-    /// Unsuccessful results should indicate situations where OP refused to refresh a token.
-    /// Such situations should lead to app session invalidation and removal of the SSO session.
+    /// The result determines what happens to the application sessions with `sid`:
+    /// * a successful result keeps them: the application session is regenerated, and the SSO session is refreshed again when that session is next regenerated;
+    /// * an unsuccessful result ends them: the platform removes all application sessions with `sid`, and calls [#invalidate(String)].
     ///
-    /// @param sid  session identifier, which could be OP-specific, such Session ID used by Microsoft Entra ID,
-    ///             or an OIDC claim `sub` from ID tokens.
-    /// @return  result indicating success of failure.
+    /// Hence, an unsuccessful result is for a refusal by the OP (the session was revoked, the user was disabled), and for an SSO session that does not exist.
+    ///
+    /// A failure to obtain an answer (the OP is unreachable, a timeout) is for an implementation to judge.
+    /// Reported as an unsuccessful result, it ends the sessions of every user whose application session is regenerated during an outage of the OP, although their SSO sessions are still valid.
+    /// Reported as a successful result, it keeps a session without a confirmation by the OP.
+    /// So an implementation reports success only for as long as it is prepared to go without a confirmation (e.g., for a limited time since the last one),
+    /// and an unsuccessful result after that.
+    ///
+    /// Outcomes are reported by the result, not by exceptions.
+    /// An exception thrown by this method is caught by the platform together with the failures to save the regenerated application session:
+    /// the request proceeds with the previous application session, unless that has expired.
+    /// By then, the regenerated application session has been saved, and the expiry time of the previous one has been changed.
+    ///
+    /// @param sid  the session identifier of the application session that is being regenerated, as supplied when that session was created; never `null`
+    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them
     ///
     Result refresh(final String sid);
 
-    /// This method should remove an SSO session, identified by {@code sid} from memory and persistent storage.
+    /// Removes the SSO session identified by `sid`, from memory and from persistent storage.
     ///
-    /// @param sid  session identifier
+    /// The platform calls this method before it deletes the application sessions with `sid`, in the same database transaction.
+    /// An exception thrown by this method is logged, and does not prevent the application sessions from being deleted.
+    ///
+    /// The value of `sid` may come from a front-channel logout request, which is not authenticated.
+    /// So it may be any value, including one that identifies no SSO session, and the method may be called more than once for the same value.
+    ///
+    /// @param sid  a session identifier; neither `null` nor empty
     ///
     void invalidate(final String sid);
 
-    /// Retrieves an ID, refresh, and access tokens, associated with `sid`.
-    /// It is expected that empty result should only be returned were no tokens, associated with `sid`, could be found.
+    /// Returns the tokens of the SSO session identified by `sid`, or an empty result if there is no such session.
     ///
-    /// @param sid  session identifier
-    /// @return  token (optional).
+    /// The platform uses the ID token only.
+    /// Where an application is configured with a sign-out URI of the OP, the platform redirects the browser to it upon logout,
+    /// with the ID token as `id_token_hint`, by which the OP identifies the session to end (`LogoutResource`).
+    /// With an empty result, the redirect is made without the hint.
+    ///
+    /// @param sid  the session identifier of the application session that is being logged out; never `null`
+    /// @return  the tokens, if any
     ///
     default Optional<Tokens> tokens(final String sid) {
         return Optional.empty();
     }
 
-    /// Record that represents ID, refresh, and access tokens.
+    /// The tokens of an SSO session.
+    ///
+    /// The platform uses [#idToken()] only (see [ISsoSessionController#tokens(String)]).
+    /// The refresh and access tokens are there for an implementation's own use.
+    /// All three are required, so an implementation that has no value for the refresh or the access token supplies a placeholder.
     ///
     record Tokens(String idToken, String refreshToken, String accessToken) {
         public Tokens {

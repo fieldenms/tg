@@ -145,6 +145,21 @@ Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of 
 
 See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
 
+## SSO Session Contract
+
+`ISsoSessionController` integrates SSO with an OpenID Connect Provider (OP) into the life cycle of application sessions; its Javadoc states the contract.
+
+- **Session identifier** (`UserSession.sid`): unique to a session and unguessable — claim `sid`, or a random value where the OP provides none; never claim `sub`.
+  A session without it is a password session, for which the controller is not called.
+- **`refresh(sid)`** is called when an application session with `sid` is regenerated.
+  Unsuccessful means refused: all application sessions with `sid` are removed.
+  A failure to reach the OP is for the implementation to judge; report outcomes by the result, do not throw.
+- **`invalidate(sid)`** is called only when sessions are removed by `sid` (`clearAllWithSid`: logout, front-channel logout, an unsuccessful refresh).
+  Removing SSO sessions that are left without application sessions by other operations is the responsibility of the implementation.
+- **`tokens(sid)`**: only the ID token is used, as `id_token_hint` upon logout.
+
+See *SSO Session Contract* in `reference.md`.
+
 ## Topic-Specific Gotcha
 
 **Audit security tokens are runtime-generated — do not hand-write them.**

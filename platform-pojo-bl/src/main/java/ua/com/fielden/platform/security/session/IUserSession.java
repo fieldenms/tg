@@ -10,6 +10,10 @@ import java.util.Optional;
 
 /// Companion object for entity [UserSession].
 ///
+/// A session that was started by Single Sign-On (SSO) has a session identifier ([UserSession#getSid()]), and a session without one is a password session.
+/// [ISsoSessionController] documents what a session identifier must be, and when the platform calls the controller for the sessions that have one.
+/// Of the operations that remove sessions, only [#clearAllWithSid(String)] calls the controller.
+///
 public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<UserSession> {
 
     /// Constructs an updated session for `user`, but only if `authenticator` is valid for `user` and associated with one of the active user sessions.
@@ -50,7 +54,8 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     /// @param isDeviceTrusted  indicates whether the session is being established from trusted or untrusted devices.
     ///                         This provides hints to the system when establishing long- or short-lived sessions.
-    /// @param sid  a session id for SSO, if any; pass `null` if none is available or required
+    /// @param sid  the session identifier for a session that is started by SSO, which must be unique to the session and unguessable (see [ISsoSessionController]);
+    ///             `null` for a password session
     ///
     UserSession newSession(User user, boolean isDeviceTrusted, @Nullable String sid);
 
@@ -95,6 +100,8 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     void clearExpired();
     
     /// Clears all sessions that match `sid`, both persisted and cached.
+    /// The SSO session identified by `sid` is invalidated first ([ISsoSessionController#invalidate(String)]), whether or not any session matches.
+    /// Nothing is done for `sid` that is `null` or empty.
     ///
     /// Cached sessions are cleared even if clearing persisted sessions ends with an exception, which then propagates.
     /// A session is valid as long as either its persisted or cached copy exists.

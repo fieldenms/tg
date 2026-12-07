@@ -9,12 +9,17 @@ import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.session.ISsoSessionController;
 import ua.com.fielden.platform.security.user.User;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 /// An SSO session controller for testing, whose invalidation of SSO sessions can be made to fail within its session scope, while enabled by [#failInvalidationWith(Throwable)],
 /// or to make the transaction within which it runs fail after it has been committed, while enabled by [#failAfterCommitWith(RuntimeException)].
 ///
 /// Invalidation runs within a session scope, nested in the scope of the caller if it has one,
 /// as it would in an implementation that deletes SSO sessions through a companion.
-/// Otherwise, the controller does nothing, as the default implementation.
+/// Otherwise, the controller does nothing, as the default implementation, unless [#refuseRefresh(boolean)] makes it refuse to refresh SSO sessions.
+///
+/// The controller records the session identifiers that it is called with ([#refreshedSids()], [#invalidatedSids()]), until [#reset()].
 ///
 /// The controller is a singleton, so that a test configures the same instance that companions use.
 /// Without a scope, Guice would create a new instance for each injection point: the instance a test obtains from the injector would differ from the one injected into `UserSessionDao`,
@@ -27,6 +32,9 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
 
     private volatile Throwable invalidationFailure;
     private volatile RuntimeException afterCommitFailure;
+    private volatile boolean refreshRefused;
+    private final List<String> refreshedSids = new CopyOnWriteArrayList<>();
+    private final List<String> invalidatedSids = new CopyOnWriteArrayList<>();
     private Session session;
     private String transactionGuid;
 
@@ -46,14 +54,46 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
         this.afterCommitFailure = failure;
     }
 
+    /// Makes [#refresh(String)] return an unsuccessful result, as an OP that refuses to refresh a session, if `refused` is `true`, and a successful one otherwise.
+    ///
+    public void refuseRefresh(final boolean refused) {
+        this.refreshRefused = refused;
+    }
+
+    /// The session identifiers that [#refresh(String)] was called with since the last [#reset()], in the order of the calls.
+    /// As `null` cannot be an element of the returned list, a call with `null` is represented by an empty string.
+    ///
+    public List<String> refreshedSids() {
+        return List.copyOf(refreshedSids);
+    }
+
+    /// The session identifiers that [#invalidate(String)] was called with since the last [#reset()], in the order of the calls.
+    /// As `null` cannot be an element of the returned list, a call with `null` is represented by an empty string.
+    ///
+    public List<String> invalidatedSids() {
+        return List.copyOf(invalidatedSids);
+    }
+
+    /// Restores the controller to its initial state: it refreshes and invalidates successfully, and has no calls recorded.
+    ///
+    public void reset() {
+        invalidationFailure = null;
+        afterCommitFailure = null;
+        refreshRefused = false;
+        refreshedSids.clear();
+        invalidatedSids.clear();
+    }
+
     @Override
     public Result refresh(final String sid) {
-        return Result.successful(sid);
+        refreshedSids.add(sid == null ? "" : sid);
+        return refreshRefused ? Result.failure("The OP refused to refresh the session.") : Result.successful(sid);
     }
 
     @Override
     @SessionRequired
     public void invalidate(final String sid) {
+        invalidatedSids.add(sid == null ? "" : sid);
         switch (invalidationFailure) {
             case RuntimeException ex -> throw ex;
             case Error err -> throw err;

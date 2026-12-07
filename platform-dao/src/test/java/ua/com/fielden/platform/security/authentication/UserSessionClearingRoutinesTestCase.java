@@ -52,8 +52,7 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
         up.setUsername(UNIT_TEST_USER, co(User.class));
         // due to global cache nature it needs to be invalidated in order to keep tests independent
         cache.invalidateAll();
-        ssoSessionController.failInvalidationWith(null);
-        ssoSessionController.failAfterCommitWith(null);
+        ssoSessionController.reset();
     }
 
 

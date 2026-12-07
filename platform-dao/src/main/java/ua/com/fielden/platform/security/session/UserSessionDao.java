@@ -373,13 +373,13 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // The time from the retrieved session should be used.
         // In the case of RSO, expired sessions should be invalidated, and the request denied.
         // In the case of SSO (SID is present), expired sessions can still be re-validated by attempting to refresh the SSO session via the silent flow.
+        // A session without SID is a password (RSO) session, for which the SSO session controller is not called (see `ISsoSessionController`).
         final boolean sessionExpired = session.getExpiryTime().before(constants.serverNow().toDate());
         final boolean sessionRso = session.getSid() == null;
         if (sessionExpired && sessionRso) {
             logger.warn(() -> "Session for user [%s] has expired at [%s], access denied (skip regeneration == %s).".formatted(user, formatter.print(session.getExpiryTime().getTime()), skipRegeneration));
             // If the authenticator has expired, then use this opportunity to clear all expired sessions for the current user.
             clearExpired(user);
-            ssoSessionController.invalidate(session.getSid());
             return empty();
         }
 
@@ -406,11 +406,15 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             }
 
             // Refresh the SSO session for `sid`, which uses a silent flow.
-            // In the case of RSO, this would be no op.
-            final Result ssoRefreshed = ssoSessionController.refresh(session.getSid());
-            if (!ssoRefreshed.isSuccessful()) {
-                clearAllWithSid(session.getSid());
-                return empty();
+            // An unsuccessful result ends the application sessions with `sid`, and the SSO session.
+            // An exception thrown by the controller is handled below, as a failure to save the new session is:
+            // by this point the new session has been saved and the expiry time of the old one has been changed (see `ISsoSessionController.refresh`).
+            if (!sessionRso) {
+                final Result ssoRefreshed = ssoSessionController.refresh(session.getSid());
+                if (!ssoRefreshed.isSuccessful()) {
+                    clearAllWithSid(session.getSid());
+                    return empty();
+                }
             }
 
             return of(newSession);
