@@ -297,7 +297,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // The authenticator is not in cache, a full authentication and series id regeneration process is in order.
         // Verify authenticator's authenticity using its hash and the application hashing key.
         try {
-            if (!auth.hash.equals(crypto.calculateRFC2104HMAC(auth.token, hashingKey))) {
+            if (!crypto.verifyRFC2104HMAC(auth.token, hashingKey, auth.hash)) {
                 // Authenticator has been tampered with.
                 logger.warn(() -> "The provided authenticator [%s] cannot be verified. A tampered authenticator is suspected.".formatted(auth.logRef()));
                 // Remove user sessions that are identified with the provided series ID.

@@ -1,8 +1,10 @@
 package ua.com.fielden.platform.cypher;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.logging.log4j.LogManager.getLogger;
 
 import java.math.BigInteger;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.SignatureException;
@@ -123,6 +125,19 @@ public final class SessionIdentifierGenerator {
             throw new SignatureException("Failed to generate HMAC : " + e.getMessage());
         }
         return result;
+    }
+
+    /// Tells whether `hmac` is the hash code of `data`, as [#calculateRFC2104HMAC(String, String)] calculates it with `key`.
+    /// This is the way to verify a hash code that was received from outside, such as the signature of a session authenticator.
+    ///
+    /// The time that the comparison takes does not depend on the position at which `hmac` differs from the expected hash code.
+    /// A comparison that returns at the first difference, as `String.equals` does, could be used to work out the expected hash code from response times, one character at a time.
+    ///
+    /// @param hmac  the hash code to verify, which is matched exactly, including the case of its hexadecimal digits
+    ///
+    public boolean verifyRFC2104HMAC(final String data, final String key, final String hmac) throws SignatureException {
+        final String expected = calculateRFC2104HMAC(data, key);
+        return MessageDigest.isEqual(expected.getBytes(UTF_8), hmac.getBytes(UTF_8));
     }
 
     /**

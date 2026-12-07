@@ -143,6 +143,8 @@ Keep a secret that identifies an entity in an invisible `@Unique` property outsi
 **Logs** — values that are sufficient to use or to end a session (authenticators, series IDs, SSO session identifiers, tokens) are not written to logs.
 Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of the SHA-256 digest) and `Authenticator.logRef()`, which identify a value across log messages without disclosing it.
 
+**Hash codes** — verify a hash code that was received from outside (e.g., the signature of an authenticator) with `SessionIdentifierGenerator.verifyRFC2104HMAC`, whose comparison takes the same time wherever the values differ, not with `String.equals`.
+
 See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
 
 ## SSO Session Contract

@@ -263,6 +263,13 @@ None of them is written to logs.
 `UserSessionDao`, `LogoutResource` and `SseServlet` log references only.
 A reference is the same for the same value, so log messages about one session can be related, and the reference of a known value can be computed to find them.
 
+### Verification of hash codes
+
+An authenticator carries a hash code of its token (HMAC-SHA256 with the session hashing key), by which its authenticity is verified.
+A hash code that was received from outside is verified with `SessionIdentifierGenerator.verifyRFC2104HMAC(data, key, hmac)`, as `UserSessionDao.currentSession` and `SseServlet` do.
+The time that its comparison takes does not depend on the position at which the presented hash code differs from the expected one.
+A comparison that returns at the first difference (`String.equals`) could be used to work out the expected hash code from response times, one character at a time.
+
 ## SSO Session Contract
 
 `ISsoSessionController` is the contract by which an application, or a library for it, integrates Single Sign-On (SSO) with an OpenID Connect Provider (OP) into the life cycle of application sessions (`UserSession`).
