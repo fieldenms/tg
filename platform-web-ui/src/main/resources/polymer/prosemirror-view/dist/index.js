@@ -9,30 +9,30 @@ const domIndex = function (node) {
             return index;
     }
 };
-const parentNode = function (node) {
+function parentNode(node) {
     let parent = node.assignedSlot || node.parentNode;
     return parent && parent.nodeType == 11 ? parent.host : parent;
-};
+}
 let reusedRange = null;
 // Note that this will always return the same range, because DOM range
 // objects are every expensive, and keep slowing down subsequent DOM
 // updates, for some reason.
-const textRange = function (node, from, to) {
+function textRange(node, from, to) {
     let range = reusedRange || (reusedRange = document.createRange());
     range.setEnd(node, to == null ? node.nodeValue.length : to);
     range.setStart(node, from || 0);
     return range;
-};
-const clearReusedRange = function () {
+}
+function clearReusedRange() {
     reusedRange = null;
-};
+}
 // Scans forward and backward through DOM positions equivalent to the
 // given one to see if the two are in the same place (i.e. after a
 // text node vs at the end of that text node)
-const isEquivalentPosition = function (node, off, targetNode, targetOff) {
+function isEquivalentPosition(node, off, targetNode, targetOff) {
     return targetNode && (scanFor(node, off, targetNode, targetOff, -1) ||
         scanFor(node, off, targetNode, targetOff, 1));
-};
+}
 const atomElements = /^(img|br|input|textarea|hr)$/i;
 function scanFor(node, off, targetNode, targetOff, dir) {
     var _a;
@@ -41,7 +41,7 @@ function scanFor(node, off, targetNode, targetOff, dir) {
             return true;
         if (off == (dir < 0 ? 0 : nodeSize(node))) {
             let parent = node.parentNode;
-            if (!parent || !isElt(parent) || hasBlockDesc(node) || atomElements.test(node.nodeName) ||
+            if (!parent || !isElt(parent) || hasNodeDesc(node) || atomElements.test(node.nodeName) ||
                 node.contentEditable == "false")
                 return false;
             off = domIndex(node) + (dir < 0 ? 0 : 1);
@@ -54,6 +54,9 @@ function scanFor(node, off, targetNode, targetOff, dir) {
                     off += dir;
                 else
                     return false;
+            }
+            else if (hasNodeDesc(child) || atomElements.test(child.nodeName)) {
+                return false;
             }
             else {
                 node = child;
@@ -73,7 +76,7 @@ function isText(node) { return node.nodeType == 3; }
 function contains(parent, child) {
     return child ? parent.contains(isElt(child) ? child : child.parentNode) : false;
 }
-function textNodeBefore$1(node, offset) {
+function textNodeBefore(node, offset) {
     for (;;) {
         if (isText(node) && offset)
             return node;
@@ -83,7 +86,7 @@ function textNodeBefore$1(node, offset) {
             node = node.childNodes[offset - 1];
             offset = nodeSize(node);
         }
-        else if (node.parentNode && !hasBlockDesc(node)) {
+        else if (node.parentNode && !hasNodeDesc(node, true)) {
             offset = domIndex(node);
             node = node.parentNode;
         }
@@ -92,7 +95,7 @@ function textNodeBefore$1(node, offset) {
         }
     }
 }
-function textNodeAfter$1(node, offset) {
+function textNodeAfter(node, offset) {
     for (;;) {
         if (isText(node) && offset < node.nodeValue.length)
             return node;
@@ -102,7 +105,7 @@ function textNodeAfter$1(node, offset) {
             node = node.childNodes[offset];
             offset = 0;
         }
-        else if (node.parentNode && !hasBlockDesc(node)) {
+        else if (node.parentNode && !hasNodeDesc(node, true)) {
             offset = domIndex(node) + 1;
             node = node.parentNode;
         }
@@ -123,18 +126,23 @@ function isOnEdge(node, offset, parent) {
         atEnd = atEnd && index == nodeSize(node);
     }
 }
-function hasBlockDesc(dom) {
+function hasNodeDesc(dom, isBlock = false) {
     let desc;
     for (let cur = dom; cur; cur = cur.parentNode)
         if (desc = cur.pmViewDesc)
             break;
-    return desc && desc.node && desc.node.isBlock && (desc.dom == dom || desc.contentDOM == dom);
+    return desc && desc.node && (!isBlock || desc.node.isBlock) && (desc.dom == dom || desc.contentDOM == dom);
 }
 // Work around Chrome issue https://bugs.chromium.org/p/chromium/issues/detail?id=447523
 // (isCollapsed inappropriately returns true in shadow dom)
-const selectionCollapsed = function (domSel) {
+function selectionCollapsed(domSel) {
     return domSel.focusNode && isEquivalentPosition(domSel.focusNode, domSel.focusOffset, domSel.anchorNode, domSel.anchorOffset);
-};
+}
+function writeSelection(sel, range) {
+    sel.collapse(range.anchorNode, range.anchorOffset);
+    if (range.focusNode != range.anchorNode || range.focusOffset != range.anchorOffset)
+        sel.extend(range.focusNode, range.focusOffset);
+}
 function keyEvent(keyCode, key) {
     let event = document.createEvent("Event");
     event.initEvent("keydown", true, true);
@@ -170,24 +178,20 @@ function caretFromPoint(doc, x, y) {
 const nav = typeof navigator != "undefined" ? navigator : null;
 const doc = typeof document != "undefined" ? document : null;
 const agent = (nav && nav.userAgent) || "";
-const ie_edge = /Edge\/(\d+)/.exec(agent);
-const ie_upto10 = /MSIE \d/.exec(agent);
-const ie_11up = /Trident\/(?:[7-9]|\d{2,})\..*rv:(\d+)/.exec(agent);
-const ie = !!(ie_upto10 || ie_11up || ie_edge);
-const ie_version = ie_upto10 ? document.documentMode : ie_11up ? +ie_11up[1] : ie_edge ? +ie_edge[1] : 0;
-const gecko = !ie && /gecko\/(\d+)/i.test(agent);
+const gecko = /gecko\/(\d+)/i.test(agent) && !/edge?\//i.test(agent);
 gecko && +(/Firefox\/(\d+)/.exec(agent) || [0, 0])[1];
-const _chrome = !ie && /Chrome\/(\d+)/.exec(agent);
+const _chrome = /Chrome\/(\d+)/.exec(agent);
 const chrome = !!_chrome;
 const chrome_version = _chrome ? +_chrome[1] : 0;
-const safari = !ie && !!nav && /Apple Computer/.test(nav.vendor);
+const safari = !!nav && /Apple Computer/.test(nav.vendor);
+const safari_version = safari ? Number((/ Version\/(\d+(\.\d+)?)/.exec(agent) || [0, 0])[1]) : 0;
 // Is true for both iOS and iPadOS for convenience
 const ios = safari && (/Mobile\/\w+/.test(agent) || !!nav && nav.maxTouchPoints > 2);
 const mac = ios || (nav ? /Mac/.test(nav.platform) : false);
 const windows = nav ? /Win/.test(nav.platform) : false;
 const android = /Android \d/.test(agent);
 const webkit = !!doc && "webkitFontSmoothing" in doc.documentElement.style;
-const webkit_version = webkit ? +(/\bAppleWebKit\/(\d+)/.exec(navigator.userAgent) || [0, 0])[1] : 0;
+const webkit_version = webkit ? +(/\bAppleWebKit\/(\d+)/.exec(agent) || [0, 0])[1] : 0;
 
 function windowRect(doc) {
     let vp = doc.defaultView && doc.defaultView.visualViewport;
@@ -210,6 +214,30 @@ function clientRect(node) {
     // Make sure scrollbar width isn't included in the rectangle
     return { left: rect.left, right: rect.left + node.clientWidth * scaleX,
         top: rect.top, bottom: rect.top + node.clientHeight * scaleY };
+}
+function rectNextTo(node, offset, dir) {
+    for (;;) {
+        if (dir < 0 ? offset : offset < nodeSize(node)) {
+            if (isText(node))
+                return singleRect(textRange(node, offset + (dir < 0 ? -1 : 0), offset + (dir > 0 ? 1 : 0)), -dir);
+            let next = node.childNodes[dir < 0 ? offset - 1 : offset];
+            if (isText(next)) {
+                node = next;
+                offset = dir < 0 ? next.nodeValue.length : 0;
+            }
+            else if (isElt(next))
+                return singleRect(next, -dir);
+            else
+                return null;
+        }
+        else if (hasNodeDesc(node, true) || !node.parentNode) {
+            return null;
+        }
+        else {
+            offset = domIndex(node) + (dir < 0 ? 0 : 1);
+            node = node.parentNode;
+        }
+    }
 }
 function scrollRectIntoView(view, rect, startDOM) {
     // Skip empty rects with all sides at 0, for example, when the element has no CSS box (display: none)
@@ -406,43 +434,54 @@ function posFromElement(view, elt, coords) {
         let rect = node.getBoundingClientRect();
         bias = rect.left != rect.right && coords.left > (rect.left + rect.right) / 2 ? 1 : -1;
     }
-    return view.docView.posFromDOM(node, offset, bias);
+    return { pos: view.docView.posFromDOM(node, offset, bias), affinity: affinityFromCoords(node, offset, coords) };
+}
+function horizDist(x, rect) {
+    return x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+}
+function affinityFromCoords(node, offset, coords) {
+    let before = rectNextTo(node, offset, -1), after = rectNextTo(node, offset, 1);
+    if (!before)
+        return 1;
+    if (!after)
+        return -1;
+    if (before.bottom <= after.top) // Different lines
+        return coords.top > (before.bottom + after.top) / 2 ? 1 : -1;
+    // Same line
+    return horizDist(coords.left, before) < horizDist(coords.left, after) ? -1 : 1;
 }
 function posFromCaret(view, node, offset, coords) {
     // Browser (in caretPosition/RangeFromPoint) will agressively
     // normalize towards nearby inline nodes. Since we are interested in
     // positions between block nodes too, we first walk up the hierarchy
-    // of nodes to see if there are block nodes that the coordinates
-    // fall outside of. If so, we take the position before/after that
-    // block. If not, we call `posFromDOM` on the raw node/offset.
-    let outsideBlock = -1;
-    for (let cur = node, sawBlock = false;;) {
-        if (cur == view.dom)
-            break;
+    // of nodes to see if there are parent block nodes that the
+    // coordinates fall vertically outside of.
+    let outsideBlock = -1, outsideAffinity = 0;
+    for (let cur = node; cur != view.dom;) {
         let desc = view.docView.nearestDesc(cur, true), rect;
         if (!desc)
             return null;
-        if (isElt(desc.dom) && (desc.node.isBlock && desc.parent || !desc.contentDOM) &&
-            // Ignore elements with zero-size bounding rectangles
-            ((rect = desc.dom.getBoundingClientRect()).width || rect.height)) {
-            if (desc.node.isBlock && desc.parent && !/^T(R|BODY|HEAD|FOOT)$/.test(desc.dom.nodeName)) {
-                // Only apply the horizontal test to the innermost block. Vertical for any parent.
-                if (!sawBlock && rect.left > coords.left || rect.top > coords.top)
-                    outsideBlock = desc.posBefore;
-                else if (!sawBlock && rect.right < coords.left || rect.bottom < coords.top)
-                    outsideBlock = desc.posAfter;
-                sawBlock = true;
-            }
-            if (!desc.contentDOM && outsideBlock < 0 && !desc.node.isText) {
+        // Ignore elements with zero-size bounding rectangles
+        if (isElt(desc.dom) && ((rect = desc.dom.getBoundingClientRect()).width || rect.height)) {
+            if (!desc.contentDOM && !desc.node.isText &&
+                coords.left >= rect.left && coords.left <= rect.right &&
+                coords.top >= rect.top && coords.top <= rect.bottom) {
                 // If we are inside a leaf, return the side of the leaf closer to the coords
                 let before = desc.node.isBlock ? coords.top < (rect.top + rect.bottom) / 2
                     : coords.left < (rect.left + rect.right) / 2;
-                return before ? desc.posBefore : desc.posAfter;
+                return { pos: before ? desc.posBefore : desc.posAfter, affinity: before ? 1 : -1 };
+            }
+            if (desc.node.isBlock && desc.parent && !/^T(R|BODY|HEAD|FOOT)$/.test(desc.dom.nodeName) &&
+                (coords.top < rect.top || coords.top > rect.bottom)) {
+                [outsideBlock, outsideAffinity] = coords.top < rect.top ? [desc.posBefore, 1] : [desc.posAfter, -1];
             }
         }
         cur = desc.dom.parentNode;
     }
-    return outsideBlock > -1 ? outsideBlock : view.docView.posFromDOM(node, offset, -1);
+    if (outsideBlock > -1)
+        return { pos: outsideBlock, affinity: outsideAffinity };
+    return { pos: view.docView.posFromDOM(node, offset, -1),
+        affinity: affinityFromCoords(node, offset, coords) };
 }
 function elementFromPoint(element, coords, box) {
     let len = element.childNodes.length;
@@ -471,7 +510,7 @@ function posAtCoords(view, coords) {
         ({ node, offset } = caret);
     let elt = (view.root.elementFromPoint ? view.root : doc)
         .elementFromPoint(coords.left, coords.top);
-    let pos;
+    let pos, affinity = 0;
     if (!elt || !view.dom.contains(elt)) {
         let box = view.dom.getBoundingClientRect();
         if (!inRect(coords, box))
@@ -509,18 +548,22 @@ function posAtCoords(view, coords) {
         // Suspiciously specific kludge to work around caret*FromPoint
         // never returning a position at the end of the document
         if (node == view.dom && offset == node.childNodes.length - 1 && isElt(node.lastChild) &&
-            coords.top > node.lastChild.getBoundingClientRect().bottom)
+            coords.top > node.lastChild.getBoundingClientRect().bottom) {
             pos = view.state.doc.content.size;
-        // Ignore positions directly after a BR, since caret*FromPoint
-        // 'round up' positions that would be more accurately placed
-        // before the BR node.
-        else if (offset == 0 || !isElt(node) || node.childNodes[offset - 1].nodeName != "BR")
-            pos = posFromCaret(view, node, offset, coords);
+            // Ignore positions directly after a BR, since caret*FromPoint
+            // 'round up' positions that would be more accurately placed
+            // before the BR node.
+        }
+        else if (offset == 0 || !isElt(node) || node.childNodes[offset - 1].nodeName != "BR") {
+            let found = posFromCaret(view, node, offset, coords);
+            if (found)
+                ({ pos, affinity } = found);
+        }
     }
     if (pos == null)
-        pos = posFromElement(view, elt, coords);
+        ({ pos, affinity } = posFromElement(view, elt, coords));
     let desc = view.docView.nearestDesc(elt, true);
-    return { pos, inside: desc ? desc.posAtStart - desc.border : -1 };
+    return { pos, inside: desc ? desc.posAtStart - desc.border : -1, affinity };
 }
 function nonZero(rect) {
     return rect.top < rect.bottom || rect.left < rect.right;
@@ -698,20 +741,15 @@ function endOfTextblockHorizontal(view, state, dir) {
         // one character, and see if that moves the cursor out of the
         // textblock (or doesn't move it at all, when at the start/end of
         // the document).
-        let { focusNode: oldNode, focusOffset: oldOff, anchorNode, anchorOffset } = view.domSelectionRange();
+        let range = view.domSel.readRange();
         let oldBidiLevel = sel.caretBidiLevel // Only for Firefox
         ;
         sel.modify("move", dir, "character");
         let parentDOM = $head.depth ? view.docView.domAfterPos($head.before()) : view.dom;
-        let { focusNode: newNode, focusOffset: newOff } = view.domSelectionRange();
-        let result = newNode && !contains(parentDOM, newNode) || (oldNode == newNode && oldOff == newOff);
+        let { focusNode: newNode, focusOffset: newOff } = view.domSel.readRange();
+        let result = newNode && !contains(parentDOM, newNode) || (range.focusNode == newNode && range.focusOffset == newOff);
         // Restore the previous selection
-        try {
-            sel.collapse(anchorNode, anchorOffset);
-            if (oldNode && (oldNode != anchorNode || oldOff != anchorOffset) && sel.extend)
-                sel.extend(oldNode, oldOff);
-        }
-        catch (_) { }
+        writeSelection(sel, range);
         if (oldBidiLevel != null)
             sel.caretBidiLevel = oldBidiLevel;
         return result;
@@ -730,19 +768,6 @@ function endOfTextblock(view, state, dir) {
         : endOfTextblockHorizontal(view, state, dir);
 }
 
-// View descriptions are data structures that describe the DOM that is
-// used to represent the editor's content. They are used for:
-//
-// - Incremental redrawing when the document changes
-//
-// - Figuring out what part of the document a given DOM position
-//   corresponds to
-//
-// - Wiring in custom implementations of the editing interface for a
-//   given node
-//
-// They form a doubly-linked mutable tree, starting at `view.docView`.
-const NOT_DIRTY = 0, CHILD_DIRTY = 1, CONTENT_DIRTY = 2, NODE_DIRTY = 3;
 // Superclass for the various kinds of descriptions. Defines their
 // basic structure and shared methods.
 class ViewDesc {
@@ -754,7 +779,7 @@ class ViewDesc {
         this.children = children;
         this.dom = dom;
         this.contentDOM = contentDOM;
-        this.dirty = NOT_DIRTY;
+        this.damage = 0 /* Damage.None */;
         // An expando property on the DOM node provides a link back to its
         // description.
         dom.pmViewDesc = this;
@@ -1031,133 +1056,25 @@ class ViewDesc {
             throw new RangeError("No node after pos " + pos);
         return node.childNodes[offset];
     }
-    // View descs are responsible for setting any selection that falls
-    // entirely inside of them, so that custom implementations can do
-    // custom things with the selection. Note that this falls apart when
-    // a selection starts in such a node and ends in another, in which
-    // case we just use whatever domFromPos produces as a best effort.
-    setSelection(anchor, head, view, force = false) {
-        // If the selection falls entirely in a child, give it to that child
-        let from = Math.min(anchor, head), to = Math.max(anchor, head);
-        for (let i = 0, offset = 0; i < this.children.length; i++) {
-            let child = this.children[i], end = offset + child.size;
-            if (from > offset && to < end)
-                return child.setSelection(anchor - offset - child.border, head - offset - child.border, view, force);
-            offset = end;
-        }
-        let anchorDOM = this.domFromPos(anchor, anchor ? -1 : 1);
-        let headDOM = head == anchor ? anchorDOM : this.domFromPos(head, head ? -1 : 1);
-        let domSel = view.root.getSelection();
-        let selRange = view.domSelectionRange();
-        let brKludge = false;
-        // On Firefox, using Selection.collapse to put the cursor after a
-        // BR node for some reason doesn't always work (#1073). On Safari,
-        // the cursor sometimes inexplicable visually lags behind its
-        // reported position in such situations (#1092).
-        if ((gecko || safari) && anchor == head) {
-            let { node, offset } = anchorDOM;
-            if (isText(node)) {
-                brKludge = !!(offset && node.nodeValue[offset - 1] == "\n");
-                // Issue #1128
-                if (brKludge && offset == node.nodeValue.length) {
-                    for (let scan = node, after; scan; scan = scan.parentNode) {
-                        if (after = scan.nextSibling) {
-                            if (after.nodeName == "BR")
-                                anchorDOM = headDOM = { node: after.parentNode, offset: domIndex(after) + 1 };
-                            break;
-                        }
-                        let desc = scan.pmViewDesc;
-                        if (desc && desc.node && desc.node.isBlock)
-                            break;
-                    }
-                }
-            }
-            else {
-                let prev = node.childNodes[offset - 1];
-                brKludge = prev && (prev.nodeName == "BR" || prev.contentEditable == "false");
-            }
-        }
-        // Firefox can act strangely when the selection is in front of an
-        // uneditable node. See #1163 and https://bugzilla.mozilla.org/show_bug.cgi?id=1709536
-        if (gecko && selRange.focusNode && selRange.focusNode != headDOM.node && isElt(selRange.focusNode)) {
-            let after = selRange.focusNode.childNodes[selRange.focusOffset];
-            if (after && after.contentEditable == "false")
-                force = true;
-        }
-        if (!(force || brKludge && safari) &&
-            isEquivalentPosition(anchorDOM.node, anchorDOM.offset, selRange.anchorNode, selRange.anchorOffset) &&
-            isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode, selRange.focusOffset))
-            return;
-        // Selection.extend can be used to create an 'inverted' selection
-        // (one where the focus is before the anchor), but not all
-        // browsers support it yet.
-        let domSelExtended = false;
-        if ((domSel.extend || anchor == head) && !(brKludge && gecko)) {
-            domSel.collapse(anchorDOM.node, anchorDOM.offset);
-            try {
-                if (anchor != head)
-                    domSel.extend(headDOM.node, headDOM.offset);
-                domSelExtended = true;
-            }
-            catch (_) {
-                // In some cases with Chrome the selection is empty after calling
-                // collapse, even when it should be valid. This appears to be a bug, but
-                // it is difficult to isolate. If this happens fallback to the old path
-                // without using extend.
-                // Similarly, this could crash on Safari if the editor is hidden, and
-                // there was no selection.
-            }
-        }
-        if (!domSelExtended) {
-            if (anchor > head) {
-                let tmp = anchorDOM;
-                anchorDOM = headDOM;
-                headDOM = tmp;
-            }
-            let range = document.createRange();
-            range.setEnd(headDOM.node, headDOM.offset);
-            range.setStart(anchorDOM.node, anchorDOM.offset);
-            domSel.removeAllRanges();
-            domSel.addRange(range);
-        }
-    }
     ignoreMutation(mutation) {
         return !this.contentDOM && mutation.type != "selection";
     }
     get contentLost() {
         return this.contentDOM && this.contentDOM != this.dom && !this.dom.contains(this.contentDOM);
     }
-    // Remove a subtree of the element tree that has been touched
-    // by a DOM change, so that the next update will redraw it.
-    markDirty(from, to) {
-        for (let offset = 0, i = 0; i < this.children.length; i++) {
-            let child = this.children[i], end = offset + child.size;
-            if (offset == end ? from <= end && to >= offset : from < end && to > offset) {
-                let startInside = offset + child.border, endInside = end - child.border;
-                if (from >= startInside && to <= endInside) {
-                    this.dirty = from == offset || to == end ? CONTENT_DIRTY : CHILD_DIRTY;
-                    if (from == startInside && to == endInside &&
-                        (child.contentLost || child.dom.parentNode != this.contentDOM))
-                        child.dirty = NODE_DIRTY;
-                    else
-                        child.markDirty(from - startInside, to - startInside);
-                    return;
-                }
-                else {
-                    child.dirty = child.dom == child.contentDOM && child.dom.parentNode == this.contentDOM && !child.children.length
-                        ? CONTENT_DIRTY : NODE_DIRTY;
-                }
-            }
-            offset = end;
+    markDamage(damage) {
+        if (damage) {
+            this.damage |= damage;
+            this.markParentDamage();
         }
-        this.dirty = CONTENT_DIRTY;
     }
-    markParentsDirty() {
-        let level = 1;
-        for (let node = this.parent; node; node = node.parent, level++) {
-            let dirty = level == 1 ? CONTENT_DIRTY : CHILD_DIRTY;
-            if (node.dirty < dirty)
-                node.dirty = dirty;
+    markParentDamage() {
+        for (let cur = this;;) {
+            let { parent } = cur;
+            if (!parent || (parent.damage & 1 /* Damage.Child */))
+                break;
+            parent.damage |= 1 /* Damage.Child */;
+            cur = parent;
         }
     }
     get domAtom() { return false; }
@@ -1193,7 +1110,7 @@ class WidgetViewDesc extends ViewDesc {
         self = this;
     }
     matchesWidget(widget) {
-        return this.dirty == NOT_DIRTY && widget.type.eq(this.widget.type);
+        return !this.damage && widget.type.eq(this.widget.type);
     }
     parseRule() { return { ignore: true }; }
     stopEvent(event) {
@@ -1227,7 +1144,7 @@ class CompositionViewDesc extends ViewDesc {
         return { node: this.textDOM, offset: pos };
     }
     ignoreMutation(mut) {
-        return mut.type === 'characterData' && mut.target.nodeValue == mut.oldValue;
+        return mut.type === "characterData" && mut.target.nodeValue == mut.oldValue;
     }
 }
 // A mark desc represents a mark. May have multiple children,
@@ -1249,22 +1166,15 @@ class MarkViewDesc extends ViewDesc {
         return new MarkViewDesc(parent, mark, spec.dom, spec.contentDOM || spec.dom, spec);
     }
     parseRule() {
-        if ((this.dirty & NODE_DIRTY) || this.mark.type.spec.reparseInView)
+        if ((this.damage & 4 /* Damage.Structure */) || this.mark.type.spec.reparseInView)
             return null;
         return { mark: this.mark.type.name, attrs: this.mark.attrs, contentElement: this.contentDOM };
     }
-    matchesMark(mark) { return this.dirty != NODE_DIRTY && this.mark.eq(mark); }
-    markDirty(from, to) {
-        super.markDirty(from, to);
-        // Move dirty info to nearest node view
-        if (this.dirty != NOT_DIRTY) {
-            let parent = this.parent;
-            while (!parent.node)
-                parent = parent.parent;
-            if (parent.dirty < this.dirty)
-                parent.dirty = this.dirty;
-            this.dirty = NOT_DIRTY;
-        }
+    matchesMark(mark) { return !(this.damage & 4 /* Damage.Structure */) && this.mark.eq(mark); }
+    markDamage(damage) {
+        var _a;
+        this.damage |= damage;
+        (_a = this.parent) === null || _a === void 0 ? void 0 : _a.markDamage(2 /* Damage.ChildList */);
     }
     slice(from, to, view) {
         let copy = MarkViewDesc.create(this.parent, this.mark, true, view);
@@ -1383,7 +1293,7 @@ class NodeViewDesc extends ViewDesc {
         return rule;
     }
     matchesNode(node, outerDeco, innerDeco) {
-        return this.dirty == NOT_DIRTY && node.eq(this.node) &&
+        return !this.damage && node.eq(this.node) &&
             sameOuterDeco(outerDeco, this.outerDeco) && innerDeco.eq(this.innerDeco);
     }
     get size() { return this.node.nodeSize; }
@@ -1418,7 +1328,7 @@ class NodeViewDesc extends ViewDesc {
             else if (compositionInChild && view.state.selection.from > off &&
                 view.state.selection.to < off + child.nodeSize &&
                 (compIndex = updater.findIndexWithChild(composition.node)) > -1 &&
-                updater.updateNodeAt(child, outerDeco, innerDeco, compIndex, view)) ;
+                updater.updateNodeAt(child, outerDeco, innerDeco, compIndex, view, off)) ;
             else if (updater.updateNextNode(child, outerDeco, innerDeco, view, i, off)) ;
             else {
                 // Add it as a new view
@@ -1434,7 +1344,7 @@ class NodeViewDesc extends ViewDesc {
             updater.addTextblockHacks();
         updater.destroyRest();
         // Sync the DOM if anything changed
-        if (updater.changed || this.dirty == CONTENT_DIRTY) {
+        if (updater.changed || (this.damage & 2 /* Damage.ChildList */)) {
             // May have to protect focused DOM from being changed if a composition is active
             if (localComposition)
                 this.protectLocalComposition(view, localComposition);
@@ -1486,21 +1396,21 @@ class NodeViewDesc extends ViewDesc {
         this.children = replaceNodes(this.children, pos, pos + text.length, view, desc);
     }
     // If this desc must be updated to match the given node decoration,
-    // do so and return true.
-    update(node, outerDeco, innerDeco, view) {
-        if (this.dirty == NODE_DIRTY ||
-            !node.sameMarkup(this.node))
+    // do so and return true. pos is the position before the node, or -1
+    // for the document.
+    update(node, outerDeco, innerDeco, view, pos) {
+        if ((this.damage & 4 /* Damage.Structure */) || !node.sameMarkup(this.node))
             return false;
-        this.updateInner(node, outerDeco, innerDeco, view);
+        this.updateInner(node, outerDeco, innerDeco, view, pos);
         return true;
     }
-    updateInner(node, outerDeco, innerDeco, view) {
+    updateInner(node, outerDeco, innerDeco, view, pos) {
         this.updateOuterDeco(outerDeco);
         this.node = node;
         this.innerDeco = innerDeco;
         if (this.contentDOM)
-            this.updateChildren(view, this.posAtStart);
-        this.dirty = NOT_DIRTY;
+            this.updateChildren(view, pos + 1);
+        this.damage = 0 /* Damage.None */;
     }
     updateOuterDeco(outerDeco) {
         if (sameOuterDeco(outerDeco, this.outerDeco))
@@ -1534,8 +1444,11 @@ class NodeViewDesc extends ViewDesc {
 }
 // Create a view desc for the top-level document node, to be exported
 // and used by the view class.
-function docViewDesc(doc, outerDeco, innerDeco, dom, view) {
-    applyOuterDeco(dom, outerDeco, doc);
+function docViewDesc(doc, outerDeco, innerDeco, dom, view, prevOuterDeco) {
+    if (!prevOuterDeco)
+        applyOuterDeco(dom, outerDeco, doc);
+    else
+        patchOuterDeco(dom, dom, computeOuterDeco(prevOuterDeco, doc, false), computeOuterDeco(outerDeco, doc, false));
     let docView = new NodeViewDesc(undefined, doc, outerDeco, innerDeco, dom, dom, dom);
     if (docView.contentDOM)
         docView.updateChildren(view, 0);
@@ -1552,17 +1465,17 @@ class TextViewDesc extends NodeViewDesc {
         return { skip: (skip || true) };
     }
     update(node, outerDeco, innerDeco, view) {
-        if (this.dirty == NODE_DIRTY || (this.dirty != NOT_DIRTY && !this.inParent()) ||
+        if ((this.damage & 4 /* Damage.Structure */) || (this.damage && !this.inParent()) ||
             !node.sameMarkup(this.node))
             return false;
         this.updateOuterDeco(outerDeco);
-        if ((this.dirty != NOT_DIRTY || node.text != this.node.text) && node.text != this.nodeDOM.nodeValue) {
+        if (((this.damage & 8 /* Damage.Text */) || node.text != this.node.text) && node.text != this.nodeDOM.nodeValue) {
             this.nodeDOM.nodeValue = node.text;
             if (view.trackWrites == this.nodeDOM)
                 view.trackWrites = null;
         }
         this.node = node;
-        this.dirty = NOT_DIRTY;
+        this.damage = 0 /* Damage.None */;
         return true;
     }
     inParent() {
@@ -1581,16 +1494,11 @@ class TextViewDesc extends NodeViewDesc {
         return super.localPosFromDOM(dom, offset, bias);
     }
     ignoreMutation(mutation) {
-        return mutation.type != "characterData" && mutation.type != "selection";
+        return false;
     }
     slice(from, to, _view) {
         let node = this.node.cut(from, to), dom = document.createTextNode(node.text);
         return new TextViewDesc(this.parent, node, this.outerDeco, this.innerDeco, dom, dom);
-    }
-    markDirty(from, to) {
-        super.markDirty(from, to);
-        if (this.dom != this.nodeDOM && (from == 0 || to == this.nodeDOM.nodeValue.length))
-            this.dirty = NODE_DIRTY;
     }
     get domAtom() { return false; }
     isText(text) { return this.node.text == text; }
@@ -1599,7 +1507,7 @@ class TextViewDesc extends NodeViewDesc {
 // around contentEditable terribleness.
 class BufferHackViewDesc extends ViewDesc {
     parseRule() { return { ignore: true }; }
-    matchesHack(nodeName) { return this.dirty == NOT_DIRTY && this.dom.nodeName == nodeName; }
+    matchesHack(nodeName) { return !this.damage && this.dom.nodeName == nodeName; }
     get domAtom() { return true; }
     get ignoreForCoords() { return this.dom.nodeName == "IMG"; }
 }
@@ -1614,20 +1522,20 @@ class CustomNodeViewDesc extends NodeViewDesc {
     // A custom `update` method gets to decide whether the update goes
     // through. If it does, and there's a `contentDOM` node, our logic
     // updates the children.
-    update(node, outerDeco, innerDeco, view) {
-        if (this.dirty == NODE_DIRTY)
+    update(node, outerDeco, innerDeco, view, pos) {
+        if (this.damage & 4 /* Damage.Structure */)
             return false;
         if (this.spec.update && (this.node.type == node.type || this.spec.multiType)) {
             let result = this.spec.update(node, outerDeco, innerDeco);
             if (result)
-                this.updateInner(node, outerDeco, innerDeco, view);
+                this.updateInner(node, outerDeco, innerDeco, view, pos);
             return result;
         }
         else if (!this.contentDOM && !node.isLeaf) {
             return false;
         }
         else {
-            return super.update(node, outerDeco, innerDeco, view);
+            return super.update(node, outerDeco, innerDeco, view, pos);
         }
     }
     selectNode() {
@@ -1635,10 +1543,6 @@ class CustomNodeViewDesc extends NodeViewDesc {
     }
     deselectNode() {
         this.spec.deselectNode ? this.spec.deselectNode() : super.deselectNode();
-    }
-    setSelection(anchor, head, view, force) {
-        this.spec.setSelection ? this.spec.setSelection(anchor, head, view.root)
-            : super.setSelection(anchor, head, view, force);
     }
     destroy() {
         if (this.spec.destroy)
@@ -1828,7 +1732,7 @@ class ViewTreeUpdater {
             keep++;
         while (keep < depth) {
             this.destroyRest();
-            this.top.dirty = NOT_DIRTY;
+            this.top.damage = 0 /* Damage.None */;
             this.index = this.stack.pop();
             this.top = this.stack.pop();
             depth--;
@@ -1850,7 +1754,7 @@ class ViewTreeUpdater {
             // re-creating its DOM.
             if (found < 0 && this.index < this.top.children.length) {
                 let cur = this.top.children[this.index];
-                if (cur instanceof MarkViewDesc && cur.dirty != NODE_DIRTY &&
+                if (cur instanceof MarkViewDesc && !(cur.damage & 4 /* Damage.Structure */) &&
                     cur.mark.type == marks[depth].type && cur.spec.update &&
                     !this.isLocked(cur.dom) && cur.spec.update(marks[depth])) {
                     cur.mark = marks[depth];
@@ -1899,11 +1803,11 @@ class ViewTreeUpdater {
         this.index++;
         return true;
     }
-    updateNodeAt(node, outerDeco, innerDeco, index, view) {
+    updateNodeAt(node, outerDeco, innerDeco, index, view, pos) {
         let child = this.top.children[index];
-        if (child.dirty == NODE_DIRTY && child.dom == child.contentDOM)
-            child.dirty = CONTENT_DIRTY;
-        if (!child.update(node, outerDeco, innerDeco, view))
+        if ((child.damage & 4 /* Damage.Structure */) && child.dom == child.contentDOM)
+            child.damage = 2 /* Damage.ChildList */;
+        if (!child.update(node, outerDeco, innerDeco, view, pos))
             return false;
         this.destroyBetween(this.index, index);
         this.index++;
@@ -1941,8 +1845,8 @@ class ViewTreeUpdater {
                 // and whose decorations match the new ones.
                 let locked = this.isLocked(nextDOM) &&
                     !(node.isText && next.node && next.node.isText && next.nodeDOM.nodeValue == node.text &&
-                        next.dirty != NODE_DIRTY && sameOuterDeco(outerDeco, next.outerDeco));
-                if (!locked && next.update(node, outerDeco, innerDeco, view)) {
+                        !(next.damage & 4 /* Damage.Structure */) && sameOuterDeco(outerDeco, next.outerDeco));
+                if (!locked && next.update(node, outerDeco, innerDeco, view, pos)) {
                     this.destroyBetween(this.index, i);
                     if (next.dom != nextDOM)
                         this.changed = true;
@@ -1953,9 +1857,9 @@ class ViewTreeUpdater {
                     this.destroyBetween(this.index, i);
                     this.top.children[this.index] = updated;
                     if (updated.contentDOM) {
-                        updated.dirty = CONTENT_DIRTY;
+                        updated.damage |= 2 /* Damage.ChildList */;
                         updated.updateChildren(view, pos + 1);
-                        updated.dirty = NOT_DIRTY;
+                        updated.damage = 0 /* Damage.None */;
                     }
                     this.changed = true;
                     this.index++;
@@ -1969,7 +1873,7 @@ class ViewTreeUpdater {
     // When a node with content is replaced by a different node with
     // identical content, move over its children.
     recreateWrapper(next, node, outerDeco, innerDeco, view, pos) {
-        if (next.dirty || node.isAtom || !next.children.length ||
+        if ((next.damage & (2 /* Damage.ChildList */ | 1 /* Damage.Child */)) || node.isAtom || !next.children.length ||
             !next.node.content.eq(node.content) ||
             !sameOuterDeco(outerDeco, next.outerDeco) || !innerDeco.eq(next.innerDeco))
             return null;
@@ -2049,7 +1953,7 @@ class ViewTreeUpdater {
 // directly matching ones, in order to avoid overeagerly reusing those
 // for other nodes.
 function preMatch(frag, parentDesc) {
-    let curDesc = parentDesc, descI = curDesc.children.length;
+    let curDesc = parentDesc, descI = curDesc.children.length, stack = [];
     let fI = frag.childCount, matched = new Map, matches = [];
     outer: while (fI > 0) {
         let desc;
@@ -2057,6 +1961,7 @@ function preMatch(frag, parentDesc) {
             if (descI) {
                 let next = curDesc.children[descI - 1];
                 if (next instanceof MarkViewDesc) {
+                    stack.push(descI - 1);
                     curDesc = next;
                     descI = next.children.length;
                 }
@@ -2070,7 +1975,7 @@ function preMatch(frag, parentDesc) {
                 break outer;
             }
             else {
-                descI = curDesc.parent.children.indexOf(curDesc);
+                descI = stack.pop();
                 curDesc = curDesc.parent;
             }
         }
@@ -2231,237 +2136,6 @@ function replaceNodes(nodes, from, to, view, replacement) {
     return result;
 }
 
-function selectionFromDOM(view, origin = null) {
-    let domSel = view.domSelectionRange(), doc = view.state.doc;
-    if (!domSel.focusNode)
-        return null;
-    let nearestDesc = view.docView.nearestDesc(domSel.focusNode), inWidget = nearestDesc && nearestDesc.size == 0;
-    let head = view.docView.posFromDOM(domSel.focusNode, domSel.focusOffset, 1);
-    if (head < 0)
-        return null;
-    let $head = doc.resolve(head), anchor, selection;
-    if (selectionCollapsed(domSel)) {
-        anchor = head;
-        while (nearestDesc && !nearestDesc.node)
-            nearestDesc = nearestDesc.parent;
-        if (nearestDesc && nearestDesc.node.isAtom && NodeSelection.isSelectable(nearestDesc.node) &&
-            nearestDesc.parent &&
-            !(nearestDesc.node.isInline && isOnEdge(domSel.focusNode, domSel.focusOffset, nearestDesc.dom))) {
-            let pos = nearestDesc.posBefore;
-            selection = new NodeSelection(head == pos ? $head : doc.resolve(pos));
-        }
-        else if (gecko && origin == "key" && head > view.state.selection.to &&
-            isElt(domSel.focusNode) && domSel.focusOffset == domSel.focusNode.childNodes.length &&
-            nearestDesc && nearestDesc.posAtStart > view.state.selection.to) {
-            // Firefox will jump across scrollable wrapper nodes on keyboard
-            // cursor motion (#1594). This tries to detect this situation
-            // and work around it.
-            for (let scan = domSel.focusNode;; scan = scan.parentNode) {
-                if (getComputedStyle(scan).overflow != "visible") {
-                    selection = Selection.findFrom(doc.resolve(nearestDesc.posAtStart), 1);
-                    break;
-                }
-                if (scan == nearestDesc.dom || scan.nextSibling || !scan.parentNode || !isElt(scan.parentNode))
-                    break;
-            }
-        }
-    }
-    else {
-        if (domSel instanceof view.dom.ownerDocument.defaultView.Selection && domSel.rangeCount > 1) {
-            let min = head, max = head;
-            for (let i = 0; i < domSel.rangeCount; i++) {
-                let range = domSel.getRangeAt(i);
-                min = Math.min(min, view.docView.posFromDOM(range.startContainer, range.startOffset, 1));
-                max = Math.max(max, view.docView.posFromDOM(range.endContainer, range.endOffset, -1));
-            }
-            if (min < 0)
-                return null;
-            [anchor, head] = max == view.state.selection.anchor ? [max, min] : [min, max];
-            $head = doc.resolve(head);
-        }
-        else {
-            anchor = view.docView.posFromDOM(domSel.anchorNode, domSel.anchorOffset, 1);
-        }
-        if (anchor < 0)
-            return null;
-    }
-    let $anchor = doc.resolve(anchor);
-    if (!selection) {
-        let bias = origin == "pointer" || (view.state.selection.head < $head.pos && !inWidget) ? 1 : -1;
-        selection = selectionBetween(view, $anchor, $head, bias);
-    }
-    return selection;
-}
-function editorOwnsSelection(view) {
-    return view.editable ? view.hasFocus() :
-        hasSelection(view) && document.activeElement && document.activeElement.contains(view.dom);
-}
-function selectionToDOM(view, force = false) {
-    let sel = view.state.selection;
-    syncNodeSelection(view, sel);
-    if (!editorOwnsSelection(view))
-        return;
-    // Need to delay selection normalization during a native selection
-    // drag on Chrome, or it will cause further dragging to glitch.
-    let mouseDown = view.input.mouseDown;
-    if (!force && chrome && mouseDown) {
-        let domSel = view.domSelectionRange(), curSel = view.domObserver.currentSelection;
-        if (domSel.anchorNode && curSel.anchorNode &&
-            isEquivalentPosition(domSel.anchorNode, domSel.anchorOffset, curSel.anchorNode, curSel.anchorOffset) &&
-            mouseDown.delaySelUpdate()) {
-            view.domObserver.setCurSelection();
-            return;
-        }
-    }
-    view.domObserver.disconnectSelection();
-    if (view.cursorWrapper) {
-        selectCursorWrapper(view);
-    }
-    else {
-        let { anchor, head } = sel, resetEditableFrom, resetEditableTo;
-        if (brokenSelectBetweenUneditable && !(sel instanceof TextSelection)) {
-            if (!sel.$from.parent.inlineContent)
-                resetEditableFrom = temporarilyEditableNear(view, sel.from);
-            if (!sel.empty && !sel.$from.parent.inlineContent)
-                resetEditableTo = temporarilyEditableNear(view, sel.to);
-        }
-        view.docView.setSelection(anchor, head, view, force);
-        if (brokenSelectBetweenUneditable) {
-            if (resetEditableFrom)
-                resetEditable(resetEditableFrom);
-            if (resetEditableTo)
-                resetEditable(resetEditableTo);
-        }
-        if (sel.visible) {
-            view.dom.classList.remove("ProseMirror-hideselection");
-        }
-        else {
-            view.dom.classList.add("ProseMirror-hideselection");
-            if ("onselectionchange" in document)
-                removeClassOnSelectionChange(view);
-        }
-    }
-    view.domObserver.setCurSelection();
-    view.domObserver.connectSelection();
-}
-// Kludge to work around Webkit not allowing a selection to start/end
-// between non-editable block nodes. We briefly make something
-// editable, set the selection, then set it uneditable again.
-const brokenSelectBetweenUneditable = safari || chrome && chrome_version < 63;
-function temporarilyEditableNear(view, pos) {
-    let { node, offset } = view.docView.domFromPos(pos, 0);
-    let after = offset < node.childNodes.length ? node.childNodes[offset] : null;
-    let before = offset ? node.childNodes[offset - 1] : null;
-    if (safari && after && after.contentEditable == "false")
-        return setEditable(after);
-    if ((!after || after.contentEditable == "false") &&
-        (!before || before.contentEditable == "false")) {
-        if (after)
-            return setEditable(after);
-        else if (before)
-            return setEditable(before);
-    }
-}
-function setEditable(element) {
-    element.contentEditable = "true";
-    if (safari && element.draggable) {
-        element.draggable = false;
-        element.wasDraggable = true;
-    }
-    return element;
-}
-function resetEditable(element) {
-    element.contentEditable = "false";
-    if (element.wasDraggable) {
-        element.draggable = true;
-        element.wasDraggable = null;
-    }
-}
-function removeClassOnSelectionChange(view) {
-    let doc = view.dom.ownerDocument;
-    doc.removeEventListener("selectionchange", view.input.hideSelectionGuard);
-    let domSel = view.domSelectionRange();
-    let node = domSel.anchorNode, offset = domSel.anchorOffset;
-    doc.addEventListener("selectionchange", view.input.hideSelectionGuard = () => {
-        if (domSel.anchorNode != node || domSel.anchorOffset != offset) {
-            doc.removeEventListener("selectionchange", view.input.hideSelectionGuard);
-            setTimeout(() => {
-                if (!editorOwnsSelection(view) || view.state.selection.visible)
-                    view.dom.classList.remove("ProseMirror-hideselection");
-            }, 20);
-        }
-    });
-}
-function selectCursorWrapper(view) {
-    let domSel = view.domSelection();
-    if (!domSel)
-        return;
-    let node = view.cursorWrapper.dom, img = node.nodeName == "IMG";
-    if (img)
-        domSel.collapse(node.parentNode, domIndex(node) + 1);
-    else
-        domSel.collapse(node, 0);
-    // Kludge to kill 'control selection' in IE11 when selecting an
-    // invisible cursor wrapper, since that would result in those weird
-    // resize handles and a selection that considers the absolutely
-    // positioned wrapper, rather than the root editable node, the
-    // focused element.
-    if (!img && !view.state.selection.visible && ie && ie_version <= 11) {
-        node.disabled = true;
-        node.disabled = false;
-    }
-}
-function syncNodeSelection(view, sel) {
-    if (sel instanceof NodeSelection) {
-        let desc = view.docView.descAt(sel.from);
-        if (desc != view.lastSelectedViewDesc) {
-            clearNodeSelection(view);
-            if (desc)
-                desc.selectNode();
-            view.lastSelectedViewDesc = desc;
-        }
-    }
-    else {
-        clearNodeSelection(view);
-    }
-}
-// Clear all DOM statefulness of the last node selection.
-function clearNodeSelection(view) {
-    if (view.lastSelectedViewDesc) {
-        if (view.lastSelectedViewDesc.parent)
-            view.lastSelectedViewDesc.deselectNode();
-        view.lastSelectedViewDesc = undefined;
-    }
-}
-function selectionBetween(view, $anchor, $head, bias) {
-    return view.someProp("createSelectionBetween", f => f(view, $anchor, $head))
-        || TextSelection.between($anchor, $head, bias);
-}
-function hasFocusAndSelection(view) {
-    if (view.editable && !view.hasFocus())
-        return false;
-    return hasSelection(view);
-}
-function hasSelection(view) {
-    let sel = view.domSelectionRange();
-    if (!sel.anchorNode)
-        return false;
-    try {
-        // Firefox will raise 'permission denied' errors when accessing
-        // properties of `sel.anchorNode` when it's in a generated CSS
-        // element.
-        return contains(view.dom, sel.anchorNode) && (view.editable || contains(view.dom, sel.focusNode));
-    }
-    catch (_) {
-        return false;
-    }
-}
-function anchorInRightPlace(view) {
-    let anchorDOM = view.docView.domFromPos(view.state.selection.anchor, 0);
-    let domSel = view.domSelectionRange();
-    return isEquivalentPosition(anchorDOM.node, anchorDOM.offset, domSel.anchorNode, domSel.anchorOffset);
-}
-
 function moveSelectionBlock(state, dir) {
     let { $anchor, $head } = state.selection;
     let $side = dir > 0 ? $anchor.max($head) : $anchor.min($head);
@@ -2532,7 +2206,7 @@ function skipIgnoredNodes(view, dir) {
 // Make sure the cursor isn't directly after one or more ignored
 // nodes, which will confuse the browser's cursor motion logic.
 function skipIgnoredNodesBefore(view) {
-    let sel = view.domSelectionRange();
+    let sel = view.domSel.readRange();
     let node = sel.focusNode, offset = sel.focusOffset;
     if (!node)
         return;
@@ -2589,7 +2263,7 @@ function skipIgnoredNodesBefore(view) {
 // Make sure the cursor isn't directly before one or more ignored
 // nodes.
 function skipIgnoredNodesAfter(view) {
-    let sel = view.domSelectionRange();
+    let sel = view.domSel.readRange();
     let node = sel.focusNode, offset = sel.focusOffset;
     if (!node)
         return;
@@ -2635,38 +2309,12 @@ function skipIgnoredNodesAfter(view) {
         setSelFocus(view, moveNode, moveOffset);
 }
 function isBlockNode(dom) {
-    let desc = dom.pmViewDesc;
-    return desc && desc.node && desc.node.isBlock;
-}
-function textNodeAfter(node, offset) {
-    while (node && offset == node.childNodes.length && !hasBlockDesc(node)) {
-        offset = domIndex(node) + 1;
-        node = node.parentNode;
+    for (let scan = dom; scan; scan = scan.parentNode) {
+        let desc = scan.pmViewDesc;
+        if (desc)
+            return desc.node ? desc.node.isBlock : false;
     }
-    while (node && offset < node.childNodes.length) {
-        let next = node.childNodes[offset];
-        if (isText(next))
-            return next;
-        if (isElt(next) && next.contentEditable == "false")
-            break;
-        node = next;
-        offset = 0;
-    }
-}
-function textNodeBefore(node, offset) {
-    while (node && !offset && !hasBlockDesc(node)) {
-        offset = domIndex(node);
-        node = node.parentNode;
-    }
-    while (node && offset) {
-        let next = node.childNodes[offset - 1];
-        if (isText(next))
-            return next;
-        if (isElt(next) && next.contentEditable == "false")
-            break;
-        node = next;
-        offset = node.childNodes.length;
-    }
+    return false;
 }
 function setSelFocus(view, node, offset) {
     if (!isText(node)) {
@@ -2680,7 +2328,7 @@ function setSelFocus(view, node, offset) {
             offset = before.nodeValue.length;
         }
     }
-    let sel = view.domSelection(), range = view.domSelectionRange();
+    let sel = view.domSelection(), range = view.domSel.readRange();
     if (!sel)
         return;
     if (selectionCollapsed(range)) {
@@ -2690,12 +2338,12 @@ function setSelFocus(view, node, offset) {
         sel.collapse(range.anchorNode, range.anchorOffset);
         sel.extend(node, offset);
     }
-    view.domObserver.setCurSelection();
+    view.domSel.ignore();
     let { state } = view;
     // If no state update ends up happening, reset the selection.
     setTimeout(() => {
         if (view.state == state)
-            selectionToDOM(view);
+            view.domSel.sync();
     }, 50);
 }
 function findDirection(view, pos) {
@@ -2769,9 +2417,7 @@ function stopNativeHorizontalDelete(view, dir) {
     return false;
 }
 function switchEditable(view, node, state) {
-    view.domObserver.stop();
-    node.contentEditable = state;
-    view.domObserver.start();
+    view.domObserver.stopped(() => node.contentEditable = state);
 }
 // Issue #867 / #1090 / https://bugs.chromium.org/p/chromium/issues/detail?id=903821
 // In which Safari (and at some point in the past, Chrome) does really
@@ -2781,7 +2427,7 @@ function switchEditable(view, node, state) {
 function safariDownArrowBug(view) {
     if (!safari || view.state.selection.$head.parentOffset > 0)
         return false;
-    let { focusNode, focusOffset } = view.domSelectionRange();
+    let { focusNode, focusOffset } = view.domSel.readRange();
     if (focusNode && isElt(focusNode) && focusOffset == 0 &&
         focusNode.firstChild && isElt(focusNode.firstChild) && focusNode.firstChild.contentEditable == "false") {
         let child = focusNode.firstChild;
@@ -2941,7 +2587,7 @@ function parseFromClipboard(view, text, html, plainText, $context) {
             slice = closeSlice(slice, openStart, openEnd);
         }
     }
-    view.someProp("transformPasted", f => { slice = f(slice, view, asText); });
+    view.someProp("transformPasted", f => { slice = f(slice, view, plainText); });
     return slice;
 }
 const inlineParents = /^(a|abbr|acronym|b|cite|code|del|em|i|ins|kbd|label|output|q|ruby|s|samp|span|strong|sub|sup|time|u|tt|var)$/i;
@@ -3112,7 +2758,7 @@ function addContext(slice, context) {
     let { content, openStart, openEnd } = slice;
     for (let i = array.length - 2; i >= 0; i -= 2) {
         let type = schema.nodes[array[i]];
-        if (!type || type.hasRequiredAttrs())
+        if (!type || type.hasRequiredAttrs() || !type.createAndFill(null, content))
             break;
         try {
             content = Fragment.from(type.create(array[i + 1], content));
@@ -3126,17 +2772,469 @@ function addContext(slice, context) {
     return new Slice(content, openStart, openEnd);
 }
 
+class StoredDOMSel {
+    constructor(anchorNode, anchorOffset, focusNode, focusOffset) {
+        this.anchorNode = anchorNode;
+        this.anchorOffset = anchorOffset;
+        this.focusNode = focusNode;
+        this.focusOffset = focusOffset;
+    }
+    static from(range) {
+        if (range instanceof StoredDOMSel)
+            return range;
+        return new StoredDOMSel(range.anchorNode, range.anchorOffset, range.focusNode, range.focusOffset);
+    }
+    eq(sel) {
+        return sel.anchorNode == this.anchorNode && sel.anchorOffset == this.anchorOffset &&
+            sel.focusNode == this.focusNode && sel.focusOffset == this.focusOffset;
+    }
+}
+StoredDOMSel.null = new StoredDOMSel(null, 0, null, 0);
+// Tracks the relation between the DOM selection and the editor state
+// selection. Caches the current selection range for cheap access.
+//
+// Will read the DOM selection state on selectionchange events and
+// when explicitly synced. Not guaranteed to hold the _current_ DOM
+// selection unless you are on a code path where you know it was
+// synced. So for one-off event handlers, it's safer to use
+// `domSel.readRange()` (fetches the range from the DOM), whereas in
+// things like the DOM flush logic, `domSel.range` is safe and cheap
+// to use.
+class DOMSelState {
+    constructor(view) {
+        this.view = view;
+        // The last read selection range. Updated by `read`, `sync`,
+        // `ignore`, and `clear`. Only means anything when `active` is true.
+        this.range = StoredDOMSel.null;
+        // Indicates whether the editor has focus and selection
+        this.active = false;
+        // True when we are active and the current range has been synced
+        // with the state selection
+        this.synced = false;
+        this.suppress = false;
+        this.currentDocument = null;
+        this.onSelectionChange = this.onSelectionChange.bind(this);
+    }
+    ensureListener() {
+        let doc = this.view.dom.ownerDocument;
+        if (doc != this.currentDocument) {
+            if (this.currentDocument)
+                this.currentDocument.removeEventListener("selectionchange", this.onSelectionChange);
+            this.currentDocument = doc;
+            doc.addEventListener("selectionchange", this.onSelectionChange);
+        }
+    }
+    destroy() {
+        if (this.currentDocument) {
+            this.currentDocument.removeEventListener("selectionchange", this.onSelectionChange);
+            this.currentDocument = null;
+        }
+        this.active = false;
+        this.range = StoredDOMSel.null;
+    }
+    suppressChanges() {
+        this.suppress = true;
+        setTimeout(() => this.suppress = false, 50);
+    }
+    onSelectionChange() {
+        if (this.suppress && this.view.hasFocus())
+            return this.sync();
+        if (this.read())
+            this.view.domObserver.flush(false);
+    }
+    // Reads the active range from the DOM, if any.
+    readRange() {
+        let { view } = this;
+        let sel = view.dom.isConnected !== false && view.domSelection();
+        if (!sel)
+            return StoredDOMSel.null;
+        if (safari && view.root.nodeType === 11 && deepActiveElement(view.dom.ownerDocument) == view.dom)
+            return StoredDOMSel.from(safariShadowSelectionRange(view, sel) || sel);
+        return StoredDOMSel.from(sel);
+    }
+    read() {
+        this.ensureListener();
+        let sel = hasFocusAndSelection(this.view);
+        if (!sel) {
+            this.active = false;
+            this.range = StoredDOMSel.null;
+            return false;
+        }
+        if (this.range.eq(sel) && this.active && this.synced)
+            return false;
+        this.active = true;
+        this.range = sel;
+        this.synced = false;
+        return true;
+    }
+    // Sync the DOM selection to the state selection
+    sync(force = false) {
+        let { view } = this;
+        if (!view.docView)
+            return;
+        this.ensureListener();
+        view.domObserver.stopped(() => {
+            syncNodeSelection(view, view.state.selection);
+            let sel = view.state.selection;
+            if (view.input.mouseSelecting || editorOwnsSelection(view)) {
+                let { desc, start } = innerViewDesc(view.docView, sel.from, sel.to, 0);
+                if (view.cursorWrapper) {
+                    selectCursorWrapper(view);
+                }
+                else if (desc instanceof CustomNodeViewDesc && desc.spec.setSelection) {
+                    desc.spec.setSelection(sel.anchor - start, sel.head - start, view.root);
+                }
+                else {
+                    selectionToDOM(view, force, desc, start);
+                }
+                this.synced = this.active = true;
+            }
+            if (sel.visible == view.dom.classList.contains("ProseMirror-hideselection")) {
+                if (sel.visible) {
+                    view.dom.classList.remove("ProseMirror-hideselection");
+                }
+                else {
+                    view.dom.classList.add("ProseMirror-hideselection");
+                    removeClassOnSelectionChange(view);
+                }
+            }
+            this.range = this.readRange();
+        });
+    }
+    ignore(sel = this.readRange()) {
+        this.range = StoredDOMSel.from(sel);
+        this.synced = true;
+    }
+    // Called when the editor is blurred
+    deactivate() {
+        this.range = StoredDOMSel.null;
+        this.active = this.synced = false;
+    }
+}
+// Used to work around the fact that is is rather hard to get the
+// selection in a shadow root in Safari.
+function safariShadowSelectionRange(view, selection) {
+    if (selection.getComposedRanges) {
+        let range = selection.getComposedRanges(safari_version < 19 ? view.root : { shadowRoots: [view.root] })[0];
+        if (range)
+            return rangeToSelectionRange(view, range);
+    }
+    let found;
+    function read(event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        found = event.getTargetRanges()[0];
+    }
+    // Because Safari (at least in 2018-2022) doesn't provide regular
+    // access to the selection inside a shadowRoot, we have to perform a
+    // ridiculous hack to get at it—using `execCommand` to trigger a
+    // `beforeInput` event so that we can read the target range from the
+    // event.
+    view.dom.addEventListener("beforeinput", read, true);
+    document.execCommand("indent");
+    view.dom.removeEventListener("beforeinput", read, true);
+    return found ? rangeToSelectionRange(view, found) : null;
+}
+function rangeToSelectionRange(view, range) {
+    let anchorNode = range.startContainer, anchorOffset = range.startOffset;
+    let focusNode = range.endContainer, focusOffset = range.endOffset;
+    let currentAnchor = view.domAtPos(view.state.selection.anchor);
+    // Since such a range doesn't distinguish between anchor and head,
+    // use a heuristic that flips it around if its end matches the
+    // current anchor.
+    if (isEquivalentPosition(currentAnchor.node, currentAnchor.offset, focusNode, focusOffset))
+        [anchorNode, anchorOffset, focusNode, focusOffset] = [focusNode, focusOffset, anchorNode, anchorOffset];
+    return new StoredDOMSel(anchorNode, anchorOffset, focusNode, focusOffset);
+}
+function selectionFromDOM(view, domSel, origin = null) {
+    let doc = view.state.doc;
+    if (!domSel.focusNode)
+        return null;
+    let nearestDesc = view.docView.nearestDesc(domSel.focusNode), inWidget = nearestDesc && nearestDesc.size == 0;
+    let head = view.docView.posFromDOM(domSel.focusNode, domSel.focusOffset, 1);
+    if (head < 0)
+        return null;
+    let $head = doc.resolve(head), anchor, selection;
+    if (selectionCollapsed(domSel)) {
+        anchor = head;
+        while (nearestDesc && !nearestDesc.node)
+            nearestDesc = nearestDesc.parent;
+        if (nearestDesc && nearestDesc.node.isAtom && NodeSelection.isSelectable(nearestDesc.node) &&
+            nearestDesc.parent &&
+            !(nearestDesc.node.isInline && isOnEdge(domSel.focusNode, domSel.focusOffset, nearestDesc.dom))) {
+            let pos = nearestDesc.posBefore;
+            selection = new NodeSelection(head == pos ? $head : doc.resolve(pos));
+        }
+        else if (gecko && origin == "key" && head > view.state.selection.to &&
+            isElt(domSel.focusNode) && domSel.focusOffset == domSel.focusNode.childNodes.length &&
+            nearestDesc && nearestDesc.posAtStart > view.state.selection.to) {
+            // Firefox will jump across scrollable wrapper nodes on keyboard
+            // cursor motion (#1594). This tries to detect this situation
+            // and work around it.
+            for (let scan = domSel.focusNode;; scan = scan.parentNode) {
+                if (getComputedStyle(scan).overflow != "visible") {
+                    selection = Selection.findFrom(doc.resolve(nearestDesc.posAtStart), 1);
+                    break;
+                }
+                if (scan == nearestDesc.dom || scan.nextSibling || !scan.parentNode || !isElt(scan.parentNode))
+                    break;
+            }
+        }
+    }
+    else {
+        if (domSel instanceof view.dom.ownerDocument.defaultView.Selection && domSel.rangeCount > 1) {
+            let min = head, max = head;
+            for (let i = 0; i < domSel.rangeCount; i++) {
+                let range = domSel.getRangeAt(i);
+                min = Math.min(min, view.docView.posFromDOM(range.startContainer, range.startOffset, 1));
+                max = Math.max(max, view.docView.posFromDOM(range.endContainer, range.endOffset, -1));
+            }
+            if (min < 0)
+                return null;
+            [anchor, head] = max == view.state.selection.anchor ? [max, min] : [min, max];
+            $head = doc.resolve(head);
+        }
+        else {
+            anchor = view.docView.posFromDOM(domSel.anchorNode, domSel.anchorOffset, 1);
+        }
+        if (anchor < 0)
+            return null;
+    }
+    let $anchor = doc.resolve(anchor);
+    if (!selection) {
+        let bias = origin == "pointer" || (view.state.selection.head < $head.pos && !inWidget) ? 1 : -1;
+        selection = selectionBetween(view, $anchor, $head, bias);
+    }
+    return selection;
+}
+function editorOwnsSelection(view) {
+    return view.editable ? view.hasFocus() :
+        hasSelection(view, view.domSel.readRange()) && (!document.activeElement || document.activeElement.contains(view.dom));
+}
+function selectionToDOM(view, force, desc, start) {
+    let sel = view.state.selection;
+    let { anchor, head } = sel, resetEditableFrom, resetEditableTo;
+    if (brokenSelectBetweenUneditable && !(sel instanceof TextSelection)) {
+        if (!sel.$from.parent.inlineContent)
+            resetEditableFrom = temporarilyEditableNear(view, sel.from);
+        if (!sel.empty && !sel.$from.parent.inlineContent)
+            resetEditableTo = temporarilyEditableNear(view, sel.to);
+    }
+    let anchorDOM = desc.domFromPos(anchor - start, anchor > start ? -1 : 1);
+    let headDOM = head == anchor ? anchorDOM : desc.domFromPos(head - start, head > start ? -1 : 1);
+    setSelection(anchor, head, anchorDOM, headDOM, view, force);
+    if (brokenSelectBetweenUneditable) {
+        if (resetEditableFrom)
+            resetEditable(resetEditableFrom);
+        if (resetEditableTo)
+            resetEditable(resetEditableTo);
+    }
+}
+// See if the selection falls within a custom node view that overrides it
+function innerViewDesc(desc, from, to, start = 0) {
+    for (let i = 0, off = start; i < desc.children.length; i++) {
+        let child = desc.children[i], end = off + child.size;
+        if (from > off && to < end)
+            return innerViewDesc(child, from, to, off + child.border);
+        off = end;
+    }
+    return { desc, start };
+}
+function setSelection(anchor, head, anchorDOM, headDOM, view, force) {
+    let brKludge = false;
+    // On Firefox, using Selection.collapse to put the cursor after a
+    // BR node for some reason doesn't always work (#1073). On Safari,
+    // the cursor sometimes inexplicable visually lags behind its
+    // reported position in such situations (#1092).
+    if ((gecko || safari) && anchor == head) {
+        let { node, offset } = anchorDOM;
+        if (isText(node)) {
+            brKludge = !!(offset && node.nodeValue[offset - 1] == "\n");
+            // Issue #1128
+            if (brKludge && offset == node.nodeValue.length) {
+                for (let scan = node, after; scan; scan = scan.parentNode) {
+                    if (after = scan.nextSibling) {
+                        if (after.nodeName == "BR")
+                            anchorDOM = headDOM = { node: after.parentNode, offset: domIndex(after) + 1 };
+                        break;
+                    }
+                    let desc = scan.pmViewDesc;
+                    if (desc && desc.node && desc.node.isBlock)
+                        break;
+                }
+            }
+        }
+        else {
+            let prev = node.childNodes[offset - 1];
+            brKludge = prev && (prev.nodeName == "BR" || prev.contentEditable == "false");
+        }
+    }
+    let selRange = view.domSel.readRange();
+    // Firefox can act strangely when the selection is in front of an
+    // uneditable node. See #1163 and https://bugzilla.mozilla.org/show_bug.cgi?id=1709536
+    if (gecko && selRange.focusNode && selRange.focusNode != headDOM.node && isElt(selRange.focusNode)) {
+        let after = selRange.focusNode.childNodes[selRange.focusOffset];
+        if (after && after.contentEditable == "false")
+            force = true;
+    }
+    if (!(force || brKludge && safari) &&
+        isEquivalentPosition(anchorDOM.node, anchorDOM.offset, selRange.anchorNode, selRange.anchorOffset) &&
+        isEquivalentPosition(headDOM.node, headDOM.offset, selRange.focusNode, selRange.focusOffset))
+        return;
+    let domSel = view.domSelection(), mouse = view.input.mouseSelecting;
+    if (mouse && mouse.affinity && anchor == head && mouse.pos == anchor) {
+        let { affinity } = mouse;
+        // Kludge to set DOM selection affinity on line boundaries: put the
+        // selection to the side of the target position, and then move it
+        // back with Selection.modify and see if it lands in the right spot.
+        let { node, offset } = headDOM, targetNode, targetOffset = 0;
+        if (isText(node) && (affinity > 0 ? offset < nodeSize(node) : offset > 0)) {
+            targetNode = node;
+            targetOffset = offset + affinity;
+        }
+        else {
+            targetNode = (affinity > 0 ? textNodeAfter : textNodeBefore)(node, offset);
+            if (targetNode)
+                targetOffset = affinity > 0 ? 1 : targetNode.nodeValue.length - 1;
+        }
+        if (targetNode) {
+            domSel.collapse(targetNode, targetOffset);
+            domSel.modify("move", affinity > 0 ? "backward" : "forward", "lineboundary");
+            let { focusNode, focusOffset } = domSel;
+            if (safari && view.root.nodeType == 11) {
+                let ranges = domSel.getComposedRanges({ shadowRoots: [view.root] });
+                if (ranges.length) {
+                    focusNode = ranges[0].startContainer;
+                    focusOffset = ranges[0].startOffset;
+                }
+            }
+            if (isEquivalentPosition(node, offset, focusNode, focusOffset))
+                return;
+        }
+    }
+    writeSelection(domSel, {
+        focusNode: headDOM.node, focusOffset: headDOM.offset,
+        anchorNode: anchorDOM.node, anchorOffset: anchorDOM.offset
+    });
+}
+// Kludge to work around Webkit not allowing a selection to start/end
+// between non-editable block nodes. We briefly make something
+// editable, set the selection, then set it uneditable again.
+const brokenSelectBetweenUneditable = safari || chrome && chrome_version < 63;
+function temporarilyEditableNear(view, pos) {
+    let { node, offset } = view.docView.domFromPos(pos, 0);
+    let after = offset < node.childNodes.length ? node.childNodes[offset] : null;
+    let before = offset ? node.childNodes[offset - 1] : null;
+    if (safari && after && after.contentEditable == "false")
+        return setEditable(after);
+    if ((!after || after.contentEditable == "false") &&
+        (!before || before.contentEditable == "false")) {
+        if (after)
+            return setEditable(after);
+        else if (before)
+            return setEditable(before);
+    }
+}
+function setEditable(element) {
+    element.contentEditable = "true";
+    if (safari && element.draggable) {
+        element.draggable = false;
+        element.wasDraggable = true;
+    }
+    return element;
+}
+function resetEditable(element) {
+    element.contentEditable = "false";
+    if (element.wasDraggable) {
+        element.draggable = true;
+        element.wasDraggable = null;
+    }
+}
+function removeClassOnSelectionChange(view) {
+    let doc = view.dom.ownerDocument;
+    doc.removeEventListener("selectionchange", view.input.hideSelectionGuard);
+    let domSel = view.domSel.readRange();
+    let node = domSel.anchorNode, offset = domSel.anchorOffset;
+    doc.addEventListener("selectionchange", view.input.hideSelectionGuard = () => {
+        if (domSel.anchorNode != node || domSel.anchorOffset != offset) {
+            doc.removeEventListener("selectionchange", view.input.hideSelectionGuard);
+            setTimeout(() => {
+                if (!editorOwnsSelection(view) || view.state.selection.visible)
+                    view.dom.classList.remove("ProseMirror-hideselection");
+            }, 20);
+        }
+    });
+}
+function selectCursorWrapper(view) {
+    let domSel = view.domSelection();
+    if (!domSel)
+        return;
+    let node = view.cursorWrapper.dom, img = node.nodeName == "IMG";
+    if (img)
+        domSel.collapse(node.parentNode, domIndex(node) + 1);
+    else
+        domSel.collapse(node, 0);
+}
+function syncNodeSelection(view, sel) {
+    if (sel instanceof NodeSelection) {
+        let desc = view.docView.descAt(sel.from);
+        if (desc != view.lastSelectedViewDesc) {
+            clearNodeSelection(view);
+            if (desc)
+                desc.selectNode();
+            view.lastSelectedViewDesc = desc;
+        }
+    }
+    else {
+        clearNodeSelection(view);
+    }
+}
+// Clear all DOM statefulness of the last node selection.
+function clearNodeSelection(view) {
+    if (view.lastSelectedViewDesc) {
+        if (view.lastSelectedViewDesc.parent)
+            view.lastSelectedViewDesc.deselectNode();
+        view.lastSelectedViewDesc = undefined;
+    }
+}
+function selectionBetween(view, $anchor, $head, bias) {
+    let sel = view.someProp("createSelectionBetween", f => f(view, $anchor, $head))
+        || TextSelection.between($anchor, $head, bias);
+    view.someProp("adjustSelectionFromDOM", f => { sel = f(view, sel); });
+    return sel;
+}
+function hasFocusAndSelection(view) {
+    if (view.editable && !view.hasFocus())
+        return null;
+    let sel = view.domSel.readRange();
+    return sel && hasSelection(view, sel) ? sel : null;
+}
+function hasSelection(view, sel) {
+    if (!sel.anchorNode)
+        return false;
+    try {
+        // Firefox will raise 'permission denied' errors when accessing
+        // properties of `sel.anchorNode` when it's in a generated CSS
+        // element.
+        return contains(view.dom, sel.anchorNode) && (view.editable || contains(view.dom, sel.focusNode));
+    }
+    catch (_) {
+        return false;
+    }
+}
+
 // A collection of DOM events that occur within the editor, and callback functions
 // to invoke when the event fires.
 const handlers = {};
 const editHandlers = {};
-const passiveHandlers = { touchstart: true, touchmove: true };
+const passiveHandlers = { touchstart: true, touchmove: true, touchend: true, touchcancel: true };
 class InputState {
     constructor() {
         this.shiftKey = false;
         this.mouseDown = null;
         this.lastKeyCode = null;
         this.lastKeyCodeTime = 0;
+        this.lastKeyDispatched = false;
         this.lastClick = { time: 0, x: 0, y: 0, type: "", button: 0 };
         this.lastSelectionOrigin = null;
         this.lastSelectionTime = 0;
@@ -3144,13 +3242,16 @@ class InputState {
         this.lastIOSEnterFallbackTimeout = -1;
         this.lastFocus = 0;
         this.lastTouch = 0;
+        this.activeTouch = null;
         this.lastChromeDelete = 0;
         this.composing = false;
         this.compositionNode = null;
         this.composingTimeout = -1;
         this.compositionNodes = [];
-        this.compositionEndedAt = -2e8;
+        this.compositionEndedAt = 0;
         this.compositionID = 1;
+        // Set during a selection change originated by mouse handling
+        this.mouseSelecting = null;
         this.badSafariComposition = false;
         // Set to a composition ID when there are pending changes at compositionend
         this.compositionPendingChanges = 0;
@@ -3163,8 +3264,20 @@ function initInput(view) {
     for (let event in handlers) {
         let handler = handlers[event];
         view.dom.addEventListener(event, view.input.eventHandlers[event] = (event) => {
-            if (eventBelongsToView(view, event) && !runCustomHandler(view, event) &&
-                (view.editable || !(event.type in editHandlers)))
+            if (!eventBelongsToView(view, event))
+                return;
+            let { type } = event;
+            // Ignore Enter right after composition on Safari, which fires
+            // compositionend and keyboard events in the wrong order when an
+            // IME (like Japanese) confirms the input with Enter.
+            if (safari && (type == "keydown" || type == "keypress") &&
+                event.key == "Enter" && view.input.compositionEndedAt > Date.now() - 200)
+                return;
+            if (view.input.composing &&
+                (event.type == "keydown" || event.type == "beforeinput") &&
+                event.isComposing === false)
+                leaveComposition(view, true);
+            if (!runCustomHandler(view, event) && (view.editable || !(event.type in editHandlers)))
                 handler(view, event);
         }, passiveHandlers[event] ? { passive: true } : undefined);
     }
@@ -3217,20 +3330,26 @@ function dispatchEvent(view, event) {
         (view.editable || !(event.type in editHandlers)))
         handlers[event.type](view, event);
 }
+function dispatchKey(view, event) {
+    let { input } = view;
+    if (input.lastKeyDispatched || view.composing)
+        return false;
+    input.lastKeyDispatched = true;
+    if (typeof event == "string")
+        event = keyEvent(event == "Backspace" ? 8 : 13, event);
+    return view.someProp("handleKeyDown", f => f(view, event));
+}
 editHandlers.keydown = (view, _event) => {
     let event = _event;
     view.input.shiftKey = event.keyCode == 16 || event.shiftKey;
-    if (inOrNearComposition(view))
-        return;
     view.input.lastKeyCode = event.keyCode;
     view.input.lastKeyCodeTime = Date.now();
+    view.input.lastKeyDispatched = false;
     // Suppress enter key events on Chrome Android, because those tend
     // to be part of a confused sequence of composition events fired,
     // and handling them eagerly tends to corrupt the input.
     if (android && chrome && event.keyCode == 13)
         return;
-    if (event.keyCode != 229)
-        view.domObserver.forceFlush();
     // On iOS, if we preventDefault enter key presses, the virtual
     // keyboard gets confused. So the hack here is to set a flag that
     // makes the DOM change code recognize that what just happens should
@@ -3240,17 +3359,18 @@ editHandlers.keydown = (view, _event) => {
         view.input.lastIOSEnter = now;
         view.input.lastIOSEnterFallbackTimeout = setTimeout(() => {
             if (view.input.lastIOSEnter == now) {
-                view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")));
+                dispatchKey(view, "Enter");
                 view.input.lastIOSEnter = 0;
             }
         }, 200);
+        return;
     }
-    else if (view.someProp("handleKeyDown", f => f(view, event)) || captureKeyDown(view, event)) {
+    if (event.keyCode != 229)
+        view.domObserver.forceFlush(true);
+    if (dispatchKey(view, event) || captureKeyDown(view, event))
         event.preventDefault();
-    }
-    else {
+    else
         setSelectionOrigin(view, "key");
-    }
 };
 editHandlers.keyup = (view, event) => {
     if (event.keyCode == 16)
@@ -3258,8 +3378,7 @@ editHandlers.keyup = (view, event) => {
 };
 editHandlers.keypress = (view, _event) => {
     let event = _event;
-    if (inOrNearComposition(view) || !event.charCode ||
-        event.ctrlKey && !event.altKey || mac && event.metaKey)
+    if (!event.charCode || event.ctrlKey && !event.altKey || mac && event.metaKey)
         return;
     if (view.someProp("handleKeyPress", f => f(view, event))) {
         event.preventDefault();
@@ -3275,6 +3394,12 @@ editHandlers.keypress = (view, _event) => {
     }
 };
 function eventCoords(event) { return { left: event.clientX, top: event.clientY }; }
+function touchCoords(event) {
+    if (event.touches.length != 1)
+        return null;
+    let touch = event.touches[0];
+    return { left: touch.clientX, top: touch.clientY };
+}
 function isNear(event, click) {
     let dx = click.x - event.clientX, dy = click.y - event.clientY;
     return dx * dx + dy * dy < 100;
@@ -3346,22 +3471,9 @@ function handleDoubleClick(view, pos, inside, event) {
 }
 function handleTripleClick(view, pos, inside, event) {
     return runHandlerOnContext(view, "handleTripleClickOn", pos, inside, event) ||
-        view.someProp("handleTripleClick", f => f(view, pos, event)) ||
-        defaultTripleClick(view, inside, event);
+        view.someProp("handleTripleClick", f => f(view, pos, event));
 }
-function defaultTripleClick(view, inside, event) {
-    if (event.button != 0)
-        return false;
-    let selection = selectionForTripleClick(view, inside, true), doc = view.state.doc;
-    if (!selection)
-        return false;
-    updateSelection(view, selection);
-    if (selection instanceof TextSelection && doc.eq(view.state.doc))
-        view.input.mouseDown = new TripleClickDrag(view, selection);
-    return true;
-}
-function selectionForTripleClick(view, inside, selectNodes) {
-    let doc = view.state.doc;
+function selectionForTripleClick(doc, inside, selectNodes) {
     if (inside == -1)
         return doc.inlineContent ? TextSelection.create(doc, 0, doc.content.size) : null;
     let $pos = doc.resolve(inside);
@@ -3375,15 +3487,103 @@ function selectionForTripleClick(view, inside, selectNodes) {
     }
     return null;
 }
-function forceDOMFlush(view) {
-    return endComposition(view);
+let wordRE = /[\w_\u00a1-\uffff]+/g;
+try {
+    wordRE = new RegExp("[\\p{L}\\p{N}_]+", "gu");
+}
+catch (_a) { }
+function getWordAt(doc, pos) {
+    let $pos = doc.resolve(pos), parent = $pos.node();
+    if (!parent.inlineContent)
+        return null;
+    let context = "", from = pos, to = pos;
+    for (let i = $pos.indexAfter(), sawNonWS = false; i > 0; i--) {
+        let prev = parent.child(i - 1);
+        if (!prev.text)
+            break;
+        let end = from == pos ? pos - $pos.posAtIndex(i - 1) : prev.text.length, start = end;
+        for (; start > 0; start--) {
+            if (/\S/.test(prev.text[start - 1]))
+                sawNonWS = true;
+            else if (sawNonWS)
+                break;
+        }
+        context = prev.text.slice(start, end) + context;
+        from -= end - start;
+        if (start || from < pos - 50)
+            break;
+    }
+    for (let i = $pos.index(), sawNonWS = false; i < parent.childCount; i++) {
+        let next = parent.child(i);
+        if (!next.text)
+            break;
+        let start = to == pos ? pos - $pos.posAtIndex(i) : 0, end = start;
+        for (; end < next.text.length; end++) {
+            if (/\S/.test(next.text[end]))
+                sawNonWS = true;
+            else if (sawNonWS)
+                break;
+        }
+        context += next.text.slice(start, end);
+        to += end - start;
+        if (end < next.text.length || to > pos + 50)
+            break;
+    }
+    let lastBefore = from, firstAfter = to;
+    if (Intl.Segmenter) {
+        for (let segment of new Intl.Segmenter(undefined, { granularity: "word" }).segment(context)) {
+            if (segment.isWordLike) {
+                let start = segment.index + from, end = start + segment.segment.length;
+                if (end < pos)
+                    lastBefore = end;
+                else if (start > pos) {
+                    firstAfter = start;
+                    break;
+                }
+                else
+                    return TextSelection.create(doc, start, end);
+            }
+        }
+    }
+    else {
+        wordRE.lastIndex = 0;
+        for (let m; m = wordRE.exec(context);) {
+            let start = m.index + from, end = start + m[0].length;
+            if (end < pos)
+                lastBefore = end;
+            else if (start > pos) {
+                firstAfter = start;
+                break;
+            }
+            else
+                return TextSelection.create(doc, start, end);
+        }
+    }
+    let before = context.slice(lastBefore - from, pos - from), after = context.slice(pos - from, firstAfter - from);
+    let nonSpaceBefore = /\S*$/.exec(before)[0].length, nonSpaceAfter = /^\S*/.exec(after)[0].length;
+    if (nonSpaceBefore || nonSpaceAfter)
+        return TextSelection.create(doc, pos - nonSpaceBefore, pos + nonSpaceAfter);
+    let spaceBefore = /\s*$/.exec(before)[0].length, spaceAfter = /^\s*/.exec(after)[0].length;
+    return TextSelection.create(doc, pos - spaceBefore, pos + spaceAfter);
 }
 const selectNodeModifier = mac ? "metaKey" : "ctrlKey";
 handlers.mousedown = (view, _event) => {
-    let event = _event;
+    let event = _event, now = Date.now(), coords = eventCoords(event);
     view.input.shiftKey = event.shiftKey;
-    let flushed = forceDOMFlush(view);
-    let now = Date.now(), type = "singleClick";
+    endComposition(view);
+    if (view.input.lastTouch > now - 300) { // Triggered by a touch
+        let active = view.input.activeTouch;
+        view.input.activeTouch = null;
+        // If this looks like a tap, run single click handling
+        if (active && active.start > now - 400 &&
+            Math.max(Math.abs(active.left - coords.left), Math.abs(active.top - coords.top)) < 10) {
+            let pos = view.posAtCoords(coords);
+            if (pos != null && handleSingleClick(view, pos.pos, pos.inside, event, false))
+                event.preventDefault();
+        }
+        return;
+    }
+    let type = "singleClick";
     if (now - view.input.lastClick.time < 500 && isNear(event, view.input.lastClick) && !event[selectNodeModifier] &&
         view.input.lastClick.button == event.button) {
         if (view.input.lastClick.type == "singleClick")
@@ -3394,205 +3594,230 @@ handlers.mousedown = (view, _event) => {
     view.input.lastClick = { time: now, x: event.clientX, y: event.clientY, type, button: event.button };
     if (view.input.mouseDown)
         view.input.mouseDown.done();
-    let pos = view.posAtCoords(eventCoords(event));
+    let pos = view.posAtCoords(coords);
     if (!pos)
         return;
-    if (type == "singleClick") {
-        view.input.mouseDown = new LeftMouseDown(view, pos, event, !!flushed);
-    }
-    else if ((type == "doubleClick" ? handleDoubleClick : handleTripleClick)(view, pos.pos, pos.inside, event)) {
-        event.preventDefault();
+    if (event.button == 0) {
+        if (!view.hasFocus()) {
+            focusPreventScroll(view.dom);
+            let active = view.root.activeElement;
+            if (active && !active.contains(view.dom))
+                active.blur();
+        }
+        let mouseDown = view.input.mouseDown = new MouseDown(view, pos, event, type);
+        if (!mouseDown.mightDrag)
+            event.preventDefault();
     }
     else {
         setSelectionOrigin(view, "pointer");
     }
 };
 class MouseDown {
-    constructor(view) {
+    constructor(view, startPos, event, type // single/double/tripleClick
+    ) {
+        var _a;
         this.view = view;
-        this.mightDrag = null;
+        this.startPos = startPos;
+        this.event = event;
+        this.type = type;
+        this.lastPos = -1;
+        // Anchor for the selection. With shift held, this will be the
+        // original start selection. Otherwise, it'll be the selection
+        // created for the initial position.
+        this.anchorRange = null;
+        this.startDoc = view.state.doc;
+        this.selectNode = !!event[selectNodeModifier];
+        this.extend = event.shiftKey;
+        this.anchorDoc = this.startDoc;
+        let startBase = docBase(view);
+        if (this.extend) {
+            let sel = view.state.selection;
+            this.anchorRange = sel instanceof NodeSelection ? { from: sel.from, to: sel.to } : { from: sel.anchor, to: sel.anchor };
+            let rect = sel instanceof NodeSelection ? view.nodeDOM(sel.from).getBoundingClientRect()
+                : view.coordsAtPos(sel.anchor);
+            this.anchorOffset = { x: (rect.left + rect.right) / 2 - startBase.x,
+                y: (rect.top + rect.bottom) / 2 - startBase.y };
+        }
+        else {
+            this.anchorOffset = { x: event.clientX - startBase.x, y: event.clientY - startBase.y };
+        }
+        if (type == "singleClick") {
+            let { selection } = view.state;
+            let targetNode, targetPos, targetSelected = false;
+            if (selection instanceof NodeSelection && selection.from <= startPos.pos && selection.to >= startPos.pos) {
+                targetPos = selection.from;
+                targetNode = selection.node;
+                targetSelected = true;
+            }
+            else if (startPos.inside > -1) {
+                targetNode = view.state.doc.nodeAt(startPos.inside);
+                targetPos = startPos.inside;
+            }
+            else {
+                let $pos = view.state.doc.resolve(startPos.pos);
+                targetNode = $pos.parent;
+                targetPos = $pos.depth ? $pos.before() : -1;
+            }
+            if (targetSelected || targetPos > -1 && targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false) {
+                let elt = (_a = view.docView.descAt(targetPos)) === null || _a === void 0 ? void 0 : _a.nodeDOM;
+                this.mightDrag = {
+                    node: targetNode,
+                    elt,
+                    pos: targetPos,
+                    addAttr: false
+                };
+                if (elt && !elt.draggable) {
+                    this.mightDrag.addAttr = true;
+                    view.domObserver.stopped(() => elt.draggable = true);
+                }
+            }
+            else {
+                this.mightDrag = isInSelection(view, event);
+            }
+        }
+        else {
+            this.mightDrag = false;
+        }
         view.root.addEventListener("mouseup", this.up = this.up.bind(this));
         view.root.addEventListener("mousemove", this.move = this.move.bind(this));
-    }
-    up(event) {
-        this.done();
-    }
-    move(event) {
-        if (event.buttons == 0)
-            this.done();
+        if (!this.mightDrag)
+            this.select(this.startPos, true);
     }
     done() {
         this.view.root.removeEventListener("mouseup", this.up);
         this.view.root.removeEventListener("mousemove", this.move);
         if (this.view.input.mouseDown == this)
             this.view.input.mouseDown = null;
+        if (typeof this.mightDrag == "object" && this.mightDrag.addAttr) {
+            this.view.domObserver.stopped(() => this.mightDrag.elt.removeAttribute("draggable"));
+        }
     }
-    delaySelUpdate() { return false; }
-}
-class LeftMouseDown extends MouseDown {
-    constructor(view, pos, event, flushed) {
-        super(view);
-        this.pos = pos;
-        this.event = event;
-        this.flushed = flushed;
-        this.delayedSelectionSync = false;
-        this.startDoc = view.state.doc;
-        this.selectNode = !!event[selectNodeModifier];
-        this.allowDefault = event.shiftKey;
-        let targetNode, targetPos;
-        if (pos.inside > -1) {
-            targetNode = view.state.doc.nodeAt(pos.inside);
-            targetPos = pos.inside;
-        }
-        else {
-            let $pos = view.state.doc.resolve(pos.pos);
-            targetNode = $pos.parent;
-            targetPos = $pos.depth ? $pos.before() : 0;
-        }
-        const target = flushed ? null : event.target;
-        const targetDesc = target ? view.docView.nearestDesc(target, true) : null;
-        this.target = targetDesc && isElt(targetDesc.nodeDOM) ? targetDesc.nodeDOM : null;
-        let { selection } = view.state;
-        if (event.button == 0 &&
-            (targetNode.type.spec.draggable && targetNode.type.spec.selectable !== false ||
-                selection instanceof NodeSelection && selection.from <= targetPos && selection.to > targetPos))
-            this.mightDrag = {
-                node: targetNode,
-                pos: targetPos,
-                addAttr: !!(this.target && !this.target.draggable),
-                setUneditable: !!(this.target && gecko && !this.target.hasAttribute("contentEditable"))
-            };
-        if (this.target && this.mightDrag && (this.mightDrag.addAttr || this.mightDrag.setUneditable)) {
-            this.view.domObserver.stop();
-            if (this.mightDrag.addAttr)
-                this.target.draggable = true;
-            if (this.mightDrag.setUneditable)
-                setTimeout(() => {
-                    if (this.view.input.mouseDown == this)
-                        this.target.setAttribute("contentEditable", "false");
-                }, 20);
-            this.view.domObserver.start();
-        }
-        setSelectionOrigin(view, "pointer");
-    }
-    done() {
-        super.done();
-        if (this.mightDrag && this.target) {
-            this.view.domObserver.stop();
-            if (this.mightDrag.addAttr)
-                this.target.removeAttribute("draggable");
-            if (this.mightDrag.setUneditable)
-                this.target.removeAttribute("contentEditable");
-            this.view.domObserver.start();
-        }
-        if (this.delayedSelectionSync)
-            setTimeout(() => {
-                if (!this.view.isDestroyed)
-                    selectionToDOM(this.view);
-            });
+    maybeRunHandler(pos, event) {
+        let handler = this.type == "singleClick" ? handleSingleClick
+            : this.type == "doubleClick" ? handleDoubleClick : handleTripleClick;
+        return handler(this.view, pos.pos, pos.inside, event, this.selectNode);
     }
     up(event) {
         this.done();
         if (!this.view.dom.contains(event.target))
             return;
-        let pos = this.pos;
+        let pos = this.startPos;
         if (this.view.state.doc != this.startDoc)
             pos = this.view.posAtCoords(eventCoords(event));
-        this.updateAllowDefault(event);
-        if (this.allowDefault || !pos) {
-            setSelectionOrigin(this.view, "pointer");
+        if (!pos)
+            return;
+        if (this.mightDrag) {
+            this.maybeRunHandler(pos, event) || this.select(pos, true);
         }
-        else if (handleSingleClick(this.view, pos.pos, pos.inside, event, this.selectNode)) {
-            event.preventDefault();
-        }
-        else if (event.button == 0 &&
-            (this.flushed ||
-                // Safari ignores clicks on draggable elements
-                (safari && this.mightDrag && !this.mightDrag.node.isAtom) ||
-                // Chrome will sometimes treat a node selection as a
-                // cursor, but still report that the node is selected
-                // when asked through getSelection. You'll then get a
-                // situation where clicking at the point where that
-                // (hidden) cursor is doesn't change the selection, and
-                // thus doesn't get a reaction from ProseMirror. This
-                // works around that.
-                (chrome && !this.view.state.selection.visible &&
-                    Math.min(Math.abs(pos.pos - this.view.state.selection.from), Math.abs(pos.pos - this.view.state.selection.to)) <= 2))) {
-            updateSelection(this.view, Selection.near(this.view.state.doc.resolve(pos.pos)));
-            event.preventDefault();
-        }
-        else {
-            setSelectionOrigin(this.view, "pointer");
-        }
+        event.preventDefault();
     }
     move(event) {
-        this.updateAllowDefault(event);
-        setSelectionOrigin(this.view, "pointer");
-        super.move(event);
-    }
-    updateAllowDefault(event) {
-        if (!this.allowDefault && (Math.abs(this.event.x - event.clientX) > 4 ||
-            Math.abs(this.event.y - event.clientY) > 4))
-            this.allowDefault = true;
-    }
-    delaySelUpdate() {
-        if (!this.allowDefault)
-            return false;
-        this.delayedSelectionSync = true;
-        return true;
-    }
-}
-class TripleClickDrag extends MouseDown {
-    constructor(view, startSelection) {
-        super(view);
-        this.startSelection = startSelection;
-        this.startDoc = view.state.doc;
-    }
-    move(event) {
-        if (event.buttons == 0 || this.view.isDestroyed || !this.view.state.doc.eq(this.startDoc)) {
+        if (event.buttons == 0) {
             this.done();
             return;
         }
+        if (this.mightDrag &&
+            (Math.abs(this.event.x - event.clientX) > 8 || Math.abs(this.event.y - event.clientY) > 8)) {
+            this.mightDrag = false;
+        }
+        if (!this.mightDrag) {
+            let pos = this.view.posAtCoords(eventCoords(event));
+            if (pos)
+                this.select(pos, false);
+        }
         event.preventDefault();
-        setSelectionOrigin(this.view, "pointer");
-        let pos = this.view.posAtCoords(eventCoords(event));
-        let target = pos && selectionForTripleClick(this.view, pos.inside, false);
-        if (!target)
+    }
+    select(pos, first) {
+        if (pos.pos == this.lastPos)
             return;
-        let { doc } = this.view.state, start = this.startSelection;
-        let [anchor, head] = target.from < start.from ? [start.to, target.from] : [start.from, target.to];
-        updateSelection(this.view, TextSelection.create(doc, anchor, head));
+        this.lastPos = pos.pos;
+        let { view } = this, { doc } = view.state;
+        let selection = this.type == "singleClick" ? clickedRange(view, doc, pos)
+            : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
+                : selectionForTripleClick(doc, pos.inside, first);
+        if (!selection)
+            return;
+        if (first && !this.extend) {
+            this.anchorRange = selection;
+        }
+        else if (!first || this.extend) {
+            if (!doc.eq(this.anchorDoc))
+                this.restoreAnchor();
+            if (this.anchorRange && this.anchorRange.from < selection.from)
+                selection = selectionBetween(view, doc.resolve(this.anchorRange.from), doc.resolve(selection.to));
+            else if (this.anchorRange && this.anchorRange.to > selection.to)
+                selection = selectionBetween(view, doc.resolve(this.anchorRange.to), doc.resolve(selection.from));
+        }
+        if (first || !selection.eq(view.state.selection)) {
+            view.input.mouseSelecting = pos;
+            view.dispatch(view.state.tr.setSelection(selection).setMeta("pointer", true).scrollIntoView());
+            view.input.mouseSelecting = null;
+        }
+    }
+    restoreAnchor() {
+        let base = docBase(this.view);
+        let pos = this.view.posAtCoords({ left: this.anchorOffset.x + base.x, top: this.anchorOffset.y + base.y });
+        if (!pos) {
+            this.anchorRange = null;
+        }
+        else {
+            let { doc } = this.view.state;
+            this.anchorRange = this.type == "singleClick" ? clickedRange(this.view, doc, pos)
+                : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
+                    : selectionForTripleClick(doc, pos.inside, false);
+            this.anchorDoc = this.view.state.doc;
+        }
     }
 }
-handlers.touchstart = view => {
+function docBase(view) {
+    let rect = view.dom.getBoundingClientRect();
+    return { x: rect.left - view.dom.scrollLeft, y: rect.top - view.dom.scrollTop };
+}
+function clickedRange(view, doc, pos) {
+    if (pos.inside > -1) {
+        let target = doc.nodeAt(pos.inside);
+        if (target.isAtom && NodeSelection.isSelectable(target))
+            return NodeSelection.create(doc, pos.inside);
+    }
+    let $pos = doc.resolve(pos.pos);
+    return selectionBetween(view, $pos, $pos, pos.affinity);
+}
+function isInSelection(view, event) {
+    let { selection } = view.state;
+    if (selection.empty)
+        return false;
+    let sel = view.domSelection();
+    if (!sel || sel.rangeCount == 0)
+        return true;
+    let rects = sel.getRangeAt(0).getClientRects();
+    for (let i = 0; i < rects.length; i++) {
+        let rect = rects[i];
+        if (rect.left <= event.clientX && rect.right >= event.clientX &&
+            rect.top <= event.clientY && rect.bottom >= event.clientY)
+            return true;
+    }
+    return false;
+}
+handlers.touchstart = (view, event) => {
     view.input.lastTouch = Date.now();
-    forceDOMFlush(view);
+    endComposition(view);
     setSelectionOrigin(view, "pointer");
+    let pos = touchCoords(event);
+    if (pos)
+        view.input.activeTouch = Object.assign({ start: Date.now() }, pos);
 };
 handlers.touchmove = view => {
     view.input.lastTouch = Date.now();
     setSelectionOrigin(view, "pointer");
 };
-handlers.contextmenu = view => forceDOMFlush(view);
-function inOrNearComposition(view, event) {
-    if (view.composing)
-        return true;
-    // See https://www.stum.de/2016/06/24/handling-ime-events-in-javascript/.
-    // On Japanese input method editors (IMEs), the Enter key is used to confirm character
-    // selection. On Safari, when Enter is pressed, compositionend and keydown events are
-    // emitted. The keydown event triggers newline insertion, which we don't want.
-    // This method returns true if the keydown event should be ignored.
-    // We only ignore it once, as pressing Enter a second time *should* insert a newline.
-    // Furthermore, the keydown event timestamp must be close to the compositionEndedAt timestamp.
-    // This guards against the case where compositionend is triggered without the keyboard
-    // (e.g. character confirmation may be done with the mouse), and keydown is triggered
-    // afterwards- we wouldn't want to ignore the keydown event in this case.
-    if (safari && Math.abs(Date.now() - view.input.compositionEndedAt) < 500) {
-        view.input.compositionEndedAt = -2e8;
-        return true;
-    }
-    return false;
-}
+handlers.touchend = view => {
+    view.input.lastTouch = Date.now();
+};
+handlers.touchcancel = view => {
+    view.input.lastTouch = Date.now();
+    view.input.activeTouch = null;
+};
+handlers.contextmenu = view => endComposition(view);
 // Drop active composition after 5 seconds of inactivity on Android
 const timeoutComposition = android ? 5000 : -1;
 editHandlers.compositionstart = editHandlers.compositionupdate = view => {
@@ -3613,9 +3838,9 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
             // In firefox, if the cursor is after but outside a marked node,
             // the inserted text won't inherit the marks. So this moves it
             // inside if necessary.
-            if (gecko && state.selection.empty && $pos.parentOffset && !$pos.textOffset && $pos.nodeBefore.marks.length) {
-                let sel = view.domSelectionRange();
-                for (let node = sel.focusNode, offset = sel.focusOffset; node && isElt(node) && offset != 0;) {
+            if (gecko && view.domSel.active && state.selection.empty &&
+                $pos.parentOffset && !$pos.textOffset && $pos.nodeBefore.marks.length) {
+                for (let { focusNode: node, focusOffset: offset } = view.domSel.range; node && isElt(node) && offset != 0;) {
                     let before = offset < 0 ? node.lastChild : node.childNodes[offset - 1];
                     if (!before)
                         break;
@@ -3637,26 +3862,31 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
     scheduleComposeEnd(view, timeoutComposition);
 };
 function selectionBeforeUneditable(view) {
-    let { focusNode, focusOffset } = view.domSelectionRange();
+    let { focusNode, focusOffset } = view.domSel.range;
     if (!focusNode || !isElt(focusNode) || focusOffset >= focusNode.childNodes.length)
         return false;
     let next = focusNode.childNodes[focusOffset];
     return isElt(next) && next.contentEditable == "false";
 }
 editHandlers.compositionend = (view, event) => {
-    if (view.composing) {
-        view.input.composing = false;
-        view.input.compositionEndedAt = Date.now();
-        view.input.compositionPendingChanges = view.domObserver.pendingRecords().length ? view.input.compositionID : 0;
-        view.input.compositionNode = null;
-        if (view.input.badSafariComposition)
-            view.domObserver.forceFlush();
-        else if (view.input.compositionPendingChanges)
-            Promise.resolve().then(() => view.domObserver.flush());
-        view.input.compositionID++;
-        scheduleComposeEnd(view, 20);
-    }
+    if (view.composing)
+        leaveComposition(view);
 };
+function leaveComposition(view, sync = false) {
+    view.input.composing = false;
+    view.input.compositionEndedAt = Date.now();
+    view.input.compositionPendingChanges = view.domObserver.pendingRecords().length ? view.input.compositionID : 0;
+    view.input.compositionNode = null;
+    if (view.input.badSafariComposition)
+        view.domObserver.forceFlush();
+    else if (view.input.compositionPendingChanges)
+        Promise.resolve().then(() => view.domObserver.flush());
+    view.input.compositionID++;
+    if (sync)
+        endComposition(view);
+    else
+        scheduleComposeEnd(view, 20);
+}
 function scheduleComposeEnd(view, delay) {
     clearTimeout(view.input.composingTimeout);
     if (delay > -1)
@@ -3667,15 +3897,15 @@ function clearComposition(view) {
         view.input.composing = false;
         view.input.compositionEndedAt = Date.now();
     }
-    while (view.input.compositionNodes.length > 0)
-        view.input.compositionNodes.pop().markParentsDirty();
+    for (let node; node = view.input.compositionNodes.pop();)
+        node.markParentDamage();
 }
 function findCompositionNode(view) {
-    let sel = view.domSelectionRange();
-    if (!sel.focusNode)
+    let sel = view.domSel.range;
+    if (!view.domSel.active || !sel.focusNode)
         return null;
-    let textBefore = textNodeBefore$1(sel.focusNode, sel.focusOffset);
-    let textAfter = textNodeAfter$1(sel.focusNode, sel.focusOffset);
+    let textBefore = textNodeBefore(sel.focusNode, sel.focusOffset);
+    let textAfter = textNodeAfter(sel.focusNode, sel.focusOffset);
     if (textBefore && textAfter && textBefore != textAfter) {
         let descAfter = textAfter.pmViewDesc, lastChanged = view.domObserver.lastChangedTextNode;
         if (textBefore == lastChanged || textAfter == lastChanged)
@@ -3699,17 +3929,15 @@ function endComposition(view, restarting = false) {
         return;
     view.domObserver.forceFlush();
     clearComposition(view);
-    if (restarting || view.docView && view.docView.dirty) {
-        let sel = selectionFromDOM(view), cur = view.state.selection;
+    if (restarting || view.docView && view.docView.damage) {
+        let sel = selectionFromDOM(view, view.domSel.readRange()), cur = view.state.selection;
         if (sel && !sel.eq(cur))
             view.dispatch(view.state.tr.setSelection(sel));
         else if ((view.markCursor || restarting) && !cur.$from.node(cur.$from.sharedDepth(cur.to)).inlineContent)
             view.dispatch(view.state.tr.deleteSelection());
         else
             view.updateState(view.state);
-        return true;
     }
-    return false;
 }
 function captureCopy(view, dom) {
     // The extra wrapper is somehow necessary on IE/Edge to prevent the
@@ -3733,11 +3961,10 @@ function captureCopy(view, dom) {
         view.focus();
     }, 50);
 }
-// This is very crude, but unfortunately both these browsers _pretend_
-// that they have a clipboard API—all the objects and methods are
-// there, they just don't work, and they are hard to test.
-const brokenClipboardAPI = (ie && ie_version < 15) ||
-    (ios && webkit_version < 604);
+// This is very crude, but unfortunately old iOS Safari versions
+// _pretend_ that they have a clipboard API—all the objects and
+// methods are there, they just don't work, and they are hard to test.
+const brokenClipboardAPI = ios && webkit_version < 604;
 handlers.copy = editHandlers.cut = (view, _event) => {
     let event = _event;
     let sel = view.state.selection, cut = event.type == "cut";
@@ -3840,7 +4067,7 @@ handlers.dragstart = (view, _event) => {
     let pos = sel.empty ? null : view.posAtCoords(eventCoords(event));
     let node;
     if (pos && pos.pos >= sel.from && pos.pos <= (sel instanceof NodeSelection ? sel.to - 1 : sel.to)) ;
-    else if (mouseDown && mouseDown.mightDrag) {
+    else if (mouseDown && typeof mouseDown.mightDrag == "object") {
         node = NodeSelection.create(view.state.doc, mouseDown.mightDrag.pos);
     }
     else if (event.target && isElt(event.target)) {
@@ -3934,24 +4161,25 @@ function handleDrop(view, event, dragging) {
 handlers.focus = view => {
     view.input.lastFocus = Date.now();
     if (!view.focused) {
-        view.domObserver.stop();
-        view.dom.classList.add("ProseMirror-focused");
-        view.domObserver.start();
+        view.domObserver.stopped(() => view.dom.classList.add("ProseMirror-focused"));
         view.focused = true;
-        setTimeout(() => {
-            if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange()))
-                selectionToDOM(view);
-        }, 20);
+        view.domSel.read();
+        if (!view.domSel.synced) {
+            let startSel = view.domSel.range;
+            setTimeout(() => {
+                let curSel = view.domSel.readRange();
+                if (curSel && startSel.eq(curSel))
+                    view.domSel.sync();
+            }, 20);
+        }
     }
 };
 handlers.blur = (view, _event) => {
     let event = _event;
     if (view.focused) {
-        view.domObserver.stop();
-        view.dom.classList.remove("ProseMirror-focused");
-        view.domObserver.start();
+        view.domObserver.stopped(() => view.dom.classList.remove("ProseMirror-focused"));
         if (event.relatedTarget && view.dom.contains(event.relatedTarget))
-            view.domObserver.currentSelection.clear();
+            view.domSel.deactivate();
         view.focused = false;
     }
 };
@@ -3965,12 +4193,12 @@ handlers.beforeinput = (view, _event) => {
         view.domObserver.flushSoon();
         let { domChangeCount } = view.input;
         setTimeout(() => {
-            if (view.input.domChangeCount != domChangeCount)
+            if (view.input.domChangeCount != domChangeCount || view.domObserver.pendingRecords().length)
                 return; // Event already had some effect
             // This bug tends to close the virtual keyboard, so we refocus
             view.dom.blur();
             view.focus();
-            if (view.someProp("handleKeyDown", f => f(view, keyEvent(8, "Backspace"))))
+            if (dispatchKey(view, "Backspace"))
                 return;
             let { $cursor } = view.state.selection;
             // Crude approximation of backspace behavior when no command handled it
@@ -4201,11 +4429,17 @@ class DecorationSet {
     findInner(start, end, result, offset, predicate) {
         for (let i = 0; i < this.local.length; i++) {
             let span = this.local[i];
-            if (span.from <= end && span.to >= start && (!predicate || predicate(span.spec)))
+            // Spans are sorted by start position.
+            if (span.from > end)
+                break;
+            if (span.to >= start && (!predicate || predicate(span.spec)))
                 result.push(span.copy(span.from + offset, span.to + offset));
         }
         for (let i = 0; i < this.children.length; i += 3) {
-            if (this.children[i] < end && this.children[i + 1] > start) {
+            // Children are sorted by start position.
+            if (this.children[i] >= end)
+                break;
+            if (this.children[i + 1] > start) {
                 let childOff = this.children[i] + 1;
                 this.children[i + 2].findInner(start - childOff, end - childOff, result, offset + childOff, predicate);
             }
@@ -4269,7 +4503,7 @@ class DecorationSet {
                 children.splice(childIndex, 0, childOffset, childOffset + childNode.nodeSize, buildTree(found, childNode, baseOffset + 1, noSpec));
             childIndex += 3;
         });
-        let local = moveSpans(childIndex ? withoutNulls(decorations) : decorations, -offset);
+        let local = moveSpans(childIndex ? withoutNulls(decorations) : decorations, -offset).sort(byPos);
         if (local.length) {
             let cur = new FragmentCursor(doc.content);
             for (let i = 0; i < local.length; i++)
@@ -4332,12 +4566,21 @@ class DecorationSet {
         if (node.isLeaf)
             return DecorationSet.empty;
         let child, local;
-        for (let i = 0; i < this.children.length; i += 3)
-            if (this.children[i] >= offset) {
-                if (this.children[i] == offset)
-                    child = this.children[i + 2];
+        // Children are sorted triples of start, end, and decoration set.
+        let low = 0, high = this.children.length / 3;
+        while (low < high) {
+            let mid = (low + high) >>> 1, index = mid * 3, start = this.children[index];
+            if (start < offset) {
+                low = mid + 1;
+            }
+            else if (start > offset) {
+                high = mid;
+            }
+            else {
+                child = this.children[index + 2];
                 break;
             }
+        }
         let start = offset + 1, end = start + node.content.size;
         for (let i = 0; i < this.local.length; i++) {
             let dec = this.local[i];
@@ -4690,405 +4933,6 @@ function viewDecorations(view) {
     return DecorationGroup.from(found);
 }
 
-const observeOptions = {
-    childList: true,
-    characterData: true,
-    characterDataOldValue: true,
-    attributes: true,
-    attributeOldValue: true,
-    subtree: true
-};
-// IE11 has very broken mutation observers, so we also listen to DOMCharacterDataModified
-const useCharData = ie && ie_version <= 11;
-class SelectionState {
-    constructor() {
-        this.anchorNode = null;
-        this.anchorOffset = 0;
-        this.focusNode = null;
-        this.focusOffset = 0;
-    }
-    set(sel) {
-        this.anchorNode = sel.anchorNode;
-        this.anchorOffset = sel.anchorOffset;
-        this.focusNode = sel.focusNode;
-        this.focusOffset = sel.focusOffset;
-    }
-    clear() {
-        this.anchorNode = this.focusNode = null;
-    }
-    eq(sel) {
-        return sel.anchorNode == this.anchorNode && sel.anchorOffset == this.anchorOffset &&
-            sel.focusNode == this.focusNode && sel.focusOffset == this.focusOffset;
-    }
-}
-class DOMObserver {
-    constructor(view, handleDOMChange) {
-        this.view = view;
-        this.handleDOMChange = handleDOMChange;
-        this.queue = [];
-        this.flushingSoon = -1;
-        this.observer = null;
-        this.currentSelection = new SelectionState;
-        this.onCharData = null;
-        this.suppressingSelectionUpdates = false;
-        this.lastChangedTextNode = null;
-        this.observer = window.MutationObserver &&
-            new window.MutationObserver(mutations => {
-                for (let i = 0; i < mutations.length; i++)
-                    this.queue.push(mutations[i]);
-                if (ie && ie_version <= 11 && mutations.some(m => m.type == "childList" && m.removedNodes.length ||
-                    m.type == "characterData" && m.oldValue.length > m.target.nodeValue.length)) {
-                    // IE11 will sometimes (on backspacing out a single character
-                    // text node after a BR node) call the observer callback
-                    // before actually updating the DOM, which will cause
-                    // ProseMirror to miss the change (see #930)
-                    this.flushSoon();
-                }
-                else if (safari && view.composing && mutations.some(m => m.type == "childList" && m.target.nodeName == "TR")) {
-                    // Safari does weird stuff when finishing a composition in a
-                    // table cell, which tends to involve inserting inappropriate
-                    // nodes in the table row.
-                    view.input.badSafariComposition = true;
-                    this.flushSoon();
-                }
-                else {
-                    this.flush();
-                }
-            });
-        if (useCharData) {
-            this.onCharData = e => {
-                this.queue.push({ target: e.target, type: "characterData", oldValue: e.prevValue });
-                this.flushSoon();
-            };
-        }
-        this.onSelectionChange = this.onSelectionChange.bind(this);
-    }
-    flushSoon() {
-        if (this.flushingSoon < 0)
-            this.flushingSoon = window.setTimeout(() => { this.flushingSoon = -1; this.flush(); }, 20);
-    }
-    forceFlush() {
-        if (this.flushingSoon > -1) {
-            window.clearTimeout(this.flushingSoon);
-            this.flushingSoon = -1;
-            this.flush();
-        }
-    }
-    start() {
-        if (this.observer) {
-            this.observer.takeRecords();
-            this.observer.observe(this.view.dom, observeOptions);
-        }
-        if (this.onCharData)
-            this.view.dom.addEventListener("DOMCharacterDataModified", this.onCharData);
-        this.connectSelection();
-    }
-    stop() {
-        if (this.observer) {
-            let take = this.observer.takeRecords();
-            if (take.length) {
-                for (let i = 0; i < take.length; i++)
-                    this.queue.push(take[i]);
-                window.setTimeout(() => this.flush(), 20);
-            }
-            this.observer.disconnect();
-        }
-        if (this.onCharData)
-            this.view.dom.removeEventListener("DOMCharacterDataModified", this.onCharData);
-        this.disconnectSelection();
-    }
-    connectSelection() {
-        this.view.dom.ownerDocument.addEventListener("selectionchange", this.onSelectionChange);
-    }
-    disconnectSelection() {
-        this.view.dom.ownerDocument.removeEventListener("selectionchange", this.onSelectionChange);
-    }
-    suppressSelectionUpdates() {
-        this.suppressingSelectionUpdates = true;
-        setTimeout(() => this.suppressingSelectionUpdates = false, 50);
-    }
-    onSelectionChange() {
-        if (!hasFocusAndSelection(this.view))
-            return;
-        if (this.suppressingSelectionUpdates)
-            return selectionToDOM(this.view);
-        // Deletions on IE11 fire their events in the wrong order, giving
-        // us a selection change event before the DOM changes are
-        // reported.
-        if (ie && ie_version <= 11 && !this.view.state.selection.empty) {
-            let sel = this.view.domSelectionRange();
-            // Selection.isCollapsed isn't reliable on IE
-            if (sel.focusNode && isEquivalentPosition(sel.focusNode, sel.focusOffset, sel.anchorNode, sel.anchorOffset))
-                return this.flushSoon();
-        }
-        this.flush();
-    }
-    setCurSelection() {
-        this.currentSelection.set(this.view.domSelectionRange());
-    }
-    ignoreSelectionChange(sel) {
-        if (!sel.focusNode)
-            return true;
-        let ancestors = new Set, container;
-        for (let scan = sel.focusNode; scan; scan = parentNode(scan))
-            ancestors.add(scan);
-        for (let scan = sel.anchorNode; scan; scan = parentNode(scan))
-            if (ancestors.has(scan)) {
-                container = scan;
-                break;
-            }
-        let desc = container && this.view.docView.nearestDesc(container);
-        if (desc && desc.ignoreMutation({
-            type: "selection",
-            target: isText(container) ? container.parentNode : container
-        })) {
-            this.setCurSelection();
-            return true;
-        }
-    }
-    pendingRecords() {
-        if (this.observer)
-            for (let mut of this.observer.takeRecords())
-                this.queue.push(mut);
-        return this.queue;
-    }
-    flush() {
-        let { view } = this;
-        if (!view.docView || this.flushingSoon > -1)
-            return;
-        let mutations = this.pendingRecords();
-        if (mutations.length)
-            this.queue = [];
-        let selRange, newSel = false;
-        if (!this.suppressingSelectionUpdates && hasFocusAndSelection(view)) {
-            selRange = view.domSelectionRange();
-            newSel = !this.currentSelection.eq(selRange) && !this.ignoreSelectionChange(selRange);
-        }
-        let from = -1, to = -1, typeOver = false, added = [];
-        if (view.editable) {
-            for (let i = 0; i < mutations.length; i++) {
-                let result = this.registerMutation(mutations[i], added);
-                if (result) {
-                    from = from < 0 ? result.from : Math.min(result.from, from);
-                    to = to < 0 ? result.to : Math.max(result.to, to);
-                    if (result.typeOver)
-                        typeOver = true;
-                }
-            }
-        }
-        if (added.some(n => n.nodeName == "BR") &&
-            (view.input.lastKeyCode == 8 || view.input.lastKeyCode == 46 ||
-                chrome && (view.composing || view.input.compositionEndedAt > Date.now() - 50) &&
-                    mutations.some(m => m.type == "childList" && m.removedNodes.length))) {
-            // Browsers sometimes insert a bogus break node if you
-            // backspace out the last bit of text before an inline-flex node (#1552)
-            for (let node of added)
-                if (node.nodeName == "BR" && node.parentNode) {
-                    let after = node.nextSibling;
-                    while (after && isElt(after)) {
-                        if (after.contentEditable == "false") {
-                            node.parentNode.removeChild(node);
-                            break;
-                        }
-                        after = after.firstChild;
-                    }
-                }
-        }
-        else if (gecko && added.length) {
-            let brs = added.filter(n => n.nodeName == "BR");
-            if (brs.length == 2) {
-                let [a, b] = brs;
-                if (a.parentNode && a.parentNode.parentNode == b.parentNode)
-                    b.remove();
-                else
-                    a.remove();
-            }
-            else {
-                let { focusNode } = this.currentSelection;
-                for (let br of brs) {
-                    let parent = br.parentNode;
-                    if (parent && parent.nodeName == "LI" && (!focusNode || blockParent(view, focusNode) != parent))
-                        br.remove();
-                }
-            }
-        }
-        let readSel = null;
-        // If it looks like the browser has reset the selection to the
-        // start of the document after focus, restore the selection from
-        // the state
-        if (from < 0 && newSel && view.input.lastFocus > Date.now() - 200 &&
-            Math.max(view.input.lastTouch, view.input.lastClick.time) < Date.now() - 300 &&
-            selectionCollapsed(selRange) && (readSel = selectionFromDOM(view)) &&
-            readSel.eq(Selection.near(view.state.doc.resolve(0), 1))) {
-            view.input.lastFocus = 0;
-            selectionToDOM(view);
-            this.currentSelection.set(selRange);
-            view.scrollToSelection();
-        }
-        else if (from > -1 || newSel) {
-            if (from > -1) {
-                view.docView.markDirty(from, to);
-                checkCSS(view);
-            }
-            if (view.input.badSafariComposition) {
-                view.input.badSafariComposition = false;
-                fixUpBadSafariComposition(view, added);
-            }
-            this.handleDOMChange(from, to, typeOver, added);
-            if (view.docView && view.docView.dirty)
-                view.updateState(view.state);
-            else if (selRange && !this.currentSelection.eq(selRange))
-                selectionToDOM(view);
-            if (selRange)
-                this.currentSelection.set(selRange);
-        }
-    }
-    registerMutation(mut, added) {
-        // Ignore mutations inside nodes that were already noted as inserted
-        if (added.indexOf(mut.target) > -1)
-            return null;
-        let desc = this.view.docView.nearestDesc(mut.target);
-        if (mut.type == "attributes" &&
-            (desc == this.view.docView || mut.attributeName == "contenteditable" ||
-                // Firefox sometimes fires spurious events for null/empty styles
-                (mut.attributeName == "style" && !mut.oldValue && !mut.target.getAttribute("style"))))
-            return null;
-        if (!desc || desc.ignoreMutation(mut))
-            return null;
-        if (mut.type == "childList") {
-            for (let i = 0; i < mut.addedNodes.length; i++) {
-                let node = mut.addedNodes[i];
-                added.push(node);
-                if (isText(node))
-                    this.lastChangedTextNode = node;
-            }
-            if (desc.contentDOM && desc.contentDOM != desc.dom && !desc.contentDOM.contains(mut.target))
-                return { from: desc.posBefore, to: desc.posAfter };
-            let prev = mut.previousSibling, next = mut.nextSibling;
-            if (ie && ie_version <= 11 && mut.addedNodes.length) {
-                // IE11 gives us incorrect next/prev siblings for some
-                // insertions, so if there are added nodes, recompute those
-                for (let i = 0; i < mut.addedNodes.length; i++) {
-                    let { previousSibling, nextSibling } = mut.addedNodes[i];
-                    if (!previousSibling || Array.prototype.indexOf.call(mut.addedNodes, previousSibling) < 0)
-                        prev = previousSibling;
-                    if (!nextSibling || Array.prototype.indexOf.call(mut.addedNodes, nextSibling) < 0)
-                        next = nextSibling;
-                }
-            }
-            let fromOffset = prev && prev.parentNode == mut.target
-                ? domIndex(prev) + 1 : 0;
-            let from = desc.localPosFromDOM(mut.target, fromOffset, -1);
-            let toOffset = next && next.parentNode == mut.target
-                ? domIndex(next) : mut.target.childNodes.length;
-            let to = desc.localPosFromDOM(mut.target, toOffset, 1);
-            return { from, to };
-        }
-        else if (mut.type == "attributes") {
-            return { from: desc.posAtStart - desc.border, to: desc.posAtEnd + desc.border };
-        }
-        else { // "characterData"
-            this.lastChangedTextNode = mut.target;
-            return {
-                from: desc.posAtStart,
-                to: desc.posAtEnd,
-                // An event was generated for a text change that didn't change
-                // any text. Mark the dom change to fall back to assuming the
-                // selection was typed over with an identical value if it can't
-                // find another change.
-                typeOver: mut.target.nodeValue == mut.oldValue
-            };
-        }
-    }
-}
-let cssChecked = new WeakMap();
-let cssCheckWarned = false;
-function checkCSS(view) {
-    if (cssChecked.has(view))
-        return;
-    cssChecked.set(view, null);
-    if (['normal', 'nowrap', 'pre-line'].indexOf(getComputedStyle(view.dom).whiteSpace) !== -1) {
-        view.requiresGeckoHackNode = gecko;
-        if (cssCheckWarned)
-            return;
-        console["warn"]("ProseMirror expects the CSS white-space property to be set, preferably to 'pre-wrap'. It is recommended to load style/prosemirror.css from the prosemirror-view package.");
-        cssCheckWarned = true;
-    }
-}
-function rangeToSelectionRange(view, range) {
-    let anchorNode = range.startContainer, anchorOffset = range.startOffset;
-    let focusNode = range.endContainer, focusOffset = range.endOffset;
-    let currentAnchor = view.domAtPos(view.state.selection.anchor);
-    // Since such a range doesn't distinguish between anchor and head,
-    // use a heuristic that flips it around if its end matches the
-    // current anchor.
-    if (isEquivalentPosition(currentAnchor.node, currentAnchor.offset, focusNode, focusOffset))
-        [anchorNode, anchorOffset, focusNode, focusOffset] = [focusNode, focusOffset, anchorNode, anchorOffset];
-    return { anchorNode, anchorOffset, focusNode, focusOffset };
-}
-// Used to work around a Safari Selection/shadow DOM bug
-// Based on https://github.com/codemirror/dev/issues/414 fix
-function safariShadowSelectionRange(view, selection) {
-    if (selection.getComposedRanges) {
-        let range = selection.getComposedRanges(view.root)[0];
-        if (range)
-            return rangeToSelectionRange(view, range);
-    }
-    let found;
-    function read(event) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        found = event.getTargetRanges()[0];
-    }
-    // Because Safari (at least in 2018-2022) doesn't provide regular
-    // access to the selection inside a shadowRoot, we have to perform a
-    // ridiculous hack to get at it—using `execCommand` to trigger a
-    // `beforeInput` event so that we can read the target range from the
-    // event.
-    view.dom.addEventListener("beforeinput", read, true);
-    document.execCommand("indent");
-    view.dom.removeEventListener("beforeinput", read, true);
-    return found ? rangeToSelectionRange(view, found) : null;
-}
-function blockParent(view, node) {
-    for (let p = node.parentNode; p && p != view.dom; p = p.parentNode) {
-        let desc = view.docView.nearestDesc(p, true);
-        if (desc && desc.node.isBlock)
-            return p;
-    }
-    return null;
-}
-// Kludge for a Safari bug where, on ending a composition in an
-// otherwise empty table cell, it randomly moves the composed text
-// into the table row around that cell, greatly confusing everything
-// (#188).
-function fixUpBadSafariComposition(view, addedNodes) {
-    var _a;
-    let { focusNode, focusOffset } = view.domSelectionRange();
-    for (let node of addedNodes) {
-        if (((_a = node.parentNode) === null || _a === void 0 ? void 0 : _a.nodeName) == "TR") {
-            let nextCell = node.nextSibling;
-            while (nextCell && (nextCell.nodeName != "TD" && nextCell.nodeName != "TH"))
-                nextCell = nextCell.nextSibling;
-            if (nextCell) {
-                let parent = nextCell;
-                for (;;) {
-                    let first = parent.firstChild;
-                    if (!first || !isElt(first) || first.contentEditable == "false" || /^(BR|IMG)$/.test(first.nodeName))
-                        break;
-                    parent = first;
-                }
-                parent.insertBefore(node, parent.firstChild);
-                if (focusNode == node)
-                    view.domSelection().collapse(node, focusOffset);
-            }
-            else {
-                node.parentNode.removeChild(node);
-            }
-        }
-    }
-}
-
 // Note that all referencing and parsing is done with the
 // start-of-operation selection and document, since that's the one
 // that the DOM represents. If any changes came in in the meantime,
@@ -5096,7 +4940,7 @@ function fixUpBadSafariComposition(view, addedNodes) {
 // readDOMChange.
 function parseBetween(view, from_, to_, addedNodes) {
     let { node: parent, fromOffset, toOffset, from, to } = view.docView.parseRange(from_, to_);
-    let domSel = view.domSelectionRange();
+    let domSel = view.domSel.range;
     let find;
     let anchor = domSel.anchorNode;
     if (anchor && contains(view.dom, anchor)) {
@@ -5163,16 +5007,16 @@ const ruleFromNode = (added) => (dom) => {
     return null;
 };
 const isInline = /^(a|abbr|acronym|b|bd[io]|big|br|button|cite|code|data(list)?|del|dfn|em|i|img|ins|kbd|label|map|mark|meter|output|q|ruby|s|samp|small|span|strong|su[bp]|time|u|tt|var)$/i;
-function readDOMChange(view, from, to, typeOver, addedNodes) {
+function readDOMChange(view, from, to, selChange, typeOver, addedNodes) {
     let compositionID = view.input.compositionPendingChanges || (view.composing ? view.input.compositionID : 0);
     view.input.compositionPendingChanges = 0;
     if (from < 0) {
         let origin = view.input.lastSelectionTime > Date.now() - 50 ? view.input.lastSelectionOrigin : null;
-        let newSel = selectionFromDOM(view, origin);
-        if (newSel && !view.state.selection.eq(newSel)) {
+        let newSel = selectionFromDOM(view, view.domSel.range, origin);
+        if (newSel && !view.state.selection.eq(newSel) && view.domSel.active) {
             if (chrome && android &&
                 view.input.lastKeyCode === 13 && Date.now() - 100 < view.input.lastKeyCodeTime &&
-                view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter"))))
+                dispatchKey(view, "Enter"))
                 return;
             let tr = view.state.tr.setSelection(newSel);
             if (origin == "pointer")
@@ -5209,7 +5053,7 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
     if ((ios && view.input.lastIOSEnter > Date.now() - 225 || android) &&
         addedNodes.some(n => isElt(n) && !isInline.test(n.nodeName)) &&
         (!change || change.endA >= change.endB) &&
-        view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
+        dispatchKey(view, "Enter")) {
         view.input.lastIOSEnter = 0;
         return;
     }
@@ -5247,16 +5091,6 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
             change.endA = view.state.selection.to;
         }
     }
-    // IE11 will insert a non-breaking space _ahead_ of the space after
-    // the cursor space when adding a space before another space. When
-    // that happened, adjust the change to cover the space instead.
-    if (ie && ie_version <= 11 && change.endB == change.start + 1 &&
-        change.endA == change.start && change.start > parse.from &&
-        parse.doc.textBetween(change.start - parse.from - 1, change.start - parse.from + 1) == " \u00a0") {
-        change.start--;
-        change.endA--;
-        change.endB--;
-    }
     let $from = parse.doc.resolveNoCache(change.start - parse.from);
     let $to = parse.doc.resolveNoCache(change.endB - parse.from);
     let $fromA = doc.resolve(change.start);
@@ -5266,7 +5100,7 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
     if (((ios && view.input.lastIOSEnter > Date.now() - 225 &&
         (!inlineChange || addedNodes.some(n => n.nodeName == "DIV" || n.nodeName == "P"))) ||
         (!inlineChange && looksLikeEnter(parse.doc, $from.pos, $to.pos))) &&
-        view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
+        dispatchKey(view, "Enter")) {
         view.input.lastIOSEnter = 0;
         return;
     }
@@ -5274,9 +5108,9 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
     if (view.state.selection.anchor > change.start &&
         (inlineChange ? change.endA > change.start && change.endB == change.start
             : looksLikeBlockJoin(doc, change.start, change.endA, $from, $to)) &&
-        view.someProp("handleKeyDown", f => f(view, keyEvent(8, "Backspace")))) {
+        dispatchKey(view, "Backspace")) {
         if (android && chrome)
-            view.domObserver.suppressSelectionUpdates(); // #820
+            view.domSel.suppressChanges();
         return;
     }
     // Chrome will occasionally, during composition, delete the
@@ -5296,9 +5130,7 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
         parse.sel && parse.sel.anchor == parse.sel.head && parse.sel.head == change.endA) {
         change.endB -= 2;
         $to = parse.doc.resolveNoCache(change.endB - parse.from);
-        setTimeout(() => {
-            view.someProp("handleKeyDown", function (f) { return f(view, keyEvent(13, "Enter")); });
-        }, 20);
+        setTimeout(() => dispatchKey(view, "Enter"), 20);
     }
     let chFrom = change.start, chTo = change.endA;
     let mkTr = (base) => {
@@ -5308,12 +5140,9 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
             // Chrome will sometimes, during composition, report the
             // selection in the wrong place. If it looks like that is
             // happening, don't update the selection.
-            // Edge just doesn't move the cursor forward when you start typing
-            // in an empty block or between br nodes.
             if (sel && !(chrome && view.composing && sel.empty &&
                 (change.start != change.endB || view.input.lastChromeDelete < Date.now() - 100) &&
-                (sel.head == chFrom || sel.head == tr.mapping.map(chTo) - 1) ||
-                ie && sel.empty && sel.head == chFrom))
+                (sel.head == chFrom || sel.head == tr.mapping.map(chTo) - 1)))
                 tr.setSelection(sel);
         }
         if (compositionID)
@@ -5323,12 +5152,6 @@ function readDOMChange(view, from, to, typeOver, addedNodes) {
     let markChange;
     if (inlineChange) {
         if ($from.pos == $to.pos) { // Deletion
-            // IE11 sometimes weirdly moves the DOM selection around after
-            // backspacing out the first element in a textblock
-            if (ie && ie_version <= 11 && $from.parentOffset == 0) {
-                view.domObserver.suppressSelectionUpdates();
-                setTimeout(() => selectionToDOM(view), 20);
-            }
             let tr = mkTr(view.state.tr.delete(chFrom, chTo));
             let marks = doc.resolve(change.start).marksAcross(doc.resolve(change.endA));
             if (marks)
@@ -5466,6 +5289,297 @@ function findDiff(a, b, pos, preferredPos, preferredSide) {
     }
     return { start, endA, endB };
 }
+
+const observeOptions = {
+    childList: true,
+    characterData: true,
+    characterDataOldValue: true,
+    attributes: true,
+    attributeOldValue: true,
+    subtree: true
+};
+class DOMObserver {
+    constructor(view) {
+        this.view = view;
+        this.queue = [];
+        this.flushingSoon = -1;
+        this.suppressingSelectionUpdates = false;
+        this.lastChangedTextNode = null;
+        this.started = false;
+        this.observer = new window.MutationObserver(mutations => {
+            for (let i = 0; i < mutations.length; i++)
+                this.queue.push(mutations[i]);
+            if (safari && view.composing && mutations.some(m => m.type == "childList" && m.target.nodeName == "TR")) {
+                // Safari does weird stuff when finishing a composition in a
+                // table cell, which tends to involve inserting inappropriate
+                // nodes in the table row.
+                view.input.badSafariComposition = true;
+                this.flushSoon();
+            }
+            else {
+                this.flush();
+            }
+        });
+    }
+    flushSoon() {
+        if (this.flushingSoon < 0)
+            this.flushingSoon = window.setTimeout(() => { this.flushingSoon = -1; this.flush(); }, 20);
+    }
+    forceFlush(always = false) {
+        if (this.flushingSoon > -1) {
+            window.clearTimeout(this.flushingSoon);
+            this.flushingSoon = -1;
+            this.flush(true);
+        }
+        else if (always) {
+            this.flush(true);
+        }
+    }
+    start() {
+        this.observer.takeRecords();
+        this.observer.observe(this.view.dom, observeOptions);
+        this.started = true;
+    }
+    stop() {
+        let take = this.observer.takeRecords();
+        if (take.length) {
+            for (let i = 0; i < take.length; i++)
+                this.queue.push(take[i]);
+            window.setTimeout(() => this.flush(), 20);
+        }
+        this.observer.disconnect();
+        this.started = false;
+    }
+    stopped(f) {
+        if (!this.started)
+            return f();
+        this.stop();
+        try {
+            return f();
+        }
+        finally {
+            this.start();
+        }
+    }
+    ignoreSelectionChange(sel) {
+        if (!sel.focusNode)
+            return true;
+        let ancestors = new Set, container;
+        for (let scan = sel.focusNode; scan; scan = parentNode(scan))
+            ancestors.add(scan);
+        for (let scan = sel.anchorNode; scan; scan = parentNode(scan))
+            if (ancestors.has(scan)) {
+                container = scan;
+                break;
+            }
+        let desc = container && this.view.docView.nearestDesc(container);
+        if (desc && desc.ignoreMutation({
+            type: "selection",
+            target: isText(container) ? container.parentNode : container
+        })) {
+            this.view.domSel.ignore(sel);
+            return true;
+        }
+    }
+    pendingRecords() {
+        for (let mut of this.observer.takeRecords())
+            this.queue.push(mut);
+        return this.queue;
+    }
+    flush(readSel = true) {
+        let { view } = this;
+        if (!view.docView || this.flushingSoon > -1)
+            return;
+        let mutations = this.pendingRecords();
+        if (mutations.length)
+            this.queue = [];
+        if (readSel)
+            view.domSel.read();
+        let selChange = !view.domSel.suppress && !view.domSel.synced && !!hasFocusAndSelection(view) &&
+            !this.ignoreSelectionChange(view.domSel.range);
+        let from = -1, to = -1, typeOver = false, added = [];
+        if (view.editable) {
+            for (let i = 0; i < mutations.length; i++) {
+                let result = this.registerMutation(mutations[i], added);
+                if (result) {
+                    from = from < 0 ? result.from : Math.min(result.from, from);
+                    to = to < 0 ? result.to : Math.max(result.to, to);
+                    if (result.typeOver)
+                        typeOver = true;
+                }
+            }
+        }
+        if (added.some(n => n.nodeName == "BR") &&
+            (view.input.lastKeyCode == 8 || view.input.lastKeyCode == 46 ||
+                chrome && (view.composing || view.input.compositionEndedAt > Date.now() - 50) &&
+                    mutations.some(m => m.type == "childList" && m.removedNodes.length))) {
+            // Browsers sometimes insert a bogus break node if you
+            // backspace out the last bit of text before an inline-flex node (#1552)
+            for (let node of added)
+                if (node.nodeName == "BR" && node.parentNode) {
+                    let after = node.nextSibling;
+                    while (after && isElt(after)) {
+                        if (after.contentEditable == "false") {
+                            node.parentNode.removeChild(node);
+                            break;
+                        }
+                        after = after.firstChild;
+                    }
+                }
+        }
+        else if (gecko && added.length) {
+            let brs = added.filter(n => n.nodeName == "BR");
+            if (brs.length == 2) {
+                let [a, b] = brs;
+                if (a.parentNode && a.parentNode.parentNode == b.parentNode)
+                    b.remove();
+                else
+                    a.remove();
+            }
+            else {
+                let { focusNode } = view.domSel.range;
+                for (let br of brs) {
+                    let parent = br.parentNode;
+                    if (parent && parent.nodeName == "LI" && (!focusNode || blockParent(view, focusNode) != parent))
+                        br.remove();
+                }
+            }
+        }
+        let newSel = null;
+        // If it looks like the browser has reset the selection to the
+        // start of the document after focus, restore the selection from
+        // the state
+        if (from < 0 && selChange && view.domSel.active && view.input.lastFocus > Date.now() - 200 &&
+            view.input.lastTouch < Date.now() - 300 &&
+            selectionCollapsed(view.domSel.range) && (newSel = selectionFromDOM(view, view.domSel.range)) &&
+            newSel.eq(Selection.near(view.state.doc.resolve(0), 1))) {
+            view.input.lastFocus = 0;
+            view.domSel.sync();
+            view.scrollToSelection();
+        }
+        else if (from > -1 || selChange) {
+            if (from > -1)
+                checkCSS(view);
+            if (view.input.badSafariComposition) {
+                view.input.badSafariComposition = false;
+                fixUpBadSafariComposition(view, added);
+            }
+            readDOMChange(this.view, from, to, selChange, typeOver, added);
+            if (view.docView && view.docView.damage)
+                view.updateState(view.state);
+            else if (selChange)
+                view.domSel.sync();
+        }
+    }
+    registerMutation(mut, added) {
+        var _a;
+        // Ignore mutations inside nodes that were already noted as inserted
+        if (added.indexOf(mut.target) > -1)
+            return null;
+        let desc;
+        for (let scan = mut.target; scan; scan = scan.parentNode) {
+            if (desc = this.view.docView.getDesc(scan))
+                break;
+        }
+        if (mut.type == "attributes" &&
+            (desc == this.view.docView || mut.attributeName == "contenteditable" ||
+                // Firefox sometimes fires spurious events for null/empty styles
+                (mut.attributeName == "style" && !mut.oldValue && !mut.target.getAttribute("style"))))
+            return null;
+        if (!desc || desc.ignoreMutation(mut))
+            return null;
+        if (mut.type == "childList") {
+            for (let i = 0; i < mut.addedNodes.length; i++) {
+                let node = mut.addedNodes[i];
+                added.push(node);
+                if (isText(node))
+                    this.lastChangedTextNode = node;
+            }
+            if (desc.contentDOM && desc.contentDOM != desc.dom && !desc.contentDOM.contains(mut.target)) {
+                desc.markDamage(4 /* Damage.Structure */);
+                return { from: desc.posBefore, to: desc.posAfter };
+            }
+            let prev = mut.previousSibling, next = mut.nextSibling;
+            let fromOffset = prev && prev.parentNode == mut.target
+                ? domIndex(prev) + 1 : 0;
+            let from = desc.localPosFromDOM(mut.target, fromOffset, -1);
+            let toOffset = next && next.parentNode == mut.target
+                ? domIndex(next) : mut.target.childNodes.length;
+            let to = desc.localPosFromDOM(mut.target, toOffset, 1);
+            desc.markDamage(((_a = desc.contentDOM) === null || _a === void 0 ? void 0 : _a.contains(mut.target)) ? 2 /* Damage.ChildList */ : 4 /* Damage.Structure */);
+            return { from, to };
+        }
+        else if (mut.type == "attributes") {
+            desc.markDamage(4 /* Damage.Structure */);
+            return { from: desc.posAtStart - desc.border, to: desc.posAtEnd + desc.border };
+        }
+        else { // "characterData"
+            this.lastChangedTextNode = mut.target;
+            desc.markDamage(desc instanceof TextViewDesc && mut.target == desc.nodeDOM ? 8 /* Damage.Text */ : 4 /* Damage.Structure */);
+            return {
+                from: desc.posAtStart,
+                to: desc.posAtEnd,
+                // An event was generated for a text change that didn't change
+                // any text. Mark the dom change to fall back to assuming the
+                // selection was typed over with an identical value if it can't
+                // find another change.
+                typeOver: mut.target.nodeValue == mut.oldValue
+            };
+        }
+    }
+}
+let cssChecked = new WeakMap();
+let cssCheckWarned = false;
+function checkCSS(view) {
+    if (cssChecked.has(view))
+        return;
+    cssChecked.set(view, null);
+    if (['normal', 'nowrap', 'pre-line'].indexOf(getComputedStyle(view.dom).whiteSpace) !== -1) {
+        view.requiresGeckoHackNode = gecko;
+        if (cssCheckWarned)
+            return;
+        console["warn"]("ProseMirror expects the CSS white-space property to be set, preferably to 'pre-wrap'. It is recommended to load style/prosemirror.css from the prosemirror-view package.");
+        cssCheckWarned = true;
+    }
+}
+function blockParent(view, node) {
+    for (let p = node.parentNode; p && p != view.dom; p = p.parentNode) {
+        let desc = view.docView.nearestDesc(p, true);
+        if (desc && desc.node.isBlock)
+            return p;
+    }
+    return null;
+}
+// Kludge for a Safari bug where, on ending a composition in an
+// otherwise empty table cell, it randomly moves the composed text
+// into the table row around that cell, greatly confusing everything
+// (#188).
+function fixUpBadSafariComposition(view, addedNodes) {
+    var _a;
+    let { focusNode, focusOffset } = view.domSel.range;
+    for (let node of addedNodes) {
+        if (((_a = node.parentNode) === null || _a === void 0 ? void 0 : _a.nodeName) == "TR") {
+            let nextCell = node.nextSibling;
+            while (nextCell && (nextCell.nodeName != "TD" && nextCell.nodeName != "TH"))
+                nextCell = nextCell.nextSibling;
+            if (nextCell) {
+                let parent = nextCell;
+                for (;;) {
+                    let first = parent.firstChild;
+                    if (!first || !isElt(first) || first.contentEditable == "false" || /^(BR|IMG)$/.test(first.nodeName))
+                        break;
+                    parent = first;
+                }
+                parent.insertBefore(node, parent.firstChild);
+                if (focusNode == node)
+                    view.domSelection().collapse(node, focusOffset);
+            }
+            else {
+                node.parentNode.removeChild(node);
+            }
+        }
+    }
+}
 /**
 An editor view manages the DOM structure that represents an
 editable document. Its state and behavior are determined by its
@@ -5538,8 +5652,10 @@ class EditorView {
         updateCursorWrapper(this);
         this.nodeViews = buildNodeViews(this);
         this.docView = docViewDesc(this.state.doc, computeDocDeco(this), viewDecorations(this), this.dom, this);
-        this.domObserver = new DOMObserver(this, (from, to, typeOver, added) => readDOMChange(this, from, to, typeOver, added));
+        this.domObserver = new DOMObserver(this);
+        this.domSel = new DOMSelState(this);
         this.domObserver.start();
+        this.domSel.read();
         initInput(this);
         this.updatePluginViews();
     }
@@ -5625,50 +5741,35 @@ class EditorView {
         let scroll = prev.plugins != state.plugins && !prev.doc.eq(state.doc) ? "reset"
             : state.scrollToSelection > prev.scrollToSelection ? "to selection" : "preserve";
         let updateDoc = redraw || !this.docView.matchesNode(state.doc, outerDeco, innerDeco);
-        if (updateDoc || !state.selection.eq(prev.selection))
+        if (updateDoc || !state.selection.eq(prev.selection) || !this.domSel.synced && this.domSel.active)
             updateSel = true;
         let oldScrollPos = scroll == "preserve" && updateSel && this.dom.style.overflowAnchor == null && storeScrollPos(this);
-        if (updateSel) {
-            this.domObserver.stop();
-            // Work around an issue in Chrome, IE, and Edge where changing
-            // the DOM around an active selection puts it into a broken
-            // state where the thing the user sees differs from the
-            // selection reported by the Selection object (#710, #973,
-            // #1011, #1013, #1035).
-            let forceSelUpdate = updateDoc && (ie || chrome) && !this.composing &&
-                !prev.selection.empty && !state.selection.empty && selectionContextChanged(prev.selection, state.selection);
-            if (updateDoc) {
-                // If the node that the selection points into is written to,
-                // Chrome sometimes starts misreporting the selection, so this
-                // tracks that and forces a selection reset when our update
-                // did write to the node.
-                let chromeKludge = chrome ? (this.trackWrites = this.domSelectionRange().focusNode) : null;
-                if (this.composing)
-                    this.input.compositionNode = findCompositionNode(this);
-                if (redraw || !this.docView.update(state.doc, outerDeco, innerDeco, this)) {
-                    this.docView.updateOuterDeco(outerDeco);
-                    this.docView.destroy();
-                    this.docView = docViewDesc(state.doc, outerDeco, innerDeco, this.dom, this);
+        if (updateSel)
+            this.domObserver.stopped(() => {
+                // Work around an issue in Chrome where changing the DOM around
+                // an active selection puts it into a broken state where the
+                // thing the user sees differs from the selection reported by
+                // the Selection object (#710, #973, #1011, #1013, #1035).
+                let forceSelUpdate = updateDoc && chrome && !this.composing &&
+                    !prev.selection.empty && !state.selection.empty && selectionContextChanged(prev.selection, state.selection);
+                if (updateDoc) {
+                    // If the node that the selection points into is written to,
+                    // Chrome sometimes starts misreporting the selection, so this
+                    // tracks that and forces a selection reset when our update
+                    // did write to the node.
+                    let chromeKludge = chrome ? (this.trackWrites = this.domSel.range.focusNode) : null;
+                    if (this.composing)
+                        this.input.compositionNode = findCompositionNode(this);
+                    if (redraw || !this.docView.update(state.doc, outerDeco, innerDeco, this, -1)) {
+                        let prevOuter = this.docView.outerDeco;
+                        this.docView.destroy();
+                        this.docView = docViewDesc(state.doc, outerDeco, innerDeco, this.dom, this, prevOuter);
+                    }
+                    if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites)))
+                        forceSelUpdate = true;
                 }
-                if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites)))
-                    forceSelUpdate = true;
-            }
-            // Work around for an issue where an update arriving right between
-            // a DOM selection change and the "selectionchange" event for it
-            // can cause a spurious DOM selection update, disrupting mouse
-            // drag selection.
-            let mouseDown = this.input.mouseDown;
-            if (forceSelUpdate ||
-                !(mouseDown && this.domObserver.currentSelection.eq(this.domSelectionRange()) &&
-                    anchorInRightPlace(this) && mouseDown.delaySelUpdate())) {
-                selectionToDOM(this, forceSelUpdate);
-            }
-            else {
-                syncNodeSelection(this, state.selection);
-                this.domObserver.setCurSelection();
-            }
-            this.domObserver.start();
-        }
+                this.domSel.sync(forceSelUpdate);
+            });
         this.updatePluginViews(prev);
         if (((_a = this.dragging) === null || _a === void 0 ? void 0 : _a.node) && !prev.doc.eq(state.doc))
             this.updateDraggedNode(this.dragging, prev);
@@ -5686,8 +5787,8 @@ class EditorView {
     @internal
     */
     scrollToSelection() {
-        let startDOM = this.domSelectionRange().focusNode;
-        if (!startDOM || !contains(this.dom, startDOM)) ;
+        let startDOM = this.domSel.range.focusNode;
+        if (!startDOM || !this.domSel.active) ;
         else if (this.someProp("handleScrollToSelection", f => f(this))) ;
         else if (this.state.selection instanceof NodeSelection) {
             let target = this.docView.domAfterPos(this.state.selection.from);
@@ -5761,35 +5862,15 @@ class EditorView {
     Query whether the view has focus.
     */
     hasFocus() {
-        // Work around IE not handling focus correctly if resize handles are shown.
-        // If the cursor is inside an element with resize handles, activeElement
-        // will be that element instead of this.dom.
-        if (ie) {
-            // If activeElement is within this.dom, and there are no other elements
-            // setting `contenteditable` to false in between, treat it as focused.
-            let node = this.root.activeElement;
-            if (node == this.dom)
-                return true;
-            if (!node || !this.dom.contains(node))
-                return false;
-            while (node && this.dom != node && this.dom.contains(node)) {
-                if (node.contentEditable == 'false')
-                    return false;
-                node = node.parentElement;
-            }
-            return true;
-        }
         return this.root.activeElement == this.dom;
     }
     /**
     Focus the editor.
     */
     focus() {
-        this.domObserver.stop();
         if (this.editable)
             focusPreventScroll(this.dom);
-        selectionToDOM(this);
-        this.domObserver.start();
+        this.domSel.sync();
     }
     /**
     Get the document root in which the editor exists. This will
@@ -5798,8 +5879,11 @@ class EditorView {
     root if the editor is inside one.
     */
     get root() {
+        let connected = this.dom.isConnected !== false;
+        if (!connected)
+            this._root = null;
         let cached = this._root;
-        if (cached == null)
+        if (cached == null && connected)
             for (let search = this.dom.parentNode; search; search = search.parentNode) {
                 if (search.nodeType == 9 || (search.nodeType == 11 && search.host)) {
                     if (!search.getSelection)
@@ -5925,10 +6009,11 @@ class EditorView {
     destroy() {
         if (!this.docView)
             return;
-        destroyInput(this);
+        destroyInput(this); // disconnects this.domObserver
+        this.domSel.destroy();
         this.destroyPluginViews();
         if (this.mounted) {
-            this.docView.update(this.state.doc, [], viewDecorations(this), this);
+            this.docView.update(this.state.doc, [], viewDecorations(this), this, -1);
             this.dom.textContent = "";
         }
         else if (this.dom.parentNode) {
@@ -5951,16 +6036,6 @@ class EditorView {
     */
     dispatchEvent(event) {
         return dispatchEvent(this, event);
-    }
-    /**
-    @internal
-    */
-    domSelectionRange() {
-        let sel = this.dom.isConnected !== false && this.domSelection();
-        if (!sel)
-            return { focusNode: null, focusOffset: 0, anchorNode: null, anchorOffset: 0 };
-        return safari && this.root.nodeType === 11 &&
-            deepActiveElement(this.dom.ownerDocument) == this.dom && safariShadowSelectionRange(this, sel) || sel;
     }
     /**
     @internal
