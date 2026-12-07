@@ -9,7 +9,7 @@ import { history, undo, redo, undoDepth } from '../../../../prosemirror-history/
 
 /**
  * @toast-ui/editor
- * @version 3.2.2 | Fri Feb 17 2023
+ * @version 3.2.3 | Sun Nov 15 2026
  * @author NHN Cloud FE Development Lab <dl_javascript@nhn.com>
  * @license MIT
  */
@@ -15751,6 +15751,11 @@ function getCustomAttrs(attrs) {
     var htmlAttrs = attrs.htmlAttrs, classNames = attrs.classNames;
     return __assign$1(__assign$1({}, htmlAttrs), { class: classNames ? classNames.join(' ') : null });
 }
+function getSafeRawHTMLTag(rawHTML, allowed, fallback) {
+    return typeof rawHTML === 'string' && includes(allowed, rawHTML.toLowerCase())
+        ? rawHTML
+        : fallback;
+}
 
 function findWrappingOutside(range, type) {
     var parent = range.parent, startIndex = range.startIndex, endIndex = range.endIndex;
@@ -17905,7 +17910,7 @@ var CodeBlock = /** @class */ (function (_super) {
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
                     return [
-                        attrs.rawHTML || 'pre',
+                        getSafeRawHTMLTag(attrs.rawHTML, ['pre'], 'pre'),
                         ['code', __assign$1({ 'data-language': attrs.language }, getCustomAttrs(attrs)), 0],
                     ];
                 },
@@ -18035,7 +18040,7 @@ var OrderedList = /** @class */ (function (_super) {
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
                     return [
-                        attrs.rawHTML || 'ol',
+                        getSafeRawHTMLTag(attrs.rawHTML, ['ol'], 'ol'),
                         __assign$1({ start: attrs.order === 1 ? null : attrs.order }, getCustomAttrs(attrs)),
                         0,
                     ];
@@ -18097,14 +18102,14 @@ var ListItem = /** @class */ (function (_super) {
                     var attrs = _a.attrs;
                     var task = attrs.task, checked = attrs.checked;
                     if (!task) {
-                        return [attrs.rawHTML || 'li', 0];
+                        return [getSafeRawHTMLTag(attrs.rawHTML, ['li'], 'li'), 0];
                     }
                     var classNames = ['task-list-item'];
                     if (checked) {
                         classNames.push('checked');
                     }
                     return [
-                        attrs.rawHTML || 'li',
+                        getSafeRawHTMLTag(attrs.rawHTML, ['li'], 'li'),
                         __assign$1({ class: classNames.join(' '), 'data-task': task }, (checked && { 'data-task-checked': checked })),
                         0,
                     ];
@@ -18963,7 +18968,7 @@ var Image = /** @class */ (function (_super) {
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
                     return [
-                        attrs.rawHTML || 'img',
+                        getSafeRawHTMLTag(attrs.rawHTML, ['img'], 'img'),
                         __assign$1(__assign$1({ src: escapeXml$1(attrs.imageUrl) }, (attrs.altText && { alt: attrs.altText })), getCustomAttrs(attrs)),
                     ];
                 },
@@ -19014,7 +19019,7 @@ var ThematicBreak = /** @class */ (function (_super) {
                 selectable: false,
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
-                    return ['div', getCustomAttrs(attrs), [attrs.rawHTML || 'hr']];
+                    return ['div', getCustomAttrs(attrs), [getSafeRawHTMLTag(attrs.rawHTML, ['hr'], 'hr')]];
                 },
             };
         },
@@ -19084,7 +19089,7 @@ var Strong = /** @class */ (function (_super) {
                 parseDOM: parseDOM,
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
-                    return [attrs.rawHTML || 'strong', getCustomAttrs(attrs)];
+                    return [getSafeRawHTMLTag(attrs.rawHTML, ['b', 'strong'], 'strong'), getCustomAttrs(attrs)];
                 },
             };
         },
@@ -19135,7 +19140,7 @@ var Emph = /** @class */ (function (_super) {
                 parseDOM: parseDOM,
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
-                    return [attrs.rawHTML || 'em', getCustomAttrs(attrs)];
+                    return [getSafeRawHTMLTag(attrs.rawHTML, ['i', 'em'], 'em'), getCustomAttrs(attrs)];
                 },
             };
         },
@@ -19186,7 +19191,7 @@ var Strike = /** @class */ (function (_super) {
                 parseDOM: parseDOM,
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
-                    return [attrs.rawHTML || 'del', getCustomAttrs(attrs)];
+                    return [getSafeRawHTMLTag(attrs.rawHTML, ['s', 'del'], 'del'), getCustomAttrs(attrs)];
                 },
             };
         },
@@ -19249,7 +19254,7 @@ var Link = /** @class */ (function (_super) {
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
                     return [
-                        attrs.rawHTML || 'a',
+                        getSafeRawHTMLTag(attrs.rawHTML, ['a'], 'a'),
                         __assign$1(__assign$1({ href: escapeXml$1(attrs.linkUrl) }, _this.linkAttributes), getCustomAttrs(attrs)),
                     ];
                 },
@@ -19320,7 +19325,7 @@ var Code = /** @class */ (function (_super) {
                 ],
                 toDOM: function (_a) {
                     var attrs = _a.attrs;
-                    return [attrs.rawHTML || 'code', getCustomAttrs(attrs)];
+                    return [getSafeRawHTMLTag(attrs.rawHTML, ['code'], 'code'), getCustomAttrs(attrs)];
                 },
             };
         },
