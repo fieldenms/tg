@@ -1032,7 +1032,8 @@ Polymer({
     /**
      * Returns the key of the specified element in the persisted order of insertion points:
      *   `functionalMasterTagName` of an insertion point (`egiInsertionPoint` for the one with the EGI), or `egi` for the EGI that is not shown as an insertion point.
-     * The different keys of the EGI and the insertion point with it make adding or removing `asInsertionPoint` in Centre DSL reset the custom layout.
+     * Adding `asInsertionPoint` in Centre DSL keeps the custom layout, where the insertion point with the EGI takes the place of the EGI (see `_convertEgiIntoEgiInsertionPointOrder`).
+     * Removing it resets the custom layout, as the persisted orders have the insertion point with the EGI, which may be in any container, instead of the EGI.
      */
     _layoutKey: function (element) {
         return element.localName === 'tg-entity-centre-insertion-point' ? element.functionalMasterTagName : element.id;
@@ -1054,6 +1055,7 @@ Polymer({
 
     _restoreInsertionPointOrder: function() {
         this._convertTopAndBottomInsertionPointOrders();
+        this._convertEgiIntoEgiInsertionPointOrder();
         const keys = [this._generateKey(ST.LEFT_INSERTION_POINT_ORDER),
                       this._generateKey(ST.CENTRE_INSERTION_POINT_ORDER),
                       this._generateKey(ST.RIGHT_INSERTION_POINT_ORDER)];
@@ -1111,6 +1113,25 @@ Polymer({
             localStorage.setItem(centreKey, JSON.stringify([...top, ...egi, ...bottom]));
             localStorage.removeItem(topKey);
             localStorage.removeItem(bottomKey);
+        }
+    },
+
+    /**
+     * Replaces the EGI (`egi`) in the persisted order of the centre container with the insertion point with the EGI, if the EGI is shown as an insertion point (see `asInsertionPoint` in Centre DSL).
+     * This keeps the custom layout saved while the EGI was shown without a title bar, with the insertion point with the EGI in place of the EGI.
+     * The order of the centre container is saved with the replacement.
+     * It is used before the custom layout is restored, while the insertion point with the EGI is in the centre container.
+     */
+    _convertEgiIntoEgiInsertionPointOrder: function () {
+        const egiInsertionPoint = this._egiInCentreContainer();
+        if (egiInsertionPoint.localName === 'tg-entity-centre-insertion-point') {
+            const centreKey = this._generateKey(ST.CENTRE_INSERTION_POINT_ORDER);
+            const centreOrder = JSON.parse(localStorage.getItem(centreKey) || "[]");
+            const egiIndex = centreOrder.indexOf('egi');
+            if (egiIndex >= 0) {
+                centreOrder[egiIndex] = this._layoutKey(egiInsertionPoint);
+                localStorage.setItem(centreKey, JSON.stringify(centreOrder));
+            }
         }
     },
 

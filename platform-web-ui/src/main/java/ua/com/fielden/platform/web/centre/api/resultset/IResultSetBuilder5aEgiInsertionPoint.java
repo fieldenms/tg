@@ -12,7 +12,8 @@ import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLay
 /// - reposition – if the entity centre has a customisable layout of insertion points (`withCustomisableLayout()`), drag the title bar to move the EGI within or between the left, centre and right containers of insertion points.
 ///
 /// The state of the EGI is saved to local storage together with the custom layout of insertion points, where the EGI is identified as `egiInsertionPoint`.
-/// The EGI without a title bar is identified as `egi`, so that adding or removing `asInsertionPoint` resets the custom layout saved by users.
+/// Adding `asInsertionPoint` keeps the custom layout saved by users, where the EGI shown as an insertion point takes the place of the EGI without a title bar (identified as `egi`).
+/// Removing `asInsertionPoint` resets the custom layout, as the EGI shown as an insertion point may have been moved to any container.
 ///
 /// This is optional: without calling either of the `asInsertionPoint` methods, the EGI is shown as is, without a title bar.
 ///

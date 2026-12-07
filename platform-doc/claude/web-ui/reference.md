@@ -554,7 +554,8 @@ EntityCentreBuilder.centreFor(WorkOrder.class)
 - `withHeight` accepts a CSS height (e.g., `"400px"`, `"50%"`).
   The EGI is laid out within it according to its own height settings (e.g., `fitToHeight()`); the user can change the height by resizing and reset it back.
 - The insertion point with the EGI has `id="egiInsertionPoint"`, which also identifies it in the custom layout.
-  As the EGI without a title bar is identified as `egi`, adding or removing `asInsertionPoint` resets the custom layout saved by users.
+  Adding `asInsertionPoint` keeps the custom layout saved by users, where the insertion point with the EGI takes the place of the EGI (`egi`) in the order of the centre container.
+  Removing `asInsertionPoint` resets the custom layout, as the insertion point with the EGI may have been moved to any container.
 
 ### Finding insertion points in custom code
 
