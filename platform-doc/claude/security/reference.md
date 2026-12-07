@@ -297,7 +297,7 @@ The application then finds out at the next refresh, and only if the OP refuses i
 | Method | When | Notes |
 |---|---|---|
 | `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`) | `sid` is never `null` |
-| `invalidate(sid)` | Application sessions are removed by `sid` (`IUserSession.clearAllWithSid`): logout, a front-channel logout request, an unsuccessful refresh | Called before the sessions are deleted, in the same transaction; an exception is logged and does not prevent the deletion. `sid` may be any value, as a front-channel request is not authenticated, and the call may be repeated |
+| `invalidate(sid)` | Application sessions are removed by `sid` (`IUserSession.clearAllWithSid`): logout, a front-channel logout request, an unsuccessful refresh | Called before the sessions are deleted, within the same transaction; an exception is logged and does not prevent the deletion. If it fails after joining that transaction (e.g., with `@SessionRequired`), the transaction is rolled back with its changes, and the sessions are deleted in a new transaction. `sid` may be any value, as a front-channel request is not authenticated, and the call may be repeated |
 | `tokens(sid)` | Logout of an application session with `sid`, before it is removed | Only the ID token is used, as `id_token_hint` in the redirect to the sign-out URI of the OP; the refresh and access tokens are for an implementation's own use, and may be placeholders |
 
 ### Results of `refresh`

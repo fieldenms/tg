@@ -3,6 +3,7 @@ package ua.com.fielden.platform.security.session;
 import com.google.inject.ImplementedBy;
 
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.security.user.User;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -21,7 +22,7 @@ import java.util.Optional;
 /// ### Session identifiers
 ///
 /// An application session that was started by SSO has a session identifier ([UserSession#getSid()]),
-/// which an implementation supplies when it creates the session ([IUserSession#newSession(ua.com.fielden.platform.security.user.User, boolean, String)]).
+/// which an implementation supplies when it creates the session ([IUserSession#newSession(User, boolean, String)]).
 /// An application session without a session identifier is a password session, for which the platform does not call this controller.
 ///
 /// A session identifier serves three purposes:
@@ -90,8 +91,10 @@ public interface ISsoSessionController {
 
     /// Removes the SSO session identified by `sid`, from memory and from persistent storage.
     ///
-    /// The platform calls this method before it deletes the application sessions with `sid`, in the same database transaction.
+    /// The platform calls this method before it deletes the application sessions with `sid`, within the same database transaction.
     /// An exception thrown by this method is logged, and does not prevent the application sessions from being deleted.
+    /// If the method fails after it has joined that transaction (e.g., it is annotated with `@SessionRequired`), the transaction is rolled back,
+    /// together with the changes that the method made, and the application sessions are deleted in a new transaction.
     ///
     /// The value of `sid` may come from a front-channel logout request, which is not authenticated.
     /// So it may be any value, including one that identifies no SSO session, and the method may be called more than once for the same value.

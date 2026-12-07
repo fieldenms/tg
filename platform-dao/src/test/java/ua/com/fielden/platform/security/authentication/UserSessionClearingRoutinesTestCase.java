@@ -14,6 +14,7 @@ import java.security.SignatureException;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -52,6 +53,13 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
         up.setUsername(UNIT_TEST_USER, co(User.class));
         // due to global cache nature it needs to be invalidated in order to keep tests independent
         cache.invalidateAll();
+        ssoSessionController.reset();
+    }
+
+    /// The controller is shared by all tests, so a failure that a test sets must not outlast it.
+    ///
+    @After
+    public void resetSsoSessionController() {
         ssoSessionController.reset();
     }
 

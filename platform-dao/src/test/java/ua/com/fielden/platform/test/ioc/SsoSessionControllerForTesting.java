@@ -25,7 +25,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /// Without a scope, Guice would create a new instance for each injection point: the instance a test obtains from the injector would differ from the one injected into `UserSessionDao`,
 /// and making it fail would have no effect on the companion.
 /// As a consequence, the session and the transaction GUID that `SessionInterceptor` assigns to the controller, as to any [ISessionEnabled], are shared by all its users.
-/// This is harmless in single-threaded tests: the controller reads its session only within `invalidate`, after the interceptor has assigned it for that invocation.
+/// This is harmless, as the controller reads its session only within `invalidate`, and only if [#failAfterCommitWith(RuntimeException)] has set a failure, after the interceptor has assigned the session for that invocation.
+/// Tests that set such a failure call `invalidate` from a single thread, so concurrent calls of `invalidate` never read the session.
 ///
 @Singleton
 public class SsoSessionControllerForTesting implements ISsoSessionController, ISessionEnabled {

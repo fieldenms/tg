@@ -39,8 +39,9 @@ import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.selec
 ///
 public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTestCase {
 
-    private static final String SID = "5daf08eb-9dcd-4baa-91e3-51d3daed5ba5";
-    private static final String OTHER_SID = "gda108eb-9dcd-4baa-18d3-51d3daed5ba5";
+    private static final String
+            SID = "5daf08eb-9dcd-4baa-91e3-51d3daed5ba5",
+            OTHER_SID = "7da108eb-9dcd-4baa-88d3-51d3daed5ba5";
     private static final String START = "2015-04-23 13:00:00";
     private static final int CONCURRENT_REQUESTS = 4;
 
