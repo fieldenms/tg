@@ -43,6 +43,19 @@ public class SessionIdentifierGeneratorTest {
     }
 
     @Test
+    public void missing_hash_code_is_not_verified() throws SignatureException {
+        assertFalse(crypto.verifyRFC2104HMAC(DATA, KEY, null));
+    }
+
+    @Test
+    public void data_or_key_that_is_null_cannot_be_used_to_verify_a_hash_code() throws SignatureException {
+        final String hmac = crypto.calculateRFC2104HMAC(DATA, KEY);
+
+        assertThrows(SignatureException.class, () -> crypto.verifyRFC2104HMAC(null, KEY, hmac));
+        assertThrows(SignatureException.class, () -> crypto.verifyRFC2104HMAC(DATA, null, hmac));
+    }
+
+    @Test
     public void hash_code_that_differs_in_one_character_at_any_position_is_not_verified() throws SignatureException {
         final String hmac = crypto.calculateRFC2104HMAC(DATA, KEY);
 

@@ -133,11 +133,14 @@ public final class SessionIdentifierGenerator {
     /// The time that the comparison takes does not depend on the position at which `hmac` differs from the expected hash code.
     /// A comparison that returns at the first difference, as `String.equals` does, could be used to work out the expected hash code from response times, one character at a time.
     ///
-    /// @param hmac  the hash code to verify, which is matched exactly, including the case of its hexadecimal digits
+    /// A missing hash code is not verified, as one that differs is not.
+    ///
+    /// @param hmac  the hash code to verify, which is matched exactly, including the case of its hexadecimal digits; `null` is not verified
+    /// @throws SignatureException  if the hash code of `data` cannot be calculated with `key`, e.g., if either of them is `null`
     ///
     public boolean verifyRFC2104HMAC(final String data, final String key, final String hmac) throws SignatureException {
         final String expected = calculateRFC2104HMAC(data, key);
-        return MessageDigest.isEqual(expected.getBytes(UTF_8), hmac.getBytes(UTF_8));
+        return hmac != null && MessageDigest.isEqual(expected.getBytes(UTF_8), hmac.getBytes(UTF_8));
     }
 
     /**
