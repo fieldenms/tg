@@ -82,7 +82,7 @@
   "//wct-browser-legacy": "Overrides under `wct-browser-legacy` are grouped, separated by empty lines: its direct dependencies, then the unused dependencies of `mocha`, `sinon` and `chai` (web tests load only their pre-bundled files).",
   "overrides": {
     "@toast-ui/editor": {
-      "dompurify": "^3.4.17",
+      "dompurify": "^3.5.1",
       "@types/trusted-types": "../_EXCLUDED_"
     },
     "moment-timezone": "$moment-timezone",
