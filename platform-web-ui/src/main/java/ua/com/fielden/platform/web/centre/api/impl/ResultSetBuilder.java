@@ -324,22 +324,22 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
         if (StringUtils.isBlank(title)) {
             throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BLANK);
         }
-        return setTitleBar(title);
+        return setTitlebar(title);
     }
 
     @Override
     public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint() {
-        return setTitleBar(null);
+        return setTitlebar(null);
     }
 
     /// Specifies that the EGI is shown as an insertion point, whose title bar displays `title`, or the same title as the entity centre has if `title` is `null`.
     ///
-    private IResultSetBuilder5bTitlebarStyle<T> setTitleBar(final String title) {
+    private IResultSetBuilder5bTitlebarStyle<T> setTitlebar(final String title) {
         if (builder.egiHidden) {
             throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BAR_FOR_HIDDEN_EGI);
         }
         completePropIfNeeded();
-        builder.egiTitleBar = true;
+        builder.egiTitlebar = true;
         builder.egiTitle = title;
         return this;
     }
@@ -349,7 +349,7 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
         if (StringUtils.isBlank(style)) {
             throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BAR_STYLE_BLANK);
         }
-        builder.egiTitleBarStyle = style;
+        builder.egiTitlebarStyle = style;
         return this;
     }
 

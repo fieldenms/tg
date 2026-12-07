@@ -1216,9 +1216,9 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
                 replace(READY_CUSTOM_CODE, customCode.map(JsCode::toString).orElse("")).
                 replace(ATTACHED_CUSTOM_CODE, customCodeOnAttach.map(JsCode::toString).orElse("")).
                 // The EGI title bar goes last, so that its title and style, specified in Centre DSL, are not affected by other replacements.
-                replace(EGI_TITLE_BAR_START, dslDefaultConfig.hasEgiTitleBar() ? egiTitleBarStartTag() : "").
-                replace(EGI_SLOT, dslDefaultConfig.hasEgiTitleBar() ? "slot=\"%s\"".formatted(INSERTION_POINT_CONTENT_SLOT) : "").
-                replace(EGI_TITLE_BAR_END, dslDefaultConfig.hasEgiTitleBar() ? "</tg-entity-centre-insertion-point>" : "");
+                replace(EGI_TITLE_BAR_START, dslDefaultConfig.hasEgiTitlebar() ? egiTitlebarStartTag() : "").
+                replace(EGI_SLOT, dslDefaultConfig.hasEgiTitlebar() ? "slot=\"%s\"".formatted(INSERTION_POINT_CONTENT_SLOT) : "").
+                replace(EGI_TITLE_BAR_END, dslDefaultConfig.hasEgiTitlebar() ? "</tg-entity-centre-insertion-point>" : "");
         logger.debug("Finishing...");
         final IRenderable representation = new IRenderable() {
             @Override
@@ -1243,9 +1243,9 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     ///
     /// The title, style and height are escaped as HTML attribute values.
     ///
-    private String egiTitleBarStartTag() {
+    private String egiTitlebarStartTag() {
         final String title = dslDefaultConfig.getEgiTitle().map(StringEscapeUtils::escapeHtml4).orElse("[[menuItemTitle]]");
-        final String style = dslDefaultConfig.getEgiTitleBarStyle().map(StringEscapeUtils::escapeHtml4).map(" title-bar-style=\"%s\""::formatted).orElse("");
+        final String style = dslDefaultConfig.getEgiTitlebarStyle().map(StringEscapeUtils::escapeHtml4).map(" title-bar-style=\"%s\""::formatted).orElse("");
         final String height = dslDefaultConfig.getEgiTotalHeight().map(StringEscapeUtils::escapeHtml4).orElseThrow();
         return "<tg-entity-centre-insertion-point id=\"egiInsertionPoint\" context-retriever=\"[[insertionPointContextRetriever]]\" short-desc=\"%s\"%s preferred-height=\"%s\">"
                 .formatted(title, style, height);

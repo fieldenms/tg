@@ -80,14 +80,14 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
 
     /// Determines whether the EGI is shown with a title bar (see [IResultSetBuilder5aEgiInsertionPoint]).
     ///
-    private final boolean egiTitleBar;
+    private final boolean egiTitlebar;
     /// The title displayed in the EGI title bar.
     /// If it is `null`, the title bar displays the same title as the entity centre has.
     ///
     private final String egiTitle;
     /// The styles (CSS declarations) to be applied to the EGI title bar (see [IResultSetBuilder5bTitlebarStyle]).
     ///
-    private final String egiTitleBarStyle;
+    private final String egiTitlebarStyle;
     /// The height of the EGI together with its title bar (see [IResultSetBuilder5cEgiInsertionPointHeight]).
     /// It is specified if and only if the EGI has a title bar.
     ///
@@ -524,9 +524,9 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
             final Pair<Class<?>, Class<?>> generatorTypes,
             final IFetchProvider<T> fetchProvider,
             final boolean insertionPointCustomLayoutEnabled,
-            final boolean egiTitleBar,
+            final boolean egiTitlebar,
             final String egiTitle,
-            final String egiTitleBarStyle,
+            final String egiTitlebarStyle,
             final String egiTotalHeight)
     {
         this.egiHidden = egiHidden;
@@ -609,9 +609,9 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
         this.generatorTypes = generatorTypes;
         this.fetchProvider = fetchProvider;
         this.insertionPointCustomLayoutEnabled = insertionPointCustomLayoutEnabled;
-        this.egiTitleBar = egiTitleBar;
+        this.egiTitlebar = egiTitlebar;
         this.egiTitle = egiTitle;
-        this.egiTitleBarStyle = egiTitleBarStyle;
+        this.egiTitlebarStyle = egiTitlebarStyle;
         this.egiTotalHeight = egiTotalHeight;
     }
 
@@ -1058,8 +1058,8 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
 
     /// Indicates whether the EGI is shown as an insertion point with a title bar, specified with one of the `asInsertionPoint` methods of [IResultSetBuilder5aEgiInsertionPoint].
     ///
-    public boolean hasEgiTitleBar() {
-        return egiTitleBar;
+    public boolean hasEgiTitlebar() {
+        return egiTitlebar;
     }
 
     /// Returns the title specified for the EGI title bar with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint(String)].
@@ -1071,8 +1071,8 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
 
     /// Returns the styles specified with [IResultSetBuilder5bTitlebarStyle#withTitlebarStyle(String)] for the EGI title bar.
     ///
-    public Optional<String> getEgiTitleBarStyle() {
-        return ofNullable(egiTitleBarStyle);
+    public Optional<String> getEgiTitlebarStyle() {
+        return ofNullable(egiTitlebarStyle);
     }
 
     /// Returns the height of the EGI together with its title bar, specified with [IResultSetBuilder5cEgiInsertionPointHeight#withHeight(String)].

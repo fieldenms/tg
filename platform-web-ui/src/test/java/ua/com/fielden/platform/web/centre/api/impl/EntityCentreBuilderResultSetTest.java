@@ -420,9 +420,9 @@ public class EntityCentreBuilderResultSetTest {
                 .addProp("desc")
                 .build();
 
-        assertFalse(config.hasEgiTitleBar());
+        assertFalse(config.hasEgiTitlebar());
         assertFalse(config.getEgiTitle().isPresent());
-        assertFalse(config.getEgiTitleBarStyle().isPresent());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
         assertFalse(config.getEgiTotalHeight().isPresent());
     }
 
@@ -436,9 +436,9 @@ public class EntityCentreBuilderResultSetTest {
                 .withHeight("400px")
                 .build();
 
-        assertTrue(config.hasEgiTitleBar());
+        assertTrue(config.hasEgiTitlebar());
         assertEquals(Optional.of("Work Orders"), config.getEgiTitle());
-        assertFalse(config.getEgiTitleBarStyle().isPresent());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
         assertEquals("The last property should be completed before the title bar.", 2, config.getResultSetProperties().get().size());
         assertEquals("desc", config.getResultSetProperties().get().get(1).propName.get());
     }
@@ -451,9 +451,9 @@ public class EntityCentreBuilderResultSetTest {
                 .withHeight("400px")
                 .build();
 
-        assertTrue(config.hasEgiTitleBar());
+        assertTrue(config.hasEgiTitlebar());
         assertFalse(config.getEgiTitle().isPresent());
-        assertFalse(config.getEgiTitleBarStyle().isPresent());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
     }
 
     @Test
@@ -465,8 +465,8 @@ public class EntityCentreBuilderResultSetTest {
                 .withHeight("400px")
                 .build();
 
-        assertTrue(config.hasEgiTitleBar());
-        assertEquals(Optional.of("background-color: var(--paper-grey-700)"), config.getEgiTitleBarStyle());
+        assertTrue(config.hasEgiTitlebar());
+        assertEquals(Optional.of("background-color: var(--paper-grey-700)"), config.getEgiTitlebarStyle());
         assertEquals(Optional.of("400px"), config.getEgiTotalHeight());
     }
 
@@ -478,7 +478,7 @@ public class EntityCentreBuilderResultSetTest {
                 .withHeight("50%")
                 .build();
 
-        assertFalse(config.getEgiTitleBarStyle().isPresent());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
         assertEquals(Optional.of("50%"), config.getEgiTotalHeight());
     }
 
@@ -493,7 +493,7 @@ public class EntityCentreBuilderResultSetTest {
                 .setRenderingCustomiser(ResultSetRenderingCustomiser.class)
                 .build();
 
-        assertTrue(config.hasEgiTitleBar());
+        assertTrue(config.hasEgiTitlebar());
         assertTrue(config.getResultSetPrimaryEntityAction().isPresent());
         assertTrue(config.getResultSetRenderingCustomiserType().isPresent());
     }
@@ -506,7 +506,7 @@ public class EntityCentreBuilderResultSetTest {
                 .withHeight("400px")
                 .build();
 
-        assertTrue(config.hasEgiTitleBar());
+        assertTrue(config.hasEgiTitlebar());
         assertEquals(Optional.of("Work Orders"), config.getEgiTitle());
         assertEquals(1, config.getResultSetProperties().get().size());
     }
@@ -519,7 +519,7 @@ public class EntityCentreBuilderResultSetTest {
                 .withHeight("400px")
                 .build();
 
-        assertTrue(config.hasEgiTitleBar());
+        assertTrue(config.hasEgiTitlebar());
         assertFalse(config.getEgiTitle().isPresent());
         assertEquals(1, config.getResultSetProperties().get().size());
     }
