@@ -337,6 +337,8 @@ const TgEntityCentreTemplateBehaviorImpl = {
      * Top and bottom insertion points are those in the centre container before and after the EGI (or the insertion point with it), respectively;
      *   there are none while the insertion point with the EGI is in another container.
      * Insertion points with slotted content (e.g., the one with the EGI, which can be moved to any location) are skipped.
+     *
+     * @deprecated Use `getInsertionPointByName`, which finds an insertion point regardless of its location in the custom layout of insertion points.
      */
     _getInsertionPoint: function (location) {
         const selector = 'tg-entity-centre-insertion-point:not([slotted-content])';
@@ -351,6 +353,19 @@ const TgEntityCentreTemplateBehaviorImpl = {
             return candidates.find(element => element.matches(selector)) || null;
         }
         return this._dom().$[location + 'InsertionPointContent'].assignedNodes({flatten: true})[0].querySelector(selector);
+    },
+
+    /**
+     * Returns the insertion point of this entity centre, whose action has the specified element name (e.g., `tg-SchedulingProfileInsertionPoint-master`), or `null` if there is none.
+     * The element name is the same as in `excludeInsertionPoints` of `run`.
+     * The insertion point is found in any container of insertion points, where the custom layout may have moved it, and among alternative views.
+     * Insertion points of centres embedded into the masters of insertion points are not searched.
+     *
+     * @param {String} elementName - the element name of the insertion point action, i.e. the tag name of the master of its functional entity.
+     */
+    getInsertionPointByName: function (elementName) {
+        const tagName = elementName.toUpperCase();
+        return [...this._dom().querySelectorAll('tg-entity-centre-insertion-point')].find(ip => ip.functionalMasterTagName === tagName) || null;
     },
 
     /**
