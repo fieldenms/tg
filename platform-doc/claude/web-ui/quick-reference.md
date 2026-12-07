@@ -41,6 +41,13 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 `.order(n).asc()/.desc()`, `.width(px)/.minWidth(px)`, `.withSummary(alias, eqlExpr, titleAndDesc)`, `.withAction(config)`, `.withWordWrap()`
 
+## Insertion Points
+
+`.addInsertionPoint(action, InsertionPoints.LEFT/RIGHT/TOP/BOTTOM/ALTERNATIVE_VIEW)`, `.withLeftSplitterPosition(%)`, `.withRightSplitterPosition(%)`, `.withCustomisableLayout()`
+EGI as an insertion point, right after the last `.addProp(...)`: `.asInsertionPoint([title])`, optional `.withTitlebarStyle(css)`, required `.withHeight(css)`.
+In custom code, find an insertion point with `getInsertionPointByName('tg-<SimpleClassName>-master')` — `_getInsertionPoint(location)` is deprecated.
+See `web-ui/reference.md` § *Insertion Points*.
+
 ## Dynamic Columns
 
 `.addProps(Entity_.collection(), DynColumnBuilder.class, prepFn, context)` + `.setFetchProvider(...)` including collectional sub-properties.

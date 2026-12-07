@@ -512,6 +512,71 @@ final IMaster<OpenInsertionPointAction> masterConfig = new MasterWithCentreBuild
 
 `.forEntityWithSaveOnActivate()` auto-saves the entity when the insertion point becomes active, triggering data load.
 
+### Locations and custom layout
+
+The second argument of `addInsertionPoint` is the location of the insertion point:
+- `InsertionPoints.LEFT` and `InsertionPoints.RIGHT` — the containers on the sides of the result view, sized with `withLeftSplitterPosition(percentage)` and `withRightSplitterPosition(percentage)`;
+- `InsertionPoints.TOP` and `InsertionPoints.BOTTOM` — the centre container, before and after the EGI, respectively;
+- `InsertionPoints.ALTERNATIVE_VIEW` — a view of its own, which the user switches to instead of the EGI.
+
+An insertion point outside of the alternative views has a title bar with the short description of its action (`shortDesc`).
+The title bar lets the user resize the insertion point (drag the resizer, double tap to reset), maximise / restore, minimise and detach it.
+The preferred width of an attached insertion point (`prefDimForView`) is its minimum width; a width of `0` lets its content, such as the toolbar of an embedded EGI, shrink together with the insertion point.
+`.withCustomisableLayout()` (after the insertion points and splitter positions) also lets the user drag insertion points by their title bars within and between the left, centre and right containers.
+
+The custom layout is saved to local storage for each centre:
+- the order of elements in each container, under the keys `leftInsertionPointOrder`, `centreInsertionPointOrder` and `rightInsertionPointOrder`, where the centre order includes the EGI;
+- the state of each insertion point (e.g., its attached height, minimised / maximised, detached position and dimensions), under keys with its `functionalMasterTagName`.
+
+An element of a saved order is the `functionalMasterTagName` of an insertion point (`TG-<SIMPLECLASSNAME>-MASTER`), `egiInsertionPoint` for the EGI shown as an insertion point, or `egi` for the EGI without a title bar.
+If the saved orders do not have the same elements as the centre configuration (e.g., an insertion point is added to or removed from Centre DSL), the custom layout is reset to the one of Centre DSL.
+Orders saved for the top and bottom containers, which preceded the centre container, are converted into the order of the centre container, with the EGI between the top and bottom insertion points.
+
+### EGI as an insertion point
+
+The EGI can be shown as an insertion point, which has a title bar and the same capabilities as other insertion points: resizing, maximising, minimising, detaching and, with `withCustomisableLayout()`, moving to another position or container.
+It is specified right after the last property of the result set:
+
+```java
+EntityCentreBuilder.centreFor(WorkOrder.class)
+    // ... criteria ...
+    .addProp(WorkOrder_.key()).also()
+    .addProp(WorkOrder_.desc())
+    .asInsertionPoint("Work Queue: Scheduled")                     // or asInsertionPoint() for the title of the centre
+    .withTitlebarStyle("background-color: var(--paper-grey-700)")  // optional, applies to the title bar only
+    .withHeight("400px")                                           // required, the height of the EGI together with its title bar
+    .addPrimaryAction(standardEditAction)
+    // ... insertion points, withCustomisableLayout() ...
+    .build();
+```
+
+- `asInsertionPoint()` shows the title of the centre: the title of the nearest menu item, dialog or insertion point that contains it.
+- `withHeight` accepts a CSS height (e.g., `"400px"`, `"50%"`).
+  The EGI is laid out within it according to its own height settings (e.g., `fitToHeight()`); the user can change the height by resizing and reset it back.
+- The insertion point with the EGI has `id="egiInsertionPoint"`, which also identifies it in the custom layout.
+  As the EGI without a title bar is identified as `egi`, adding or removing `asInsertionPoint` resets the custom layout saved by users.
+
+### Finding insertion points in custom code
+
+Custom code of a centre (`injectCustomCode`) finds an insertion point with `getInsertionPointByName(elementName)`, where `elementName` is the element name of the insertion point action, i.e., the tag name of the master of its functional entity: `tg-<SimpleClassName>-master`.
+It is the same name as in `excludeInsertionPoints` of `run(isAutoRunning, isSortingAction, forceRegeneration, excludeInsertionPoints)`.
+The insertion point is found in any container, where the custom layout may have moved it, and among alternative views; the result is `null` if there is none.
+Its loaded master is available as `_element`, once the insertion point is activated.
+
+Events of an EGI inside an insertion point, such as `tg-egi-entities-loaded`, bubble through the insertion point element, so a listener on it does not depend on the location of the insertion point:
+
+```java
+centre.injectCustomCode(new JsCode("""
+    const workOrdersInsertionPoint = this.getInsertionPointByName('tg-OpenSchedulingWorkOrderInsertionPointAction-master');
+    workOrdersInsertionPoint.addEventListener('tg-egi-entities-loaded', function (e) {
+        const schedulingInsertionPoint = this.getInsertionPointByName('tg-SchedulingProfileInsertionPoint-master');
+        // ... use schedulingInsertionPoint._element and workOrdersInsertionPoint._element ...
+    }.bind(this));
+    """));
+```
+
+`_getInsertionPoint(location)` (`'left'`, `'top'`, `'bottom'`, `'right'`) is deprecated in favour of `getInsertionPointByName`, as the custom layout may move insertion points to other locations.
+
 ## Custom Code Injection
 
 For advanced scenarios, inject custom JavaScript into masters:

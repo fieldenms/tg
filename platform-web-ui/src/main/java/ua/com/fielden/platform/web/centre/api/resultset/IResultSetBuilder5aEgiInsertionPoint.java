@@ -6,6 +6,14 @@ import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLay
 /// A contract to show the EGI of an entity centre as an insertion point, which has a title bar.
 /// It is available right after all properties of the EGI are specified.
 ///
+/// The EGI shown as an insertion point has the same capabilities as other insertion points with a title bar:
+/// - resize – drag the resizer to change the height, double tap to reset it to the one specified with [IResultSetBuilder5cEgiInsertionPointHeight#withHeight(String)];
+/// - maximise / restore, minimise and detach;
+/// - reposition – if the entity centre has a customisable layout of insertion points (`withCustomisableLayout()`), drag the title bar to move the EGI within or between the left, centre and right containers of insertion points.
+///
+/// The state of the EGI is saved to local storage together with the custom layout of insertion points, where the EGI is identified as `egiInsertionPoint`.
+/// The EGI without a title bar is identified as `egi`, so that adding or removing `asInsertionPoint` resets the custom layout saved by users.
+///
 /// This is optional: without calling either of the `asInsertionPoint` methods, the EGI is shown as is, without a title bar.
 ///
 public interface IResultSetBuilder5aEgiInsertionPoint<T extends AbstractEntity<?>> extends ICollapsedCardLayoutConfig<T> {
