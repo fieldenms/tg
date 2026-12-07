@@ -237,6 +237,79 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
         assertEquals(2, cache.size());
     }
 
+    /// Removing the sessions with `sid` ends with an exception, which a synchronization that Hibernate notifies after the commit throws.
+    /// The request is denied all the same, rather than proceeding with the presented session, which has not expired.
+    ///
+    @Test
+    public void unsuccessful_refresh_denies_the_request_even_if_removing_the_application_sessions_fails() {
+        final UserSession session = coSession.newSession(currentUser(), false, SID);
+        passMinutes(3);
+        assertTrue(session.getExpiryTime().after(constants.serverNow().toDate()));
+
+        controller.refuseRefresh(true);
+        controller.failAfterCommitWith(new IllegalStateException("Purposeful failure after the commit."));
+        final var refused = coSession.currentSession(currentUser(), session.getAuthenticator().get().toString(), false);
+
+        assertFalse(refused.isPresent());
+        assertThat(controller.refreshedSids()).containsExactly(SID);
+        assertThat(controller.invalidatedSids()).containsExactly(SID);
+        assertThat(cache.asMap().values()).noneMatch(cached -> SID.equals(cached.getSid()));
+    }
+
+    @Test
+    public void exception_thrown_by_refresh_lets_the_request_proceed_with_the_previous_session_if_that_has_not_expired() {
+        assertRequestProceedsWithPreviousSessionIfRefreshBreaksContract(() -> controller.failRefreshWith(new IllegalStateException("Purposeful refresh failure.")));
+    }
+
+    @Test
+    public void exception_thrown_by_refresh_denies_the_request_if_the_previous_session_has_expired() {
+        assertRequestIsDeniedForExpiredSessionIfRefreshBreaksContract(() -> controller.failRefreshWith(new IllegalStateException("Purposeful refresh failure.")));
+    }
+
+    @Test
+    public void null_result_of_refresh_lets_the_request_proceed_with_the_previous_session_if_that_has_not_expired() {
+        assertRequestProceedsWithPreviousSessionIfRefreshBreaksContract(() -> controller.omitRefreshResult(true));
+    }
+
+    @Test
+    public void null_result_of_refresh_denies_the_request_if_the_previous_session_has_expired() {
+        assertRequestIsDeniedForExpiredSessionIfRefreshBreaksContract(() -> controller.omitRefreshResult(true));
+    }
+
+    /// A refresh that breaks the contract, configured by `breakRefresh`, ends no session: the request proceeds with the presented session, which has not expired.
+    /// The regenerated session has been saved by then, and remains.
+    ///
+    private void assertRequestProceedsWithPreviousSessionIfRefreshBreaksContract(final Runnable breakRefresh) {
+        final UserSession session = coSession.newSession(currentUser(), false, SID);
+        passMinutes(3);
+        assertTrue(session.getExpiryTime().after(constants.serverNow().toDate()));
+
+        breakRefresh.run();
+        final var current = coSession.currentSession(currentUser(), session.getAuthenticator().get().toString(), false);
+
+        assertTrue(current.isPresent());
+        assertEquals(session.getId(), current.get().getId());
+        assertThat(controller.refreshedSids()).containsExactly(SID);
+        assertThat(controller.invalidatedSids()).isEmpty();
+        assertEquals(2, countSessionsWithSid(SID));
+    }
+
+    /// A refresh that breaks the contract, configured by `breakRefresh`, ends no session, but the request is denied, as the presented session has expired.
+    ///
+    private void assertRequestIsDeniedForExpiredSessionIfRefreshBreaksContract(final Runnable breakRefresh) {
+        final UserSession session = coSession.newSession(currentUser(), false, SID);
+        passMinutes(6);
+        assertTrue(session.getExpiryTime().before(constants.serverNow().toDate()));
+
+        breakRefresh.run();
+        final var current = coSession.currentSession(currentUser(), session.getAuthenticator().get().toString(), false);
+
+        assertFalse(current.isPresent());
+        assertThat(controller.refreshedSids()).containsExactly(SID);
+        assertThat(controller.invalidatedSids()).isEmpty();
+        assertEquals(2, countSessionsWithSid(SID));
+    }
+
     // ------------------------------------------------------------ SSO sessions: concurrent requests
 
     /// Requests that are made at the same time with an authenticator that is not in the cache, as upon loading the application, are not coordinated.

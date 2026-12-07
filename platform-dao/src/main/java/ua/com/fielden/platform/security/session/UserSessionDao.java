@@ -407,12 +407,31 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
 
             // Refresh the SSO session for `sid`, which uses a silent flow.
             // An unsuccessful result ends the application sessions with `sid`, and the SSO session.
-            // An exception thrown by the controller is handled below, as a failure to save the new session is:
-            // by this point the new session has been saved and the expiry time of the old one has been changed (see `ISsoSessionController.refresh`).
+            // An exception thrown by the controller, or a missing result, leads to the same outcome as a failure to save the new session:
+            // the request proceeds with the old session, unless that has expired.
+            // By this point the new session has been saved and the expiry time of the old one has been changed (see `ISsoSessionController.refresh`).
             if (!sessionRso) {
-                final Result ssoRefreshed = ssoSessionController.refresh(session.getSid());
+                final var sidRef = LogReference.of(session.getSid());
+                final Result ssoRefreshed;
+                try {
+                    ssoRefreshed = ssoSessionController.refresh(session.getSid());
+                } catch (final Exception ex) {
+                    logger.error(() -> "Refreshing SSO session [%s] for user [%s] failed with an exception. Using previously verified session, if not expired: [%s].".formatted(sidRef, user, !sessionExpired), ex);
+                    return sessionExpired ? empty() : of(session);
+                }
+                if (ssoRefreshed == null) {
+                    logger.error(() -> "Refreshing SSO session [%s] for user [%s] returned no result. Using previously verified session, if not expired: [%s].".formatted(sidRef, user, !sessionExpired));
+                    return sessionExpired ? empty() : of(session);
+                }
                 if (!ssoRefreshed.isSuccessful()) {
-                    clearAllWithSid(session.getSid());
+                    logger.info(() -> "SSO session [%s] for user [%s] was not refreshed, access denied. Removing user sessions with this sid.".formatted(sidRef, user));
+                    // The request is denied even if the removal fails, as the OP has refused the session.
+                    // Cached sessions with `sid` are removed regardless (see `clearAllWithSid`).
+                    try {
+                        clearAllWithSid(session.getSid());
+                    } catch (final Exception ex) {
+                        logger.error(() -> "Removing user sessions for SSO session [%s] for user [%s] did not succeed. Access denied.".formatted(sidRef, user), ex);
+                    }
                     return empty();
                 }
             }

@@ -304,12 +304,14 @@ The application then finds out at the next refresh, and only if the OP refuses i
 
 - A successful result keeps the application sessions with `sid`: the session is regenerated, and the SSO session is refreshed again at the next regeneration.
 - An unsuccessful result ends them: the platform removes all application sessions with `sid`, and calls `invalidate`.
+  The request is denied, even if the removal fails.
   It is for a refusal by the OP, and for an SSO session that does not exist.
 - A failure to obtain an answer (the OP is unreachable, a timeout) is for the implementation to judge.
   Reported as unsuccessful, it ends the sessions of every user whose application session is regenerated during an outage of the OP.
   Reported as successful, it keeps a session without a confirmation by the OP, so an implementation does that only for as long as it is prepared to go without one (e.g., for a limited time since the last confirmation).
 - Outcomes are reported by the result, not by exceptions.
-  An exception is caught together with the failures to save the regenerated session: the request proceeds with the previous session, unless that has expired, but by then the regenerated session has been saved and the expiry time of the previous one has been changed.
+  An exception, or a `null` result, is logged as an error, and the outcome is the same as for a failure to save the regenerated session: the request proceeds with the previous session, unless that has expired, but by then the regenerated session has been saved and the expiry time of the previous one has been changed.
+  An unsuccessful result is logged (with a log reference to `sid`, see *Sensitive values in logs*) before the sessions are removed.
 
 ### SSO sessions without application sessions
 
@@ -322,7 +324,7 @@ An SSO session is established before its first application session, so an implem
 ### Tests
 
 `SsoSessionControllerForTesting` (test sources of `platform-dao`) is the controller of the platform test configuration.
-It records the identifiers it is called with (`refreshedSids()`, `invalidatedSids()`), refuses refreshes on request (`refuseRefresh(true)`), and can make invalidation fail.
+It records the identifiers it is called with (`refreshedSids()`, `invalidatedSids()`), refuses refreshes on request (`refuseRefresh(true)`), can make a refresh throw or return `null` (`failRefreshWith`, `omitRefreshResult`), and can make invalidation fail.
 `UserSessionSsoSessionControllerCallsTestCase` and `LogoutResourceSsoTest` test when the platform calls the controller.
 
 ## Runtime-generated tokens for audit types

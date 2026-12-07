@@ -69,7 +69,8 @@ public interface ISsoSessionController {
     ///
     /// The result determines what happens to the application sessions with `sid`:
     /// * a successful result keeps them: the application session is regenerated, and the SSO session is refreshed again when that session is next regenerated;
-    /// * an unsuccessful result ends them: the platform removes all application sessions with `sid`, and calls [#invalidate(String)].
+    /// * an unsuccessful result ends them: the platform removes all application sessions with `sid`, and calls [#invalidate(String)];
+    ///   the request is denied, even if the removal fails.
     ///
     /// Hence, an unsuccessful result is for a refusal by the OP (the session was revoked, the user was disabled), and for an SSO session that does not exist.
     ///
@@ -80,12 +81,12 @@ public interface ISsoSessionController {
     /// and an unsuccessful result after that.
     ///
     /// Outcomes are reported by the result, not by exceptions.
-    /// An exception thrown by this method is caught by the platform together with the failures to save the regenerated application session:
+    /// An exception thrown by this method, or a `null` result, is logged as an error, and the outcome is the same as for a failure to save the regenerated application session:
     /// the request proceeds with the previous application session, unless that has expired.
     /// By then, the regenerated application session has been saved, and the expiry time of the previous one has been changed.
     ///
     /// @param sid  the session identifier of the application session that is being regenerated, as supplied when that session was created; never `null`
-    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them
+    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them; never `null`
     ///
     Result refresh(final String sid);
 

@@ -17,7 +17,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 ///
 /// Invalidation runs within a session scope, nested in the scope of the caller if it has one,
 /// as it would in an implementation that deletes SSO sessions through a companion.
-/// Otherwise, the controller does nothing, as the default implementation, unless [#refuseRefresh(boolean)] makes it refuse to refresh SSO sessions.
+/// Otherwise, the controller does nothing, as the default implementation, unless [#refuseRefresh(boolean)] makes it refuse to refresh SSO sessions,
+/// or [#failRefreshWith(RuntimeException)] or [#omitRefreshResult(boolean)] make its refresh break the contract.
 ///
 /// The controller records the session identifiers that it is called with ([#refreshedSids()], [#invalidatedSids()]), until [#reset()].
 ///
@@ -34,6 +35,8 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
     private volatile Throwable invalidationFailure;
     private volatile RuntimeException afterCommitFailure;
     private volatile boolean refreshRefused;
+    private volatile RuntimeException refreshFailure;
+    private volatile boolean refreshResultOmitted;
     private final List<String> refreshedSids = new CopyOnWriteArrayList<>();
     private final List<String> invalidatedSids = new CopyOnWriteArrayList<>();
     private Session session;
@@ -61,6 +64,18 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
         this.refreshRefused = refused;
     }
 
+    /// Makes [#refresh(String)] throw `failure`, instead of reporting the outcome by its result, or, if `failure` is `null`, makes it return a result.
+    ///
+    public void failRefreshWith(final RuntimeException failure) {
+        this.refreshFailure = failure;
+    }
+
+    /// Makes [#refresh(String)] return `null` instead of a result, if `omitted` is `true`.
+    ///
+    public void omitRefreshResult(final boolean omitted) {
+        this.refreshResultOmitted = omitted;
+    }
+
     /// The session identifiers that [#refresh(String)] was called with since the last [#reset()], in the order of the calls.
     /// As `null` cannot be an element of the returned list, a call with `null` is represented by an empty string.
     ///
@@ -81,6 +96,8 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
         invalidationFailure = null;
         afterCommitFailure = null;
         refreshRefused = false;
+        refreshFailure = null;
+        refreshResultOmitted = false;
         refreshedSids.clear();
         invalidatedSids.clear();
     }
@@ -88,6 +105,13 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
     @Override
     public Result refresh(final String sid) {
         refreshedSids.add(sid == null ? "" : sid);
+        final RuntimeException failure = refreshFailure;
+        if (failure != null) {
+            throw failure;
+        }
+        if (refreshResultOmitted) {
+            return null;
+        }
         return refreshRefused ? Result.failure("The OP refused to refresh the session.") : Result.successful(sid);
     }
 
