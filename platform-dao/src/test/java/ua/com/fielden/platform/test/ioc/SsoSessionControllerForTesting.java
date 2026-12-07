@@ -11,6 +11,7 @@ import ua.com.fielden.platform.security.user.User;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// An SSO session controller for testing, whose invalidation of SSO sessions can be made to fail within its session scope, while enabled by [#failInvalidationWith(Throwable)],
 /// or to make the transaction within which it runs fail after it has been committed, while enabled by [#failAfterCommitWith(RuntimeException)].
@@ -19,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /// as it would in an implementation that deletes SSO sessions through a companion.
 /// Otherwise, the controller does nothing, as the default implementation, unless [#refuseRefresh(boolean)] makes it refuse to refresh SSO sessions,
 /// or [#failRefreshWith(RuntimeException)] or [#omitRefreshResult(boolean)] make its refresh break the contract.
+/// [#beforeNextRefresh(Runnable)] runs an action during the next refresh, to make another request complete while that refresh is waiting.
 ///
 /// The controller records the session identifiers that it is called with ([#refreshedSids()], [#invalidatedSids()]), until [#reset()].
 ///
@@ -37,6 +39,7 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
     private volatile boolean refreshRefused;
     private volatile RuntimeException refreshFailure;
     private volatile boolean refreshResultOmitted;
+    private final AtomicReference<Runnable> beforeNextRefresh = new AtomicReference<>();
     private final List<String> refreshedSids = new CopyOnWriteArrayList<>();
     private final List<String> invalidatedSids = new CopyOnWriteArrayList<>();
     private Session session;
@@ -76,6 +79,13 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
         this.refreshResultOmitted = omitted;
     }
 
+    /// Makes the next call of [#refresh(String)] run `action` before it returns, as if another request completed while that refresh was waiting (e.g., for the OP).
+    /// The action runs once, so a refresh that the action itself makes proceeds as usual.
+    ///
+    public void beforeNextRefresh(final Runnable action) {
+        beforeNextRefresh.set(action);
+    }
+
     /// The session identifiers that [#refresh(String)] was called with since the last [#reset()], in the order of the calls.
     /// As `null` cannot be an element of the returned list, a call with `null` is represented by an empty string.
     ///
@@ -98,6 +108,7 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
         refreshRefused = false;
         refreshFailure = null;
         refreshResultOmitted = false;
+        beforeNextRefresh.set(null);
         refreshedSids.clear();
         invalidatedSids.clear();
     }
@@ -105,6 +116,10 @@ public class SsoSessionControllerForTesting implements ISsoSessionController, IS
     @Override
     public Result refresh(final String sid) {
         refreshedSids.add(sid == null ? "" : sid);
+        final Runnable action = beforeNextRefresh.getAndSet(null);
+        if (action != null) {
+            action.run();
+        }
         final RuntimeException failure = refreshFailure;
         if (failure != null) {
             throw failure;
