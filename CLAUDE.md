@@ -33,6 +33,7 @@ mvn test -Dmaven.javadoc.skip=true -Dfork.count=4 -DdatabaseUri.prefix=//localho
 ./tg-release.sh 2.1.0 2.1.1-SNAPSHOT '//localhost:5432/ci_' 4 develop
 # Args: release-version, next-snapshot, db-uri-prefix, fork-count, base-branch
 ```
+Before any change, the script verifies that the release version consists of dot-separated numbers, and that the next development version is a newer such version followed by `-SNAPSHOT`.
 Release follows Git Flow: create release branch → set version → merge to master → tag → build & deploy → merge back → set next SNAPSHOT → push.
 Includes automatic rollback on failure.
 Requires Maven deploy credentials and Git push privileges.
