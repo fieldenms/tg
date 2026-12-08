@@ -9,6 +9,7 @@ import ua.com.fielden.platform.error.Warning;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /// This interface defines how a domain can be enhanced with **calculated properties**.
 ///
@@ -27,7 +28,15 @@ public interface IDomainTreeEnhancer extends IRootTyped {
 
     /// Applies all domain changes.
     ///
-    void apply();
+    default void apply() {
+        apply(Optional.empty());
+    }
+
+    /// Applies all domain changes.
+    ///
+    /// @param classLoader  modified types will be loaded with this class loader
+    ///
+    void apply(Optional<ClassLoader> classLoader);
 
     /// Discards all unapplied domain changes.
     /// Enhancements that have already been applied are unaffected.

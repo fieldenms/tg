@@ -1,29 +1,8 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
-import static java.util.stream.Collectors.toCollection;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
-
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Modifier;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import org.junit.Test;
-
 import com.google.inject.Injector;
-
+import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.test_entities.Entity;
 import ua.com.fielden.platform.entity.annotation.DescTitle;
 import ua.com.fielden.platform.entity.annotation.factory.DescTitleAnnotation;
 import ua.com.fielden.platform.entity.annotation.factory.IsPropertyAnnotation;
@@ -36,7 +15,21 @@ import ua.com.fielden.platform.reflection.asm.impl.entities.TopLevelEntity;
 import ua.com.fielden.platform.reflection.test_entities.EntityWithConstructors;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.test.EntityTestIocModuleWithPropertyFactory;
+import ua.com.fielden.platform.test_entities.Entity;
 import ua.com.fielden.platform.utils.Pair;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
+import java.util.*;
+import java.util.concurrent.FutureTask;
+import java.util.stream.Collectors;
+
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static java.util.stream.Collectors.toCollection;
+import static org.junit.Assert.*;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getCachedClass;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeUtils.newInjectionClassLoader;
 
 /**
  * A test case to ensure correct generation of dynamic entity types in terms of basic characteristics.
@@ -140,15 +133,15 @@ public class DynamicEntityTypeGenerationTest {
     public void startModification_method_must_be_used_as_the_API_entry_point() {
         assertThrows("An exception should have been thrown due to omitted startModification call.",
                 TypeMakerException.class, () -> {
-                    final TypeMaker<Entity> tp = new TypeMaker<Entity>(null, Entity.class);
-                    tp.addProperties(NewProperty.create("newTestProp", String.class, "Title", "Desc"))
-                        .endModification();
+                    new TypeMaker<>(newInjectionClassLoader(Entity.class.getClassLoader()), Entity.class)
+                            .addProperties(NewProperty.create("newTestProp", String.class, "Title", "Desc"))
+                            .endModification();
                 });
 
         assertThrows("An exception should have been thrown due to omitted startModification call.",
                 TypeMakerException.class, () -> {
-                    final TypeMaker<Entity> tp = new TypeMaker<Entity>(null, Entity.class);
-                    tp.endModification();
+                    new TypeMaker<>(newInjectionClassLoader(Entity.class.getClassLoader()), Entity.class)
+                            .endModification();
                 });
     }
 
@@ -220,6 +213,27 @@ public class DynamicEntityTypeGenerationTest {
 
         assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(newType1));
         assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(newType2));
+    }
+
+    @Test
+    public void the_class_loader_of_generated_types_loads_classes_without_locking_itself() throws Exception {
+        final ClassLoader loader = startModification(DEFAULT_ORIG_TYPE).endModification().getClassLoader();
+        final var loading = new FutureTask<>(() -> loader.loadClass(DEFAULT_ORIG_TYPE.getName()));
+
+        // A class loader that is not parallel-capable would wait for this lock to load a class.
+        synchronized (loader) {
+            new Thread(loading).start();
+            assertEquals(DEFAULT_ORIG_TYPE, loading.get(10, SECONDS));
+        }
+    }
+
+    @Test
+    public void the_original_type_of_a_generated_one_is_not_among_generated_classes() {
+        // The superclass of a generated type is loaded through the class loader of generated types, which delegates to its parent.
+        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE).endModification();
+        assertEquals(DEFAULT_ORIG_TYPE, newType.getSuperclass());
+
+        assertEquals(Optional.empty(), getCachedClass(DEFAULT_ORIG_TYPE.getName()));
     }
     
     @Test

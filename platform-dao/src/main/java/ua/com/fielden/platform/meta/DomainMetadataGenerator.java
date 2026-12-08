@@ -1,7 +1,5 @@
 package ua.com.fielden.platform.meta;
 
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Iterables;
 import jakarta.annotation.Nullable;
@@ -24,11 +22,11 @@ import ua.com.fielden.platform.meta.PropertyMetadataKeys.KAuditProperty;
 import ua.com.fielden.platform.meta.PropertyMetadataUtils.SubPropertyNaming;
 import ua.com.fielden.platform.meta.exceptions.DomainMetadataGenerationException;
 import ua.com.fielden.platform.persistence.types.HibernateTypeMappings;
+import ua.com.fielden.platform.reflection.ClassesRetriever;
 import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Type;
-import java.time.Duration;
 import java.util.*;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -121,54 +119,35 @@ final class DomainMetadataGenerator {
     private final HibernateTypeGenerator hibTypeGenerator;
     private final Map<String, PropColumn> specialPropColumns;
 
-    /// Long-lasting (but not necessarily permanent) cache for entity types.
-    private final Cache<Class<? extends AbstractEntity<?>>, EntityMetadata> entityMetadataCache;
-    /// Temporary cache for entity types.
-    private final Cache<Class<? extends AbstractEntity<?>>, EntityMetadata> tmpEntityMetadataCache;
-    /// Permanent cache for component types.
-    private final Cache<Class<?>, TypeMetadata.Component> componentTypeMetadataCache;
-
     DomainMetadataGenerator(final HibernateTypeMappings hibernateTypeMappings, final IDbVersionProvider dbVersionProvider) {
         // some columns are DB-dependent
         this.specialPropColumns = Map.of(
                 ID, new PropColumn(dbVersionProvider.dbVersion().idColumnName()),
                 VERSION, new PropColumn(dbVersionProvider.dbVersion().versionColumnName()));
         this.hibTypeGenerator = new HibernateTypeGenerator(hibernateTypeMappings);
-        this.entityMetadataCache = CacheBuilder.newBuilder()
-                .concurrencyLevel(50)
-                .maximumSize(8192)
-                .expireAfterAccess(Duration.ofDays(1))
-                .build();
-        this.tmpEntityMetadataCache = CacheBuilder.newBuilder()
-                .concurrencyLevel(50)
-                .maximumSize(8192)
-                .weakKeys()
-                .expireAfterAccess(Duration.ofMinutes(5))
-                .build();
-        this.componentTypeMetadataCache = CacheBuilder.newBuilder()
-                .concurrencyLevel(50)
-                .maximumSize(128)
-                .build();
     }
 
     //:::::::::::::::::::::::::::::::::::
     //:::: Component Type Metadata ::::::
     //:::::::::::::::::::::::::::::::::::
 
-    public Optional<TypeMetadata.Component> forComponent(final Class<?> type) {
-        final var cached = componentTypeMetadataCache.getIfPresent(type);
-        if (cached != null) {
-            return Optional.of(cached);
+    private final ClassValue</*@Nullable*/ TypeMetadata.Component> classComponentMetadata = new ClassValue<>() {
+        @Override protected TypeMetadata.Component computeValue(final Class<?> type) {
+            return forComponent_(type);
         }
+    };
 
+    public Optional<TypeMetadata.Component> forComponent(final Class<?> type) {
+        return Optional.ofNullable(classComponentMetadata.get(type));
+    }
+
+    private @Nullable TypeMetadata.Component forComponent_(final Class<?> type) {
         if (!TypeRegistry.COMPONENT_TYPES.contains(type)) {
-            return Optional.empty();
+            return null;
         }
 
         final var builder = new ComponentTypeMetadataImpl.Builder(type);
-        final var metadata = builder.properties(buildProperties(builder)).build();
-        componentTypeMetadataCache.put(type, metadata);
-        return Optional.of(metadata);
+        return builder.properties(buildProperties(builder)).build();
     }
 
     /// Builds metadata for properties of a given component type.
@@ -211,45 +190,25 @@ final class DomainMetadataGenerator {
     //::::::: Entity Type Metadata ::::::
     //:::::::::::::::::::::::::::::::::::
 
-    public Optional<EntityMetadata> forEntity(final Class<? extends AbstractEntity<?>> entityType) {
-        final var cached = getCachedEntityMetadata(entityType);
-        if (cached != null) {
-            return Optional.of(cached);
+    private final ClassValue</*@Nullable*/ EntityMetadata> classEntityMetadata = new ClassValue<>() {
+        @Override protected EntityMetadata computeValue(final Class<?> type) {
+            return forEntity_((Class<? extends AbstractEntity<?>>) type);
         }
+    };
 
+    public Optional<EntityMetadata> forEntity(final Class<? extends AbstractEntity<?>> entityType) {
         final EntityMetadata metadata;
         try {
-            metadata = forEntity_(entityType);
+            metadata = classEntityMetadata.get(entityType);
         } catch (final Exception ex) {
             // Rethrow to facilitate debugging.
-            throw new DomainMetadataGenerationException(ERR_GENERATING_METADATA_FOR_ENTITY.formatted(entityType), ex);
+            throw new DomainMetadataGenerationException(ERR_GENERATING_METADATA_FOR_ENTITY.formatted(entityType.getName()), ex);
         }
-
-        if (metadata == null) {
-            return Optional.empty();
-        }
-
-        entityCacheFor(entityType).put(entityType, metadata);
-        return Optional.of(metadata);
+        return Optional.ofNullable(metadata);
     }
 
     private EntityMetadata requireForEntity(final Class<? extends AbstractEntity<?>> entityType) {
         return forEntity(entityType).orElseThrow(() -> new DomainMetadataGenerationException(ERR_GENERATING_METADATA_FOR_ENTITY.formatted(entityType.getTypeName())));
-    }
-
-    private @Nullable EntityMetadata getCachedEntityMetadata(final Class<? extends AbstractEntity<?>> entityType) {
-        final var cached = entityMetadataCache.getIfPresent(entityType);
-        if (cached != null) {
-            return cached;
-        }
-        return tmpEntityMetadataCache.getIfPresent(entityType);
-    }
-
-    private Cache<Class<? extends AbstractEntity<?>>, EntityMetadata> entityCacheFor(final Class<? extends AbstractEntity<?>> entityType) {
-        if (isProxied(entityType) || isMockNotFoundType(entityType)) {
-            return tmpEntityMetadataCache;
-        }
-        return entityMetadataCache;
     }
 
     private @Nullable EntityMetadata forEntity_(final Class<? extends AbstractEntity<?>> entityType) {
@@ -765,7 +724,7 @@ final class DomainMetadataGenerator {
     {
         try {
             if (isNotEmpty(atCalculated.value())) {
-                return createExpressionText2ModelConverter(entityType, atCalculated).convert().getModel();
+                return createExpressionText2ModelConverter(entityType, prop, atCalculated).convert().getModel();
             } else {
                 final Field exprField = getFieldByName(entityType, prop.getName() + "_");
                 exprField.setAccessible(true);
@@ -777,21 +736,21 @@ final class DomainMetadataGenerator {
     }
 
     private static ExpressionText2ModelConverter createExpressionText2ModelConverter
-            (final Class<? extends AbstractEntity<?>> entityType, final Calculated atCalculated)
+            (final Class<? extends AbstractEntity<?>> entityType, final Field prop, final Calculated atCalculated)
     {
         if (isContextual(atCalculated)) {
-            return new ExpressionText2ModelConverter(getRootType(atCalculated), atCalculated.contextPath(), atCalculated.value());
+            return new ExpressionText2ModelConverter(getRootType(prop, atCalculated), atCalculated.contextPath(), atCalculated.value());
         } else {
             return new ExpressionText2ModelConverter(entityType, atCalculated.value());
         }
     }
 
-    private static Class<? extends AbstractEntity<?>> getRootType(final Calculated atCalculated) {
-        try {
-            return (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.loadType(atCalculated.rootTypeName());
-        } catch(final Exception ex) {
-            throw new DomainMetadataGenerationException(ERR_COULD_NOT_LOAD_TYPE.formatted(atCalculated.rootTypeName()), ex);
-        }
+    /// Resolves the root type of contextual calculated property `prop` by the class loader of its declaring type,
+    /// which must also have defined the root type being resolved.
+    ///
+    private static Class<? extends AbstractEntity<?>> getRootType(final Field prop, final Calculated atCalculated) {
+        return ClassesRetriever.<AbstractEntity<?>>maybeLoadClassWith(atCalculated.rootTypeName(), prop.getDeclaringClass().getClassLoader())
+                .orElseThrow(() -> new DomainMetadataGenerationException(ERR_COULD_NOT_LOAD_TYPE.formatted(atCalculated.rootTypeName())));
     }
 
     //:::::::::::::::::::::::::::::::::::

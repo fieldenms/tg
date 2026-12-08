@@ -20,7 +20,7 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -94,14 +94,14 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
 
     private static StandardPropertyIndex buildDeclaredPropertiesIndex(final Class<? extends AbstractEntity<?>> entityType) {
         final var lookupProvider = new CachingPrivateLookupProvider();
-        final var properties = (Class<?>) entityType == AbstractEntity.class
+        final Supplier<Stream<Field>> streamProperties = (Class<?>) entityType == AbstractEntity.class
                 // Include id and version explicitly, since they lack @IsProperty.
-                ? Stream.concat(streamDeclaredProperties(entityType), Stream.of(ID_FIELD, VERSION_FIELD))
-                : streamDeclaredProperties(entityType);
-        return properties.collect(Collectors.teeing(
-                toImmutableMap(Field::getName, lookupProvider::unreflectGetter),
-                toImmutableMap(Field::getName, prop -> lookupProvider.unreflectSetter(entityType, prop)),
-                StandardPropertyIndex::makeIndex));
+                ? () -> Stream.concat(streamDeclaredProperties(entityType), Stream.of(ID_FIELD, VERSION_FIELD))
+                : () -> streamDeclaredProperties(entityType);
+        return StandardPropertyIndex.makeIndex(
+                streamProperties.get().collect(toImmutableMap(Field::getName, lookupProvider::unreflectGetter)),
+                streamProperties.get().collect(toImmutableMap(Field::getName, prop -> lookupProvider.unreflectSetter(entityType, prop))),
+                streamProperties.get().collect(toImmutableMap(Field::getName, lookupProvider::unreflectVarHandle)));
     }
 
     private static StandardPropertyIndex overlayIndex(final StandardPropertyIndex top, final StandardPropertyIndex bottom) {
@@ -113,7 +113,8 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
         }
 
         return makeIndex(overlayMap(top.getters(), bottom.getters()),
-                         overlayMap(top.setters(), bottom.setters()));
+                         overlayMap(top.setters(), bottom.setters()),
+                         overlayMap(top.varHandles(), bottom.varHandles()));
     }
 
     private static <K, V> Map<K, V> overlayMap(final Map<K, V> top, final Map<K, V> bottom) {
@@ -131,20 +132,24 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
         return newMap.buildKeepingLast();
     }
 
-    /**
-     * @param getters  for reading property values, keyed on property names
-     * @param setters  for writing property values, keyed on property names
-     */
+    /// @param getters  for reading property values, keyed on property names
+    /// @param setters  for writing property values, keyed on property names
+    /// @param varHandles  for reading and writing property fields directly, keyed on property names
+    ///
     record StandardPropertyIndex(
             Map<String, MethodHandle> getters,
-            Map<String, MethodHandle> setters)
+            Map<String, MethodHandle> setters,
+            Map<String, VarHandle> varHandles)
             implements PropertyIndex
     {
-        private static final StandardPropertyIndex EMPTY_INDEX = new StandardPropertyIndex(ImmutableMap.of(), ImmutableMap.of());
+        private static final StandardPropertyIndex EMPTY_INDEX = new StandardPropertyIndex(ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of());
 
-        public static StandardPropertyIndex makeIndex(final Map<String, MethodHandle> getters,
-                                              final Map<String, MethodHandle> setters) {
-            return (getters.isEmpty() && setters.isEmpty()) ? EMPTY_INDEX : new StandardPropertyIndex(getters, setters);
+        public static StandardPropertyIndex makeIndex(
+                final Map<String, MethodHandle> getters,
+                final Map<String, MethodHandle> setters,
+                final Map<String, VarHandle> varHandles)
+        {
+            return (getters.isEmpty() && setters.isEmpty() && varHandles.isEmpty()) ? EMPTY_INDEX : new StandardPropertyIndex(getters, setters, varHandles);
         }
 
         @Override
@@ -158,8 +163,13 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
             return setters.get(prop);
         }
 
+        @Override
+        public VarHandle varHandle(final String prop) {
+            return varHandles.get(prop);
+        }
+
         public boolean isEmpty() {
-            return getters.isEmpty() && setters.isEmpty();
+            return getters.isEmpty() && setters.isEmpty() && varHandles.isEmpty();
         }
     }
 
@@ -177,10 +187,12 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
 
         final var getters = ImmutableMap.<String, MethodHandle>builder();
         final var setters = ImmutableMap.<String, MethodHandle>builder();
+        final var varHandles = ImmutableMap.<String, VarHandle>builder();
 
         for (final Field unionProp : AbstractUnionEntity.unionProperties(entityType)) {
             getters.put(unionProp.getName(), lookupProvider.unreflectGetter(unionProp));
             setters.put(unionProp.getName(), lookupProvider.unreflect(obtainPropertySetter(entityType, unionProp.getName())));
+            varHandles.put(unionProp.getName(), lookupProvider.unreflectVarHandle(unionProp));
         }
 
         final var unionMembers = Finder.streamUnionMembers(entityType).toList();
@@ -197,9 +209,10 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
                    // this is where we create closures
                    getters.put(commonPropName, MethodHandles.insertArguments(mh_getCommonProperty, 0, commonPropName, commonPropGetters));
                    setters.put(commonPropName, MethodHandles.insertArguments(mh_setCommonProperty, 0, commonPropName, commonPropSetters));
+                   // VarHandles for common properties don't make sense as there is no single field.
                });
 
-        return makeIndex(getters.buildOrThrow(), setters.buildOrThrow());
+        return makeIndex(getters.buildOrThrow(), setters.buildOrThrow(), varHandles.buildOrThrow());
     }
 
     /**
@@ -299,6 +312,14 @@ public class PropertyIndexerImpl implements IPropertyIndexer {
                     throw new PropertyIndexerException(ex);
                 }
             });
+        }
+
+        public VarHandle unreflectVarHandle(final Field field) {
+            try {
+                return apply(field.getDeclaringClass()).unreflectVarHandle(field);
+            } catch (final IllegalAccessException ex) {
+                throw new ReflectionException(ex);
+            }
         }
 
         public MethodHandle unreflectGetter(final Field field) {

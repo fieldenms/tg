@@ -178,6 +178,97 @@ A link with a longer validity, such as the 24-hour activation link for a new use
 Requests for a user in cooldown and for an unknown user receive the same response and the same response-time adjustment, so that the response does not disclose whether an account exists.
 Expiry of reset links and user sessions is computed with `serverNow()`, not `now()` (see gotcha 11 in `CLAUDE.md`).
 
+## Values That Stay on the Server
+
+### Invisible properties
+
+`@Invisible` (without `centreOnly`) makes a property invisible: its value is not available to clients.
+`AnnotationReflector.isInvisible(Field)` and `isInvisibleProperty(Class, CharSequence)` are the predicates for it: serialisation, the application of values from clients and meta-properties use them.
+Entity centres, the Web API and the Domain Explorer check for the annotation itself, as `centreOnly` properties are excluded from them too.
+
+**Serialisation** — `EntitySerialiser.createCachedProperties` leaves invisible properties out of the properties of an entity type.
+This one list drives the serialiser (`EntityJsonSerialiser`), the deserialiser (`EntityJsonDeserialiser`) and the type information for clients (`EntityType`), so that:
+- the value and the meta-information of an invisible property are never serialised, for instrumented and uninstrumented entities, whether or not the property is fetched;
+- the type information does not describe the property;
+- a value supplied for the property in the JSON of an entity is ignored.
+
+**Deserialisation** — an entity received from a client has no values for its invisible properties.
+For a persisted entity (one with an ID) they are proxied, as properties that were not fetched: the values exist, but are not known, and reading or assigning one fails with `StrictProxyException`, rather than yielding `null` or replacing a value that is not known.
+For a new entity they are not proxied: they are left without values, so that the server-side logic can assign them.
+
+**Entities of masters** — the entity of a master, and the master entity of a centre context (`CentreContext.masterEntity`), is restored on the server for every request (`EntityRestorationUtils.createValidationPrototype`).
+A persisted entity is refetched by ID, so its invisible properties have their values, if the fetch model includes them.
+A new entity is produced once, serialised, and restored from what the client sends back (`originallyProducedEntity` of `SavingInfoHolder` and `CentreContextHolder`).
+Hence, a value that a producer assigns to an invisible property of a new entity is not retained until the entity is saved.
+Assign invisible properties upon saving, in the companion.
+
+**Other entities of a centre context** — the selected entities (`CentreContext.selectedEntities`, which include the current entity), the chosen entity (`chosenEntity`) and the instance-based continuation (`instanceBasedContinuation`) are not refetched.
+`CentreResourceUtils.createCentreContext` passes them to the server-side logic, such as the producer of an action, as the client sends them back.
+Their invisible properties have no values, even if the centre fetches them (e.g., with `setFetchProvider`):
+- for an entity with an ID they are proxied, so reading one fails with `StrictProxyException`;
+- for an entity without an ID, such as a synthetic entity whose model yields no ID, they are `null`.
+
+To read an invisible property of such an entity, refetch the entity by ID with the property.
+
+**Values from clients** — `EntityResourceUtils.apply` does not apply a value supplied for an invisible property, touched or not, and logs a warning, as the Web UI never sends one.
+
+**Entity centres and the Web API** — `AbstractDomainTreeRepresentation.isExcluded` excludes invisible properties, including those with `centreOnly = true`, so they can be neither selection criteria nor result-set properties, and have no GraphQL fields.
+
+**Domain Explorer** — the data for the Domain Explorer is generated with the same rule (`DomainMetadataModelGenerator.generateDomainPropsData` skips the properties that `isExcluded` excludes).
+Hence, a property annotated with `@Invisible`, in either form, is not listed among the properties of its entity type there.
+A key member with `centreOnly = true` is absent too, so the Domain Explorer lists the key of its entity type without that member: the key order of the remaining members has a gap.
+
+**Common properties of union entities** — a property that is common to the members of a union entity is declared by each member, so the members may annotate it with `@Invisible` differently.
+A client reads a common property from the active entity of a union entity, which may be of any member type, hence a common property is available to clients only if no member hides it:
+- the type information for a union entity (`_unionCommonProps` and its `_props`) names the common properties that are not invisible in any member (`EntitySerialiser.commonPropertiesForClients`);
+- `isExcluded` excludes a common property that any member annotates with `@Invisible`, in either form, from entity centres and the Web API; other lookups of the annotations of a common property resolve to the first union member.
+
+`Finder.streamUnionCommonPropertyFields` provides the declarations of a common property in all members.
+For the server-side logic such a property remains a common property (`AbstractUnionEntity.commonProperties`): EQL, fetch models and domain metadata refer to it through the union entity as to any other.
+A property that is reached through a union member (`union.member.prop`) is that of the member.
+
+**Keys and union properties** — none of the properties that identify an entity can be invisible: property `key`, a composite key member, and a union property of a union entity (`AnnotationReflector.isInvisibleIdentifyingProperty`).
+The key of an entity identifies it to clients, which compose it from all key members, and the server represents, compares and hashes an entity by its key (`toString`, `equals`, `hashCode`, `compareTo`).
+An entity that returns from a client with a part of its key proxied would fail in all four with `StrictProxyException`, e.g., as a selected entity of a centre action.
+A union entity takes its `id`, `key` and `desc` from its active union property, so one with an invisible active property would reach a client, and return, with no active property at all.
+Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISIBLE_IDENTIFYING_PROPERTY_MSG`) in two places:
+- `AbstractEntity.setMetaPropertyFactory`, when an instrumented entity is instantiated (Guice reports it as `ProvisionException` with that cause).
+  This check is part of strict model verification (`AbstractEntity.isStrictModelVerification`), which is in effect during development and in tests, and is relaxed in deployment for performance (`useNonStrictModelVerification`);
+- the constructor of `EntitySerialiser`, when a serialiser is created for the types of an application, i.e., when the application starts.
+  This check runs once per entity type, in any mode, and covers types whose entities are only ever retrieved uninstrumented.
+  A type generated at runtime is verified once as well, when it is registered (`TgJackson.registerNewEntityType`).
+
+The string representation of an entity includes its key, and is used in messages that reach clients, so a key is not a place for a secret in any case.
+Declare a value that only the server should know as an invisible property outside of the key, with `@Unique` if it identifies the entity, and compose the key from properties that clients may know.
+`@Invisible(centreOnly = true)` is accepted on a key, a key member or a union property, as such a property is serialised.
+
+**Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
+The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.
+`key` of an entity with a composite key is not visible either.
+
+**Auditing** — generic auditing records the values of invisible properties as those of any other property, and keeps them on the server.
+The audit-property generated for an audited property is annotated with `@Invisible` as the audited property is (including `centreOnly`), in the persistent audit-entity types and in the synthetic one, which is the type that audit centres query and whose instances are serialised.
+Audit centres have neither criteria nor columns for such audit-properties; a change to an invisible property is still reported among the changed properties of an audit record, by name.
+Annotate an invisible property with `@DisableAuditing` in addition where its values should not be kept in audit records at all.
+Audit types are generated sources: after a change in `@Invisible` of a property that is, or was, audited, run `GenAudit` again.
+With auditing enabled, an application does not start while its audit types disagree with an audited type on this annotation (see `auditing/reference.md` § *Invisible properties*).
+
+**`@DenyIntrospection`** is a different mechanism, and does not affect serialisation.
+On an entity type, it excludes the type from domain introspection: from entity centres (`AbstractDomainTreeRepresentation.isExcluded`, for the type itself and for properties of that type), the Web API (`GraphQLService`) and the Domain Explorer.
+An entity type annotated with it cannot have an entity centre.
+On a property, it only prevents the property from being modelled with `PropertyDescriptor`; the property remains available to entity centres and the Web API.
+
+### Sensitive values in logs
+
+An authenticator (the value of the authenticating cookie), its series ID and an SSO session identifier (`UserSession.sid`) are each sufficient to act on a session: to use it, or, with `/logout?sid=`, to end it.
+Tokens of identity providers are of the same kind.
+None of them is written to logs.
+
+`LogReference.of(value)` returns a reference to such a value: the first 10 hexadecimal digits of its SHA-256 digest, or `none` for an absent value.
+`Authenticator.logRef()` returns the username and a reference to the value of the authenticator; `Authenticator.toString()` returns the value itself, and must not be logged.
+`UserSessionDao`, `LogoutResource` and `SseServlet` log references only.
+A reference is the same for the same value, so log messages about one session can be related, and the reference of a known value can be computed to find them.
+
 ## Runtime-generated tokens for audit types
 
 Security tokens for audit types (`Re{E}_a3t_CanRead_Token`, `Re{E}_a3t_CanReadModel_Token`) are generated at application startup by `ISecurityTokenGenerator` and served through `ISecurityTokenProvider`.

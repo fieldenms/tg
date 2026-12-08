@@ -376,7 +376,7 @@ public class RetrievalModelTest extends AbstractDaoTestCase implements IRetrieva
                                  CREATED_DATE, CREATED_BY, CREATED_TRANSACTION_GUID,
                                  ACTIVE, REF_COUNT,
                                  "location", "bogieClass")
-                .subModel("location", a -> a.containsExactly(ID, KEY, "wagonSlot", "workshop"))
+                .subModel("location", a -> a.containsExactly(ID, "wagonSlot", "workshop"))
                 .subModel("location.wagonSlot", a -> a.equalsModel(DEFAULT))
                 .subModel("location.workshop", a -> a.equalsModel(DEFAULT))
                 .subModel("bogieClass", a -> a.equalsModel(DEFAULT));
@@ -620,6 +620,27 @@ public class RetrievalModelTest extends AbstractDaoTestCase implements IRetrieva
         assertThat(entityMetadata).matches(EntityMetadata::isUnion);
         assertRetrievalModel(UnionEntity.class, category)
                 .notContains(UnionEntity.Property.propertyOne, UnionEntity.Property.propertyTwo);
+    }
+
+    /*----------------------------------------------------------------------------
+     | Union key
+     -----------------------------------------------------------------------------*/
+
+    @Test
+    public void union_key_itself_is_not_included_but_union_members_are() {
+        assertThat(List.of(ALL_INCL_CALC, ALL, DEFAULT, KEY_AND_DESC))
+                .allSatisfy(cat -> assertRetrievalModel(UnionEntity.class, cat)
+                        .notContains(KEY)
+                        .notProxies(KEY)
+                        .contains(UnionEntity.Property.propertyOne, UnionEntity.Property.propertyTwo));
+    }
+
+    @Test
+    public void union_key_itself_is_not_included_if_specified_explicitly_but_union_members_are() {
+        assertRetrievalModel(UnionEntity.class, NONE, f -> f.with(KEY))
+                .notContains(KEY)
+                .notProxies(KEY)
+                .contains(UnionEntity.Property.propertyOne, UnionEntity.Property.propertyTwo);
     }
 
     /*----------------------------------------------------------------------------

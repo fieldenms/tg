@@ -218,6 +218,25 @@ public final class CollectionUtil {
         return Optional.of(Arrays.copyOfRange(array, 1, array.length));
     }
 
+    /// Decompose a list into its prefix and last element.
+    /// If the list is empty, returns an empty optional.
+    /// Otherwise, returns `(prefix, last)`, where `prefix` is the initial part of the list and `last` is its last element.
+    ///
+    /// ```
+    /// unsnoc([]) => empty
+    /// unsnoc([1]) => of ([], 1)
+    /// unsnoc([1, 2, 3]) => of ([1, 2], 3)
+    /// ```
+    ///
+    public static <T> Optional<T2<List<T>, T>> unsnoc(final List<T> xs) {
+        if (xs.isEmpty()) {
+            return Optional.empty();
+        }
+        else {
+            return Optional.of(t2(xs.subList(0, xs.size() - 1), xs.getLast()));
+        }
+    }
+
     /// Converts collection to a string separating the elements with a provided separator.
     ///
     /// No precaution is taken if `toString` representation of an element already contains a symbol equal to a separator.

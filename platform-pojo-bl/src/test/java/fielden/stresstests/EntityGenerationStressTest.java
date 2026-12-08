@@ -10,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -58,16 +59,19 @@ public class EntityGenerationStressTest {
 
     public static void main(final String[] args) throws Exception {
         LOGGER.info("Starting the load test for generating new entities...");
+        final var generatedTypeCount = new LongAdder();
         final Supplier<Class<? extends AbstractEntity<String>>> fun = () -> {
             try {
                 final IsProperty atIsPropertyWithPrecision = new IsPropertyAnnotation(19, 4).newInstance();
                 final Calculated atCalculated = new CalculatedAnnotation().contextualExpression("2 * 3 - [finalProperty]").newInstance();
                 final NewProperty<Money> np1 = NewProperty.create("new_calculated_prop1", Money.class, "title", "description", atIsPropertyWithPrecision, atCalculated);
                 final NewProperty<Money> np2 = NewProperty.create("new_calculated_prop2", Money.class, "title", "description", atIsPropertyWithPrecision, atCalculated);
-                return startModification(Entity.class)
+                final Class<? extends AbstractEntity<String>> type = startModification(Entity.class)
                         .addProperties(np1, np2)
                         .modifyTypeName(DynamicTypeNamingService.nextTypeName(Entity.class.getName()))
                         .endModification();
+                generatedTypeCount.increment();
+                return type;
             } catch (final Exception ex) {
                 LOGGER.error("Could not generate entity.", ex);
                 return null;
@@ -88,7 +92,7 @@ public class EntityGenerationStressTest {
                                 /* generation delay */ current().nextInt(minGenDelay, maxGenDelay), timeUnit))
                 .collect(toList());
 
-        final ScheduledFuture<?> logger = exec.scheduleWithFixedDelay(() -> LOGGER.info("Cache size [%s].".formatted(DynamicEntityClassLoader.size())), limitThreadsInPool, 2, TimeUnit.SECONDS);
+        final ScheduledFuture<?> logger = exec.scheduleWithFixedDelay(() -> LOGGER.info(() -> "Generated [%s] types.".formatted(generatedTypeCount.sum())), limitThreadsInPool, 2, TimeUnit.SECONDS);
 
         // put the main thread to sleep for the duration of the stress test
         final var testDurationInMillis = 1000*60*1;

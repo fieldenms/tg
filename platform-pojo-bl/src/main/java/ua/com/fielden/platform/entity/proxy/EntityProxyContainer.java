@@ -2,6 +2,7 @@ package ua.com.fielden.platform.entity.proxy;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
 import com.google.common.collect.ImmutableSet;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.DynamicType.Builder;
@@ -33,9 +34,13 @@ import static ua.com.fielden.platform.entity.AbstractEntity.PROXIED_PROPERTY_NAM
 public class EntityProxyContainer {
 
     private static final MethodDelegation proxyChecker = MethodDelegation.to(ProxyPropertyInterceptor.class);
-    
+
+    /// Weak keys ensure that generated types are not retained.
+    /// The inner cache uses weak values for the same reason.
+    ///
     private static final Cache<Class<? extends AbstractEntity<?>>, Cache<Object, Class<? extends AbstractEntity<?>>>>
-            TYPES = CacheBuilder.newBuilder().weakKeys().initialCapacity(1000).maximumSize(10000).concurrencyLevel(50).build();
+            TYPES = CacheBuilder.newBuilder().weakKeys().initialCapacity(1000).maximumSize(10000).concurrencyLevel(50)
+                                .build(CacheLoader.from(() -> CacheBuilder.newBuilder().weakValues().build()));
     
     public static long cleanUp() {
         TYPES.cleanUp();

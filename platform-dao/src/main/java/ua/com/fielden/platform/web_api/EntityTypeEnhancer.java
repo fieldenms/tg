@@ -58,7 +58,9 @@ import static ua.com.fielden.platform.eql.retrieval.EqlQueryTransformer.Stage.st
 import static ua.com.fielden.platform.error.Result.failuref;
 import static ua.com.fielden.platform.error.Result.successful;
 import static ua.com.fielden.platform.reflection.Finder.streamProperties;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeUtils.newInjectionClassLoader;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
+import static ua.com.fielden.platform.utils.CollectionUtil.unsnoc;
 import static ua.com.fielden.platform.web_api.FieldVisibility.visibilityPredicate;
 import static ua.com.fielden.platform.web_api.validators.EnhancedEntityTypeBaseTypeValidator.ERR_NO_SUCH_BASE_TYPE;
 import static ua.com.fielden.platform.web_api.validators.UserDefinedCalculatedPropertyNameValidator.ERR_INVALID_NAME;
@@ -359,21 +361,40 @@ public class EntityTypeEnhancer extends WithTransaction implements IEntityTypeEn
             final Class<? extends AbstractEntity<?>> baseType,
             final Map<String, String> properties)
     {
-        if (properties.isEmpty()) {
-            return new EnhancedEntityType(name, baseType, ImmutableMap.of(), baseType);
+        return unsnoc(orderByReferences(properties))
+                .map(t2 -> t2.map((prefix, last) -> {
+                    final var enhancer = new DomainTreeEnhancer(entityFactory, Set.of(baseType));
+                    addCalculatedProperties(baseType, prefix, properties, enhancer);
+                    // Adding the last property creates the final type, which is loaded by its own class loader, so that
+                    // the intermediate types created for previously added properties can be unloaded.
+                    addCalculatedProperties(baseType, List.of(last), properties, enhancer);
+                    return new EnhancedEntityType(name, baseType, properties, (Class<? extends AbstractEntity<?>>) enhancer.getManagedType(baseType));
+                }))
+                .orElseGet(() -> new EnhancedEntityType(name, baseType, ImmutableMap.of(), baseType));
+    }
+
+    private static void addCalculatedProperties(
+            final Class<? extends AbstractEntity<?>> baseType,
+            final List<String> propNames,
+            final Map<String, String> propExprMap,
+            final DomainTreeEnhancer enhancer)
+    {
+        if (propNames.isEmpty()) {
+            return;
         }
-        final var enhancer = new DomainTreeEnhancer(entityFactory, Set.of(baseType));
-        for (final var prop : orderByReferences(properties)) {
-            final var expr = properties.get(prop);
+
+        final var classLoader = newInjectionClassLoader(baseType.getClassLoader());
+        for (final var prop : propNames) {
+            final var expr = propExprMap.get(prop);
             try {
                 enhancer.addCalculatedProperty(baseType, "", prop, expr, prop, expr, NO_ATTR, null, null, null);
-                // Apply must be called after adding each property so that it is visible to subsequent additions.
-                enhancer.apply();
+                // Apply will generate a new type, which is necessary to ensure that references to this property from
+                // properties that will be added next can be resolved (validation of CalculatedProperty).
+                enhancer.apply(Optional.of(classLoader));
             } catch (final RuntimeException ex) {
                 throw new WebApiException(ERR_PROPERTY_CANNOT_BE_ADDED.formatted(prop), ex);
             }
         }
-        return new EnhancedEntityType(name, baseType, properties, (Class<? extends AbstractEntity<?>>) enhancer.getManagedType(baseType));
     }
 
     /// Orders properties by name, except that each property follows the properties that its expression refers to.
