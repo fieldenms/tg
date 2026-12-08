@@ -4,10 +4,14 @@ import com.google.inject.Injector;
 import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.DescTitle;
+import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.annotation.factory.DescTitleAnnotation;
 import ua.com.fielden.platform.entity.annotation.factory.IsPropertyAnnotation;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
+import ua.com.fielden.platform.entity.proxy.EntityProxyContainer;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
+import ua.com.fielden.platform.reflection.AnnotationReflector;
+import ua.com.fielden.platform.reflection.EntityMetadata;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.asm.api.NewProperty;
 import ua.com.fielden.platform.reflection.asm.exceptions.TypeMakerException;
@@ -18,6 +22,7 @@ import ua.com.fielden.platform.test.EntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.test_entities.Entity;
 import ua.com.fielden.platform.utils.Pair;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.util.*;
@@ -30,6 +35,7 @@ import static org.junit.Assert.*;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getCachedClass;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeUtils.newInjectionClassLoader;
+import static ua.com.fielden.platform.test_utils.TestUtils.awaitCollection;
 
 /**
  * A test case to ensure correct generation of dynamic entity types in terms of basic characteristics.
@@ -42,6 +48,7 @@ import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeUtils.newIn
  */
 public class DynamicEntityTypeGenerationTest {
     private static final Class<Entity> DEFAULT_ORIG_TYPE = Entity.class;
+    private static final String NEW_PROP = "newProp";
 
     private final EntityTestIocModuleWithPropertyFactory module = new CommonEntityTestIocModuleWithPropertyFactory();
     private final Injector injector = new ApplicationInjectorFactory().add(module).getInjector();
@@ -72,7 +79,24 @@ public class DynamicEntityTypeGenerationTest {
                 .endModification();
         assertEquals(expectedCL, newType4.getClassLoader());
     }
-    
+
+    @Test
+    public void a_type_generated_with_a_given_class_loader_is_unloaded_once_it_is_unreachable() throws Exception {
+        // The type is referenced only weakly, as a local variable would keep it reachable until the test returns.
+        final var type = new WeakReference<Class<?>>(startModification(DEFAULT_ORIG_TYPE, Optional.of(newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader())))
+                .endModification());
+        awaitCollection(type);
+    }
+
+    @Test
+    public void a_type_generated_with_a_given_class_loader_and_used_through_caches_of_entity_types_is_unloaded_once_it_is_unreachable() throws Exception {
+        // The type is referenced only weakly, as a local variable would keep it reachable until the test returns.
+        final var type = new WeakReference<Class<?>>(useThroughCaches(startModification(DEFAULT_ORIG_TYPE, Optional.of(newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader())))
+                                                                          .addProperties(NewProperty.create(NEW_PROP, String.class, "New Prop", "Desc"))
+                                                                          .endModification()));
+        awaitCollection(type);
+    }
+
     @Test
     public void members_of_java_top_level_package_can_not_be_enhanced() {
         assertThrows("%s class should not be allowed to undergo modification.".formatted(String.class), 
@@ -257,6 +281,29 @@ public class DynamicEntityTypeGenerationTest {
             assertArrayEquals("Incorrect annotations declared by the generated type's constructor.", 
                     origVisibleConstructor.getDeclaredAnnotations(), newConstructor.getDeclaredAnnotations());
         }
+    }
+
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+    // : Utilities
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+    /// Uses generated `type`, which has property [#NEW_PROP], through the caches of entity types, so that each of them holds a value for it.
+    ///
+    private static <T extends AbstractEntity<?>> Class<T> useThroughCaches(final Class<T> type) {
+        assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(type));
+
+        final var prop = Finder.getFieldByName(type, NEW_PROP);
+        assertEquals(String.class, EntityMetadata.keyTypeInfo(type));
+        assertEquals(String.class, EntityMetadata.determinePropType(type, prop));
+        assertFalse(EntityMetadata.isEntityExistsValidationApplicable(type, prop));
+        assertNotNull(AnnotationReflector.getPropertyAnnotation(IsProperty.class, type, NEW_PROP));
+
+        final T entity = EntityFactory.newPlainEntity(type, 1L);
+        entity.set(NEW_PROP, "value");
+        assertEquals("value", entity.get(NEW_PROP));
+
+        assertEquals(type, EntityProxyContainer.proxy(type, NEW_PROP).getSuperclass());
+        return type;
     }
 
 }
