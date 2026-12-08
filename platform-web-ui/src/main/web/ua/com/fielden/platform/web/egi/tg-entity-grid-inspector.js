@@ -1660,8 +1660,13 @@ Polymer({
         this._scrollContainerEntitiesStampedCustomAction();
     },
 
+    /**
+     * Runs the action of the pressed shortcut (see `customShortcuts`) from the toolbar of this EGI.
+     * The action is searched for from this EGI rather than from `keyEventTarget` (usually `tg-menu-item-view`),
+     *   as the search from `keyEventTarget` descends only into slots and selectable containers (see `queryElements`), and does not reach this EGI in a container of insertion points of an entity centre.
+     */
     _shortcutPressed: function (e) {
-        this.processShortcut(e, ['paper-icon-button', 'tg-action', 'tg-ui-action']);
+        this.processShortcut(e, ['paper-icon-button', 'tg-action', 'tg-ui-action'], this);
     },
 
     _mouseRowEnter: function (event, detail) {
