@@ -33,6 +33,7 @@ public interface IResultSetBuilder5aEgiInsertionPoint<T extends AbstractEntity<?
     /// - otherwise, the title of the main menu item (e.g., "Work Board").
     ///
     /// Unlike the title of the page, the title bar shows only that title, without the name of the centre configuration (save-as name).
+    /// If that title is empty (e.g., the action of the dialog or insertion point has no short description), the title bar is not shown.
     ///
     IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint();
 

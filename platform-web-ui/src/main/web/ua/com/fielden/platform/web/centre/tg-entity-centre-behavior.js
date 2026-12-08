@@ -395,7 +395,8 @@ const TgEntityCentreBehaviorImpl = {
          * A master with an embedded centre or master (e.g., the master of standard actions to edit or create an entity) passes the title it receives on to that centre or master,
          * also when the title changes after the centre or master was loaded (e.g., when a dialog shows a cached master again, but with a different title).
          *
-         * It is empty if there is no such menu item, dialog or insertion point.
+         * It is empty if there is no such menu item, dialog or insertion point, or if the action of that dialog or insertion point has no short description.
+         * If it is empty, the EGI shown as an insertion point with the title of the centre (`asInsertionPoint()` in Centre DSL) has no title bar.
          */
         menuItemTitle: {
             type: String,
