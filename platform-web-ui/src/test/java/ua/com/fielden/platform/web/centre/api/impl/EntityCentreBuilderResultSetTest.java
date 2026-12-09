@@ -475,11 +475,11 @@ public class EntityCentreBuilderResultSetTest {
         final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
                 .addProp("desc")
                 .asInsertionPoint("Work Orders")
-                .withHeight("50%")
+                .withHeight("60vh")
                 .build();
 
         assertFalse(config.getEgiTitlebarStyle().isPresent());
-        assertEquals(Optional.of("50%"), config.getEgiTotalHeight());
+        assertEquals(Optional.of("60vh"), config.getEgiTotalHeight());
     }
 
     @Test

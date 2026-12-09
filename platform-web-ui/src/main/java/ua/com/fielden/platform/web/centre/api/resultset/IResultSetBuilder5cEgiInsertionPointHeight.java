@@ -14,9 +14,12 @@ public interface IResultSetBuilder5cEgiInsertionPointHeight<T extends AbstractEn
     /// Specifies the height of the EGI together with its title bar.
     /// The EGI is laid out within this height the same way as within the entity centre, according to its own height settings (e.g., [IResultSetBuilder1jFitBehaviour#fitToHeight()]).
     ///
+    /// A percentage is not relative to the visible area of the entity centre, as the containers of insertion points take the height of their content.
+    /// A height relative to the viewport (e.g., `"60vh"`) follows the height of the browser window instead.
+    ///
     /// The user can change the height by resizing, and reset it back to the specified one.
     ///
-    /// @param height a CSS height, e.g. `"400px"`, `"50%"`; it must not be blank
+    /// @param height a CSS height, e.g. `"400px"`, `"60vh"`; it must not be blank
     ///
     ICollapsedCardLayoutConfig<T> withHeight(final String height);
 

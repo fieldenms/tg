@@ -554,7 +554,8 @@ EntityCentreBuilder.centreFor(WorkOrder.class)
 - `asInsertionPoint()` shows the title of the centre: the title of the nearest menu item, dialog or insertion point that contains it.
   If that title is empty (e.g., the action of the dialog or insertion point has no short description), the title bar is not shown.
   The EGI is then shown as is: its minimised, maximised and detached states, saved where it has a title bar, apply again only once the title bar is shown.
-- `withHeight` accepts a CSS height (e.g., `"400px"`, `"50%"`).
+- `withHeight` accepts a CSS height (e.g., `"400px"`, `"60vh"`).
+  A percentage is not relative to the visible area of the centre, as the containers of insertion points take the height of their content.
   The EGI is laid out within it according to its own height settings (e.g., `fitToHeight()`); the user can change the height by resizing and reset it back.
 - The insertion point with the EGI has `id="egiInsertionPoint"`, which also identifies it in the custom layout.
   Adding `asInsertionPoint` keeps the custom layout saved by users, where the insertion point with the EGI takes the place of the EGI (`egi`) in the order of the centre container.
