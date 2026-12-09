@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.centre.api.resultset;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointsWithCustomLayout;
 import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLayoutConfig;
 
 /// A contract to show the EGI of an entity centre as an insertion point, which has a title bar.
@@ -9,13 +10,13 @@ import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLay
 /// The EGI shown as an insertion point has the same capabilities as other insertion points with a title bar:
 /// - resize – drag the resizer to change the height, double tap to reset it to the one specified with [IResultSetBuilder5cEgiInsertionPointHeight#withHeight(String)];
 /// - maximise / restore, minimise and detach;
-/// - reposition – if the entity centre has a customisable layout of insertion points (`withCustomisableLayout()`), drag the title bar to move the EGI within or between the left, centre and right containers of insertion points.
+/// - reposition – if the entity centre has a customisable layout of insertion points ([IInsertionPointsWithCustomLayout#withCustomisableLayout()]), drag the title bar to move the EGI within or between the left, centre and right containers of insertion points.
 ///
 /// The state of the EGI is saved to local storage together with the custom layout of insertion points, where the EGI is identified as `egiInsertionPoint`.
-/// Adding `asInsertionPoint` keeps the custom layout saved by users, where the EGI shown as an insertion point takes the place of the EGI without a title bar (identified as `egi`).
-/// Removing `asInsertionPoint` resets the custom layout, as the EGI shown as an insertion point may have been moved to any container.
+/// Adding [#asInsertionPoint(String)] or [#asInsertionPoint()] keeps the custom layout saved by users, where the EGI shown as an insertion point takes the place of the EGI without a title bar (identified as `egi`).
+/// Removing that call resets the custom layout, as the EGI shown as an insertion point may have been moved to any container.
 ///
-/// This is optional: without calling either of the `asInsertionPoint` methods, the EGI is shown as is, without a title bar.
+/// This is optional: without calling [#asInsertionPoint(String)] or [#asInsertionPoint()], the EGI is shown as is, without a title bar.
 ///
 public interface IResultSetBuilder5aEgiInsertionPoint<T extends AbstractEntity<?>> extends ICollapsedCardLayoutConfig<T> {
 

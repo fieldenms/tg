@@ -4,7 +4,7 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLayoutConfig;
 
 /// A contract to specify the height of the EGI together with its title bar.
-/// It is available only after the EGI is specified to be shown as an insertion point with one of the `asInsertionPoint` methods of [IResultSetBuilder5aEgiInsertionPoint],
+/// It is available only after the EGI is specified to be shown as an insertion point with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint(String)] or [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint()],
 /// and after its style, if specified with [IResultSetBuilder5bTitlebarStyle#withTitlebarStyle(String)].
 ///
 /// The height is required for the EGI shown as an insertion point: the rest of the result set configuration is available only after it.

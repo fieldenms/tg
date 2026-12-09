@@ -1056,7 +1056,7 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
         return rowHeight;
     }
 
-    /// Indicates whether the EGI is shown as an insertion point with a title bar, specified with one of the `asInsertionPoint` methods of [IResultSetBuilder5aEgiInsertionPoint].
+    /// Indicates whether the EGI is shown as an insertion point with a title bar, specified with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint(String)] or [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint()].
     ///
     public boolean hasEgiTitlebar() {
         return egiTitlebar;
