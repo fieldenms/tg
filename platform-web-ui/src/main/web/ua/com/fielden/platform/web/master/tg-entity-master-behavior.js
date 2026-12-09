@@ -1543,12 +1543,11 @@ const TgEntityMasterBehaviorImpl = {
      * It is used to identify whether master can be "left/closed" without any adverse effect on the data it represents (i.e. there was no unsaved changes).
      */
     canLeave: async function (leaveReason = LeaveReason.CLOSED) {
-        // check all the child nodes with canLeave contract if they can be left...
-        const nodesWithCanLeave = queryElements(this, '.canLeave');
-        if (nodesWithCanLeave.length > 0) {
-            for (let index = 0; index < nodesWithCanLeave.length; index++) {
-                await nodesWithCanLeave[index].canLeave(leaveReason);
-            }
+        // Check whether the elements with the `canLeave` contract in the template of this master can be left, e.g., an embedded centre or master (see `tg-element-loader`).
+        // The elements with this contract inside them are checked by those elements (e.g., an entity centre checks its insertion points, see `canLeave` of the centre).
+        const nodesWithCanLeave = this.shadowRoot.querySelectorAll('.canLeave');
+        for (const node of nodesWithCanLeave) {
+            await node.canLeave(leaveReason);
         }
 
         if (this._currBindingEntity && this.classList.contains('canLeave')) {
