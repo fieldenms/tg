@@ -92,7 +92,7 @@ const entityCentreTemplate = html`
             post-action-success = '[[_postOpenHelpMasterAction]]'
             hidden>
         </tg-ui-action>
-        <div slot="centre-insertion-point" class="centre-insertion-point">
+        <div slot="centre-insertion-point" class="centre-insertion-point" selectable-elements-container>
             <!--@top_insertion_points-->
             <!--@egi_title_bar_start-->
             <tg-entity-grid-inspector id="egi" @egiSlot class="entity-grid-inspector" centre-selection="[[centreSelection]]" column-properties-mapper="{{columnPropertiesMapper}}" icon="@egiViewIcon" icon-style="@egiViewStyle" custom-shortcuts="@customShortcuts" constant-height="@egiHeight" row-height="@egiRowHeight" @hidden @fitToHeight @canDragFrom @toolbarVisible @checkboxVisible @dragAnchorFixed @checkboxesFixed @checkboxesWithPrimaryActionsFixed num-of-fixed-cols="@numOfFixedCols" @secondaryActionsFixed @headerFixed @summaryFixed @gridLayout>
@@ -125,10 +125,10 @@ const entityCentreTemplate = html`
             <!--@bottom_insertion_points-->
         </div>
 
-        <div slot="left-insertion-point" class="left-insertion-point">
+        <div slot="left-insertion-point" class="left-insertion-point" selectable-elements-container>
             <!--@left_insertion_points-->
         </div>
-        <div slot="right-insertion-point" class="right-insertion-point">
+        <div slot="right-insertion-point" class="right-insertion-point" selectable-elements-container>
             <!--@right_insertion_points-->
         </div>
         <!--@alternative_view_insertion_points-->

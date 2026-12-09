@@ -189,8 +189,13 @@ Polymer({
         }, 1);
     },
 
+    /**
+     * Runs the action of the pressed shortcut (see `_ownKeyBindings`) from this selection view: Save, Discard, View, Run or a custom action.
+     * The action is searched for from this selection view rather than from `keyEventTarget` (usually `tg-menu-item-view`),
+     *   as the search from `keyEventTarget` also reaches the result view of an entity centre, and would find actions with the same shortcuts there (e.g., the Refresh action of an EGI in an insertion point, F5).
+     */
     _shortcutPressed: function (e) {
-        this.processShortcut(e, ['paper-button', 'tg-ui-action', 'paper-icon-button']);
+        this.processShortcut(e, ['paper-button', 'tg-ui-action', 'paper-icon-button'], this);
     },
 
     _computeConfigureButtonDisabled: function (_buttonDisabled, embedded) {

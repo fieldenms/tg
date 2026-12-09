@@ -1663,7 +1663,7 @@ Polymer({
     /**
      * Runs the action of the pressed shortcut (see `customShortcuts`) from the toolbar of this EGI.
      * The action is searched for from this EGI rather than from `keyEventTarget` (usually `tg-menu-item-view`),
-     *   as the search from `keyEventTarget` descends only into slots and selectable containers (see `queryElements`), and does not reach this EGI in a container of insertion points of an entity centre.
+     *   as the search from `keyEventTarget` also reaches the insertion points of an entity centre, and would find actions with the same shortcuts in those preceding this EGI (e.g., the toolbar of an EGI in an insertion point).
      */
     _shortcutPressed: function (e) {
         this.processShortcut(e, ['paper-icon-button', 'tg-action', 'tg-ui-action'], this);
