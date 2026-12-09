@@ -358,7 +358,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
                 // If the session was not found in the cache, then proceed with the theft story...
                 logger.warn(() -> "A seemingly correct authenticator [%s] did not have a corresponding session record.".formatted(auth.logRef()));
                 // In this case, sessions are removed based on the username and series ID, which are required, taking into consideration that the series ID could have been already regenerated.
-                final int count = clearAllFoUserAndBySeriesId(user, auth);
+                final int count = clearAllForUserAndBySeriesId(user, auth);
                 logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
                 return Optional.empty();
             }
@@ -520,7 +520,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     }
 
     @SessionRequired(allowNestedScope = false)
-    protected int clearAllFoUserAndBySeriesId(User user, Authenticator auth) {
+    protected int clearAllForUserAndBySeriesId(final User user, final Authenticator auth) {
         return clearAll(user) + removeSessionsForUsersBy(auth.seriesId);
     }
 
