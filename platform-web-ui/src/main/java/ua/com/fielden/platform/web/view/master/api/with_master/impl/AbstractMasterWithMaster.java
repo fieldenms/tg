@@ -34,6 +34,17 @@ public abstract class AbstractMasterWithMaster<T extends AbstractEntity<?>> impl
                         + "    attrs='[[_calcAttrs(_currBindingEntity, menuItemTitle)]]'"
                         + "    >"
                         + "</tg-element-loader>")
+                // `_calcAttrs` is defined before `ready`, as the bound `attrs` are first calculated during `ready` of Polymer:
+                //   `menuItemTitle` is assigned to this master before it is attached (see `attrs` of `tg-element-loader` and `_getElement` of `tg-custom-action-dialog`).
+                // There are no attributes until an entity is bound: `_currBindingEntity` is `undefined` before the first one, and `null` after `_resetState`.
+                .replace("//@created-callback",
+                        "this._calcAttrs = (function(_currBindingEntity, menuItemTitle){\n" +
+                        "   if (_currBindingEntity) {\n" +
+                        "       const attrs = " + getAttributes(embededMasterType, "_currBindingEntity", shouldRefreshParentCentreAfterSave) + "\n" +
+                        "       attrs.menuItemTitle = menuItemTitle;\n" +
+                        "       return attrs;\n" +
+                        "   };\n" +
+                        "}).bind(this);\n")
                 .replace("//@ready-callback",
                         "this.masterWithMaster = true;\n" +
                         "this._focusEmbededView = function () {\n" +
@@ -60,13 +71,6 @@ public abstract class AbstractMasterWithMaster<T extends AbstractEntity<?>> impl
                         "        this.$.loader.loadedElement.focusPreviousView(e);\n" +
                         "    }\n" +
                         "}.bind(this);\n" +
-                        "this._calcAttrs = (function(_currBindingEntity, menuItemTitle){\n" +
-                        "   if (_currBindingEntity !== null) {\n" +
-                        "       const attrs = " + getAttributes(embededMasterType, "_currBindingEntity", shouldRefreshParentCentreAfterSave) + "\n" +
-                        "       attrs.menuItemTitle = menuItemTitle;\n" +
-                        "       return attrs;\n" +
-                        "   };\n" +
-                        "}).bind(this);\n" +
                         getAdditionalReadyCallbackCode())
                 .replace("//@attached-callback",
                           "this.canLeave = async function (leaveReason) {"
