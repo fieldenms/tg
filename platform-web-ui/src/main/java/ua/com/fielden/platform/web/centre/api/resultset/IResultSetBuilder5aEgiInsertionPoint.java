@@ -34,6 +34,7 @@ public interface IResultSetBuilder5aEgiInsertionPoint<T extends AbstractEntity<?
     ///
     /// Unlike the title of the page, the title bar shows only that title, without the name of the centre configuration (save-as name).
     /// If that title is empty (e.g., the action of the dialog or insertion point has no short description), the title bar is not shown.
+    /// The EGI is then shown as is: its minimised, maximised and detached states, saved where it has a title bar, apply again only once the title bar is shown.
     ///
     IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint();
 

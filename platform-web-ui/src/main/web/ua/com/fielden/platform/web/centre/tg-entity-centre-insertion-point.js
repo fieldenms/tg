@@ -489,7 +489,7 @@ Polymer({
         }
     },
 
-    observers: ['_alternativeViewChanged(alternativeView, contextRetriever, slottedContent)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever, slottedContent)'],
+    observers: ['_alternativeViewChanged(alternativeView, contextRetriever, slottedContent)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever, slottedContent, shortDesc, alternativeView)'],
 
     listeners: {
         'tg-save-as-name-changed': '_updateSaveAsName',
@@ -1206,11 +1206,13 @@ Polymer({
     },
 
     /********************************* Local storage related functions ********************************/
-    _restoreFromLocalStorage: function(_element, contextRetriever, slottedContent) {
+    _restoreFromLocalStorage: function(_element, contextRetriever, slottedContent, shortDesc, alternativeView) {
         // The states are restored once the functional Entity Master is loaded or, for slotted content, which is not loaded, once this insertion point is rendered.
         // Slotted content is available as soon as the centre is created, while its result view may still be hidden,
         //   where the detached view would get neither its width (see `_getPrefDimForDetachedView`) nor its position (see `refit`).
         // In both cases `contextRetriever` is required to generate the local storage keys.
+        // The states are restored again whenever the title bar may have been shown or hidden (`shortDesc` and `alternativeView`), as they apply only with a title bar (see `_restoreStates`),
+        //   e.g., if a dialog shows its cached master with an embedded centre for an action without a title (see `menuItemTitle` of the centre).
         if (_element && contextRetriever) {
             this._restoreStates();
         } else if (slottedContent && contextRetriever) {
@@ -1224,21 +1226,33 @@ Polymer({
         }
     },
 
+    /**
+     * Restores the minimised, maximised and detached states from local storage if this insertion point has a title bar, whose buttons show and change these states.
+     * Without a title bar, these states are reset, so that this insertion point is shown as is, e.g., the EGI of an entity centre with an empty title (see `asInsertionPoint` in Centre DSL).
+     * The reset is not saved (see `_saveState`), so that the saved states apply again once the title bar is shown.
+     */
     _restoreStates: function () {
-        this.minimised = !!this._getProp(ST.MINIMISED);
-        this.maximised = !!this._getProp(ST.MAXIMISED);
-        this.detachedView = !!this._getProp(ST.DETACHED_VIEW);
+        const hasTitleBar = this._hasTitleBar(this.shortDesc, this.alternativeView);
+        this.minimised = hasTitleBar && !!this._getProp(ST.MINIMISED);
+        this.maximised = hasTitleBar && !!this._getProp(ST.MAXIMISED);
+        this.detachedView = hasTitleBar && !!this._getProp(ST.DETACHED_VIEW);
     },
 
     _generateKey: function (name) {
         return _generateKeyFor(this.contextRetriever().miType, this.functionalMasterTagName, name);
     },
 
+    /**
+     * Saves the minimised, maximised or detached state if this insertion point has a title bar, whose buttons change these states.
+     * Without a title bar, these states are reset rather than changed by the user (see `_restoreStates`), and the saved ones are kept.
+     */
     _saveState: function (key, value) {
-        if (value) {
-            localStorage.setItem(this._generateKey(key), value);
-        } else {
-            localStorage.removeItem(this._generateKey(key));
+        if (this._hasTitleBar(this.shortDesc, this.alternativeView)) {
+            if (value) {
+                localStorage.setItem(this._generateKey(key), value);
+            } else {
+                localStorage.removeItem(this._generateKey(key));
+            }
         }
     },
 
