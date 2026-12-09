@@ -468,8 +468,8 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     }
 
     /// Refreshes the SSO session of `session`, which is a session with a session identifier.
-    /// An unsuccessful result ends the application sessions with that identifier, and the SSO session.
-    /// An exception thrown by the controller, or a missing result, ends no session, and is logged as an error.
+    /// An unsuccessful result returned by [ISsoSessionController#refresh] ends the application sessions with that identifier, and the SSO session.
+    /// An exception thrown by that method, or a missing result, ends no session, and is logged as an error.
     /// The caller decides how the request proceeds after such a failure.
     ///
     private SsoRefresh refreshSsoSession(final UserSession session, final User user) {

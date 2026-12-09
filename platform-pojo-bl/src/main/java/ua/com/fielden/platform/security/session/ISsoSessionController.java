@@ -1,7 +1,7 @@
 package ua.com.fielden.platform.security.session;
 
 import com.google.inject.ImplementedBy;
-
+import jakarta.annotation.Nullable;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.user.User;
 
@@ -47,18 +47,19 @@ import java.util.Optional;
 /// ### When the platform calls the controller
 ///
 /// * [#refresh(String)] – whenever an application session with a session identifier is regenerated,
-///   which happens for a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`).
+///   which happens for a request whose authenticator is not in the session cache ([IUserSession#currentSession]).
 ///   An application session that has expired is regenerated only if this refresh is successful.
 /// * [#invalidate(String)] – when application sessions are removed by their session identifier ([IUserSession#clearAllWithSid(String)]):
 ///   upon logout, upon a front-channel logout request, and when a refresh is unsuccessful.
 /// * [#tokens(String)] – upon logout of an application session with a session identifier, before the session is removed.
 ///
-/// The other operations of [IUserSession] that remove application sessions do not call the controller: `clearSession`, `clearAll`, `clearUntrusted` and `clearExpired`.
-/// Neither does the removal of all sessions of a user upon a suspected theft of an authenticator.
+/// The other operations of [IUserSession] that remove application sessions do not call the controller:
+/// [IUserSession#clearSession], [IUserSession#clearAll], [IUserSession#clearUntrusted] and [IUserSession#clearExpired].
+/// Neither does the removal of all sessions of a user upon a suspected authenticator theft.
 /// Any of them may leave an SSO session without an application session that refers to it.
 /// Such an SSO session cannot be used through the application, as its tokens are used only for a request that is made with an application session that refers to it.
 /// Its tokens remain stored, however, and removing the SSO sessions that no longer have application sessions is the responsibility of an implementation.
-/// An SSO session is established before its first application session, so an implementation tells a session that is being established from an abandoned one
+/// An SSO session is established before its first application session, so an implementation can distinguish a session that is being established from an abandoned one
 /// by the time it was established or last refreshed.
 ///
 @ImplementedBy(DefaultDoNothingSsoSessionControllerImpl.class)
@@ -93,9 +94,9 @@ public interface ISsoSessionController {
     ///   after an exception or a `null` result, nothing is changed, and the requests that follow are denied as well, until a refresh is successful.
     ///
     /// @param sid  the session identifier of the application session that is being regenerated, as supplied when that session was created; never `null`
-    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them; never `null`
+    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them; `null` means an error occurred.
     ///
-    Result refresh(final String sid);
+    @Nullable Result refresh(String sid);
 
     /// Removes the SSO session identified by `sid`, from memory and from persistent storage.
     ///
@@ -107,9 +108,9 @@ public interface ISsoSessionController {
     /// The value of `sid` may come from a front-channel logout request, which is not authenticated.
     /// So it may be any value, including one that identifies no SSO session, and the method may be called more than once for the same value.
     ///
-    /// @param sid  a session identifier; neither `null` nor empty
+    /// @param sid  a session identifier; never empty
     ///
-    void invalidate(final String sid);
+    void invalidate(String sid);
 
     /// Returns the tokens of the SSO session identified by `sid`, or an empty result if there is no such session.
     ///
@@ -118,10 +119,10 @@ public interface ISsoSessionController {
     /// with the ID token as `id_token_hint`, by which the OP identifies the session to end (`LogoutResource`).
     /// With an empty result, the redirect is made without the hint.
     ///
-    /// @param sid  the session identifier of the application session that is being logged out; never `null`
+    /// @param sid  the session identifier of the application session that is being logged out
     /// @return  the tokens, if any
     ///
-    default Optional<Tokens> tokens(final String sid) {
+    default Optional<Tokens> tokens(String sid) {
         return Optional.empty();
     }
 

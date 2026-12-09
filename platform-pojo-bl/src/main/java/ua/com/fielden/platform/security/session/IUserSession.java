@@ -22,15 +22,15 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     /// An empty result is returned if the authenticator does not pass validation.
     /// If a stale user session was discovered as part of the validation process, it gets deleted.
-    /// All user sessions get cleared in case of a suspected authenticator theft.
     ///
-    /// A non-empty result contains an updated user session with a new `authenticator`.
-    /// However, authenticator/session pairs get cached for a short period of time (e.g. 2 minutes) for performance reasons.
+    /// A non-empty result contains an updated user session with a new authenticator.
+    ///
+    /// Authenticator/session pairs get cached for a short period of time (e.g. 2 minutes) for performance reasons.
     /// All cached values are considered valid.
     /// Cache hits return the same results without re-generation.
     ///
-    /// Authenticator theft scenario: in case of successful recognition, but unsuccessful authenticator location in the database,
-    /// all sessions for the same user get invalidated.
+    /// All user sessions get cleared in case of a suspected authenticator theft: in case of successful recognition,
+    /// but unsuccessful authenticator location in the database, all sessions for the same user get invalidated.
     ///
     /// @param shouldConsiderTheftScenario  if `true`, authenticator theft scenario is on
     /// @param skipRegeneration  if `true`, a new authenticator will NOT be generated to replace the current one;
@@ -108,6 +108,6 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     /// @return the number of deleted persisted sessions matching `sid`
     ///
-    int clearAllWithSid(String sid);
+    int clearAllWithSid(@Nullable String sid);
 
 }

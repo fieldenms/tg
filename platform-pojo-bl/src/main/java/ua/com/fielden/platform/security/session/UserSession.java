@@ -1,31 +1,21 @@
 package ua.com.fielden.platform.security.session;
 
+import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.DynamicEntityKey;
+import ua.com.fielden.platform.entity.annotation.*;
+import ua.com.fielden.platform.security.user.User;
+
 import java.util.Date;
 import java.util.Optional;
 
-import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.entity.DynamicEntityKey;
-import ua.com.fielden.platform.entity.annotation.CompanionObject;
-import ua.com.fielden.platform.entity.annotation.CompositeKeyMember;
-import ua.com.fielden.platform.entity.annotation.DenyIntrospection;
-import ua.com.fielden.platform.entity.annotation.IsProperty;
-import ua.com.fielden.platform.entity.annotation.KeyType;
-import ua.com.fielden.platform.entity.annotation.MapEntityTo;
-import ua.com.fielden.platform.entity.annotation.MapTo;
-import ua.com.fielden.platform.entity.annotation.Observable;
-import ua.com.fielden.platform.entity.annotation.SkipEntityExistsValidation;
-import ua.com.fielden.platform.entity.annotation.Title;
-import ua.com.fielden.platform.security.user.User;
-
-/**
- * This entity represents a user session with the system. It is used to persist and validate session authenticators.
- * Also, it can be conveniently used to analyse the current user sessions for expiry, last time of access, was it established from a trusted or untrusted device.
- * <p>
- * User session information is volatile. It gets updated each time a new request comes in, session records may get removed completely.
- *
- * @author TG Team
- *
- */
+/// Represents a user session.
+/// It is used to persist and validate session authenticators.
+/// It can also be used to analyse the current user sessions for expiry, last time of access, whether it was established from a trusted or untrusted device.
+///
+/// User session information is volatile.
+/// It gets updated each time a new request comes in.
+/// Session records may get removed completely.
+///
 @KeyType(DynamicEntityKey.class)
 @CompanionObject(IUserSession.class)
 @MapEntityTo
@@ -52,7 +42,7 @@ public class UserSession extends AbstractEntity<DynamicEntityKey> {
 
     @IsProperty
     @MapTo
-    @Title(value = "Trusted?", desc = "Indicates whether the session was initiated from a trusted by user device.")
+    @Title(value = "Trusted?", desc = "Indicates whether the session was initiated from a trusted device.")
     private boolean trusted;
 
     @IsProperty

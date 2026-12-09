@@ -1,8 +1,19 @@
 package ua.com.fielden.platform.cypher;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.apache.logging.log4j.LogManager.getLogger;
+import jakarta.annotation.Nullable;
+import org.apache.logging.log4j.Logger;
+import org.joda.time.DateTime;
+import org.joda.time.Period;
+import org.joda.time.format.PeriodFormatter;
+import org.joda.time.format.PeriodFormatterBuilder;
+import ua.com.fielden.platform.security.exceptions.SecurityException;
 
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigInteger;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -13,19 +24,8 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-import javax.crypto.KeyGenerator;
-import javax.crypto.Mac;
-import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
-import javax.crypto.spec.SecretKeySpec;
-
-import org.apache.logging.log4j.Logger;
-import org.joda.time.DateTime;
-import org.joda.time.Period;
-import org.joda.time.format.PeriodFormatter;
-import org.joda.time.format.PeriodFormatterBuilder;
-import ua.com.fielden.platform.security.exceptions.SecurityException;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.apache.logging.log4j.LogManager.getLogger;
 
 /**
  * A generator of cryptographically random series identifiers for user session, and 2-factor authentication pin codes.
@@ -138,7 +138,7 @@ public final class SessionIdentifierGenerator {
     /// @param hmac  the hash code to verify, which is matched exactly, including the case of its hexadecimal digits; `null` is not verified
     /// @throws SignatureException  if the hash code of `data` cannot be calculated with `key`, e.g., if either of them is `null`
     ///
-    public boolean verifyRFC2104HMAC(final String data, final String key, final String hmac) throws SignatureException {
+    public boolean verifyRFC2104HMAC(final String data, final String key, final @Nullable String hmac) throws SignatureException {
         final String expected = calculateRFC2104HMAC(data, key);
         return hmac != null && MessageDigest.isEqual(expected.getBytes(UTF_8), hmac.getBytes(UTF_8));
     }
