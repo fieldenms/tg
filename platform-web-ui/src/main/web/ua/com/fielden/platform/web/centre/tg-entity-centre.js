@@ -460,6 +460,10 @@ Polymer({
 
         // Restore insertion point order.
         this._restoreInsertionPointOrder();
+        // A side container of insertion points is shown if it has insertion points as per Centre DSL (see above), so that the user can move them back there,
+        //   or if it has them after the custom layout is restored, as Centre DSL may have moved all its insertion points to other containers since the layout was saved.
+        this.leftInsertionPointPresent = this.leftInsertionPointPresent || this.$.leftInsertionPointContent.assignedNodes({ flatten: true })[0].children.length > 0;
+        this.rightInsertionPointPresent = this.rightInsertionPointPresent || this.$.rightInsertionPointContent.assignedNodes({ flatten: true })[0].children.length > 0;
     },
 
     /**

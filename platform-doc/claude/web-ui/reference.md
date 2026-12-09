@@ -530,6 +530,7 @@ The custom layout is saved to local storage for each centre:
 
 An element of a saved order is the `functionalMasterTagName` of an insertion point (`TG-<SIMPLECLASSNAME>-MASTER`), `egiInsertionPoint` for the EGI shown as an insertion point, or `egi` for the EGI without a title bar.
 If the saved orders do not have the same elements as the centre configuration (e.g., an insertion point is added to or removed from Centre DSL), the custom layout is reset to the one of Centre DSL.
+Otherwise, the saved orders are restored even if Centre DSL has moved insertion points to other containers since; a side container is shown if it has insertion points as per Centre DSL or after the custom layout is restored.
 Orders saved for the top and bottom containers, which preceded the centre container, are converted into the order of the centre container, with the EGI between the top and bottom insertion points.
 
 ### EGI as an insertion point
