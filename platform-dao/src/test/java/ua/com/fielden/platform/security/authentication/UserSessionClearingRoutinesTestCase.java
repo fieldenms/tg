@@ -73,8 +73,8 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
         constants.setNow(dateTime("2015-04-24 07:31:00"));
         coSession.clearExpired(currUser);
 
-        final EntityResultQueryModel<UserSession> query = select(UserSession.class).where().prop("user").eq().val(currUser).model();
-        final QueryExecutionModel<UserSession, EntityResultQueryModel<UserSession>> qem = from(query).with(fetchAll(UserSession.class)).with(orderBy().prop("lastAccess").asc().model()).model();
+        final EntityResultQueryModel<UserSession> query = select(UserSession.class).where().prop(UserSession.USER).eq().val(currUser).model();
+        final QueryExecutionModel<UserSession, EntityResultQueryModel<UserSession>> qem = from(query).with(fetchAll(UserSession.class)).with(orderBy().prop(UserSession.LAST_ACCESS).asc().model()).model();
 
         final List<UserSession> remainingSessions = coSession.getAllEntities(qem);
         assertEquals(3, remainingSessions.size());
@@ -91,8 +91,8 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
 
         coSession.clearAll(currUser);
 
-        assertEquals(0, coSession.count(select(UserSession.class).where().prop("user").eq().val(currUser).model()));
-        assertEquals(3, coSession.count(select(UserSession.class).where().prop("user").ne().val(currUser).model()));
+        assertEquals(0, coSession.count(select(UserSession.class).where().prop(UserSession.USER).eq().val(currUser).model()));
+        assertEquals(3, coSession.count(select(UserSession.class).where().prop(UserSession.USER).ne().val(currUser).model()));
     }
 
     @Test
@@ -104,7 +104,7 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
         constants.setNow(dateTime("2015-04-24 07:31:00"));
         coSession.clearUntrusted(currUser);
 
-        final EntityResultQueryModel<UserSession> query = select(UserSession.class).where().prop("user").eq().val(currUser).model();
+        final EntityResultQueryModel<UserSession> query = select(UserSession.class).where().prop(UserSession.USER).eq().val(currUser).model();
         final QueryExecutionModel<UserSession, EntityResultQueryModel<UserSession>> qem = from(query).with(fetchAll(UserSession.class)).model();
 
         final List<UserSession> remainingSessions = coSession.getAllEntities(qem);
@@ -213,7 +213,7 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
         ssoSessionController.failAfterCommitWith(new IllegalStateException("Purposeful failure after the commit."));
         assertThrows(TransactionCommitException.class, () -> coSession.clearAllWithSid(sidForUser1));
 
-        assertEquals("The user sessions should have been deleted from the database.", 0, coSession.count(select(UserSession.class).where().prop("sid").eq().val(sidForUser1).model()));
+        assertEquals("The user sessions should have been deleted from the database.", 0, coSession.count(select(UserSession.class).where().prop(UserSession.SID).eq().val(sidForUser1).model()));
         assertEquals("The user sessions should have been removed from cache.", 1, cache.size());
         assertFalse("There should be no current session for USER1.", coSession.currentSession(currUser1, authenticatorForUser1, false).isPresent());
         assertTrue("There should be the current session for USER2.", coSession.currentSession(currUser2, authenticatorForUser2, false).isPresent());
@@ -252,7 +252,7 @@ public class UserSessionClearingRoutinesTestCase extends AbstractDaoTestCase {
         ssoSessionController.failInvalidationWith(ssoFailure);
         assertEquals("The number of deleted user sessions.", 1, coSession.clearAllWithSid(sidForUser1));
 
-        assertEquals("The user sessions should have been deleted from the database.", 0, coSession.count(select(UserSession.class).where().prop("sid").eq().val(sidForUser1).model()));
+        assertEquals("The user sessions should have been deleted from the database.", 0, coSession.count(select(UserSession.class).where().prop(UserSession.SID).eq().val(sidForUser1).model()));
         assertEquals("The user sessions should have been removed from cache.", 1, cache.size());
         assertFalse("There should be no current session for USER1.", coSession.currentSession(currUser1, authenticatorForUser1, false).isPresent());
         assertTrue("There should be the current session for USER2.", coSession.currentSession(currUser2, authenticatorForUser2, false).isPresent());

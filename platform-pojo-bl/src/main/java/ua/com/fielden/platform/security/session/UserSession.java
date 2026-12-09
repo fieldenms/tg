@@ -22,6 +22,14 @@ import java.util.Optional;
 @DenyIntrospection
 public class UserSession extends AbstractEntity<DynamicEntityKey> {
 
+    public static final String
+            USER = "user",
+            SERIES_ID = "seriesId",
+            EXPIRY_TIME = "expiryTime",
+            TRUSTED = "trusted",
+            LAST_ACCESS = "lastAccess",
+            SID = "sid";
+
     @IsProperty
     @MapTo
     @Title(value = "User", desc = "User with whom the session is associated.")

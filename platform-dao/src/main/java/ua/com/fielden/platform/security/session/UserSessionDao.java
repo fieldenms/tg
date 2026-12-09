@@ -16,6 +16,7 @@ import ua.com.fielden.platform.entity.annotation.EntityType;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.meta.IDomainMetadata;
 import ua.com.fielden.platform.security.annotations.SessionCache;
 import ua.com.fielden.platform.security.annotations.SessionHashingKey;
 import ua.com.fielden.platform.security.annotations.TrustedDeviceSessionDuration;
@@ -31,9 +32,11 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
+import static java.lang.String.format;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.apache.logging.log4j.LogManager.getLogger;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 import static ua.com.fielden.platform.security.session.Authenticator.fromString;
@@ -62,6 +65,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     private final Cache<String, UserSession> cache;
     private final IUniversalConstants constants;
     private final ISsoSessionController ssoSessionController;
+    private final IDomainMetadata domainMetadata;
 
     @Inject
     public UserSessionDao(
@@ -71,7 +75,8 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             final @SessionCache Cache<String, UserSession> cache,
             final IUniversalConstants constants,
             final SessionIdentifierGenerator crypto,
-            final ISsoSessionController ssoSessionController)
+            final ISsoSessionController ssoSessionController,
+            final IDomainMetadata domainMetadata)
     {
         this.constants = constants;
         this.hashingKey = hashingKey;
@@ -80,6 +85,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         this.crypto = crypto;
         this.cache = cache;
         this.ssoSessionController = ssoSessionController;
+        this.domainMetadata = domainMetadata;
     }
 
     @Override
@@ -98,7 +104,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public int clearAll(final User user) {
-        final var query = select(UserSession.class).where().prop("user").eq().val(user).model();
+        final var query = select(UserSession.class).where().prop(UserSession.USER).eq().val(user).model();
 
         final int count = count(query);
         if (count > 0) {
@@ -114,7 +120,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     public void clearUntrusted(final User user) {
         final var query = select(UserSession.class)
                 .where()
-                .prop("user").eq().val(user).and().prop("trusted").eq().val(false)
+                .prop(UserSession.USER).eq().val(user).and().prop(UserSession.TRUSTED).eq().val(false)
                 .model();
         invalidateCache(query);
         defaultBatchDelete(query);
@@ -130,7 +136,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearUntrusted() {
-        final var query = select(UserSession.class).where().prop("trusted").eq().val(false).model();
+        final var query = select(UserSession.class).where().prop(UserSession.TRUSTED).eq().val(false).model();
         invalidateCache(query);
         defaultBatchDelete(query);
     }
@@ -141,8 +147,8 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         try {
             final var query = select(UserSession.class)
                     .where()
-                    .prop("user").eq().val(user)
-                    .and().prop("expiryTime").lt().val(constants.serverNow().toDate())
+                    .prop(UserSession.USER).eq().val(user)
+                    .and().prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate())
                     .model();
             invalidateCache(query);
             defaultBatchDelete(query);
@@ -156,7 +162,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     public void clearExpired() {
         final var query = select(UserSession.class)
                 .where()
-                .prop("expiryTime").lt().val(constants.serverNow().toDate())
+                .prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate())
                 .model();
         invalidateCache(query);
         defaultBatchDelete(query);
@@ -198,7 +204,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
 
         // Second, but more importantly, invalidate user sessions.
         try {
-            return this.defaultBatchDelete(select(UserSession.class).where().prop("sid").eq().val(sid).model());
+            return this.defaultBatchDelete(select(UserSession.class).where().prop(UserSession.SID).eq().val(sid).model());
         } catch (final Exception ex) {
             logger.error(() -> "Could not delete user sessions by sid [%s].".formatted(LogReference.of(sid)), ex);
             return 0;
@@ -240,7 +246,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     ///
     @SessionRequired
     protected int removeSessionsForUsersBy(final String seriesId) {
-        final var query = select(UserSession.class).where().prop("seriesId").eq().val(seriesHash(seriesId)).model();
+        final var query = select(UserSession.class).where().prop(UserSession.SERIES_ID).eq().val(seriesHash(seriesId)).model();
 
         // Count the number of sessions to be removed...
         final int count = count(query);
@@ -508,7 +514,12 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @SessionRequired(allowNestedScope = false)
     protected boolean forceUpdateExpiryTimeForSession(final Long oldSessionId, final User user, final DateTime newExpiryTime) {
         return getSession().doReturningWork(conn -> {
-            try(final PreparedStatement ps = conn.prepareStatement("UPDATE USERSESSION_ SET EXPIRYTIME_ = ? WHERE _ID = ?")) {
+            final var metaUserSession = domainMetadata.forEntity(UserSession.class).asPersistent().orElseThrow();
+            final var sql = format("UPDATE %s SET %s = ? WHERE %s = ?",
+                                   metaUserSession.data().tableName(),
+                                   metaUserSession.property(UserSession.EXPIRY_TIME).asPersistent().orElseThrow().data().column().name,
+                                   metaUserSession.property(ID).asPersistent().orElseThrow().data().column().name);
+            try (final PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setTimestamp(1, new java.sql.Timestamp(newExpiryTime.getMillis()));
                 ps.setLong(2, oldSessionId);
                 return ps.executeUpdate() > 0;

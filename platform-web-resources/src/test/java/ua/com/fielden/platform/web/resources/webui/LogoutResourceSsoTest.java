@@ -79,7 +79,7 @@ public class LogoutResourceSsoTest extends AbstractWebResourceWithDaoTestCase {
     }
 
     private int countSessionsOf(final User user) {
-        return co(UserSession.class).count(select(UserSession.class).where().prop("user").eq().val(user).model());
+        return co(UserSession.class).count(select(UserSession.class).where().prop(UserSession.USER).eq().val(user).model());
     }
 
     @Test

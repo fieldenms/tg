@@ -80,15 +80,15 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
     }
 
     private int countSessionsWithSid(final String sid) {
-        return coSession.count(select(UserSession.class).where().prop("sid").eq().val(sid).model());
+        return coSession.count(select(UserSession.class).where().prop(UserSession.SID).eq().val(sid).model());
     }
 
     private int countExpiredSessionsWithSid(final String sid) {
-        return coSession.count(select(UserSession.class).where().prop("sid").eq().val(sid).and().prop("expiryTime").lt().val(constants.serverNow().toDate()).model());
+        return coSession.count(select(UserSession.class).where().prop(UserSession.SID).eq().val(sid).and().prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate()).model());
     }
 
     private int countSessionsOf(final User user) {
-        return coSession.count(select(UserSession.class).where().prop("user").eq().val(user).model());
+        return coSession.count(select(UserSession.class).where().prop(UserSession.USER).eq().val(user).model());
     }
 
     /// Makes `CONCURRENT_REQUESTS` requests with `authenticator` at the same time, each on a thread of its own, and returns their sessions.
