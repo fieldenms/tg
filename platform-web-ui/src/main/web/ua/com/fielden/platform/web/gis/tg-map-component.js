@@ -264,10 +264,11 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
         return _hasPropertyActions || labelsToggle;
     }
 
-    /**
-     * The style of the labels toggle, which is inline, as the toolbar can move the toggle into its dropdown, beyond the styles of this component.
-     * The toggle is round, with a border while the labels are shown, as the labels toggle of centre maps.
-     */
+    /// The style of the labels toggle, which is inline, as the toolbar can move the toggle into its dropdown.
+    /// The dropdown is beyond the styles of this component.
+    /// The toggle is round, with a border while the labels are shown.
+    /// Its icon, tooltip and style are those of the labels toggle of centre maps, `CentreToolbar.mapLabelsToggleButton()`.
+    ///
     _labelsToggleStyle(labelsShown) {
         return `border-radius:50%;${labelsShown ? 'border:2px solid;' : ''}`;
     }

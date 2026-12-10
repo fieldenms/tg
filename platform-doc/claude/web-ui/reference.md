@@ -282,7 +282,12 @@ customElements.define('tg-location-map-component', TgLocationMapComponent);
 ```
 
 - The GIS component is a subclass of `MasterGisComponent` (`gis/tg-master-gis-component.js`), with the extension points of `GisComponent`, such as `featureType`, `createGeometry`, `createMarkerFactory` and `createBaseLayers`, so the methods of a centre map for the same entity types can be reused; clustering is declared with `createMarkerClusterGroup`.
+- `MasterGisComponent` and `GisComponent` of centre maps have `showLabels(show)`, `pickCoordinates(onPick)` and `titleFor` with the same meaning, so a property action can work with the GIS component of either map.
+  `pickCoordinates` passes each clicked `L.LatLng` to `onPick`, marks it with `createPreliminaryMarker(latlng)` of the marker factory, and returns a picker with `clear()` and `stop()`.
+- Both maps share the name of the default base layer, `OPEN_STREET_MAP` (`gis/tg-base-layers.js`), and their standard controls, `addStandardControls` (`gis/tg-controls.js`).
+  They also share their common styles, the way popups show values, and the picking of points (`gis/tg-gis-utils.js`).
 - Boolean attribute `labels-toggle` adds a toggle of the labels of map features to its toolbar, and `zoom` is the zoom for a single point, and the greatest zoom when the map fits several features into view, `14` by default.
+  Toolbars of centre maps have the same toggle with `CentreToolbar.mapLabelsToggleButton()` and `CentreToolbar.mapLabelsToggleStyles()`.
 - A Fit to bounds button fits the drawn features into view.
 - The property actions are in the toolbar of the map, and reach the map as `action.mapComponent`, and the GIS component as `action.mapComponent.gisComponent`.
 - The map zooms with its controls and with the mouse wheel with Option (Alt); the mouse wheel alone scrolls the master.

@@ -1,30 +1,28 @@
 import '/resources/polymer/@polymer/iron-icon/iron-icon.js';
 import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
 import { L, leafletStylesName } from '/resources/gis/leaflet/leaflet-lib.js';
-import { easyButton, leafletEasybuttonStylesName } from '/resources/gis/leaflet/easybutton/leaflet-easybutton-lib.js';
-import { _featureType, appendStylesTo } from '/resources/gis/tg-gis-utils.js';
-import { BaseLayers } from '/resources/gis/tg-base-layers.js';
+import { leafletEasybuttonStylesName } from '/resources/gis/leaflet/easybutton/leaflet-easybutton-lib.js';
+import {
+    _featureType,
+    _titleFor,
+    appendStylesTo,
+    createPopupValue,
+    pickCoordinatesOn,
+    tgGisCommonStylesName,
+    tgGisEditLocateActionStyles
+} from '/resources/gis/tg-gis-utils.js';
+import { addStandardControls } from '/resources/gis/tg-controls.js';
+import { BaseLayers, OPEN_STREET_MAP } from '/resources/gis/tg-base-layers.js';
 import { MarkerFactory, tgIconFactoryStylesName } from '/resources/gis/tg-marker-factory.js';
 import { TgReflector } from '/app/tg-reflector.js';
 import { createStyleModule } from '/resources/polymer/lib/tg-style-utils.js';
 
-const tgMasterGisComponentStyles = `
-    .leaflet-container {
-        font-family: 'Roboto', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    }
-    .leaflet-control-zoom-in,
-    .leaflet-control-zoom-out {
-        font: bold 18px 'Roboto Mono', 'Lucida Console', Monaco, monospace;
-    }
-    .bool-true-icon {
-        --iron-icon-height: 16px;
-        --iron-icon-width: 16px;
-    }
-`;
+/// Styles of master maps, which follow the styles common with centre maps, `tgGisCommonStylesName`.
+/// These are the styles of picking coordinates with `pickCoordinates`.
+///
+const tgMasterGisComponentStyles = tgGisEditLocateActionStyles;
 export const tgMasterGisComponentStylesName = 'tg-master-gis-component-styles';
 createStyleModule(tgMasterGisComponentStylesName, tgMasterGisComponentStyles);
-
-const OPEN_STREET_MAP = 'Open Street Map';
 
 /**
  * The mouse wheel zoom of Leaflet for the mouse wheel with Option (Alt), as charts in masters zoom.
@@ -55,6 +53,8 @@ const AltScrollWheelZoom = L.Map.ScrollWheelZoom.extend({
 /// Clustering is declared with `createMarkerClusterGroup`.
 /// It returns a Leaflet layer group, such as `L.markerClusterGroup(...)`.
 /// In contrast, `createMarkerCluster` of `GisComponent` returns a `MarkerCluster`, which is specific to centre maps.
+/// Methods `showLabels`, `pickCoordinates` and `titleFor` have the same meaning as in `GisComponent`.
+/// The controls, the styles common with centre maps and the popup values are those of `tg-controls.js` and `tg-gis-utils.js`.
 ///
 /// The map zooms with its controls, and with the mouse wheel with Option (Alt) around the cursor.
 /// This is how charts in masters zoom.
@@ -74,7 +74,15 @@ const AltScrollWheelZoom = L.Map.ScrollWheelZoom.extend({
 export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
     this._host = host;
     this._reflector = new TgReflector();
-    const styles = appendStylesTo(host, leafletStylesName, leafletEasybuttonStylesName, tgIconFactoryStylesName, tgMasterGisComponentStylesName, ...otherStyles);
+    const styles = appendStylesTo(
+        host,
+        leafletStylesName,
+        tgGisCommonStylesName,
+        leafletEasybuttonStylesName,
+        tgIconFactoryStylesName,
+        tgMasterGisComponentStylesName,
+        ...otherStyles
+    );
     this._features = [];
     try {
         this._baseLayers = this.createBaseLayers();
@@ -87,9 +95,8 @@ export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
         this._map.setView(this.defaultCoordinates(), this.defaultZoomLevel());
         this._map.addHandler('altScrollWheelZoom', AltScrollWheelZoom);
         this._map.altScrollWheelZoom.enable();
-        this._map.addControl(easyButton('fa-compress', () => this.fitToFeatures(this._features), 'Fit to bounds')); // above the zoom buttons, as for centre maps
-        this._map.addControl(L.control.zoom({ position: 'topleft' }));
-        this._map.addControl(L.control.scale({ imperial: false, position: 'bottomleft' }));
+        // Fit to bounds and zoom controls at the top left, and the scale at the bottom left, as for centre maps.
+        addStandardControls(this._map, () => this.fitToFeatures(this._features));
         const baseLayers = this._baseLayers.getBaseLayers();
         if (Object.keys(baseLayers).length > 1) {
             this._map.addControl(L.control.layers(baseLayers));
@@ -159,10 +166,11 @@ MasterGisComponent.prototype.fitToFeatures = function (features) {
     }
 };
 
-/**
- * Shows or hides the labels of features, which are their tooltips, as the labels toggle of centre maps does.
- * Shown labels are repositioned, as tooltips are positioned with their sizes, which hidden labels do not have.
- */
+/// Shows or hides the labels of features, which are their permanent tooltips.
+/// The labels are shown or hidden all at once, with the pane of tooltips, as with `showLabels` of centre maps.
+/// Shown labels are repositioned, as tooltips are positioned with their sizes, which hidden labels do not have.
+/// Centre maps reposition their labels with a zoom event instead, which also repositions the labels of marker clusters.
+///
 MasterGisComponent.prototype.showLabels = function (show) {
     this._map.getPane('tooltipPane').hidden = !show;
     if (show) {
@@ -173,6 +181,18 @@ MasterGisComponent.prototype.showLabels = function (show) {
             }
         });
     }
+};
+
+/// Lets the user pick coordinates on the map, such as the new coordinates of the GIS information of an entity.
+/// Each click marks the clicked point with a preliminary marker and passes its `L.LatLng` to `onPick`.
+/// The marker is created by `createPreliminaryMarker` of the marker factory.
+/// While coordinates are picked, the cursor is a crosshair.
+/// Centre maps have `pickCoordinates` with the same meaning.
+///
+/// Returns a picker with `clear()`, which removes the preliminary marker, and `stop()`, which also stops picking.
+///
+MasterGisComponent.prototype.pickCoordinates = function (onPick) {
+    return pickCoordinatesOn(this._map, latlng => this._markerFactory.createPreliminaryMarker(latlng), onPick);
 };
 
 /**
@@ -251,25 +271,22 @@ MasterGisComponent.prototype.additionalPopupProps = function (feature) {
     return [];
 };
 
-/**
- * Creates the popup content of 'feature': a row with its key, and a row for each of 'additionalPopupProps' with a value.
- */
+/// Creates the popup content of `feature`: a row with its key, and a row for each of `additionalPopupProps` with a value.
+/// Values are shown as in popups of centre maps, with `createPopupValue`.
+///
 MasterGisComponent.prototype.createPopupContent = function (feature) {
     const entityType = feature.constructor.prototype.type.call(feature);
     const table = document.createElement('table');
     const addRow = (title, value) => {
-        if (value) { // an empty string is considered no value
+        // An empty string is considered no value.
+        if (value) {
             const row = table.insertRow();
             row.className = 'popup-row';
             row.insertCell().textContent = title + ':';
             const valueCell = row.insertCell();
-            if (value === 'true') {
-                const icon = document.createElement('iron-icon');
-                icon.className = 'bool-true-icon';
-                icon.setAttribute('icon', 'icons:check');
-                valueCell.appendChild(icon);
-            } else if (value !== 'false') {
-                valueCell.textContent = value;
+            const valueNode = createPopupValue(value);
+            if (valueNode) {
+                valueCell.appendChild(valueNode);
             }
         }
     };
@@ -280,10 +297,7 @@ MasterGisComponent.prototype.createPopupContent = function (feature) {
     return table;
 };
 
-/**
- * Returns the title of property 'dotNotation' of 'feature', or the title of its key for the empty property name.
- */
-MasterGisComponent.prototype.titleFor = function (feature, dotNotation) {
-    const rootType = feature.constructor.prototype.type.call(feature);
-    return rootType.prop(dotNotation === '' ? 'key' : dotNotation).title();
-};
+/// Returns the title of property `dotNotation` of `feature`, or the title of its key for the empty property name.
+/// Centre maps have the same `titleFor`.
+///
+MasterGisComponent.prototype.titleFor = _titleFor;
