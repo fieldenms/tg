@@ -90,7 +90,7 @@ createStyles(tgGisCommonStylesName, tgGisCommonStyles);
 
 /// The class of the map container while the user picks a point on the map, as `pickCoordinatesOn` does.
 ///
-export const crosshairCursorClass = 'crosshair-cursor-enabled';
+const crosshairCursorClass = 'crosshair-cursor-enabled';
 
 /// Styles of the map while the user picks a point on it: the cursor is a crosshair.
 /// The GIS components of centres and masters include them.
@@ -137,16 +137,26 @@ export const createPopupValue = function (value) {
     return value === 'false' ? null : document.createTextNode(value);
 };
 
-/// The `zIndexOffset` of the marker of a picked point, the highest of markers, as that of a selected marker.
+/// Shows `layer` as selected or not, if it is a marker that can be selected, with `setSelected(selected)`.
+/// Such are the markers of marker factories, which look selected the same way on the maps of centres and masters.
+/// Other layers, such as polygons, and a missing layer are left as they are.
 ///
-const PICKED_POINT_Z_INDEX_OFFSET = 1000;
+export const setLayerSelected = function (layer, selected) {
+    if (layer && typeof layer.setSelected === 'function') {
+        layer.setSelected(selected);
+    }
+};
+
+/// The `zIndexOffset` of the marker of a picked point, which is above the selected marker with its offset of 1000.
+///
+const PICKED_POINT_Z_INDEX_OFFSET = 2000;
 
 /// Lets the user pick a point on `map`, such as the new coordinates of the GIS information of an entity.
 /// It is `pickCoordinates` of the GIS components of centres and masters.
 ///
 /// Each click marks the clicked point with a preliminary marker and passes its `L.LatLng` to `onPick`.
 /// The marker is created by `createMarker(latlng)`, and is moved to the next clicked point.
-/// It is above other markers, and has class `preliminary-marker`.
+/// It is above other markers, including the selected one.
 /// While a point is picked, the map container has `crosshairCursorClass`.
 ///
 /// Returns a picker with `clear()`, which removes the preliminary marker, and `stop()`, which also stops picking.
@@ -158,7 +168,6 @@ export const pickCoordinatesOn = function (map, createMarker, onPick) {
             preliminaryMarker.setLatLng(event.latlng);
         } else {
             preliminaryMarker = createMarker(event.latlng).setZIndexOffset(PICKED_POINT_Z_INDEX_OFFSET).addTo(map);
-            L.DomUtil.addClass(preliminaryMarker.getElement(), 'preliminary-marker');
         }
         onPick(event.latlng);
     };

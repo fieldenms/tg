@@ -289,6 +289,8 @@ customElements.define('tg-location-map-component', TgLocationMapComponent);
 - Boolean attribute `labels-toggle` adds a toggle of the labels of map features to its toolbar, and `zoom` is the zoom for a single point, and the greatest zoom when the map fits several features into view, `14` by default.
   Toolbars of centre maps have the same toggle with `CentreToolbar.mapLabelsToggleButton()` and `CentreToolbar.mapLabelsToggleStyles()`.
 - A Fit to bounds button fits the drawn features into view.
+- A tap on a marker selects it, and a tap elsewhere on the map deselects it; the marker looks selected as on centre maps (`setLayerSelected` of `gis/tg-gis-utils.js`).
+  While `pickCoordinates` picks coordinates, the marker of a single drawn entity is selected, as the entity being edited on a centre map.
 - The property actions are in the toolbar of the map, and reach the map as `action.mapComponent`, and the GIS component as `action.mapComponent.gisComponent`.
 - The map zooms with its controls and with the mouse wheel with Option (Alt); the mouse wheel alone scrolls the master.
 

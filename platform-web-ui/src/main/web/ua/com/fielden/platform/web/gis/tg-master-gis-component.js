@@ -8,6 +8,7 @@ import {
     appendStylesTo,
     createPopupValue,
     pickCoordinatesOn,
+    setLayerSelected,
     tgGisCommonStylesName,
     tgGisEditLocateActionStyles
 } from '/resources/gis/tg-gis-utils.js';
@@ -62,6 +63,11 @@ const AltScrollWheelZoom = L.Map.ScrollWheelZoom.extend({
 /// As for centre maps, the controls start with a Fit to bounds button.
 /// It fits the drawn features into view as `show` does.
 ///
+/// A tap on a marker selects it, and a tap elsewhere on the map deselects it.
+/// The selected marker looks selected as on centre maps, as both select markers with `setLayerSelected`.
+/// Unlike on centre maps, there is no grid of entities to select them in, so the selection is only shown on the map.
+/// The selected entity stays selected when `show` draws the entities again.
+///
 /// Creating the GIS component may fail, as when an extension point fails.
 /// Then the Leaflet map, if it is created, and the styles appended to `host` are removed before the error is rethrown.
 /// So, the map component can create the GIS component again in the same element.
@@ -84,6 +90,7 @@ export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
         ...otherStyles
     );
     this._features = [];
+    this._selectedLayer = null;
     try {
         this._baseLayers = this.createBaseLayers();
         this._map = L.map(mapDiv, {
@@ -105,10 +112,17 @@ export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
         this._markerFactory = this.createMarkerFactory();
         this._layer = L.geoJSON(null, {
             pointToLayer: (feature, latlng) => this._markerFactory.createFeatureMarker(feature, latlng),
-            onEachFeature: (feature, layer) => layer.bindPopup(() => this.createPopupContent(feature)) // the content is created when the popup opens
+            onEachFeature: (feature, layer) => {
+                // The content is created when the popup opens.
+                layer.bindPopup(() => this.createPopupContent(feature));
+                layer.on('click', () => this._selectLayer(layer));
+            }
         });
         this._clusterGroup = this.createMarkerClusterGroup();
         this._map.addLayer(this._clusterGroup || this._layer);
+        // A tap on a marker is not a tap on the map, so it does not deselect the marker.
+        this._deselectOnMapTap = () => this._selectLayer(null);
+        this._map.on('click', this._deselectOnMapTap);
     } catch (error) {
         if (this._map) {
             this._map.remove();
@@ -118,21 +132,31 @@ export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
     }
 };
 
-/**
- * Draws 'entities' in place of those drawn before, skipping entities without geometry.
- *
- * The view is fitted to the features only if their geometries differ from those drawn before, so that an update with the same locations keeps the view of the user.
- * A single point is centred with zoom 'maxZoomLevel()', several features are fitted into view with zoom not greater than 'maxZoomLevel()',
- * and the default view is shown if there are no features.
- */
+/// Draws `entities` in place of those drawn before, skipping entities without geometry.
+/// The entity that was selected stays selected, if it is drawn again.
+///
+/// The view is fitted to the features only if their geometries differ from those drawn before.
+/// So, an update with the same locations keeps the view of the user.
+/// A single point is centred with zoom `maxZoomLevel()`.
+/// Several features are fitted into view with zoom not greater than `maxZoomLevel()`.
+/// The default view is shown if there are no features.
+///
 MasterGisComponent.prototype.show = function (entities) {
+    const selectedEntity = this._selectedLayer ? Object.getPrototypeOf(this._selectedLayer.feature) : null;
+    // The selected layer is removed with the layers drawn before.
+    this._selectedLayer = null;
     const features = entities.map(entity => this.createFeature(entity)).filter(feature => !!feature.geometry);
-    this._features = features; // for the Fit to bounds button
+    // For the Fit to bounds button.
+    this._features = features;
     this._layer.clearLayers();
     features.forEach(feature => this._layer.addData(feature));
     if (this._clusterGroup) {
         this._clusterGroup.clearLayers();
         this._clusterGroup.addLayer(this._layer);
+    }
+    if (selectedEntity) {
+        const isSelectedEntity = layer => this._reflector.equalsExInHierarchy(Object.getPrototypeOf(layer.feature), selectedEntity);
+        this._selectLayer(this._layer.getLayers().find(isSelectedEntity) || null);
     }
     const geometries = JSON.stringify(features.map(feature => feature.geometry));
     if (geometries !== this._shownGeometries) {
@@ -183,16 +207,46 @@ MasterGisComponent.prototype.showLabels = function (show) {
     }
 };
 
+/// Selects marker `layer`, deselecting the marker selected before, or only deselects it for `null`.
+///
+MasterGisComponent.prototype._selectLayer = function (layer) {
+    if (layer !== this._selectedLayer) {
+        setLayerSelected(this._selectedLayer, false);
+        setLayerSelected(layer, true);
+        this._selectedLayer = layer;
+    }
+};
+
 /// Lets the user pick coordinates on the map, such as the new coordinates of the GIS information of an entity.
 /// Each click marks the clicked point with a preliminary marker and passes its `L.LatLng` to `onPick`.
 /// The marker is created by `createPreliminaryMarker` of the marker factory.
-/// While coordinates are picked, the cursor is a crosshair.
+/// While coordinates are picked, the cursor is a crosshair, and a click on the map does not deselect the selected marker.
 /// Centre maps have `pickCoordinates` with the same meaning.
+///
+/// The marker of a single drawn entity is selected while coordinates are picked, unless a marker is selected already.
+/// It is the entity whose coordinates are picked, as the selected entity is on centre maps.
+/// So, its original position is told apart from the preliminary marker.
 ///
 /// Returns a picker with `clear()`, which removes the preliminary marker, and `stop()`, which also stops picking.
 ///
 MasterGisComponent.prototype.pickCoordinates = function (onPick) {
-    return pickCoordinatesOn(this._map, latlng => this._markerFactory.createPreliminaryMarker(latlng), onPick);
+    this._map.off('click', this._deselectOnMapTap);
+    const layers = this._layer.getLayers();
+    const selectsForPicking = !this._selectedLayer && layers.length === 1;
+    if (selectsForPicking) {
+        this._selectLayer(layers[0]);
+    }
+    const picker = pickCoordinatesOn(this._map, latlng => this._markerFactory.createPreliminaryMarker(latlng), onPick);
+    return {
+        clear: picker.clear,
+        stop: () => {
+            picker.stop();
+            this._map.on('click', this._deselectOnMapTap);
+            if (selectsForPicking) {
+                this._selectLayer(null);
+            }
+        }
+    };
 };
 
 /**
