@@ -29,6 +29,7 @@ import ua.com.fielden.platform.web.centre.api.impl.helpers.DynamicColumnBuilderF
 import ua.com.fielden.platform.web.centre.api.impl.helpers.FunctionalEntity;
 import ua.com.fielden.platform.web.centre.api.impl.helpers.PropertyActionSelectorForTest;
 import ua.com.fielden.platform.web.centre.api.impl.helpers.ResultSetRenderingCustomiser;
+import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPoints;
 import ua.com.fielden.platform.web.centre.api.resultset.PropDef;
 import ua.com.fielden.platform.web.centre.exceptions.EntityCentreConfigurationException;
 
@@ -483,18 +484,31 @@ public class EntityCentreBuilderResultSetTest {
     }
 
     @Test
-    public void EGI_title_bar_can_be_followed_by_the_rest_of_result_set_configuration() {
+    public void EGI_title_bar_can_follow_the_rest_of_result_set_configuration_and_precede_insertion_points() {
         final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
                 .addProp("desc")
+                .addPrimaryAction(action(FunctionalEntity.class).withContext(context().withCurrentEntity().build()).build())
                 .asInsertionPoint("Work Orders")
                 .withTitlebarStyle("background-color: var(--paper-grey-700)")
                 .withHeight("400px")
-                .addPrimaryAction(action(FunctionalEntity.class).withContext(context().withCurrentEntity().build()).build())
-                .setRenderingCustomiser(ResultSetRenderingCustomiser.class)
+                .addInsertionPoint(action(FunctionalEntity.class).withContext(context().withSelectionCrit().build()).build(), InsertionPoints.BOTTOM)
                 .build();
 
         assertTrue(config.hasEgiTitlebar());
         assertTrue(config.getResultSetPrimaryEntityAction().isPresent());
+        assertEquals(1, config.getInsertionPointConfigs().size());
+    }
+
+    @Test
+    public void EGI_title_bar_can_follow_the_rendering_customiser() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .setRenderingCustomiser(ResultSetRenderingCustomiser.class)
+                .asInsertionPoint("Work Orders")
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
         assertTrue(config.getResultSetRenderingCustomiserType().isPresent());
     }
 

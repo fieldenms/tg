@@ -11,6 +11,7 @@ import ua.com.fielden.platform.web.centre.api.alternative_view.IAlternativeView;
 import ua.com.fielden.platform.web.centre.api.alternative_view.IAlternativeViewPreferred;
 import ua.com.fielden.platform.web.centre.api.context.CentreContextConfig;
 import ua.com.fielden.platform.web.centre.api.extra_fetch.IExtraFetchProviderSetter;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPointTitlebarStyle;
 import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointConfig0;
 import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointWithConfig;
 import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointsWithCustomLayout;
@@ -82,12 +83,12 @@ public class ResultSetBuilderWrapperForEditors<T extends AbstractEntity<?>> impl
     }
 
     @Override
-    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint(final String title) {
+    public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint(final String title) {
         return builder.asInsertionPoint(title);
     }
 
     @Override
-    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint() {
+    public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint() {
         return builder.asInsertionPoint();
     }
 

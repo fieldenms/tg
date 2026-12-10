@@ -44,7 +44,7 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 ## Insertion Points
 
 `.addInsertionPoint(action, InsertionPoints.LEFT/RIGHT/TOP/BOTTOM/ALTERNATIVE_VIEW)`, `.withLeftSplitterPosition(%)`, `.withRightSplitterPosition(%)`, `.withCustomisableLayout()`
-EGI as an insertion point, right after the last `.addProp(...)`: `.asInsertionPoint([title])`, optional `.withTitlebarStyle(css)`, required `.withHeight(css)`.
+EGI as an insertion point, at the end of the result set configuration, right before `.addInsertionPoint(...)` and `.addAlternativeView(...)`: `.asInsertionPoint([title])`, optional `.withTitlebarStyle(css)`, required `.withHeight(css)`.
 In custom code, find an insertion point with `getInsertionPointByName('tg-<SimpleClassName>-master')` — `_getInsertionPoint(location)` is deprecated.
 See `web-ui/reference.md` § *Insertion Points*.
 

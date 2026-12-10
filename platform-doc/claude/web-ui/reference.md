@@ -536,18 +536,19 @@ Orders saved for the top and bottom containers, which preceded the centre contai
 ### EGI as an insertion point
 
 The EGI can be shown as an insertion point, which has a title bar and the same capabilities as other insertion points: resizing, maximising, minimising, detaching and, with `withCustomisableLayout()`, moving to another position or container.
-It is specified right after the last property of the result set:
+It is specified at the end of the result set configuration (after actions, query enhancer, fetch provider and summary card layout), right before other insertion points and alternative views:
 
 ```java
 EntityCentreBuilder.centreFor(WorkOrder.class)
     // ... criteria ...
     .addProp(WorkOrder_.key()).also()
     .addProp(WorkOrder_.desc())
+    .addPrimaryAction(standardEditAction)
+    // ... secondary actions, query enhancer, fetch provider ...
     .asInsertionPoint("Work Queue: Scheduled")                     // or asInsertionPoint() for the title of the centre
     .withTitlebarStyle("background-color: var(--paper-grey-700)")  // optional, applies to the title bar only
     .withHeight("400px")                                           // required, the height of the EGI together with its title bar
-    .addPrimaryAction(standardEditAction)
-    // ... insertion points, withCustomisableLayout() ...
+    // ... insertion points, withCustomisableLayout(), alternative views ...
     .build();
 ```
 

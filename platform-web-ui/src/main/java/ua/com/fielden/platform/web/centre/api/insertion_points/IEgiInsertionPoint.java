@@ -1,14 +1,14 @@
-package ua.com.fielden.platform.web.centre.api.resultset;
+package ua.com.fielden.platform.web.centre.api.insertion_points;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointsWithCustomLayout;
-import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLayoutConfig;
+import ua.com.fielden.platform.web.centre.api.alternative_view.IAlternativeView;
 
 /// A contract to show the EGI of an entity centre as an insertion point, which has a title bar.
-/// It is available right after all properties of the EGI are specified.
+/// It is available after the rest of the result set configuration (e.g., actions, query enhancer, fetch provider and summary card layout),
+/// right before other insertion points ([IInsertionPoints]) and alternative views ([IAlternativeView]).
 ///
 /// The EGI shown as an insertion point has the same capabilities as other insertion points with a title bar:
-/// - resize – drag the resizer to change the height, double tap to reset it to the one specified with [IResultSetBuilder5cEgiInsertionPointHeight#withHeight(String)];
+/// - resize – drag the resizer to change the height, double tap to reset it to the one specified with [IEgiInsertionPointHeight#withHeight(String)];
 /// - maximise / restore, minimise and detach;
 /// - reposition – if the entity centre has a customisable layout of insertion points ([IInsertionPointsWithCustomLayout#withCustomisableLayout()]), drag the title bar to move the EGI within or between the left, centre and right containers of insertion points.
 ///
@@ -18,13 +18,13 @@ import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLay
 ///
 /// This is optional: without calling [#asInsertionPoint(String)] or [#asInsertionPoint()], the EGI is shown as is, without a title bar.
 ///
-public interface IResultSetBuilder5aEgiInsertionPoint<T extends AbstractEntity<?>> extends ICollapsedCardLayoutConfig<T> {
+public interface IEgiInsertionPoint<T extends AbstractEntity<?>> extends IInsertionPointsAndAlternativeViews<T> {
 
     /// Shows the EGI as an insertion point, whose title bar displays the specified title.
     ///
     /// @param title the title to display; it must not be blank
     ///
-    IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint(final String title);
+    IEgiInsertionPointTitlebarStyle<T> asInsertionPoint(final String title);
 
     /// Shows the EGI as an insertion point, whose title bar displays the same title as the entity centre has.
     /// This is the title of the nearest menu item, dialog or insertion point that contains the centre:
@@ -37,6 +37,6 @@ public interface IResultSetBuilder5aEgiInsertionPoint<T extends AbstractEntity<?
     /// If that title is empty (e.g., the action of the dialog or insertion point has no short description), the title bar is not shown.
     /// The EGI is then shown as is: its minimised, maximised and detached states, saved where it has a title bar, apply again only once the title bar is shown.
     ///
-    IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint();
+    IEgiInsertionPointTitlebarStyle<T> asInsertionPoint();
 
 }

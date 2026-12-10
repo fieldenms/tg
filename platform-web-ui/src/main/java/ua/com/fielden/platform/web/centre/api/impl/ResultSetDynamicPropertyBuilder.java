@@ -20,6 +20,7 @@ import ua.com.fielden.platform.web.centre.api.alternative_view.IAlternativeViewP
 import ua.com.fielden.platform.web.centre.api.context.CentreContextConfig;
 import ua.com.fielden.platform.web.centre.api.exceptions.CentreConfigException;
 import ua.com.fielden.platform.web.centre.api.extra_fetch.IExtraFetchProviderSetter;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPointTitlebarStyle;
 import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointConfig0;
 import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointWithConfig;
 import ua.com.fielden.platform.web.centre.api.insertion_points.IInsertionPointsWithCustomLayout;
@@ -29,7 +30,6 @@ import ua.com.fielden.platform.web.centre.api.resultset.IAlsoSecondaryAction;
 import ua.com.fielden.platform.web.centre.api.resultset.ICustomPropsAssignmentHandler;
 import ua.com.fielden.platform.web.centre.api.resultset.IRenderingCustomiser;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5WithPropAction;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitlebarStyle;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder9RenderingCustomiser;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilderAlsoDynamicProps;
 import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilderDynamicProps;
@@ -56,12 +56,12 @@ public class ResultSetDynamicPropertyBuilder<T extends AbstractEntity<?>> implem
     }
 
     @Override
-    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint(final String title) {
+    public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint(final String title) {
         return builder.asInsertionPoint(title);
     }
 
     @Override
-    public IResultSetBuilder5bTitlebarStyle<T> asInsertionPoint() {
+    public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint() {
         return builder.asInsertionPoint();
     }
 

@@ -58,15 +58,15 @@ import ua.com.fielden.platform.web.centre.api.crit.ISingleValueAutocompleterBuil
 import ua.com.fielden.platform.web.centre.api.crit.defaults.assigners.IValueAssigner;
 import ua.com.fielden.platform.web.centre.api.crit.defaults.mnemonics.*;
 import ua.com.fielden.platform.web.centre.api.crit.impl.*;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPoint;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPointHeight;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPointTitlebarStyle;
 import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPointBuilder;
 import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPointConfig;
 import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPoints;
 import ua.com.fielden.platform.web.centre.api.resultset.ICustomPropsAssignmentHandler;
 import ua.com.fielden.platform.web.centre.api.resultset.IDynamicColumnBuilder;
 import ua.com.fielden.platform.web.centre.api.resultset.IRenderingCustomiser;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5aEgiInsertionPoint;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5bTitlebarStyle;
-import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder5cEgiInsertionPointHeight;
 import ua.com.fielden.platform.web.centre.api.resultset.PropDef;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionElement;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
@@ -1233,16 +1233,16 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         return representation;
     }
 
-    /// Generates the start tag of the insertion point that shows the EGI (see [IResultSetBuilder5aEgiInsertionPoint]).
+    /// Generates the start tag of the insertion point that shows the EGI (see [IEgiInsertionPoint]).
     ///
     /// The insertion point shows the EGI, which is slotted into it (see [#INSERTION_POINT_CONTENT_SLOT]), instead of loading a functional master.
     /// It gets the context of the centre (`context-retriever`), the same as other insertion points of the centre.
     /// It is placed into the centre container of insertion points, between the top and bottom ones, the same as the EGI without an insertion point.
     ///
-    /// The title of the insertion point (`short-desc`) is the title specified with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint(String)].
-    /// For [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint()], it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
-    /// The style specified with [IResultSetBuilder5bTitlebarStyle#withTitlebarStyle(String)] is the style of the title bar (`title-bar-style`).
-    /// The height specified with [IResultSetBuilder5cEgiInsertionPointHeight#withHeight(String)] is the height of the insertion point (`preferred-height`), which the user can change by resizing.
+    /// The title of the insertion point (`short-desc`) is the title specified with [IEgiInsertionPoint#asInsertionPoint(String)].
+    /// For [IEgiInsertionPoint#asInsertionPoint()], it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
+    /// The style specified with [IEgiInsertionPointTitlebarStyle#withTitlebarStyle(String)] is the style of the title bar (`title-bar-style`).
+    /// The height specified with [IEgiInsertionPointHeight#withHeight(String)] is the height of the insertion point (`preferred-height`), which the user can change by resizing.
     ///
     /// The title, style and height are escaped as HTML attribute values.
     ///

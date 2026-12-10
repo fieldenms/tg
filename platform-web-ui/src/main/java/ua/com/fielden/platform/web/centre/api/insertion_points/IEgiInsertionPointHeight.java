@@ -1,15 +1,15 @@
-package ua.com.fielden.platform.web.centre.api.resultset;
+package ua.com.fielden.platform.web.centre.api.insertion_points;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.web.centre.api.resultset.layout.ICollapsedCardLayoutConfig;
+import ua.com.fielden.platform.web.centre.api.resultset.IResultSetBuilder1jFitBehaviour;
 
 /// A contract to specify the height of the EGI together with its title bar.
-/// It is available only after the EGI is specified to be shown as an insertion point with [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint(String)] or [IResultSetBuilder5aEgiInsertionPoint#asInsertionPoint()],
-/// and after its style, if specified with [IResultSetBuilder5bTitlebarStyle#withTitlebarStyle(String)].
+/// It is available only after the EGI is specified to be shown as an insertion point with [IEgiInsertionPoint#asInsertionPoint(String)] or [IEgiInsertionPoint#asInsertionPoint()],
+/// and after its style, if specified with [IEgiInsertionPointTitlebarStyle#withTitlebarStyle(String)].
 ///
-/// The height is required for the EGI shown as an insertion point: the rest of the result set configuration is available only after it.
+/// The height is required for the EGI shown as an insertion point: other insertion points, alternative views and the completion of the entity centre configuration are available only after it.
 ///
-public interface IResultSetBuilder5cEgiInsertionPointHeight<T extends AbstractEntity<?>> {
+public interface IEgiInsertionPointHeight<T extends AbstractEntity<?>> {
 
     /// Specifies the height of the EGI together with its title bar.
     /// The EGI is laid out within this height the same way as within the entity centre, according to its own height settings (e.g., [IResultSetBuilder1jFitBehaviour#fitToHeight()]).
@@ -21,6 +21,6 @@ public interface IResultSetBuilder5cEgiInsertionPointHeight<T extends AbstractEn
     ///
     /// @param height a CSS height, e.g. `"400px"`, `"60vh"`; it must not be blank
     ///
-    ICollapsedCardLayoutConfig<T> withHeight(final String height);
+    IInsertionPointsAndAlternativeViews<T> withHeight(final String height);
 
 }
