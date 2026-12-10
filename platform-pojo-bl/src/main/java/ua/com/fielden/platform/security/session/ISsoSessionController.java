@@ -1,7 +1,6 @@
 package ua.com.fielden.platform.security.session;
 
 import com.google.inject.ImplementedBy;
-import jakarta.annotation.Nullable;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.user.User;
 
@@ -94,9 +93,9 @@ public interface ISsoSessionController {
     ///   after an exception or a `null` result, nothing is changed, and the requests that follow are denied as well, until a refresh is successful.
     ///
     /// @param sid  the session identifier of the application session that is being regenerated, as supplied when that session was created; never `null`
-    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them; `null` means an error occurred.
+    /// @return  a result that is successful to keep the application sessions with `sid`, and unsuccessful to end them; never `null`
     ///
-    @Nullable Result refresh(String sid);
+    Result refresh(String sid);
 
     /// Removes the SSO session identified by `sid`, from memory and from persistent storage.
     ///
