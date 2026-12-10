@@ -1,6 +1,6 @@
 import RopeSequence from '../../rope-sequence/dist/index.js';
-import { Mapping } from '../../prosemirror-transform/dist/index.js';
-import { PluginKey, Plugin } from '../../prosemirror-state/dist/index.js';
+import { Mapping, AddMarkStep, RemoveMarkStep } from '../../prosemirror-transform/dist/index.js';
+import { PluginKey, Plugin, Selection } from '../../prosemirror-state/dist/index.js';
 
 // ProseMirror's history isn't simply a way to roll back to a previous
 // state, because ProseMirror supports applying changes without adding
@@ -246,12 +246,13 @@ class Item {
 // state. Will be stored in the plugin state when the history plugin
 // is active.
 class HistoryState {
-    constructor(done, undone, prevRanges, prevTime, prevComposition) {
+    constructor(done, undone, prevRanges, prevTime, prevComposition, selectionMoved) {
         this.done = done;
         this.undone = undone;
         this.prevRanges = prevRanges;
         this.prevTime = prevTime;
         this.prevComposition = prevComposition;
+        this.selectionMoved = selectionMoved;
     }
 }
 const DEPTH_OVERFLOW = 20;
@@ -261,16 +262,17 @@ function applyTransaction(history, state, tr, options) {
     if (historyTr)
         return historyTr.historyState;
     if (tr.getMeta(closeHistoryKey))
-        history = new HistoryState(history.done, history.undone, null, 0, -1);
+        history = new HistoryState(history.done, history.undone, null, 0, -1, history.selectionMoved);
     let appended = tr.getMeta("appendedTransaction");
     if (tr.steps.length == 0) {
-        return history;
+        return history.selectionMoved || !tr.selectionSet ? history
+            : new HistoryState(history.done, history.undone, history.prevRanges, history.prevTime, history.prevComposition, true);
     }
     else if (appended && appended.getMeta(historyKey)) {
         if (appended.getMeta(historyKey).redo)
-            return new HistoryState(history.done.addTransform(tr, undefined, options, mustPreserveItems(state)), history.undone, rangesFor(tr.mapping.maps), history.prevTime, history.prevComposition);
+            return new HistoryState(history.done.addTransform(tr, undefined, options, mustPreserveItems(state)), history.undone, rangesFor(tr.mapping.maps), history.prevTime, history.prevComposition, history.selectionMoved);
         else
-            return new HistoryState(history.done, history.undone.addTransform(tr, undefined, options, mustPreserveItems(state)), null, history.prevTime, history.prevComposition);
+            return new HistoryState(history.done, history.undone.addTransform(tr, undefined, options, mustPreserveItems(state)), null, history.prevTime, history.prevComposition, history.selectionMoved);
     }
     else if (tr.getMeta("addToHistory") !== false && !(appended && appended.getMeta("addToHistory") === false)) {
         // Group transforms that occur in quick succession into one event.
@@ -279,15 +281,16 @@ function applyTransaction(history, state, tr, options) {
             (!appended && history.prevComposition != composition &&
                 (history.prevTime < (tr.time || 0) - options.newGroupDelay || !isAdjacentTo(tr, history.prevRanges)));
         let prevRanges = appended ? mapRanges(history.prevRanges, tr.mapping) : rangesFor(tr.mapping.maps);
-        return new HistoryState(history.done.addTransform(tr, newGroup ? state.selection.getBookmark() : undefined, options, mustPreserveItems(state)), Branch.empty, prevRanges, tr.time, composition == null ? history.prevComposition : composition);
+        let done = history.done.addTransform(tr, newGroup ? state.selection.getBookmark() : undefined, options, mustPreserveItems(state));
+        return new HistoryState(done, Branch.empty, prevRanges, tr.time, composition == null ? history.prevComposition : composition, false);
     }
     else if (rebased = tr.getMeta("rebased")) {
         // Used by the collab module to tell the history that some of its
         // content has been rebased.
-        return new HistoryState(history.done.rebased(tr, rebased), history.undone.rebased(tr, rebased), mapRanges(history.prevRanges, tr.mapping), history.prevTime, history.prevComposition);
+        return new HistoryState(history.done.rebased(tr, rebased), history.undone.rebased(tr, rebased), mapRanges(history.prevRanges, tr.mapping), history.prevTime, history.prevComposition, history.selectionMoved);
     }
     else {
-        return new HistoryState(history.done.addMaps(tr.mapping.maps), history.undone.addMaps(tr.mapping.maps), mapRanges(history.prevRanges, tr.mapping), history.prevTime, history.prevComposition);
+        return new HistoryState(history.done.addMaps(tr.mapping.maps), history.undone.addMaps(tr.mapping.maps), mapRanges(history.prevRanges, tr.mapping), history.prevTime, history.prevComposition, history.selectionMoved);
     }
 }
 function isAdjacentTo(transform, prevRanges) {
@@ -320,6 +323,22 @@ function mapRanges(ranges, mapping) {
     }
     return result;
 }
+// Get a selection (valid in state.doc) at the end of the first change
+// that we can determine a position for. Fall back to state.selection.
+function selectionFromChanges(state, tr) {
+    for (let i = 0; i < tr.steps.length; i++) {
+        let map = tr.mapping.maps[i], pos = -1;
+        map.forEach((_start, end) => pos = end);
+        if (pos < 0) {
+            let step = tr.steps[i];
+            if (step instanceof AddMarkStep || step instanceof RemoveMarkStep)
+                pos = step.to;
+        }
+        if (pos > -1)
+            return Selection.near(state.doc.resolve(pos));
+    }
+    return state.selection;
+}
 // Apply the latest event from one branch to the document and shift the event
 // onto the other branch.
 function histTransaction(history, state, redo) {
@@ -329,8 +348,8 @@ function histTransaction(history, state, redo) {
     if (!pop)
         return null;
     let selection = pop.selection.resolve(pop.transform.doc);
-    let added = (redo ? history.done : history.undone).addTransform(pop.transform, state.selection.getBookmark(), histOptions, preserveItems);
-    let newHist = new HistoryState(redo ? added : pop.remaining, redo ? pop.remaining : added, null, 0, -1);
+    let added = (redo ? history.done : history.undone).addTransform(pop.transform, (history.selectionMoved ? selectionFromChanges(state, pop.transform) : state.selection).getBookmark(), histOptions, preserveItems);
+    let newHist = new HistoryState(redo ? added : pop.remaining, redo ? pop.remaining : added, null, 0, -1, true);
     return pop.transform.setSelection(selection).setMeta(historyKey, { redo, historyState: newHist });
 }
 let cachedPreserveItems = false, cachedPreserveItemsPlugins = null;
@@ -369,7 +388,7 @@ function history(config = {}) {
         key: historyKey,
         state: {
             init() {
-                return new HistoryState(Branch.empty, Branch.empty, null, 0, -1);
+                return new HistoryState(Branch.empty, Branch.empty, null, 0, -1, false);
             },
             apply(tr, hist, state) {
                 return applyTransaction(hist, state, tr, config);
