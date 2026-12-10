@@ -31,7 +31,7 @@ import '/resources/polymer/@polymer/paper-styles/element-styles/paper-material-s
 import '/resources/polymer/@polymer/neon-animation/animations/fade-in-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/fade-out-animation.js';
 import '/resources/centre/tg-entity-centre-styles.js';
-import { SCROLL_THRESHOLD, scrollContainerIfPointNearTheEdge, tearDownEvent, getKeyEventTarget, getRelativePos, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
+import { SCROLL_THRESHOLD, tearDownEvent, getKeyEventTarget, getRelativePos, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
 import { LeaveReason } from '/resources/master/tg-entity-master-behavior.js';
 
@@ -70,6 +70,12 @@ export const resetCustomSettings = function (miType, functionalMasterTagName) {
 };
 
 const INSERTION_POINT_MARGIN = 5;
+
+/**
+ * The part of the distance of the pointer into the top or bottom edge of the scrolling container (see `SCROLL_THRESHOLD`),
+ * by which an attached insertion point being resized also shrinks or grows, and the container scrolls, on every move of the pointer there.
+ */
+const EDGE_RESIZING_RATIO = 0.25;
 
 const template = html`
     <style>
@@ -794,16 +800,19 @@ Polymer({
         // Get the mouse position relative to the scrolling container.
         const mousePos = getRelativePos(event.detail.x, event.detail.y, scrollingContainer);
         const elementHeight = this.offsetHeight;
-        let newHeight = elementHeight + event.detail.ddy;
 
         // The edges of the scrolling container are bands of `SCROLL_THRESHOLD` inside it, so that the pointer can reach them also where the container ends at the bottom of the browser window.
+        let edgeDistance = 0;
         if (mousePos.y < SCROLL_THRESHOLD) {
-            // If the mouse pointer is near the top edge of the scrolling container or above it then also decrease the insertion point height by the distance of the mouse pointer into the edge.
-            newHeight += mousePos.y - SCROLL_THRESHOLD;
+            // The mouse pointer is near the top edge of the scrolling container or above it.
+            edgeDistance = mousePos.y - SCROLL_THRESHOLD;
         } else if (mousePos.y > scrollingContainer.offsetHeight - SCROLL_THRESHOLD) {
-            // If the mouse pointer is near the bottom edge of the scrolling container or below it then also increase the insertion point height by the distance of the mouse pointer into the edge.
-            newHeight += mousePos.y - (scrollingContainer.offsetHeight - SCROLL_THRESHOLD);
+            // The mouse pointer is near the bottom edge of the scrolling container or below it.
+            edgeDistance = mousePos.y - (scrollingContainer.offsetHeight - SCROLL_THRESHOLD);
         }
+        // In addition to following the mouse pointer, the insertion point shrinks or grows by a part of the distance of the mouse pointer into the edge.
+        const edgeChange = Math.round(edgeDistance * EDGE_RESIZING_RATIO);
+        let newHeight = elementHeight + event.detail.ddy + edgeChange;
 
         if (newHeight < 44 /* toolbar height */ + 14 /* resizer icon height */) {
             // If newHeight is less then the minimum height of an insertion point then no need to change the height.
@@ -814,9 +823,9 @@ Polymer({
             this.style.height = newHeight + 'px';
             this._saveProp(ST.ATTACHED_HEIGHT, this.style.height);
             this.notifyResize();
-            // If the mouse pointer is near the top or bottom edge of the scrolling container or beyond it then scroll by the distance of the mouse pointer into the edge, so that the resizer stays under the mouse pointer.
+            // Scroll by the change of the height near the edge, so that the resizer stays under the mouse pointer.
             // Scrolling follows the change of the height, as there is nothing to scroll to before the insertion point at the end of the container grows.
-            scrollContainerIfPointNearTheEdge(scrollingContainer, event.detail.y);
+            scrollingContainer.scrollTop += edgeChange;
         }
     },
 

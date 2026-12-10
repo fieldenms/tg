@@ -521,7 +521,7 @@ The second argument of `addInsertionPoint` is the location of the insertion poin
 
 An insertion point outside of the alternative views has a title bar with the short description of its action (`shortDesc`).
 The title bar lets the user resize the insertion point (drag the resizer, double tap to reset), maximise / restore, minimise and detach it.
-Moving the pointer along the top or bottom edge of the container of an attached insertion point (within `SCROLL_THRESHOLD` of it, or beyond it) while dragging the resizer shrinks or grows the insertion point and scrolls the container by the distance of the pointer into the edge, so that the insertion point can be made higher than the visible part of the container, also where the container ends at the bottom of the browser window.
+Moving the pointer along the top or bottom edge of the container of an attached insertion point (within `SCROLL_THRESHOLD` of it, or beyond it) while dragging the resizer shrinks or grows the insertion point and scrolls the container by a part of the distance of the pointer into the edge (`EDGE_RESIZING_RATIO` in `tg-entity-centre-insertion-point.js`) on every move of the pointer, so that the insertion point can be made higher than the visible part of the container, also where the container ends at the bottom of the browser window.
 The preferred width of an attached insertion point (`prefDimForView`) is its minimum width; a width of `0` lets its content, such as the toolbar of an embedded EGI, shrink together with the insertion point.
 `.withCustomisableLayout()` (after the insertion points and splitter positions) also lets the user drag insertion points by their title bars within and between the left, centre and right containers.
 
