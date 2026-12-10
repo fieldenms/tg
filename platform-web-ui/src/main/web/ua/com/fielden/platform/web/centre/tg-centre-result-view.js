@@ -28,8 +28,12 @@ Polymer({
         })
     },
 
+    /**
+     * Dispatches `tg-centre-page-was-selected` to the outermost elements with a shadow root in the subtree of `node`, such as the EGI.
+     * An insertion point with slotted content (e.g., the EGI with a title bar) is searched further, because that content is its light-DOM child.
+     */
     _fireEventToNode: function (node) {
-        if (node.shadowRoot && typeof node.fire === 'function') {
+        if (node.shadowRoot && typeof node.fire === 'function' && !node.slottedContent) {
             node.dispatchEvent(new CustomEvent("tg-centre-page-was-selected", {bubbles: false, composed: true}));
         } else if (node.tagName === 'SLOT') {
             node.assignedNodes().forEach(assignedNode => {

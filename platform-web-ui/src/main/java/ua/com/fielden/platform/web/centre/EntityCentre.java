@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web.centre;
 
 import com.google.common.collect.ListMultimap;
 import com.google.inject.Injector;
+import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.IValueMatcherWithCentreContext;
 import ua.com.fielden.platform.basic.autocompleter.FallbackPropertyDescriptorMatcherWithCentreContext;
@@ -57,6 +58,9 @@ import ua.com.fielden.platform.web.centre.api.crit.ISingleValueAutocompleterBuil
 import ua.com.fielden.platform.web.centre.api.crit.defaults.assigners.IValueAssigner;
 import ua.com.fielden.platform.web.centre.api.crit.defaults.mnemonics.*;
 import ua.com.fielden.platform.web.centre.api.crit.impl.*;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPoint;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPointHeight;
+import ua.com.fielden.platform.web.centre.api.insertion_points.IEgiInsertionPointTitlebarStyle;
 import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPointBuilder;
 import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPointConfig;
 import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPoints;
@@ -178,9 +182,18 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     private static final String INSERTION_POINT_ACTIONS_DOM = "<!--@insertion_point_actions-->";
     private static final String LEFT_INSERTION_POINT_DOM = "<!--@left_insertion_points-->";
     private static final String RIGHT_INSERTION_POINT_DOM = "<!--@right_insertion_points-->";
+    /// The top and bottom insertion points are placed into the centre container of insertion points, before and after the EGI, respectively.
     private static final String TOP_INSERTION_POINT_DOM = "<!--@top_insertion_points-->";
     private static final String BOTTOM_INSERTION_POINT_DOM = "<!--@bottom_insertion_points-->";
     private static final String ALTERNATIVE_VIEW_INSERTION_POINT_DOM = "<!--@alternative_view_insertion_points-->";
+    // EGI title bar
+    private static final String EGI_TITLE_BAR_START = "<!--@egi_title_bar_start-->";
+    private static final String EGI_TITLE_BAR_END = "<!--@egi_title_bar_end-->";
+    /// The placeholder for the `slot` attribute of the EGI, which only the EGI inside an insertion point has (see [#INSERTION_POINT_CONTENT_SLOT]).
+    /// The EGI without an insertion point is placed into the centre container of insertion points, between the top and bottom ones, without a `slot` attribute.
+    private static final String EGI_SLOT = "@egiSlot";
+    /// The slot of an insertion point (`tg-entity-centre-insertion-point`) for the content placed into it, such as the EGI with a title bar.
+    private static final String INSERTION_POINT_CONTENT_SLOT = "content";
     //centre related  config properties
     private static final String CENTRE_RETRIEVE_ALL_OPTION = "@retrieveAll";
     private static final String CENTRE_SCROLL="@centreScroll";
@@ -1204,7 +1217,11 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
                 replace("@" + ALLOW_CUSTOMISED.name(), allowCustomised() ? "\nself.allowCustomised = true;" : "").
                 replace(CENTRE_SCROLL, dslDefaultConfig.isLockScrollingForInsertionPoints() ? "centre-scroll" : "").
                 replace(READY_CUSTOM_CODE, customCode.map(JsCode::toString).orElse("")).
-                replace(ATTACHED_CUSTOM_CODE, customCodeOnAttach.map(JsCode::toString).orElse(""));
+                replace(ATTACHED_CUSTOM_CODE, customCodeOnAttach.map(JsCode::toString).orElse("")).
+                // The EGI title bar goes last, so that its title and style, specified in Centre DSL, are not affected by other replacements.
+                replace(EGI_TITLE_BAR_START, dslDefaultConfig.hasEgiTitlebar() ? egiTitlebarStartTag() : "").
+                replace(EGI_SLOT, dslDefaultConfig.hasEgiTitlebar() ? "slot=\"%s\"".formatted(INSERTION_POINT_CONTENT_SLOT) : "").
+                replace(EGI_TITLE_BAR_END, dslDefaultConfig.hasEgiTitlebar() ? "</tg-entity-centre-insertion-point>" : "");
         logger.debug("Finishing...");
         final IRenderable representation = new IRenderable() {
             @Override
@@ -1214,6 +1231,27 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         };
         logger.debug("Done.");
         return representation;
+    }
+
+    /// Generates the start tag of the insertion point that shows the EGI (see [IEgiInsertionPoint]).
+    ///
+    /// The insertion point shows the EGI, which is slotted into it (see [#INSERTION_POINT_CONTENT_SLOT]), instead of loading a functional master.
+    /// It gets the context of the centre (`context-retriever`), the same as other insertion points of the centre.
+    /// It is placed into the centre container of insertion points, between the top and bottom ones, the same as the EGI without an insertion point.
+    ///
+    /// The title of the insertion point (`short-desc`) is the title specified with [IEgiInsertionPoint#asInsertionPoint(String)].
+    /// For [IEgiInsertionPoint#asInsertionPoint()], it is bound to `menuItemTitle` of the centre, which is the title of the nearest menu item, dialog or insertion point that contains the centre.
+    /// The style specified with [IEgiInsertionPointTitlebarStyle#withTitlebarStyle(String)] is the style of the title bar (`title-bar-style`).
+    /// The height specified with [IEgiInsertionPointHeight#withHeight(String)] is the height of the insertion point (`preferred-height`), which the user can change by resizing.
+    ///
+    /// The title, style and height are escaped as HTML attribute values.
+    ///
+    private String egiTitlebarStartTag() {
+        final String title = dslDefaultConfig.getEgiTitle().map(StringEscapeUtils::escapeHtml4).orElse("[[menuItemTitle]]");
+        final String style = dslDefaultConfig.getEgiTitlebarStyle().map(StringEscapeUtils::escapeHtml4).map(" title-bar-style=\"%s\""::formatted).orElse("");
+        final String height = dslDefaultConfig.getEgiTotalHeight().map(StringEscapeUtils::escapeHtml4).orElseThrow();
+        return "<tg-entity-centre-insertion-point id=\"egiInsertionPoint\" context-retriever=\"[[insertionPointContextRetriever]]\" short-desc=\"%s\"%s preferred-height=\"%s\">"
+                .formatted(title, style, height);
     }
 
    /// Generates DOM for alternative view actions. Also updates action's order, import path and action object.

@@ -77,11 +77,16 @@ import static ua.com.fielden.platform.web.centre.api.EntityCentreConfig.ResultSe
 
 /// A package private helper class to decompose the task of implementing the Entity Centre DSL. It has direct access to protected fields in {@link EntityCentreBuilder}.
 ///
-class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilderDynamicProps<T>, IResultSetBuilderWidgetSelector<T>, IResultSetBuilder3Ordering<T>, IResultSetBuilder1aEgiAppearance<T>, IResultSetBuilder1aEgiIconStyle<T>, IResultSetBuilder4OrderingDirection<T>, IResultSetBuilder7SecondaryAction<T>, IExpandedCardLayoutConfig<T>, ISummaryCardLayout<T>, IInsertionPointWithConfig<T> {
+class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilderDynamicProps<T>, IResultSetBuilderWidgetSelector<T>, IResultSetBuilder3Ordering<T>, IResultSetBuilder1aEgiAppearance<T>, IResultSetBuilder1aEgiIconStyle<T>, IResultSetBuilder4OrderingDirection<T>, IEgiInsertionPointTitlebarStyle<T>, IResultSetBuilder7SecondaryAction<T>, IExpandedCardLayoutConfig<T>, ISummaryCardLayout<T>, IInsertionPointWithConfig<T> {
 
     private static final String ERR_SPLITTER_OVERLAPPING = "The left and right splitters are overlapping (i.e., left splitter position + right splitter position > 100).";
     private static final String ERR_SPLITTER_POSITION_OUT_OF_BOUNDS = "The splitter position should be greater than 0 and less than 100.";
     private static final String ERR_EDITABLE_SUB_PROP_DISALLOWED = "Dot-notated property [%s] cannot be added as editable. Only first-level properties are supported.";
+    static final String
+        ERR_EGI_TITLE_BAR_FOR_HIDDEN_EGI = "A hidden EGI cannot be shown as an insertion point.",
+        ERR_EGI_TITLE_BLANK = "The title of the EGI title bar must not be blank.",
+        ERR_EGI_TITLE_BAR_STYLE_BLANK = "The style of the EGI title bar must not be blank.",
+        ERR_EGI_TOTAL_HEIGHT_BLANK = "The height of the EGI together with its title bar must not be blank.";
 
     protected final EntityCentreBuilder<T> builder;
     private final ResultSetSecondaryActionsBuilder secondaryActionBuilder = new ResultSetSecondaryActionsBuilder();
@@ -314,6 +319,49 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
         return this;
     }
 
+    @Override
+    public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint(final String title) {
+        if (StringUtils.isBlank(title)) {
+            throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BLANK);
+        }
+        return setTitlebar(title);
+    }
+
+    @Override
+    public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint() {
+        return setTitlebar(null);
+    }
+
+    /// Specifies that the EGI is shown as an insertion point, whose title bar displays `title`, or the same title as the entity centre has if `title` is `null`.
+    ///
+    private IEgiInsertionPointTitlebarStyle<T> setTitlebar(final String title) {
+        if (builder.egiHidden) {
+            throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BAR_FOR_HIDDEN_EGI);
+        }
+        completePropIfNeeded();
+        builder.egiTitlebar = true;
+        builder.egiTitle = title;
+        return this;
+    }
+
+    @Override
+    public IEgiInsertionPointHeight<T> withTitlebarStyle(final String style) {
+        if (StringUtils.isBlank(style)) {
+            throw new EntityCentreConfigurationException(ERR_EGI_TITLE_BAR_STYLE_BLANK);
+        }
+        builder.egiTitlebarStyle = style;
+        return this;
+    }
+
+    @Override
+    public IInsertionPointsAndAlternativeViews<T> withHeight(final String height) {
+        if (StringUtils.isBlank(height)) {
+            throw new EntityCentreConfigurationException(ERR_EGI_TOTAL_HEIGHT_BLANK);
+        }
+        builder.egiTotalHeight = height;
+        return this;
+    }
+
     private Optional<Device> lastResultsetLayoutDevice = empty();
     private Optional<Orientation> lastResultsetLayoutOrientation = empty();
 
@@ -530,6 +578,16 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
         @Override
         public ISummaryCardLayout<T> setSummaryCardLayoutFor(final Device device, final Optional<Orientation> orientation, final String flexString) {
             return ResultSetBuilder.this.setSummaryCardLayoutFor(device, orientation, flexString);
+        }
+
+        @Override
+        public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint(final String title) {
+            return ResultSetBuilder.this.asInsertionPoint(title);
+        }
+
+        @Override
+        public IEgiInsertionPointTitlebarStyle<T> asInsertionPoint() {
+            return ResultSetBuilder.this.asInsertionPoint();
         }
 
         @Override

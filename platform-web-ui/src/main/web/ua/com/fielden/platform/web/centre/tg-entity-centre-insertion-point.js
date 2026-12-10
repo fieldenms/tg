@@ -31,7 +31,7 @@ import '/resources/polymer/@polymer/paper-styles/element-styles/paper-material-s
 import '/resources/polymer/@polymer/neon-animation/animations/fade-in-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/fade-out-animation.js';
 import '/resources/centre/tg-entity-centre-styles.js';
-import { tearDownEvent, getKeyEventTarget, getRelativePos, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
+import { SCROLL_THRESHOLD, tearDownEvent, getKeyEventTarget, getRelativePos, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
 import { LeaveReason } from '/resources/master/tg-entity-master-behavior.js';
 
@@ -70,6 +70,12 @@ export const resetCustomSettings = function (miType, functionalMasterTagName) {
 };
 
 const INSERTION_POINT_MARGIN = 5;
+
+/**
+ * The part of the distance of the pointer into the top or bottom edge of the scrolling container (see `SCROLL_THRESHOLD`),
+ * by which an attached insertion point being resized also shrinks or grows, and the container scrolls, on every move of the pointer there.
+ */
+const EDGE_RESIZING_RATIO = 0.25;
 
 const template = html`
     <style>
@@ -157,6 +163,12 @@ const template = html`
             z-index: 0; /* required to create separate stacking context for insertion point content, that should be lower than toolbar to make its dropdowns visible */
         }
 
+        /* The content slotted into this insertion point (e.g., the EGI of the centre) takes its whole width, and handles narrower widths itself (e.g., the grid of the EGI gets a horizontal scrollbar). */
+        ::slotted([slot="content"]) {
+            @apply --layout-flex-auto;
+            min-width: 0;
+        }
+
         #resizer {
             position: absolute;
             bottom: 0;
@@ -176,7 +188,7 @@ const template = html`
         }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning tg-entity-centre-styles paper-material-styles"></style>
-    <div id="titleBar" draggable$="[[_titleBarDraggable]]" class="title-bar layout horizontal justified center" hidden$="[[!_hasTitleBar(shortDesc, alternativeView)]]" on-track="moveComponent" tooltip-text$="[[_calcTitleTooltip(longDesc, saveAsName, saveAsDesc)]]">
+    <div id="titleBar" draggable$="[[_titleBarDraggable]]" class="title-bar layout horizontal justified center" style$="[[titleBarStyle]]" hidden$="[[!_hasTitleBar(shortDesc, alternativeView)]]" on-track="moveComponent" tooltip-text$="[[_calcTitleTooltip(longDesc, saveAsName, saveAsDesc)]]">
         <span class="title-text truncate">[[_calcTitle(shortDesc, saveAsName)]]</span>
         <div class="layout horizontal centre">
             <paper-icon-button class="title-bar-button" icon="[[_detachButtonIcon(detachedView)]]" on-tap="_toggleDetach" tooltip-text$="[[_detachTooltip(detachedView)]]"></paper-icon-button>
@@ -192,6 +204,7 @@ const template = html`
             </tg-responsive-toolbar>
             <div id="loadableContent" class="flex layout horizontal relative">
                 <tg-element-loader id="elementLoader"></tg-element-loader>
+                <slot id="contentSlot" name="content"></slot>
             </div>
             <div class="lock-layer" lock$="[[lock]]"></div>
         </div>
@@ -237,6 +250,18 @@ Polymer({
         },
 
         /**
+         * Indicates whether this insertion point shows content slotted into it (`slot="content"`), such as the EGI of its entity centre with a title bar,
+         * instead of loading a functional Entity Master.
+         * It is determined from the children of this insertion point, once it is ready.
+         */
+        slottedContent: {
+            type: Boolean,
+            value: false,
+            readOnly: true,
+            reflectToAttribute: true
+        },
+
+        /**
          * Indicates whether this insertion point should be resizable or not.
          */
         withoutResizing: {
@@ -267,9 +292,18 @@ Polymer({
         /**
          * Uppercased tag name for functional Entity Master [to be] loaded inside this insertion point.
          * This information is early generated and can be accessed before the actual functional Entity Master was loaded into <tg-element-loader>.
+         *
+         * It identifies this insertion point in the local storage keys of its custom settings and in the persisted order of insertion points (see `tg-entity-centre`).
+         * An insertion point with slotted content (see `slottedContent`) has no functional Entity Master, and is identified by its `id` instead.
+         * The `id` is the default value, so that it is available as soon as this element is created.
          */
-        functionalMasterTagName: String,
-        
+        functionalMasterTagName: {
+            type: String,
+            value: function () {
+                return this.id;
+            }
+        },
+
         /**
          * The title for insertion point
          */
@@ -278,6 +312,15 @@ Polymer({
          * The explanation description for insertion point
          */
         longDesc: String,
+        /**
+         * The style of the title bar of this insertion point (e.g., specified with `withTitlebarStyle` in Centre DSL for the EGI shown as an insertion point).
+         */
+        titleBarStyle: String,
+        /**
+         * The height of this insertion point (e.g., specified with `withHeight` in Centre DSL for the EGI shown as an insertion point).
+         * It applies in both the attached and detached views (see `_getPrefDim`), unless the user has changed the height by resizing or the functional Entity Master has preferred dimensions.
+         */
+        preferredHeight: String,
         /**
          * The selection criteria entity binded to this insertion point
          */
@@ -452,7 +495,7 @@ Polymer({
         }
     },
 
-    observers: ['_alternativeViewChanged(alternativeView, contextRetriever)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever)'],
+    observers: ['_alternativeViewChanged(alternativeView, contextRetriever, slottedContent)', '_shouldEnableDraggable(contextRetriever)','_restoreFromLocalStorage(_element, contextRetriever, slottedContent, shortDesc, alternativeView)'],
 
     listeners: {
         'tg-save-as-name-changed': '_updateSaveAsName',
@@ -468,6 +511,8 @@ Polymer({
     },
 
     ready: function () {
+        // Content is slotted into this insertion point by its entity centre, which creates it together with its children.
+        this._setSlottedContent(!!this.querySelector(':scope > [slot="content"]'));
         this.addEventListener('tg-config-uuid-before-change', tearDownEvent); // prevent propagating of centre config UUID event to the top (tg-view-with-menu) to avoid browser URI change
         this.addEventListener('tg-config-uuid-changed', tearDownEvent); // prevent propagating of centre config UUID event to the top (tg-view-with-menu) to avoid configUuid change on parent standalone centre
         // 'iron-fit-behavior' related settings:
@@ -536,7 +581,8 @@ Polymer({
         } else {
             self.$.elementLoader.import = customAction.componentUri;
             self.$.elementLoader.elementName = customAction.elementName;
-            self.$.elementLoader.attrs = customAction.attrs;
+            // The title of this insertion point (its short description) is passed to the loaded master, so that a centre embedded into it gets it (see `menuItemTitle` of the centre).
+            self.$.elementLoader.attrs = Object.assign({}, customAction.attrs, { menuItemTitle: self.shortDesc });
             return self.$.elementLoader.reload();
         }
     },
@@ -753,17 +799,20 @@ Polymer({
         const scrollingContainer = this.contextRetriever()._dom().centreScroll ? this.contextRetriever()._dom().$.views : this.parentElement.assignedSlot.parentElement;
         // Get the mouse position relative to the scrolling container.
         const mousePos = getRelativePos(event.detail.x, event.detail.y, scrollingContainer);
-        const containerHeight = scrollingContainer.offsetHeight;
         const elementHeight = this.offsetHeight;
-        let newHeight = elementHeight + event.detail.ddy;
 
-        if (mousePos.y < 0) {
-            // If the mouse pointer is above the scrolling container then decrease the insertion point height by the distance between the mouse pointer and the top edge of scrolling container.
-            newHeight = elementHeight + mousePos.y
-        } else if (mousePos.y >= containerHeight) {
-            // If the mouse pointer is below the scrolling container then increase the insertion point height by the distance between the mouse pointer and the bottom edge of the scrolling container.
-            newHeight = elementHeight + mousePos.y - containerHeight;
+        // The edges of the scrolling container are bands of `SCROLL_THRESHOLD` inside it, so that the pointer can reach them also where the container ends at the bottom of the browser window.
+        let edgeDistance = 0;
+        if (mousePos.y < SCROLL_THRESHOLD) {
+            // The mouse pointer is near the top edge of the scrolling container or above it.
+            edgeDistance = mousePos.y - SCROLL_THRESHOLD;
+        } else if (mousePos.y > scrollingContainer.offsetHeight - SCROLL_THRESHOLD) {
+            // The mouse pointer is near the bottom edge of the scrolling container or below it.
+            edgeDistance = mousePos.y - (scrollingContainer.offsetHeight - SCROLL_THRESHOLD);
         }
+        // In addition to following the mouse pointer, the insertion point shrinks or grows by a part of the distance of the mouse pointer into the edge.
+        const edgeChange = Math.round(edgeDistance * EDGE_RESIZING_RATIO);
+        let newHeight = elementHeight + event.detail.ddy + edgeChange;
 
         if (newHeight < 44 /* toolbar height */ + 14 /* resizer icon height */) {
             // If newHeight is less then the minimum height of an insertion point then no need to change the height.
@@ -774,10 +823,9 @@ Polymer({
             this.style.height = newHeight + 'px';
             this._saveProp(ST.ATTACHED_HEIGHT, this.style.height);
             this.notifyResize();
-            if (mousePos.y >= scrollingContainer.offsetHeight || mousePos.y < 0) {
-                // If the mouse pointer is above or below the scrolling container then perform scrolling (the scrolling distance should be equal to a change of the insertion point height).
-                scrollingContainer.scrollTop += newHeight - elementHeight;
-            }
+            // Scroll by the change of the height near the edge, so that the resizer stays under the mouse pointer.
+            // Scrolling follows the change of the height, as there is nothing to scroll to before the insertion point at the end of the container grows.
+            scrollingContainer.scrollTop += edgeChange;
         }
     },
 
@@ -957,13 +1005,14 @@ Polymer({
     },
 
     /**
-     * Performs alternativeView adjustments including position / dimensions; maintains focusability and tab-focusability for non-alternative views.
+     * Performs alternativeView adjustments including position / dimensions; maintains focusability and tab-focusability for non-alternative views without slotted content.
      */
-    _alternativeViewChanged: function (alternativeView, contextRetriever) {
+    _alternativeViewChanged: function (alternativeView, contextRetriever, slottedContent) {
         if (contextRetriever) {
             // As for selection crit / grid views, the tab index for alternative view should be undefined to enable targeting of keyboard events to 'tg-menu-item-view'.
+            // The same applies to an insertion point with slotted content (e.g., the EGI with a title bar), so that keyboard events of that content target the same element as without this insertion point.
             // For simple insertion points, target of keyboard events should be this 'tg-entity-centre-insertion-point'.
-            if (alternativeView) {
+            if (alternativeView || slottedContent) {
                 // Originally, for alternative views, we used tabindex='-1' to ensure proper redirection of keyboard events to 'tg-menu-item-view'.
                 // However, non-existent tabindex can also be used for this purpose (see 'tg-polymer-utils.getKeyEventTarget' method).
                 // In case of tabindex='-1' Shadow DOM elements are not tab-focusable (https://github.com/WICG/webcomponents/issues/774), which breaks usual focus circulation on TAB/Shift+TAB (as in selection crit or EGI).
@@ -1138,6 +1187,9 @@ Polymer({
             const width = (typeof prefDim.width === 'function' ? prefDim.width() : prefDim.width) + prefDim.widthUnit;
             const height = (typeof prefDim.height === 'function' ? prefDim.height() : prefDim.height) + prefDim.heightUnit;
             return [width, prefDim.heightUnit === '%' ? height : `calc(${height} + ${this._titleBarHeight()})`];
+        } else if (this.preferredHeight) {
+            // The height of the whole insertion point, title bar included (e.g., `withHeight` in Centre DSL for the EGI shown as an insertion point).
+            return [undefined, this.preferredHeight];
         }
     },
 
@@ -1162,23 +1214,53 @@ Polymer({
     },
 
     /********************************* Local storage related functions ********************************/
-    _restoreFromLocalStorage: function(_element, contextRetriever) {
+    _restoreFromLocalStorage: function(_element, contextRetriever, slottedContent, shortDesc, alternativeView) {
+        // The states are restored once the functional Entity Master is loaded or, for slotted content, which is not loaded, once this insertion point is rendered.
+        // Slotted content is available as soon as the centre is created, while its result view may still be hidden,
+        //   where the detached view would get neither its width (see `_getPrefDimForDetachedView`) nor its position (see `refit`).
+        // In both cases `contextRetriever` is required to generate the local storage keys.
+        // The states are restored again whenever the title bar may have been shown or hidden (`shortDesc` and `alternativeView`), as they apply only with a title bar (see `_restoreStates`),
+        //   e.g., if a dialog shows its cached master with an embedded centre for an action without a title (see `menuItemTitle` of the centre).
         if (_element && contextRetriever) {
-            this.minimised = !!this._getProp(ST.MINIMISED);
-            this.maximised = !!this._getProp(ST.MAXIMISED);
-            this.detachedView = !!this._getProp(ST.DETACHED_VIEW);
+            this._restoreStates();
+        } else if (slottedContent && contextRetriever) {
+            const observer = new ResizeObserver(() => {
+                if (this.getClientRects().length > 0) {
+                    observer.disconnect();
+                    this._restoreStates();
+                }
+            });
+            observer.observe(this);
         }
+    },
+
+    /**
+     * Restores the minimised, maximised and detached states from local storage if this insertion point has a title bar, whose buttons show and change these states.
+     * Without a title bar, these states are reset, so that this insertion point is shown as is, e.g., the EGI of an entity centre with an empty title (see `asInsertionPoint` in Centre DSL).
+     * The reset is not saved (see `_saveState`), so that the saved states apply again once the title bar is shown.
+     */
+    _restoreStates: function () {
+        const hasTitleBar = this._hasTitleBar(this.shortDesc, this.alternativeView);
+        this.minimised = hasTitleBar && !!this._getProp(ST.MINIMISED);
+        this.maximised = hasTitleBar && !!this._getProp(ST.MAXIMISED);
+        this.detachedView = hasTitleBar && !!this._getProp(ST.DETACHED_VIEW);
     },
 
     _generateKey: function (name) {
         return _generateKeyFor(this.contextRetriever().miType, this.functionalMasterTagName, name);
     },
 
+    /**
+     * Saves the minimised, maximised or detached state if this insertion point has a title bar, whose buttons change these states.
+     * Without a title bar, these states are reset rather than changed by the user (see `_restoreStates`), and the saved ones are kept.
+     */
     _saveState: function (key, value) {
-        if (value) {
-            localStorage.setItem(this._generateKey(key), value);
-        } else {
-            localStorage.removeItem(this._generateKey(key));
+        if (this._hasTitleBar(this.shortDesc, this.alternativeView)) {
+            if (value) {
+                localStorage.setItem(this._generateKey(key), value);
+            } else {
+                localStorage.removeItem(this._generateKey(key));
+            }
         }
     },
 

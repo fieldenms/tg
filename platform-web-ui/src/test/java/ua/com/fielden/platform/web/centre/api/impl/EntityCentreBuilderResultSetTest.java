@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static ua.com.fielden.platform.web.centre.api.actions.impl.EntityActionBuilder.action;
 import static ua.com.fielden.platform.web.centre.api.actions.multi.EntityMultiActionConfigBuilder.multiAction;
 import static ua.com.fielden.platform.web.centre.api.context.impl.EntityCentreContextSelector.context;
@@ -28,6 +29,7 @@ import ua.com.fielden.platform.web.centre.api.impl.helpers.DynamicColumnBuilderF
 import ua.com.fielden.platform.web.centre.api.impl.helpers.FunctionalEntity;
 import ua.com.fielden.platform.web.centre.api.impl.helpers.PropertyActionSelectorForTest;
 import ua.com.fielden.platform.web.centre.api.impl.helpers.ResultSetRenderingCustomiser;
+import ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPoints;
 import ua.com.fielden.platform.web.centre.api.resultset.PropDef;
 import ua.com.fielden.platform.web.centre.exceptions.EntityCentreConfigurationException;
 
@@ -411,6 +413,169 @@ public class EntityCentreBuilderResultSetTest {
         assertNotNull(config.getResultsetExpansionCardLayout());
         assertFalse(config.getResultsetExpansionCardLayout().hasLayoutFor(DESKTOP, null));
         assertTrue(config.getResultsetExpansionCardLayout().hasLayoutFor(TABLET, LANDSCAPE));
+    }
+
+    @Test
+    public void EGI_has_no_title_bar_by_default() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .build();
+
+        assertFalse(config.hasEgiTitlebar());
+        assertFalse(config.getEgiTitle().isPresent());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
+        assertFalse(config.getEgiTotalHeight().isPresent());
+    }
+
+    @Test
+    public void EGI_title_bar_with_a_title_can_be_specified_right_after_all_properties() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("key")
+                .also()
+                .addProp("desc")
+                .asInsertionPoint("Work Orders")
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertEquals(Optional.of("Work Orders"), config.getEgiTitle());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
+        assertEquals("The last property should be completed before the title bar.", 2, config.getResultSetProperties().get().size());
+        assertEquals("desc", config.getResultSetProperties().get().get(1).propName.get());
+    }
+
+    @Test
+    public void EGI_title_bar_without_a_title_displays_the_title_of_the_centre() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .asInsertionPoint()
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertFalse(config.getEgiTitle().isPresent());
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
+    }
+
+    @Test
+    public void style_can_be_specified_for_EGI_title_bar() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .asInsertionPoint()
+                .withTitlebarStyle("background-color: var(--paper-grey-700)")
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertEquals(Optional.of("background-color: var(--paper-grey-700)"), config.getEgiTitlebarStyle());
+        assertEquals(Optional.of("400px"), config.getEgiTotalHeight());
+    }
+
+    @Test
+    public void total_height_can_be_specified_for_EGI_with_title_bar_without_a_style() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .asInsertionPoint("Work Orders")
+                .withHeight("60vh")
+                .build();
+
+        assertFalse(config.getEgiTitlebarStyle().isPresent());
+        assertEquals(Optional.of("60vh"), config.getEgiTotalHeight());
+    }
+
+    @Test
+    public void EGI_title_bar_can_follow_the_rest_of_result_set_configuration_and_precede_insertion_points() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .addPrimaryAction(action(FunctionalEntity.class).withContext(context().withCurrentEntity().build()).build())
+                .asInsertionPoint("Work Orders")
+                .withTitlebarStyle("background-color: var(--paper-grey-700)")
+                .withHeight("400px")
+                .addInsertionPoint(action(FunctionalEntity.class).withContext(context().withSelectionCrit().build()).build(), InsertionPoints.BOTTOM)
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertTrue(config.getResultSetPrimaryEntityAction().isPresent());
+        assertEquals(1, config.getInsertionPointConfigs().size());
+    }
+
+    @Test
+    public void EGI_title_bar_can_follow_the_rendering_customiser() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addProp("desc")
+                .setRenderingCustomiser(ResultSetRenderingCustomiser.class)
+                .asInsertionPoint("Work Orders")
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertTrue(config.getResultSetRenderingCustomiserType().isPresent());
+    }
+
+    @Test
+    public void EGI_title_bar_can_be_specified_after_an_editable_property() {
+        final EntityCentreConfig<TgWorkOrder> config = centreFor(TgWorkOrder.class)
+                .addEditableProp("desc")
+                .asInsertionPoint("Work Orders")
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertEquals(Optional.of("Work Orders"), config.getEgiTitle());
+        assertEquals(1, config.getResultSetProperties().get().size());
+    }
+
+    @Test
+    public void EGI_title_bar_can_be_specified_after_dynamic_properties() {
+        final EntityCentreConfig<TgVehicle> config = centreFor(TgVehicle.class)
+                .addProps("fuelUsages", DynamicColumnBuilderForTest.class, (entity, ctx) -> {}, context().withCurrentEntity().build())
+                .asInsertionPoint()
+                .withHeight("400px")
+                .build();
+
+        assertTrue(config.hasEgiTitlebar());
+        assertFalse(config.getEgiTitle().isPresent());
+        assertEquals(1, config.getResultSetProperties().get().size());
+    }
+
+    @Test
+    public void EGI_title_bar_with_a_blank_title_is_not_permitted() {
+        try {
+            centreFor(TgWorkOrder.class).addProp("desc").asInsertionPoint(" ");
+            fail();
+        } catch (final EntityCentreConfigurationException ex) {
+            assertEquals(ResultSetBuilder.ERR_EGI_TITLE_BLANK, ex.getMessage());
+        }
+    }
+
+    @Test
+    public void blank_style_for_EGI_title_bar_is_not_permitted() {
+        try {
+            centreFor(TgWorkOrder.class).addProp("desc").asInsertionPoint().withTitlebarStyle("");
+            fail();
+        } catch (final EntityCentreConfigurationException ex) {
+            assertEquals(ResultSetBuilder.ERR_EGI_TITLE_BAR_STYLE_BLANK, ex.getMessage());
+        }
+    }
+
+    @Test
+    public void blank_total_height_for_EGI_with_title_bar_is_not_permitted() {
+        try {
+            centreFor(TgWorkOrder.class).addProp("desc").asInsertionPoint().withHeight(" ");
+            fail();
+        } catch (final EntityCentreConfigurationException ex) {
+            assertEquals(ResultSetBuilder.ERR_EGI_TOTAL_HEIGHT_BLANK, ex.getMessage());
+        }
+    }
+
+    @Test
+    public void EGI_title_bar_cannot_be_specified_for_a_hidden_EGI() {
+        try {
+            centreFor(TgWorkOrder.class).hideEgi().addProp("desc").asInsertionPoint();
+            fail();
+        } catch (final EntityCentreConfigurationException ex) {
+            assertEquals(ResultSetBuilder.ERR_EGI_TITLE_BAR_FOR_HIDDEN_EGI, ex.getMessage());
+        }
     }
 
 }

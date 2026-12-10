@@ -71,6 +71,11 @@ public class EntityCentreBuilder<T extends AbstractEntity<?>> implements IEntity
     protected String egiHeight = "";
     protected boolean fitToHeight = false;
     protected String rowHeight = "1.5rem";
+    //EGI title bar related properties
+    protected boolean egiTitlebar = false;
+    protected String egiTitle = null;
+    protected String egiTitlebarStyle = null;
+    protected String egiTotalHeight = null;
 
     ////////////////////////////////////////////////
     //////////////// SELECTION CRITERIA ////////////
@@ -260,7 +265,11 @@ public class EntityCentreBuilder<T extends AbstractEntity<?>> implements IEntity
                 queryEnhancerConfig,
                 generatorTypes,
                 customFetchProvider,
-                insertionPointCustomLayoutEnabled);
+                insertionPointCustomLayoutEnabled,
+                egiTitlebar,
+                egiTitle,
+                egiTitlebarStyle,
+                egiTotalHeight);
     }
 
     public Class<T> getEntityType() {

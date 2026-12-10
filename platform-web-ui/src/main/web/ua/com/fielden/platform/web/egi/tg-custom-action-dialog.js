@@ -1107,12 +1107,16 @@ Polymer({
          if (self._cachedElements.hasOwnProperty(key)) {
             console.log("Reusing cached element:", key);
             const element = self._cachedElements[key];
+            // A cached element may have been shown with a different title of this dialog (e.g., opened by another action, or by a dynamic action for an entity of another type).
+            // Therefore, it gets the current title of this dialog (see `menuItemTitle` of the centre).
+            element.menuItemTitle = self.staticTitle;
             self.$.elementLoader.insert(element);
             return Promise.resolve(element);
-        } else { 
+        } else {
             self.$.elementLoader.import = customAction.componentUri;
             self.$.elementLoader.elementName = customAction.elementName;
-            self.$.elementLoader.attrs = customAction.attrs;
+            // The title of this dialog is passed to the loaded master, so that a centre embedded into it gets it (see `menuItemTitle` of the centre).
+            self.$.elementLoader.attrs = Object.assign({}, customAction.attrs, { menuItemTitle: self.staticTitle });
             return self.$.elementLoader.reload();
         }
     },
@@ -1410,15 +1414,17 @@ Polymer({
     
     //Invoked when master is about to change it's type.
     _handleMasterBeforeChange: function (e) {
+        //Set new title, also while this dialog is minimised or maximised, or its master is still changing the type.
+        if (this.opened && e && e.detail && e.detail.currType) {
+            const masterInfo = this._reflector.getType(e.detail.currType).entityMaster();
+            if (masterInfo && this._lastAction.dynamicAction) {
+                this.staticTitle = this._lastAction._originalShortDesc || masterInfo.shortDesc;
+                // The shown master (e.g., `EntityManipulationMaster`) gets the changed title and passes it on to the embedded master of the new type (see `menuItemTitle` of the centre).
+                this._lastElement.menuItemTitle = this.staticTitle;
+            }
+        }
         //Check _masterLayoutChanges: if it is already true, there is no need to start the resize animation since it has already been initiated.
         if (this.opened && !this._masterLayoutChanges && !this._minimised && !this._maximised) {
-            //Set new title
-            if (e && e.detail && e.detail.currType) {
-                const masterInfo = this._reflector.getType(e.detail.currType).entityMaster();
-                if (masterInfo && this._lastAction.dynamicAction) {
-                    this.staticTitle = this._lastAction._originalShortDesc || masterInfo.shortDesc;
-                }
-            }
             //First animate the blocking pane.
             this._showBlockingPane();
             //Indicate that master is about to change it's type

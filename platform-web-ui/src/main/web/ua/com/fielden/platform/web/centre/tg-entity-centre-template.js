@@ -92,44 +92,44 @@ const entityCentreTemplate = html`
             post-action-success = '[[_postOpenHelpMasterAction]]'
             hidden>
         </tg-ui-action>
-        <tg-entity-grid-inspector id="egi" slot="custom-egi" class="entity-grid-inspector" centre-selection="[[centreSelection]]" column-properties-mapper="{{columnPropertiesMapper}}" icon="@egiViewIcon" icon-style="@egiViewStyle" custom-shortcuts="@customShortcuts" constant-height="@egiHeight" row-height="@egiRowHeight" @hidden @fitToHeight @canDragFrom @toolbarVisible @checkboxVisible @dragAnchorFixed @checkboxesFixed @checkboxesWithPrimaryActionsFixed num-of-fixed-cols="@numOfFixedCols" @secondaryActionsFixed @headerFixed @summaryFixed @gridLayout>
-            <!-- EGI COLUMNS DOM (GENERATED) -->
+        <div slot="centre-insertion-point" class="centre-insertion-point" selectable-elements-container>
+            <!--@top_insertion_points-->
+            <!--@egi_title_bar_start-->
+            <tg-entity-grid-inspector id="egi" @egiSlot class="entity-grid-inspector" centre-selection="[[centreSelection]]" column-properties-mapper="{{columnPropertiesMapper}}" icon="@egiViewIcon" icon-style="@egiViewStyle" custom-shortcuts="@customShortcuts" constant-height="@egiHeight" row-height="@egiRowHeight" @hidden @fitToHeight @canDragFrom @toolbarVisible @checkboxVisible @dragAnchorFixed @checkboxesFixed @checkboxesWithPrimaryActionsFixed num-of-fixed-cols="@numOfFixedCols" @secondaryActionsFixed @headerFixed @summaryFixed @gridLayout>
+                <!-- EGI COLUMNS DOM (GENERATED) -->
             
-            <!--@egi_columns-->
+                <!--@egi_columns-->
 
-            <tg-egi-@mi_type-master slot="egi-master" centre-uuid="[[uuid]]"></tg-egi-@mi_type-master>
+                <tg-egi-@mi_type-master slot="egi-master" centre-uuid="[[uuid]]"></tg-egi-@mi_type-master>
             
-            <!--@toolbar-->
-            <tg-ui-action
-                slot="defaultPropertyAction"
-                ui-role='ICON'
-                show-dialog='[[_showDialog]]'
-                toaster='[[toaster]]'
-                create-context-holder='[[_createContextHolder]]'
-                dynamic-action
-                attrs='[[_defaultPropertyActionAttrs]]'
-                pre-action='[[navigationPreAction]]'
-                require-selection-criteria='false'
-                require-selected-entities='ONE'
-                require-master-entity='false'
-                hidden>
-            </tg-ui-action>
-            <!--@primary_action-->
-            <!--@secondary_actions-->
-            <!--@insertion_point_actions-->
-        </tg-entity-grid-inspector>
-
-        <div slot="left-insertion-point" class="left-insertion-point">
-            <!--@left_insertion_points-->
-        </div>
-        <div slot="right-insertion-point" class="right-insertion-point">
-            <!--@right_insertion_points-->
-        </div>
-        <div slot="bottom-insertion-point" class="bottom-insertion-point">
+                <!--@toolbar-->
+                <tg-ui-action
+                    slot="defaultPropertyAction"
+                    ui-role='ICON'
+                    show-dialog='[[_showDialog]]'
+                    toaster='[[toaster]]'
+                    create-context-holder='[[_createContextHolder]]'
+                    dynamic-action
+                    attrs='[[_defaultPropertyActionAttrs]]'
+                    pre-action='[[navigationPreAction]]'
+                    require-selection-criteria='false'
+                    require-selected-entities='ONE'
+                    require-master-entity='false'
+                    hidden>
+                </tg-ui-action>
+                <!--@primary_action-->
+                <!--@secondary_actions-->
+                <!--@insertion_point_actions-->
+            </tg-entity-grid-inspector>
+            <!--@egi_title_bar_end-->
             <!--@bottom_insertion_points-->
         </div>
-        <div slot="top-insertion-point" class="top-insertion-point">
-            <!--@top_insertion_points-->
+
+        <div slot="left-insertion-point" class="left-insertion-point" selectable-elements-container>
+            <!--@left_insertion_points-->
+        </div>
+        <div slot="right-insertion-point" class="right-insertion-point" selectable-elements-container>
+            <!--@right_insertion_points-->
         </div>
         <!--@alternative_view_insertion_points-->
     </tg-entity-centre>

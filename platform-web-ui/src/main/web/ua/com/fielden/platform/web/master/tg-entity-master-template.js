@@ -115,6 +115,9 @@ Polymer({
         self.prefDim = @prefDim;
         self.noUI = @noUiValue;
         self.saveOnActivation = @saveOnActivationValue;
+        //START OF GENERATED JS LOGIC
+        //@created-callback
+        //END OF GENERATED JS LOGIC
     },
 
     /**

@@ -259,6 +259,16 @@ const TgEntityMasterBehaviorImpl = {
         },
 
         /**
+         * The title of the nearest menu item, dialog or insertion point that contains this master, passed in the attributes of the loaded view (`attrs` of `tg-element-loader`).
+         * A dialog also assigns it when it shows this master again from its cache, or when it changes its title while showing this master, as for a dynamic action.
+         * A master with an embedded centre or master passes it on to that centre or master (see `menuItemTitle` of the centre).
+         */
+        menuItemTitle: {
+            type: String,
+            observer: '_menuItemTitleChanged'
+        },
+
+        /**
          * The function to return 'master' entity (in case of this master being embedded into some other master).
          *
          * This 'master' entity is mainly used as a carrier of an entity id to be loaded by this master (this happens on observer).
@@ -1533,12 +1543,11 @@ const TgEntityMasterBehaviorImpl = {
      * It is used to identify whether master can be "left/closed" without any adverse effect on the data it represents (i.e. there was no unsaved changes).
      */
     canLeave: async function (leaveReason = LeaveReason.CLOSED) {
-        // check all the child nodes with canLeave contract if they can be left...
-        const nodesWithCanLeave = queryElements(this, '.canLeave');
-        if (nodesWithCanLeave.length > 0) {
-            for (let index = 0; index < nodesWithCanLeave.length; index++) {
-                await nodesWithCanLeave[index].canLeave(leaveReason);
-            }
+        // Check whether the elements with the `canLeave` contract in the template of this master can be left, e.g., an embedded centre or master (see `tg-element-loader`).
+        // The elements with this contract inside them are checked by those elements (e.g., an entity centre checks its insertion points, see `canLeave` of the centre).
+        const nodesWithCanLeave = this.shadowRoot.querySelectorAll('.canLeave');
+        for (const node of nodesWithCanLeave) {
+            await node.canLeave(leaveReason);
         }
 
         if (this._currBindingEntity && this.classList.contains('canLeave')) {
@@ -1603,6 +1612,17 @@ const TgEntityMasterBehaviorImpl = {
         console.log("_saverLoadingChanged:", newValue, oldValue);
         if (oldValue === true && newValue === false) {
             this._postSaverLoadingFinished();
+        }
+    },
+
+    /**
+     * Passes the changed title on to the embedded centre or master, if this master has one and it has already been loaded.
+     * Before it gets loaded, the embedded centre or master receives the title in its attributes
+     * (see `getAttributes` of `MasterWithCentre` and `MasterWithPolymorphicCentre`, and `_calcAttrs` of `AbstractMasterWithMaster`).
+     */
+    _menuItemTitleChanged: function (newValue) {
+        if ((this.masterWithCentre || this.masterWithMaster) && this.$.loader.loadedElement) {
+            this.$.loader.loadedElement.menuItemTitle = newValue;
         }
     },
 

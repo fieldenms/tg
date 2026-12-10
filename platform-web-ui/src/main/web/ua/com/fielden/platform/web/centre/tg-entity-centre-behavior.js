@@ -386,6 +386,24 @@ const TgEntityCentreBehaviorImpl = {
         },
 
         /**
+         * The title of the nearest menu item, dialog or insertion point that contains this entity centre, without the name of the centre configuration.
+         * It is passed in the attributes of the loaded view (`attrs` of `tg-element-loader`):
+         *   - by `tg-menu-item-view`, as the title of the main menu item;
+         *   - by `tg-master-menu-item-section`, as the title of the compound master menu item;
+         *   - by `tg-custom-action-dialog`, as the title of the dialog, which is the short description of the action that opened it (a dynamic action without one takes it from the master it opens);
+         *   - by `tg-entity-centre-insertion-point`, as the title of the insertion point, which is the short description of its action.
+         * A master with an embedded centre or master (e.g., the master of standard actions to edit or create an entity) passes the title it receives on to that centre or master,
+         * also when the title changes after the centre or master was loaded (e.g., when a dialog shows a cached master again, but with a different title).
+         *
+         * It is empty if there is no such menu item, dialog or insertion point, or if the action of that dialog or insertion point has no short description.
+         * If it is empty, the EGI shown as an insertion point with the title of the centre (`asInsertionPoint()` in Centre DSL) has no title bar.
+         */
+        menuItemTitle: {
+            type: String,
+            value: ''
+        },
+
+        /**
          * Indicates whether this entity centre is runAutomatically and allows customisation.
          *
          * For standalone centre it means that no criteria clearing will be performed during auto-run for default configurations.
@@ -886,7 +904,8 @@ const TgEntityCentreBehaviorImpl = {
         // Configures the egi's margin.
         const egiInsertionPoints = this.shadowRoot.querySelectorAll('tg-entity-centre-insertion-point:not([alternative-view])');
         const showMarginAround = egiInsertionPoints.length > 0;
-        this.$.egi.showMarginAround = showMarginAround;
+        // The EGI shown as an insertion point (see `asInsertionPoint` in Centre DSL) is the content of that insertion point, which has a margin of its own.
+        this.$.egi.showMarginAround = showMarginAround && this.$.egi.parentElement.localName !== 'tg-entity-centre-insertion-point';
         this._dom().showMarginAroundInsertionPoints = showMarginAround;
         // Configure all views to be able to switch between them
         const altViews = this.shadowRoot.querySelectorAll('tg-entity-centre-insertion-point[alternative-view]');

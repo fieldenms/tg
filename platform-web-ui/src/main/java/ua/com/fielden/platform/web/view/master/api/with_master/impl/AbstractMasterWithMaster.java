@@ -31,9 +31,20 @@ public abstract class AbstractMasterWithMaster<T extends AbstractEntity<?>> impl
                           "<tg-element-loader id='loader' context='[[_createContextHolderForEmbeddedViews]]' context-property='getMasterEntity' "
                         + "    import=" + getImportUri(embededMasterType)
                         + "    element-name=" + getElementName(embededMasterType)
-                        + "    attrs='[[_calcAttrs(_currBindingEntity)]]'"
+                        + "    attrs='[[_calcAttrs(_currBindingEntity, menuItemTitle)]]'"
                         + "    >"
                         + "</tg-element-loader>")
+                // `_calcAttrs` is defined before `ready`, as the bound `attrs` are first calculated during `ready` of Polymer:
+                //   `menuItemTitle` is assigned to this master before it is attached (see `attrs` of `tg-element-loader` and `_getElement` of `tg-custom-action-dialog`).
+                // There are no attributes until an entity is bound: `_currBindingEntity` is `undefined` before the first one, and `null` after `_resetState`.
+                .replace("//@created-callback",
+                        "this._calcAttrs = (function(_currBindingEntity, menuItemTitle){\n" +
+                        "   if (_currBindingEntity) {\n" +
+                        "       const attrs = " + getAttributes(embededMasterType, "_currBindingEntity", shouldRefreshParentCentreAfterSave) + "\n" +
+                        "       attrs.menuItemTitle = menuItemTitle;\n" +
+                        "       return attrs;\n" +
+                        "   };\n" +
+                        "}).bind(this);\n")
                 .replace("//@ready-callback",
                         "this.masterWithMaster = true;\n" +
                         "this._focusEmbededView = function () {\n" +
@@ -60,11 +71,6 @@ public abstract class AbstractMasterWithMaster<T extends AbstractEntity<?>> impl
                         "        this.$.loader.loadedElement.focusPreviousView(e);\n" +
                         "    }\n" +
                         "}.bind(this);\n" +
-                        "this._calcAttrs = (function(_currBindingEntity){\n" +
-                        "   if (_currBindingEntity !== null) {\n" +
-                        "       return " + getAttributes(embededMasterType, "_currBindingEntity", shouldRefreshParentCentreAfterSave) +
-                        "   };\n" +
-                        "}).bind(this);\n" +
                         getAdditionalReadyCallbackCode())
                 .replace("//@attached-callback",
                           "this.canLeave = async function (leaveReason) {"
@@ -114,6 +120,12 @@ public abstract class AbstractMasterWithMaster<T extends AbstractEntity<?>> impl
         return "this._assignPostSavedHandlersForEmbeddedMaster.bind(this)";
     }
 
+    /// Returns JS code of an object literal with the attributes of the embedded master.
+    ///
+    /// The title of this master (`menuItemTitle`) is added to these attributes, so that the embedded master gets it.
+    /// The attributes are recalculated when the title changes, so that an embedded master that is loaded afterwards gets the changed title
+    /// (e.g., when a dynamic action changes the title of the dialog because the type of the embedded master changes, see `tg-custom-action-dialog._handleMasterBeforeChange`).
+    ///
     protected abstract String getAttributes(final Class<? extends AbstractEntity<?>> entityType, String bindingEntityName, final boolean shouldRefreshParentCentreAfterSave);
 
     protected abstract String getElementName(final Class<? extends AbstractEntity<?>> entityType);
