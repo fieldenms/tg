@@ -31,7 +31,7 @@ import '/resources/polymer/@polymer/paper-styles/element-styles/paper-material-s
 import '/resources/polymer/@polymer/neon-animation/animations/fade-in-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/fade-out-animation.js';
 import '/resources/centre/tg-entity-centre-styles.js';
-import { tearDownEvent, getKeyEventTarget, getRelativePos, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
+import { SCROLL_THRESHOLD, scrollContainerIfPointNearTheEdge, tearDownEvent, getKeyEventTarget, getRelativePos, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
 import { LeaveReason } from '/resources/master/tg-entity-master-behavior.js';
 
@@ -793,16 +793,16 @@ Polymer({
         const scrollingContainer = this.contextRetriever()._dom().centreScroll ? this.contextRetriever()._dom().$.views : this.parentElement.assignedSlot.parentElement;
         // Get the mouse position relative to the scrolling container.
         const mousePos = getRelativePos(event.detail.x, event.detail.y, scrollingContainer);
-        const containerHeight = scrollingContainer.offsetHeight;
         const elementHeight = this.offsetHeight;
         let newHeight = elementHeight + event.detail.ddy;
 
-        if (mousePos.y < 0) {
-            // If the mouse pointer is above the scrolling container then decrease the insertion point height by the distance between the mouse pointer and the top edge of scrolling container.
-            newHeight = elementHeight + mousePos.y
-        } else if (mousePos.y >= containerHeight) {
-            // If the mouse pointer is below the scrolling container then increase the insertion point height by the distance between the mouse pointer and the bottom edge of the scrolling container.
-            newHeight = elementHeight + mousePos.y - containerHeight;
+        // The edges of the scrolling container are bands of `SCROLL_THRESHOLD` inside it, so that the pointer can reach them also where the container ends at the bottom of the browser window.
+        if (mousePos.y < SCROLL_THRESHOLD) {
+            // If the mouse pointer is near the top edge of the scrolling container or above it then also decrease the insertion point height by the distance of the mouse pointer into the edge.
+            newHeight += mousePos.y - SCROLL_THRESHOLD;
+        } else if (mousePos.y > scrollingContainer.offsetHeight - SCROLL_THRESHOLD) {
+            // If the mouse pointer is near the bottom edge of the scrolling container or below it then also increase the insertion point height by the distance of the mouse pointer into the edge.
+            newHeight += mousePos.y - (scrollingContainer.offsetHeight - SCROLL_THRESHOLD);
         }
 
         if (newHeight < 44 /* toolbar height */ + 14 /* resizer icon height */) {
@@ -814,10 +814,9 @@ Polymer({
             this.style.height = newHeight + 'px';
             this._saveProp(ST.ATTACHED_HEIGHT, this.style.height);
             this.notifyResize();
-            if (mousePos.y >= scrollingContainer.offsetHeight || mousePos.y < 0) {
-                // If the mouse pointer is above or below the scrolling container then perform scrolling (the scrolling distance should be equal to a change of the insertion point height).
-                scrollingContainer.scrollTop += newHeight - elementHeight;
-            }
+            // If the mouse pointer is near the top or bottom edge of the scrolling container or beyond it then scroll by the distance of the mouse pointer into the edge, so that the resizer stays under the mouse pointer.
+            // Scrolling follows the change of the height, as there is nothing to scroll to before the insertion point at the end of the container grows.
+            scrollContainerIfPointNearTheEdge(scrollingContainer, event.detail.y);
         }
     },
 
