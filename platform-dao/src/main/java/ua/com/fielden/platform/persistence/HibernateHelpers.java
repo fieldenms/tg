@@ -4,6 +4,9 @@ import org.hibernate.dialect.*;
 import ua.com.fielden.platform.entity.query.DbVersion;
 import ua.com.fielden.platform.reflection.exceptions.ReflectionException;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+
 /**
  * Various utilities for Hibernate.
  */
@@ -23,16 +26,21 @@ public final class HibernateHelpers {
         }
     }
 
-    /**
-     * Returns a Hibernate dialect instance corresponding to the given DB "version" (technically, it's a dialect, not a version).
-     * <p>
-     * <b>NOTE</b>: This is intended to be used in test environments. The returned dialect's version is chosen arbitrarily.
-     * Serious applications should not rely on this utility, but obtain the desired dialect instance properly.
-     * 
-     * @see #getDbVersion(Dialect)
-     */
+    /// Returns a Hibernate dialect instance corresponding to the given DB version.
+    /// The returned dialect may be shared with other callers, so it should only be read, never modified.
+    ///
+    /// **NOTE**: The returned dialect's version is chosen arbitrarily.
+    /// Serious applications should not rely on this utility, but obtain the desired dialect instance properly.
+    ///
+    /// @see #getDbVersion(Dialect)
+    ///
     public static Dialect getDialect(final DbVersion dbVersion) {
-        // TODO Identify correct dialog based on application property "hibernate.dialog", which can be injected statically.
+        return DIALECTS.computeIfAbsent(dbVersion, HibernateHelpers::newDialect);
+    }
+    // where
+    private static final ConcurrentMap<DbVersion, Dialect> DIALECTS = new ConcurrentHashMap<>();
+
+    private static Dialect newDialect(final DbVersion dbVersion) {
         return switch (dbVersion) {
             case MSSQL -> new SQLServer2012Dialect();
             case ORACLE -> new Oracle8iDialect();
