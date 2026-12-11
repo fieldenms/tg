@@ -3,20 +3,27 @@ package ua.com.fielden.platform.entity;
 import com.google.inject.Injector;
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.Workflows;
+import ua.com.fielden.platform.entity.exceptions.EntityException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
+import ua.com.fielden.platform.entity.indexer.PropertyIndexerImpl;
 import ua.com.fielden.platform.entity.proxy.EntityProxyContainer;
 import ua.com.fielden.platform.entity.proxy.StrictProxyException;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
+import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.NoAuthorisation;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.test_entities.*;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.*;
+import static ua.com.fielden.platform.entity.DynamicPropertyAccess.ERR_NO_VAR_HANDLE;
+import static ua.com.fielden.platform.entity.DynamicPropertyAccess.ERR_WRITER_ENTITY_TYPE;
 
 public class DynamicPropertyAccessTest {
 
@@ -35,6 +42,7 @@ public class DynamicPropertyAccessTest {
             .add($ -> $.bind(IAuthorisationModel.class).to(NoAuthorisation.class))
             .getInjector();
     private static final EntityFactory factory = injector.getInstance(EntityFactory.class);
+    private static final DynamicPropertyAccess dynamicPropertyAccess = injector.getInstance(DynamicPropertyAccess.class);
 
     @Test
     public void value_of_declared_property_can_be_accessed() {
@@ -305,6 +313,118 @@ public class DynamicPropertyAccessTest {
         assertTrue(location.getWagonSlot().proxiedPropertyNames().contains("desc"));
         assertThatThrownBy(() -> location.get("wagonSlot.desc")).isInstanceOf(StrictProxyException.class);
         assertThatThrownBy(location::getDesc).isInstanceOf(StrictProxyException.class);
+    }
+
+    @Test
+    public void writeProperty_writes_the_value_to_the_property_field() {
+        final var entity = factory.newEntity(TgAuthor.class);
+        assertNull(fieldValue(entity, "surname"));
+        dynamicPropertyAccess.writeProperty(entity, "surname", "Stephenson");
+        assertEquals("Stephenson", fieldValue(entity, "surname"));
+    }
+
+    @Test
+    public void writeProperty_does_not_invoke_the_setter() {
+        final var entity = factory.newEntity(EntityWithRedefinedKey.class);
+        assertEquals(0, entity.getSetterWitness());
+        dynamicPropertyAccess.writeProperty(entity, "key", "New Value");
+        assertEquals("writeProperty does not invoke a setter.", 0, entity.getSetterWitness());
+        assertEquals("New Value", fieldValue(entity, "key"));
+    }
+
+    @Test
+    public void writeProperty_writes_union_members() {
+        final var location = factory.newEntity(TgBogieLocation.class);
+        final var workshop = factory.newByKey(TgWorkshop.class, "W1");
+        assertNull(fieldValue(location, "workshop"));
+        dynamicPropertyAccess.writeProperty(location, "workshop", workshop);
+        assertSame(workshop, fieldValue(location, "workshop"));
+    }
+
+    @Test
+    public void writeProperty_fails_for_properties_key_id_desc_and_common_properties_of_union_entity() {
+        // With an assigned union member, these properties could be written into it, as `set` does.
+        final var location = factory.newEntity(TgBogieLocation.class)
+                .setWorkshop(factory.newByKey(TgWorkshop.class, "W1"));
+        assertEquals("workshop", location.activePropertyName());
+        assertTrue(AbstractUnionEntity.commonProperties(TgBogieLocation.class).contains("fuelType"));
+
+        assertWritePropertyFailsWithNoVarHandle(location, "key", "W2");
+        assertWritePropertyFailsWithNoVarHandle(location, "id", 1L);
+        assertWritePropertyFailsWithNoVarHandle(location, "desc", "my description");
+        assertWritePropertyFailsWithNoVarHandle(location, "fuelType", factory.newByKey(TgFuelType.class, "FT1"));
+    }
+
+    @Test
+    public void propertyWriter_writes_values_to_property_fields() {
+        final var entity = factory.newEntity(TgAuthor.class);
+        assertNull(fieldValue(entity, "patronymic"));
+        assertNull(fieldValue(entity, "surname"));
+
+        final var writer = dynamicPropertyAccess.propertyWriter(typeOf(entity));
+        writer.write(entity, "patronymic", "Town");
+        writer.write(entity, "surname", "Stephenson");
+
+        assertEquals("Town", fieldValue(entity, "patronymic"));
+        assertEquals("Stephenson", fieldValue(entity, "surname"));
+    }
+
+    @Test
+    public void propertyWriter_resolves_property_index_once_for_all_writes_to_all_entities() {
+        final var indexer = new PropertyIndexerImpl();
+        final var requestedTypes = new ArrayList<Class<? extends AbstractEntity<?>>>();
+        final var access = new DynamicPropertyAccess(type -> {
+            requestedTypes.add(type);
+            return indexer.indexFor(type);
+        });
+        final var author1 = factory.newEntity(TgAuthor.class);
+        final var author2 = factory.newEntity(TgAuthor.class);
+        assertSame(author1.getClass(), author2.getClass());
+
+        final var writer = access.propertyWriter(typeOf(author1));
+        writer.write(author1, "patronymic", "Town");
+        writer.write(author1, "surname", "Stephenson");
+        writer.write(author2, "surname", "Gibson");
+
+        assertEquals(List.of(author1.getClass()), requestedTypes);
+        assertEquals("Stephenson", fieldValue(author1, "surname"));
+        assertEquals("Gibson", fieldValue(author2, "surname"));
+    }
+
+    @Test
+    public void propertyWriter_fails_for_entity_of_another_runtime_type_including_a_subtype() {
+        final var entity = factory.newEntity(TgAuthor.class);
+        assertNotSame("The instrumented type is expected to be a subtype.", TgAuthor.class, entity.getClass());
+
+        final var writer = dynamicPropertyAccess.propertyWriter(TgAuthor.class);
+        assertThatThrownBy(() -> writer.write(entity, "surname", "Stephenson"))
+                .isInstanceOf(EntityException.class)
+                .hasMessage(ERR_WRITER_ENTITY_TYPE.formatted(TgAuthor.class.getTypeName(), entity.getClass().getTypeName()));
+        assertNull(fieldValue(entity, "surname"));
+    }
+
+    @Test
+    public void propertyWriter_fails_for_property_key_of_union_entity() {
+        final var location = factory.newEntity(TgBogieLocation.class);
+        final var writer = dynamicPropertyAccess.propertyWriter(typeOf(location));
+        assertThatThrownBy(() -> writer.write(location, "key", "W2"))
+                .isInstanceOf(EntityException.class)
+                .hasMessage(ERR_NO_VAR_HANDLE.formatted("key", location.getClass().getTypeName()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Class<? extends AbstractEntity<?>> typeOf(final AbstractEntity<?> entity) {
+        return (Class<? extends AbstractEntity<?>>) entity.getClass();
+    }
+
+    private static void assertWritePropertyFailsWithNoVarHandle(final AbstractEntity<?> entity, final String prop, final Object value) {
+        assertThatThrownBy(() -> dynamicPropertyAccess.writeProperty(entity, prop, value))
+                .isInstanceOf(EntityException.class)
+                .hasMessage(ERR_NO_VAR_HANDLE.formatted(prop, entity.getClass().getTypeName()));
+    }
+
+    private static Object fieldValue(final AbstractEntity<?> entity, final String fieldName) {
+        return Finder.getFieldValue(Finder.getFieldByName(entity.getClass(), fieldName), entity);
     }
 
 }
