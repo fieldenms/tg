@@ -46,9 +46,9 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         return DynamicTypeUtils.getOriginalType(type);
     }
 
-    /// Calls [DynamicEntityClassLoader] to load a class with the specified binary name.
-    /// The lookup never delegates to the parent class loader.
-    /// Returns an empty optional if the class was not found.
+    /// Returns the class with the specified binary name that [DynamicEntityClassLoader] has already defined.
+    /// The lookup neither defines nor loads a class, and never delegates to the parent class loader.
+    /// Returns an empty optional if [DynamicEntityClassLoader] has not defined such a class.
     ///
     /// @see #loadType(String)
     ///
@@ -60,9 +60,9 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         super(parent, /*sealed*/ false);
     }
 
-    /// Returns a total number of generated classes currently cached.
+    /// Always returns zero.
     ///
-    /// @deprecated  As the cache is no longer maintained, this method always returns zero.
+    /// @deprecated  To be removed, as the result carries no information.
     ///
     @Deprecated(forRemoval = true)
     public static long size() {
@@ -130,7 +130,8 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     }
 
     /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with `classLoader`, which must not be [sealed][InjectionClassLoader#isSealed()].
-    /// If the named type has already been loaded by `classLoader`, it is returned.
+    /// If `classLoader` can load a class named `typeName`, including by delegation to its parent class loaders, that class is returned.
+    /// Thus, names of generated types are unique within the class loader hierarchy of `classLoader`.
     ///
     /// The modified type is generated from `origType` using function `modifyType`.
     ///
