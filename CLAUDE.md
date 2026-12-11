@@ -180,6 +180,9 @@ When the whole set is also needed as a collection, use an enum instead (see `con
 
 **Use `StandardActions` and `Compound` helpers** for common centre/master actions.
 
+**Client-side imports:** a `.js` module must import every asset it uses, including side-effectful ones such as components, styles and behaviours, even when another module already imports them transitively.
+Remove such an import only when the module has genuinely stopped using the asset, never because the graph happens to provide it elsewhere.
+
 **SQL migration scripts** for new persistent entities (in TG-based applications):
 - Use `GenDdl` to generate DDL.
   Table names: uppercased entity class + `_`.
@@ -197,7 +200,7 @@ Cross-links from a quick-reference should prefer another quick-reference; from a
 |---|---|---|
 | `entity-model/` | Hierarchy, annotations, property patterns, companions, calculated/synthetic, metamodel | `reference.md` — composite keys, activatable, validators/definers, union entities, producers, ISaveWithFetch, MetaProperty, declarative filters, generative entities |
 | `eql/` | Query construction, operators, functions, fetch models | `reference.md` — JOIN patterns, pivot, CASE WHEN, critCondition, QEM. `design.md` — EQL internals, adding new functions |
-| `web-ui/` | Standard actions, criterion/editor types, centre/master options | `reference.md` — full builder APIs, action config, query enhancers, insertion points, rendering customisers |
+| `web-ui/` | Standard actions, criterion/editor types, centre/master options | `reference.md` — full builder APIs, action config, query enhancers, insertion points, rendering customisers, SSE (incl. the application update notification), sticky toast |
 | `testing/` | Fetch patterns, indirect testing, current time in tests, test data caching | `reference.md` — test class layout, DynamicQueryBuilder testing, test configurations (e.g., SSO mode), test clock (fixed and ticking time), web resource testing |
 | `security/` | Token templates, `@Authorise` usage, CSRF protection, login lockout and password reset cooldown, values that stay on the server (`@Invisible`, log references), SSO session contract | `reference.md` — `@Authorise` + AOP infrastructure, authorization scopes (DAO/Producer/Property/Action), CSRF protection (cookie attributes, reverse proxy requirements, wiring), returning to a resource after login, login attempt counting, lockout and reset link rules, invisible properties (serialisation, deserialisation, common properties of union entities, keys and union properties, meta-properties), sensitive values in logs, SSO session contract (session identifiers, when the controller is called, results of `refresh`, SSO sessions without application sessions), runtime-generated audit tokens |
 | `auditing/` | @Audited basics, generated types, test config | `reference.md` — full type hierarchy, versioning, runtime plumbing, GenAudit, Web UI |
