@@ -193,6 +193,7 @@ public class Wagon extends AbstractEntity<String> {
   From this perspective post-conditions can be thought of as definers that define or change the runtime meta-data of an entity instance.
   
   Listing~\ref{lst:PreConditionWagonWagonClassProperty} illustrates the use of two special pre-conditions -- \emph{EntityExists}, which ensures that only persisted instances of \emph{WagonClass} can be assigned to \emph{Wagon}'s property \emph{wagonClass}, and \emph{Required}, which indicates that property \emph{wagonClass} must have a value.
+  Unlike \emph{Required}, pre-condition \emph{EntityExists} does not appear in the declaration -- the platform applies it automatically to properties whose type is a persistent entity, and annotation \emph{SkipEntityExistsValidation} relaxes or disables it for a property.
   Predefined condition handlers have their order of execution, where \emph{Required} has an execution precedence above \emph{EntityExists}, and thus \emph{EntityExists} handler does not need to deal with \texttt{null} property values.
 
   \begin{code}{Pre-condition for property \emph{wagonClass} in Wagon.}{\label{lst:PreConditionWagonWagonClassProperty}}{codebgcolor}
@@ -206,7 +207,6 @@ public class Wagon extends AbstractEntity<String> {
    private WagonClass wagonClass;
 
    @Observable
-   @EntityExists(WagonClass.class)
    public Wagon setWagonClass(final WagonClass wagonClass) {
       this.wagonClass = wagonClass;
       return this;
