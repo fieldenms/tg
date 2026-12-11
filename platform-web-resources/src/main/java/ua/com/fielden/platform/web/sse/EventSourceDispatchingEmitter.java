@@ -73,7 +73,8 @@ public class EventSourceDispatchingEmitter implements IEventSourceEmitter, IEven
     ///
     private volatile String appVersion;
 
-    /// Ensures that resolution of the application version is started only once.
+    /// Ensures that a single round of attempts to resolve the application version runs at a time.
+    /// It is cleared once a round fails all of its attempts, so that the next new emitter starts another round.
     ///
     private final AtomicBoolean isAppVersionResolutionStarted = new AtomicBoolean(false);
 
@@ -166,6 +167,7 @@ public class EventSourceDispatchingEmitter implements IEventSourceEmitter, IEven
     ///
     /// Resolution runs off the request thread, so that a throwing [#appVersionSupplier] cannot affect SSE.
     /// Retries are scheduled, for otherwise the remaining attempts would never happen while all clients stay connected.
+    /// Once all attempts have failed, the next new emitter starts another round, so that a failure outlasting a round is still recovered from.
     /// The guard is as wide as [Throwable], because a misconfigured deployment fails with an [Error], not an exception.
     ///
     private void resolveAppVersion(final int attemptsLeft) {
@@ -180,6 +182,8 @@ public class EventSourceDispatchingEmitter implements IEventSourceEmitter, IEven
             LOGGER.warn(() -> "Could not resolve the application version. Attempts left: [%s].".formatted(attemptsLeft - 1), ex);
             if (attemptsLeft > 1) {
                 runAsync(() -> resolveAppVersion(attemptsLeft - 1), delayedExecutor(appVersionRetryDelayMillis(), MILLISECONDS));
+            } else {
+                isAppVersionResolutionStarted.set(false);
             }
         }
     }

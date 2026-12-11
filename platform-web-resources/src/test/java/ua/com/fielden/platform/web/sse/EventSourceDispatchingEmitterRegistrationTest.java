@@ -5,12 +5,14 @@ import ua.com.fielden.platform.security.user.User;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static java.lang.System.currentTimeMillis;
 import static java.util.Collections.synchronizedList;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -166,6 +168,58 @@ public class EventSourceDispatchingEmitterRegistrationTest {
         assertSame("The emitter should be in the register.", emitter, dispatcher.getEmitter(USER, UID));
         settle();
         assertTrue("Nothing should be announced.", emitter.announcements.isEmpty());
+    }
+
+    @Test
+    public void next_new_emitter_after_all_attempts_failed_starts_another_round_that_announces_to_all_registered_emitters() {
+        final var resolutions = new AtomicInteger();
+        final var dispatcher = dispatcherWith(() -> {
+            if (resolutions.incrementAndGet() <= 5) {
+                throw new IllegalStateException(ERR_NO_VERSION_YET);
+            }
+            return RECOVERED_VERSION;
+        });
+        final var first = new RecordingEmitter();
+        register(dispatcher, UID, first);
+        awaitUntil("all five attempts are made", () -> resolutions.get() == 5);
+        // Lets the round end, which happens just after its last attempt has failed.
+        settle();
+        assertTrue("Nothing should be announced while resolution fails.", first.announcements.isEmpty());
+
+        final var second = new RecordingEmitter();
+        register(dispatcher, ANOTHER_UID, second);
+
+        assertAnnounced(first, RECOVERED_VERSION);
+        assertAnnounced(second, RECOVERED_VERSION);
+        assertEquals("The new round should have resolved the version at its first attempt.", 6, resolutions.get());
+    }
+
+    @Test
+    public void new_emitter_registered_while_a_round_is_in_progress_does_not_start_another_round() {
+        final var resolutions = new AtomicInteger();
+        final var release = new CountDownLatch(1);
+        final var dispatcher = dispatcherWith(() -> {
+            // The second attempt is held, so that the round is in progress when another emitter gets registered.
+            if (resolutions.incrementAndGet() == 2) {
+                try {
+                    release.await(AWAIT_TIMEOUT_MILLIS, MILLISECONDS);
+                } catch (final InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            throw new IllegalStateException(ERR_NO_VERSION_YET);
+        });
+        register(dispatcher, UID, new RecordingEmitter());
+        awaitUntil("the second attempt is in progress", () -> resolutions.get() == 2);
+
+        register(dispatcher, ANOTHER_UID, new RecordingEmitter());
+        settle();
+        assertEquals("No attempt should be made beside the one in progress.", 2, resolutions.get());
+
+        release.countDown();
+        awaitUntil("the round makes all five attempts", () -> resolutions.get() == 5);
+        settle();
+        assertEquals("There should be no attempt beyond the fifth.", 5, resolutions.get());
     }
 
     @Test

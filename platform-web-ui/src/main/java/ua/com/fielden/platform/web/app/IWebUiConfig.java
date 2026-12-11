@@ -242,7 +242,10 @@ public interface IWebUiConfig extends IMenuRetriever {
 
     /// Returns the application version identifier, used to detect that a newer application version has been deployed.
     /// The client compares the version it was loaded with against the current server version, announced upon SSE (re)connection.
-    /// Then client prompts the user to reload when versions differ.
+    /// Then the client prompts the user to reload when versions differ.
+    ///
+    /// The version identifies the deployed application, and so stays the same for the lifetime of the server process.
+    /// It is read when a client loads its configuration and when a client establishes an SSE connection.
     ///
     default String appVersion() {
         // By default this is the application `title()`, which by convention encodes the application version.
