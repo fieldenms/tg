@@ -19,11 +19,12 @@ import static ua.com.fielden.platform.utils.ArrayUtils.getLast;
 @Singleton
 public final class DynamicPropertyAccess {
 
-    public static final String ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]";
-    public static final String ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]";
-    public static final String ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]";
-    public static final String ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]";
-    public static final String ERR_WRITER_ENTITY_TYPE = "A property writer for entity [%s] cannot write to an entity of type [%s]";
+    public static final String
+        ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]",
+        ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]",
+        ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]",
+        ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]",
+        ERR_WRITER_ENTITY_TYPE = "A property writer for entity [%s] cannot write to an entity of type [%s]";
 
     /// Accesses the specified property.
     /// Fails if the property cannot be located.
