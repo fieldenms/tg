@@ -9,10 +9,11 @@ import { html } from '../@polymer/polymer/lib/utils/html-tag.js';
 // That copy is superseded by `prosemirrorViewStyleStrings` anyway, so dropping it changes nothing.
 createStyleModule('toastui-editor-ui-styles', toastuiEditorUiStyleStrings, prosemirrorViewStyleStrings);
 
-/// Styles for the editor UI, that is the toolbar, the popups and the editable surface.
-/// These complement `toastuiEditorContentsStyles`, which styles the rich text itself.
-/// The module id is inlined into the template, because the html tag function security forbids interpolating it.
-///
+/**
+ * Styles for the editor UI, that is the toolbar, the popups and the editable surface.
+ * These complement `toastuiEditorContentsStyles`, which styles the rich text itself.
+ * The module id is inlined into the template, because the html tag function security forbids interpolating it.
+ */
 const toastuiEditorUiStyles = html`<style include='toastui-editor-ui-styles'></style>`;
 
 export { toastuiEditorUiStyles };

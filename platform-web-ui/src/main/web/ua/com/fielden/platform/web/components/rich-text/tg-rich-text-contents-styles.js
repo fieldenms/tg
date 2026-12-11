@@ -58,10 +58,11 @@ createStyleModule('tg-rich-text-contents-styles', `
     }
 `);
 
-/// Rendered rich text markup styles, that is the toast-ui contents styles plus the TG overrides for them.
-/// Include these when rich text is displayed read-only, as `tg-tooltip` does.
-/// Use `tgRichTextStyles` instead when the editor UI is displayed as well.
-///
+/**
+ * Rendered rich text markup styles, that is the toast-ui contents styles plus the TG overrides for them.
+ * Include these when rich text is displayed read-only, as `tg-tooltip` does.
+ * Use `tgRichTextStyles` instead when the editor UI is displayed as well.
+ */
 export const tgRichTextContentsStyles = html`
     ${toastuiEditorContentsStyles}
     <style include='tg-rich-text-contents-styles'></style>

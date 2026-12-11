@@ -715,10 +715,10 @@ Polymer({
         this.selectAfterRender = selected;
     },
     
-    /// Asks a user to confirm leaving the application.
-    /// The wording once supplied was `Do you really want to close the application?`.
-    /// It is recorded here only, because browsers ignore any message a handler supplies and show their own.
-    ///
+    /**
+     * Asks a user to confirm leaving the application.
+     * Browsers display their own wording in this dialog, so none is supplied.
+     */
     _checkWhetherCanLeave: function (e) {
         // Cancelling the event is how the standard asks for the dialog, and `returnValue` is what older browsers require.
         e.preventDefault();
@@ -906,11 +906,12 @@ Polymer({
         });
     },
 
-    /// Prompts the user to reload when the server reports a deployment different from the one this client was loaded with.
-    /// Deployments are compared rather than versions, because a version can stay unchanged across a release.
-    /// The version is merely what a user is shown.
-    /// Guarded so that both deployments must be known and must differ, and the user is prompted once per deployment.
-    ///
+    /**
+     * Prompts the user to reload when the server reports a deployment different from the one this client was loaded with.
+     * Deployments are compared rather than versions, because a version can stay unchanged across a release.
+     * The version is merely what a user is shown.
+     * Guarded so that both deployments must be known and must differ, and the user is prompted once per deployment.
+     */
     _handleAppVersionAnnouncement: function (announcement) {
         const { version, deploymentId } = announcement || {};
         const bootDeploymentId = window.TG_APP?.deploymentId;

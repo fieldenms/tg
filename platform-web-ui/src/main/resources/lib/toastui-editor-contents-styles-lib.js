@@ -8,8 +8,9 @@ createStyleModule('toastui-editor-contents-styles', toastuiEditorContentsStyleSt
 
 import { html } from '@polymer/polymer/lib/utils/html-tag.js';
 
-/// Styles for rendered rich text markup, without any editor UI.
-/// Include these when rich text is displayed read-only, as `tg-tooltip` does.
-/// The module id is inlined into the template, because the html tag function security forbids interpolating it.
-///
+/**
+ * Styles for rendered rich text markup, without any editor UI.
+ * Include these when rich text is displayed read-only, as `tg-tooltip` does.
+ * The module id is inlined into the template, because the html tag function security forbids interpolating it.
+ */
 export const toastuiEditorContentsStyles = html`<style include='toastui-editor-contents-styles'></style>`;

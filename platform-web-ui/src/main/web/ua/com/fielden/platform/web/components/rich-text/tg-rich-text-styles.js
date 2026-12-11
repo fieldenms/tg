@@ -24,10 +24,11 @@ createStyleModule('tg-rich-text-ui-styles', `
     }
 `);
 
-/// Full rich text styles, that is the rendered markup styles followed by the editor UI ones.
-/// Include these in an editor, and `tgRichTextContentsStyles` where rich text is displayed read-only.
-/// The module id is inlined into the template, because the html tag function security forbids interpolating it.
-///
+/**
+ * Full rich text styles, that is the rendered markup styles followed by the editor UI ones.
+ * Include these in an editor, and `tgRichTextContentsStyles` where rich text is displayed read-only.
+ * The module id is inlined into the template, because the html tag function security forbids interpolating it.
+ */
 export const tgRichTextStyles = html`
     ${tgRichTextContentsStyles}
     ${toastuiEditorUiStyles}

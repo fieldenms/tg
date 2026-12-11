@@ -13,8 +13,9 @@ createStyleModule('toastui-editor-ui-styles', toastuiEditorUiStyleStrings, prose
 
 import { html } from '@polymer/polymer/lib/utils/html-tag.js';
 
-/// Styles for the editor UI, that is the toolbar, the popups and the editable surface.
-/// These complement `toastuiEditorContentsStyles`, which styles the rich text itself.
-/// The module id is inlined into the template, because the html tag function security forbids interpolating it.
-///
+/**
+ * Styles for the editor UI, that is the toolbar, the popups and the editable surface.
+ * These complement `toastuiEditorContentsStyles`, which styles the rich text itself.
+ * The module id is inlined into the template, because the html tag function security forbids interpolating it.
+ */
 export const toastuiEditorUiStyles = html`<style include='toastui-editor-ui-styles'></style>`;

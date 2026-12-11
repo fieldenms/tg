@@ -126,9 +126,10 @@ Polymer({
 
     observers: ["_shoudDisplayMsg(isRecomendedClient, closed)"],
 
-    /// Makes tooltips work for this panel in its own right, including on pages such as `login.html`.
-    /// Such pages may have no enclosing component to provide tooltip support.
-    ///
+    /**
+     * Makes tooltips work for this panel in its own right, including on pages such as `login.html`.
+     * Such pages may have no enclosing component to provide tooltip support.
+     */
     behaviors: [ TgTooltipBehavior ],
 
     ready: function () {
