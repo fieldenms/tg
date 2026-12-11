@@ -603,5 +603,5 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 - `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]`), `handlers`, and `id` (defaults to `text`).
 - Markup is assigned with `setHtmlOrText`, so a value with restricted tags is displayed as plain text.
 - Messages stack: the most recent is displayed, and `dismissStickyMessage()` (invoked from a `Close` or `Later` handler) reveals the one beneath.
-  A message whose `id` is already displayed or waiting is ignored.
+  A message whose `id` is already displayed or waiting replaces that one in its place, e.g. the update prompt (`id` `application-update`) upon a yet newer deployment.
 - Actions carry class `action` plus `primary` (with `raised` on a `paper-button`) or `secondary`; the calling module imports `paper-button.js` itself.

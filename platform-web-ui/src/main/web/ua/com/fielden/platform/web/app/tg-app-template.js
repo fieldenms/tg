@@ -918,6 +918,8 @@ Polymer({
         if (deploymentId && bootDeploymentId && deploymentId !== bootDeploymentId && deploymentId !== this._notifiedDeploymentId) {
             this._notifiedDeploymentId = deploymentId;
             showStickyMessage({
+                // A fixed identity, so that a prompt upon a yet newer deployment replaces the one still displayed.
+                id: 'application-update',
                 text: 'A new application version is available.',
                 detail: `${version} — reload to update.`,
                 actions: '<paper-button class="action secondary" data-tap="later">Later</paper-button>'

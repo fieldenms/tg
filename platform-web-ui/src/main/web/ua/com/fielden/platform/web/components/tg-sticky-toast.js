@@ -171,15 +171,21 @@ class TgStickyToast extends mixinBehaviors([TgToastBehavior], PolymerElement) {
      * A `primary` paper-button should also carry `raised`, which paper-button implements rather than styling.
      *
      * `message.id` identifies the message, defaulting to its text.
-     * A message that is already displayed, or that is still waiting beneath, gets ignored.
+     * A message with the `id` of one that is already displayed, or that is still waiting beneath, replaces that one in its place.
+     * This keeps a message that gets reported again up to date, such as an update prompt upon a yet newer deployment.
      */
     showMessage (message) {
         const msg = normaliseMessage(message);
-        if (this._stack.some(pending => pending.id === msg.id)) {
-            return;
+        const idx = this._stack.findIndex(pending => pending.id === msg.id);
+        if (idx < 0) {
+            this._stack.unshift(msg);
+            this._display(msg);
+        } else {
+            this._stack[idx] = msg;
+            if (idx === 0) {
+                this._display(msg);
+            }
         }
-        this._stack.unshift(msg);
-        this._display(msg);
     }
 
     /**
