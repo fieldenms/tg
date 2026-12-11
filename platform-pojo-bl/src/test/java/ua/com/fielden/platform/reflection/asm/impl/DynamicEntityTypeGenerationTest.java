@@ -255,6 +255,29 @@ public class DynamicEntityTypeGenerationTest {
     }
 
     @Test
+    public void original_type_of_a_proxy_of_a_canonical_type_is_that_canonical_type() {
+        final var proxyType = EntityProxyContainer.proxy(DEFAULT_ORIG_TYPE, "firstProperty");
+
+        assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(proxyType));
+    }
+
+    @Test
+    public void original_type_of_a_proxy_of_a_generated_type_is_the_original_type_of_that_generated_type() {
+        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE).endModification();
+        final var proxyType = EntityProxyContainer.proxy(newType, "firstProperty");
+
+        assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(proxyType));
+    }
+
+    @Test
+    public void original_type_of_an_instrumented_canonical_type_is_that_canonical_type() {
+        final Class<?> instrumentedType = factory.newEntity(DEFAULT_ORIG_TYPE).getClass();
+        assertNotSame("The entity should have been instrumented.", DEFAULT_ORIG_TYPE, instrumentedType);
+
+        assertEquals(DEFAULT_ORIG_TYPE, DynamicEntityClassLoader.getOriginalType(instrumentedType));
+    }
+
+    @Test
     public void the_class_loader_of_generated_types_loads_classes_without_locking_itself() throws Exception {
         final ClassLoader loader = startModification(DEFAULT_ORIG_TYPE).endModification().getClassLoader();
         final var loading = new FutureTask<>(() -> loader.loadClass(DEFAULT_ORIG_TYPE.getName()));
