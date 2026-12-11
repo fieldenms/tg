@@ -3,7 +3,6 @@ package ua.com.fielden.platform.entity.query;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.DynamicPropertyAccess;
-import ua.com.fielden.platform.entity.DynamicPropertyAccess.PropertyWriter;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.exceptions.EntityContainerInstantiationException;
 
@@ -15,19 +14,9 @@ import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.determ
 
 public class EntityFromContainerInstantiator {
 
-    /// [EntityAggregates] keeps its values in a map, so they are assigned with [EntityAggregates#set(String, Object)].
-    private static final PropertyWriter AGGREGATES_WRITER = (entity, prop, value) -> entity.set(prop.toString(), value);
-
     private final EntityFactory entFactory;
     private final EntityFromContainerInstantiatorCache containerInstantiatorCache;
     private final DynamicPropertyAccess dynamicPropertyAccess;
-
-    /// Property writers by the runtime type of the entities they write to.
-    /// Each writer resolves the property index of its type once, for all entities of that type instantiated by this instantiator.
-    ///
-    /// The writers are held for as long as this instantiator, which [EntityFetcher] creates for each query result, or for each batch of a streamed result.
-    ///
-    private final Map<Class<?>, PropertyWriter> writers = new HashMap<>();
 
     public EntityFromContainerInstantiator(final EntityFactory entFactory, final DynamicPropertyAccess dynamicPropertyAccess) {
         this.entFactory = entFactory;
@@ -58,17 +47,16 @@ public class EntityFromContainerInstantiator {
         }
         else {
             justAddedEntity.beginInitialising();
-            final var writer = propertyWriter(justAddedEntity, entityContainer.getResultType());
 
             for (final Map.Entry<String, Object> primPropEntry : entityContainer.getPrimitives().entrySet()) {
                 if (!justAddedEntity.proxiedPropertyNames().contains(primPropEntry.getKey()) && !ID.equals(primPropEntry.getKey())) {
-                    setPropertyValue(writer, justAddedEntity, primPropEntry.getKey(), primPropEntry.getValue(), entityContainer.getResultType());
+                    setPropertyValue(justAddedEntity, primPropEntry.getKey(), primPropEntry.getValue(), entityContainer.getResultType());
                 }
             }
 
             for (final Map.Entry<String, ValueContainer> compositePropEntry : entityContainer.getComposites().entrySet()) {
                 if (!justAddedEntity.proxiedPropertyNames().contains(compositePropEntry.getKey())) {
-                    setPropertyValue(writer, justAddedEntity, compositePropEntry.getKey(), instantiate(compositePropEntry.getValue()), entityContainer.getResultType());
+                    setPropertyValue(justAddedEntity, compositePropEntry.getKey(), instantiate(compositePropEntry.getValue()), entityContainer.getResultType());
                 }
             }
 
@@ -76,13 +64,13 @@ public class EntityFromContainerInstantiator {
                 final String key = entityEntry.getKey();
                 if (!justAddedEntity.proxiedPropertyNames().contains(key)) {
                     final Object propValue = determinePropValue(justAddedEntity, key, entityEntry.getValue());
-                    setPropertyValue(writer, justAddedEntity, key, propValue, entityContainer.getResultType());
+                    setPropertyValue(justAddedEntity, key, propValue, entityContainer.getResultType());
                 }
             }
 
             for (final Map.Entry<String, CollectionContainer<? extends AbstractEntity<?>>> entityEntry : entityContainer.getCollections().entrySet()) {
                 if (!justAddedEntity.proxiedPropertyNames().contains(entityEntry.getKey())) {
-                    setPropertyValue(writer, justAddedEntity, entityEntry.getKey(), instantiate(entityEntry.getValue().getContainers()), entityContainer.getResultType());
+                    setPropertyValue(justAddedEntity, entityEntry.getKey(), instantiate(entityEntry.getValue().getContainers()), entityContainer.getResultType());
                 }
             }
 
@@ -92,12 +80,11 @@ public class EntityFromContainerInstantiator {
 
     private <R extends AbstractUnionEntity> R instantiateUnion(final EntityContainer<R> entityContainer, final R union) {
         union.beginInitialising();
-        final var writer = propertyWriter(union, entityContainer.getResultType());
         // Only union members need be assigned, as other properties are derived from them.
         entityContainer.getEntities().forEach((prop, ec) -> {
             if (!union.proxiedPropertyNames().contains(prop)) {
                 final var propValue = determinePropValue(union, prop, ec);
-                setPropertyValue(writer, union, prop, propValue, entityContainer.getResultType());
+                setPropertyValue(union, prop, propValue, entityContainer.getResultType());
                 if (propValue != null) {
                     union.ensureUnion(prop);
                 }
@@ -129,23 +116,13 @@ public class EntityFromContainerInstantiator {
         }
     }
 
-    /// Returns a writer that assigns retrieved values to properties of `entity`.
-    /// Values of entities other than [EntityAggregates] are written to their fields directly.
-    ///
-    @SuppressWarnings("unchecked")
-    private PropertyWriter propertyWriter(final AbstractEntity<?> entity, final Class<?> resultType) {
-        return EntityAggregates.class.equals(resultType)
-               ? AGGREGATES_WRITER
-               : writers.computeIfAbsent(entity.getClass(), type -> dynamicPropertyAccess.propertyWriter((Class<? extends AbstractEntity<?>>) type));
-    }
-
-    private <R extends AbstractEntity<?>> void setPropertyValue(final PropertyWriter writer, final R entity, final String propName, final Object propValue, final Class<R> resultType) {
+    private <R extends AbstractEntity<?>> void setPropertyValue(final R entity, final String propName, final Object propValue, final Class<R> resultType) {
         try {
-            if (propValue instanceof Set) {
+            if (EntityAggregates.class.equals(resultType) || propValue instanceof Set) {
                 entity.set(propName, propValue);
             }
             else {
-                writer.write(entity, propName, propValue);
+                dynamicPropertyAccess.writeProperty(entity, propName, propValue);
             }
         } catch (final Exception ex) {
             throw new EntityContainerInstantiationException(

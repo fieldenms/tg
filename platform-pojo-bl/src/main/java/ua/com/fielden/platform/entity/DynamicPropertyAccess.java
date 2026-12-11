@@ -23,8 +23,7 @@ public final class DynamicPropertyAccess {
         ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]",
         ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]",
         ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]",
-        ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]",
-        ERR_WRITER_ENTITY_TYPE = "A property writer for entity [%s] cannot write to an entity of type [%s]";
+        ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]";
 
     /// Accesses the specified property.
     /// Fails if the property cannot be located.
@@ -103,40 +102,6 @@ public final class DynamicPropertyAccess {
     public void writeProperty(final AbstractEntity<?> entity, final CharSequence prop, final Object value) {
         final var entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
         varHandle(indexFor(entityType), entityType, prop).set(entity, value);
-    }
-
-    /// Returns a writer that assigns values to properties of entities whose runtime type is `entityType`, by writing to their fields directly, as [#writeProperty(AbstractEntity, CharSequence, Object)] does.
-    /// The writer fails for an entity of any other runtime type, including a subtype of `entityType`, as a subtype may redeclare the fields of properties.
-    ///
-    /// The property index of `entityType` is resolved once, when the writer is created, and serves all its writes.
-    /// This suits writing many properties of many entities of the same type, e.g., when entities are instantiated from retrieved data.
-    ///
-    /// The writer holds the property index of `entityType`, and with it `entityType` itself, regardless of whether the index remains cached.
-    /// Therefore, it should be held only for a bounded scope, such as the instantiation of one batch of retrieved entities, and never in a long-lived structure (a static or singleton field, a `ThreadLocal`).
-    ///
-    public PropertyWriter propertyWriter(final Class<? extends AbstractEntity<?>> entityType) {
-        final var index = indexFor(entityType);
-        return (entity, prop, value) -> {
-            if (entity.getClass() != entityType) {
-                throw new EntityException(ERR_WRITER_ENTITY_TYPE.formatted(entityType.getTypeName(), entity.getClass().getTypeName()));
-            }
-            varHandle(index, entityType, prop).set(entity, value);
-        };
-    }
-
-    /// Assigns values to properties of entities.
-    /// Writers returned by [#propertyWriter(Class)] write to the property fields directly.
-    ///
-    @FunctionalInterface
-    public interface PropertyWriter {
-
-        /// Assigns the value to the named property of `entity`.
-        /// Fails if the named property cannot be located or cannot be assigned.
-        ///
-        /// @param prop  simple property name
-        ///
-        void write(AbstractEntity<?> entity, CharSequence prop, @Nullable Object value);
-
     }
 
     private IPropertyIndexer.PropertyIndex indexFor(final Class<? extends AbstractEntity<?>> entityType) {
