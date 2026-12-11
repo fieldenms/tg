@@ -78,11 +78,7 @@ public class DynamicTypeUtils {
     ///
     @SuppressWarnings("unchecked")
     public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
-        try {
-            return (Class<T>) ORIGINAL_TYPE.get(type);
-        } catch (final NotGeneratedTypeException _) {
-            return (Class<T>) type;
-        }
+        return (Class<T>) ORIGINAL_TYPE.get(type);
     }
 
     /// Creates a new class loader with an optional parent loader.
@@ -96,7 +92,7 @@ public class DynamicTypeUtils {
 
     /// The original types of generated types.
     ///
-    /// If a given type is not generated, the computation throws the marker exception [NotGeneratedTypeException].
+    /// If a given type is not generated, the computation returns the type itself.
     ///
     private static final ClassValue<Class<?>> ORIGINAL_TYPE = new ClassValue<>() {
         @Override
@@ -109,7 +105,7 @@ public class DynamicTypeUtils {
                     throw new DynamicEntityClassLoaderException("Generated type [%s] does not have required method [%s].".formatted(type.getName(), GET_ORIG_TYPE_METHOD_NAME));
                 }
                 else {
-                    throw NotGeneratedTypeException.INSTANCE;
+                    return type;
                 }
             }
             try {
@@ -119,9 +115,5 @@ public class DynamicTypeUtils {
             }
         }
     };
-
-    private static final class NotGeneratedTypeException extends RuntimeException {
-        static final NotGeneratedTypeException INSTANCE = new NotGeneratedTypeException();
-    }
 
 }
