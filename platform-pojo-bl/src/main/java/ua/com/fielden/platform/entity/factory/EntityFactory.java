@@ -6,7 +6,6 @@ import com.google.inject.Singleton;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.DynamicEntityKey;
-import ua.com.fielden.platform.entity.DynamicPropertyAccess;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.reflection.exceptions.ReflectionException;
@@ -159,11 +158,6 @@ public class EntityFactory {
     /// [VarHandle] for field `id` of each entity type, looked up from the type itself, as some entity types (e.g., synthetic ones) redeclare `id`.
     /// A [VarHandle] is cached rather than a [Field], as a [Field] retains its annotations, and thus consumes more memory.
     ///
-    /// Field `id` is written with these handles rather than with [DynamicPropertyAccess#writeProperty(AbstractEntity, CharSequence, Object)],
-    /// as `id` is assigned to every created entity, including every retrieved one.
-    /// `writeProperty` reads the cache of property indexes, which records every read, so concurrent reads for the same entity type contend.
-    /// Reading a [ClassValue] records nothing.
-    ///
     private static final ClassValue<VarHandle> ID_HANDLES = new ClassValue<>() {
         @Override
         protected VarHandle computeValue(final Class<?> type) {
@@ -183,6 +177,8 @@ public class EntityFactory {
         if (entity instanceof AbstractUnionEntity) {
             return;
         }
+        // TODO Use DynamicPropertyAccess.writeProperty once this method becomes an instance method.
+        // It must remain static while method `newPlainEntity` exists.
         ID_HANDLES.get(entityClass).set(entity, id);
     }
 
