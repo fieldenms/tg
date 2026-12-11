@@ -64,6 +64,7 @@ import static java.util.Optional.of;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toSet;
+import static org.apache.commons.lang3.StringUtils.containsAny;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.validator.routines.UrlValidator.ALLOW_LOCAL_URLS;
 import static ua.com.fielden.platform.cypher.Checksum.sha256;
@@ -96,6 +97,7 @@ import static ua.com.fielden.platform.web.view.master.api.actions.impl.MasterAct
 public abstract class AbstractWebUiConfig implements IWebUiConfig {
     private final Logger logger = LogManager.getLogger(getClass());
     private static final String ERR_IN_COMPOUND_EMITTER = "Event source compound emitter should have cought this error. Something went wrong in WebUiConfig.";
+    public static final String ERR_APP_VERSION_LINE_BREAK = "Neither the application version [%s] nor the deployment id [%s] may contain a line break, as they are announced to clients on separate lines.";
     private static final String CREATE_DEFAULT_CONFIG_INFO = "Creating default configurations for [%s]-typed centres (caching)...";
     private static final int DEFAULT_EXTERNAL_SITE_EXPIRY_DAYS = 183;
 
@@ -667,6 +669,9 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     /// Overridden to combine [#appVersion()] with [#buildId].
     /// A release that rebuilds resources without changing the version is then still announced to clients.
     ///
+    /// An application that overrides this should add to `super.deploymentId()`, e.g. a build number, rather than replace it.
+    /// Otherwise a release that rebuilds resources without changing the version would no longer be announced.
+    ///
     @Override
     public String deploymentId() {
         return "%s|%s".formatted(appVersion(), buildId);
@@ -676,7 +681,19 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     /// Its first line is displayed to a user, and its second identifies the deployment for comparison.
     ///
     private String appVersionAnnouncement() {
-        return "%s\n%s".formatted(appVersion(), deploymentId());
+        return appVersionAnnouncement(appVersion(), deploymentId());
+    }
+
+    /// Composes the announcement from `appVersion` and `deploymentId`, one per line.
+    ///
+    /// A line break in either would shift the lines that a client reads, so that it would compare and display the wrong text.
+    /// Such values are therefore rejected, and the failure gets logged by `EventSourceDispatchingEmitter`, which then makes no announcement.
+    ///
+    static String appVersionAnnouncement(final String appVersion, final String deploymentId) {
+        if (containsAny(appVersion, '\r', '\n') || containsAny(deploymentId, '\r', '\n')) {
+            throw new InvalidUiConfigException(ERR_APP_VERSION_LINE_BREAK.formatted(appVersion, deploymentId));
+        }
+        return "%s\n%s".formatted(appVersion, deploymentId);
     }
 
     @Override

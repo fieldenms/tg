@@ -587,7 +587,13 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 - Application update notification: upon each (re)connection the server sends an `application-version` event (`EventSourceDispatchingEmitter.APP_VERSION_EVENT_NAME`), whose data has two lines — the version to display and the deployment id to compare.
   The client compares the deployment id with `deploymentId` from `/app/configuration`, and prompts to reload in the sticky toast (see below) when they differ.
   `IWebUiConfig.appVersion()` defaults to `title()`; `AbstractWebUiConfig.deploymentId()` combines it with a hash of `checksums.json`, so a release that rebuilds client resources is announced even if the title stays unchanged.
-  An override of `appVersion()` must yield the same value for the lifetime of the server process.
+  An override of `appVersion()` must yield the same value for the lifetime of the server process; override it when the title does not carry the version, as the prompt names `appVersion()` as the new version.
+  An override of `deploymentId()` should add to `super.deploymentId()` (e.g. a build number), as replacing it loses the detection of rebuilt client resources.
+  Neither may contain a line break: `AbstractWebUiConfig` rejects such values, and the version is then not announced.
+  - The announcement needs a working SSE connection, which every client opens, whether or not any centre uses event sources; a reverse proxy must pass `/sse/` requests through.
+    To verify, look for an `application-version` event on the `sse/…` request in the browser developer tools.
+  - Clients loaded from a build that predates this feature have no listener for it, so prompts start with the release that follows the platform upgrade.
+  - All servers of one deployment must run the same build; otherwise `/app/configuration` and SSE report different deployment ids, and a client is prompted upon every reconnect.
 
 ## Sticky Toast
 

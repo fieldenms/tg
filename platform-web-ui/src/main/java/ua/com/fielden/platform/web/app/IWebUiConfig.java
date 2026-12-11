@@ -240,12 +240,13 @@ public interface IWebUiConfig extends IMenuRetriever {
     ///
     String title();
 
-    /// Returns the application version identifier, used to detect that a newer application version has been deployed.
-    /// The client compares the version it was loaded with against the current server version, announced upon SSE (re)connection.
-    /// Then the client prompts the user to reload when versions differ.
+    /// Returns the application version, which a user is shown when a newer deployment is announced.
+    /// The client compares the deployment it was loaded with against the one announced upon SSE (re)connection (see [#deploymentId()]).
+    /// Then the client prompts the user to reload, naming this version, when they differ.
     ///
     /// The version identifies the deployed application, and so stays the same for the lifetime of the server process.
     /// It is read when a client loads its configuration and when a client establishes an SSE connection.
+    /// It must not contain a line break, as it is announced on a line of its own.
     ///
     default String appVersion() {
         // By default this is the application `title()`, which by convention encodes the application version.
@@ -254,6 +255,7 @@ public interface IWebUiConfig extends IMenuRetriever {
 
     /// Returns the identity of this deployment, which a client compares to detect that a new version was deployed.
     /// Unlike [#appVersion()], this is never displayed, and so may carry information that is not user-facing.
+    /// It must not contain a line break, as it is announced on a line of its own.
     ///
     default String deploymentId() {
         return appVersion();
