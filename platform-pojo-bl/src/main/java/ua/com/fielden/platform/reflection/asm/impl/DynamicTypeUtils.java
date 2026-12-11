@@ -74,7 +74,7 @@ public class DynamicTypeUtils {
     }
 
     /// Returns the original type for the specified type (the type from which it was generated).
-    /// If the specified type is not a generated type loaded by this class loader, returns the type itself.
+    /// If the specified type is not a generated type, returns the type itself.
     ///
     @SuppressWarnings("unchecked")
     public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {

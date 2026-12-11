@@ -40,7 +40,7 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     private static final DynamicEntityClassLoader instance = new DynamicEntityClassLoader(ClassLoader.getSystemClassLoader());
 
     /// Returns the original type for the specified type (the type from which it was generated).
-    /// If the specified type is not a generated type loaded by this class loader, returns the type itself.
+    /// If the specified type is not a generated type, returns the type itself.
     ///
     public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
         return DynamicTypeUtils.getOriginalType(type);
