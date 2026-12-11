@@ -1,0 +1,165 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-sticky-toast test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <script type="module">
+
+        import { showStickyMessage, dismissStickyMessage } from '/resources/components/tg-sticky-toast.js';
+
+        /**
+         * The contract of the application sticky toast, as used through `showStickyMessage` and `dismissStickyMessage`.
+         * There is a single sticky toast per application, so every test starts by dismissing whatever the previous one left.
+         */
+        suite('sticky toast', function () {
+
+            const UPDATE_TEXT = 'A new application version is available.';
+            const RESET_TEXT = 'Custom layout was reset.';
+
+            /**
+             * The toast element, once it has been relocated into the shared toast container upon first display.
+             */
+            const toast = () => document.querySelector('#toastContainer > #stickyToast');
+
+            const isOpen = () => !!toast() && toast().opened;
+
+            const part = id => toast().querySelector(`#${id}`);
+
+            const displayedText = () => part('messageText').textContent;
+
+            const displayedDetail = () => part('messageDetail').textContent;
+
+            /**
+             * A message with a `Close` action that dismisses it, and records the tap in `taps` under `name`.
+             */
+            const closable = (message, taps = [], name = 'close') => Object.assign({
+                actions: '<span class="action secondary" data-tap="close"><b>Close</b></span>',
+                handlers: {
+                    close: () => {
+                        taps.push(name);
+                        dismissStickyMessage();
+                    }
+                }
+            }, message);
+
+            const tapClose = () => part('messageActions').querySelector('[data-tap="close"] b').click();
+
+            setup(function () {
+                for (let i = 0; i < 20 && isOpen(); i++) {
+                    dismissStickyMessage();
+                }
+                assert.isFalse(isOpen(), 'No message should remain from a previous test.');
+            });
+
+            test('displays the text and the detail, and hides the rows that a message does not have', function () {
+                showStickyMessage({ text: UPDATE_TEXT, detail: 'Application (2026-12-11) — reload to update.' });
+
+                assert.isTrue(isOpen(), 'The toast should be open.');
+                assert.equal(displayedText(), UPDATE_TEXT);
+                assert.equal(displayedDetail(), 'Application (2026-12-11) — reload to update.');
+                assert.isFalse(part('messageDetail').hidden, 'The detail row should be visible.');
+                assert.isTrue(part('messageActions').hidden, 'The actions row should be hidden for a message without actions.');
+
+                showStickyMessage({ text: RESET_TEXT });
+
+                assert.isTrue(part('messageDetail').hidden, 'The detail row should be hidden for a message without detail.');
+            });
+
+            test('displays a newer message above an earlier one, which dismissing reveals, and closes upon dismissing the last', function () {
+                showStickyMessage({ text: UPDATE_TEXT, detail: 'update' });
+                showStickyMessage({ text: RESET_TEXT, detail: 'reset' });
+
+                assert.equal(displayedText(), RESET_TEXT, 'The newer message should be displayed.');
+
+                dismissStickyMessage();
+
+                assert.isTrue(isOpen(), 'The toast should stay open while a message remains.');
+                assert.equal(displayedText(), UPDATE_TEXT, 'Dismissing should reveal the earlier message.');
+                assert.equal(displayedDetail(), 'update');
+
+                dismissStickyMessage();
+
+                assert.isFalse(isOpen(), 'Dismissing the last message should close the toast.');
+            });
+
+            test('a message with the id of a waiting one replaces it in its place, without disturbing the displayed one', function () {
+                showStickyMessage({ id: 'application-update', text: UPDATE_TEXT, detail: 'Version B' });
+                showStickyMessage({ text: RESET_TEXT, detail: 'reset' });
+
+                showStickyMessage({ id: 'application-update', text: UPDATE_TEXT, detail: 'Version C' });
+
+                assert.equal(displayedText(), RESET_TEXT, 'The displayed message should stay displayed.');
+                assert.equal(displayedDetail(), 'reset');
+
+                dismissStickyMessage();
+
+                assert.equal(displayedText(), UPDATE_TEXT);
+                assert.equal(displayedDetail(), 'Version C', 'The revealed message should be the replacement.');
+
+                dismissStickyMessage();
+
+                assert.isFalse(isOpen(), 'The replacement should not have been stacked as another message.');
+            });
+
+            test('a message with the id of the displayed one replaces it on display, along with its handlers', function () {
+                const taps = [];
+                showStickyMessage(closable({ id: 'application-update', text: UPDATE_TEXT, detail: 'Version B' }, taps, 'B'));
+
+                showStickyMessage(closable({ id: 'application-update', text: UPDATE_TEXT, detail: 'Version C' }, taps, 'C'));
+
+                assert.equal(displayedDetail(), 'Version C', 'The displayed message should be the replacement.');
+
+                tapClose();
+
+                assert.deepEqual(taps, ['C'], 'The handler of the replacement should be invoked.');
+                assert.isFalse(isOpen(), 'The replacement should not have been stacked as another message.');
+            });
+
+            test('a message without an id is identified by its text, so that repeating it does not stack it', function () {
+                showStickyMessage({ text: RESET_TEXT, detail: 'Centre A' });
+                showStickyMessage({ text: RESET_TEXT, detail: 'Centre B' });
+
+                assert.equal(displayedDetail(), 'Centre B');
+
+                dismissStickyMessage();
+
+                assert.isFalse(isOpen(), 'A repeated message should not have been stacked.');
+            });
+
+            test('renders markup, but displays a value with restricted tags as plain text', function () {
+                const restricted = 'See <img src="missing.png"> here.';
+                showStickyMessage({ text: 'Plain <b>bold</b> text.', detail: restricted });
+
+                assert.isNotNull(part('messageText').querySelector('b'), 'Markup should be rendered.');
+                assert.equal(displayedText(), 'Plain bold text.');
+                assert.isNull(part('messageDetail').querySelector('img'), 'A restricted tag should not be rendered.');
+                assert.equal(displayedDetail(), restricted, 'A value with a restricted tag should be displayed as is.');
+            });
+
+            test('tapping inside an element with data-tap invokes its handler', function () {
+                const taps = [];
+                showStickyMessage(closable({ text: RESET_TEXT }, taps));
+
+                assert.isFalse(part('messageActions').hidden, 'The actions row should be visible.');
+
+                tapClose();
+
+                assert.deepEqual(taps, ['close'], 'The handler should be invoked once.');
+                assert.isFalse(isOpen(), 'The handler should have dismissed the message.');
+            });
+
+        });
+    </script>
+</body>
+
+</html>

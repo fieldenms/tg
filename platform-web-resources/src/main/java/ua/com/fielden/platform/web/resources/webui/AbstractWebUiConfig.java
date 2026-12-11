@@ -56,14 +56,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import static java.lang.String.format;
+import static java.lang.String.join;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Arrays.stream;
 import static java.util.Optional.of;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toSet;
+import static org.apache.commons.lang3.StringUtils.containsAny;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.validator.routines.UrlValidator.ALLOW_LOCAL_URLS;
+import static ua.com.fielden.platform.cypher.Checksum.sha256;
 import static ua.com.fielden.platform.error.Result.failuref;
 import static ua.com.fielden.platform.error.Result.successful;
 import static ua.com.fielden.platform.types.Hyperlink.SupportedProtocols.HTTPS;
@@ -93,6 +97,7 @@ import static ua.com.fielden.platform.web.view.master.api.actions.impl.MasterAct
 public abstract class AbstractWebUiConfig implements IWebUiConfig {
     private final Logger logger = LogManager.getLogger(getClass());
     private static final String ERR_IN_COMPOUND_EMITTER = "Event source compound emitter should have cought this error. Something went wrong in WebUiConfig.";
+    public static final String ERR_APP_VERSION_LINE_BREAK = "Neither the application version [%s] nor the deployment id [%s] may contain a line break, as they are announced to clients on separate lines.";
     private static final String CREATE_DEFAULT_CONFIG_INFO = "Creating default configurations for [%s]-typed centres (caching)...";
     private static final int DEFAULT_EXTERNAL_SITE_EXPIRY_DAYS = 183;
 
@@ -131,6 +136,12 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     private final List<String> resourcePaths;
     private final Workflows workflow;
     private final SequencedMap<String, String> checksums;
+
+    /// Identifies the client build, derived from [#checksums].
+    /// Those change whenever vulcanised resources are rebuilt and changed, and so upon every release with client app modifications.
+    ///
+    private final String buildId;
+
     private final boolean independentTimeZone;
     private final String masterActionOptions;
 
@@ -162,7 +173,7 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         this.independentTimeZone = independentTimeZone;
         this.masterActionOptions = masterActionOptions.orElse(ALL_OFF).name();
         this.webUiBuilder = new WebUiBuilder(this);
-        this.dispatchingEmitter = new EventSourceDispatchingEmitter();
+        this.dispatchingEmitter = new EventSourceDispatchingEmitter(this::appVersionAnnouncement);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 logger.info("Closing Event Source Dispatching Emitter with all registered emitters...");
@@ -188,6 +199,7 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         } catch (final Exception ex) {
             throw new MissingWebResourceException("Could not read checksums from file.", ex);
         }
+        buildId = sha256(join("", checksums.values()).getBytes(UTF_8)).substring(0, 7);
     }
 
     /**
@@ -652,6 +664,36 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     @Override
     public String title() {
         return title;
+    }
+
+    /// Overridden to combine [#appVersion()] with [#buildId].
+    /// A release that rebuilds resources without changing the version is then still announced to clients.
+    ///
+    /// An application that overrides this should add to `super.deploymentId()`, e.g. a build number, rather than replace it.
+    /// Otherwise a release that rebuilds resources without changing the version would no longer be announced.
+    ///
+    @Override
+    public String deploymentId() {
+        return "%s|%s".formatted(appVersion(), buildId);
+    }
+
+    /// The payload announced to a client upon establishing an SSE connection.
+    /// Its first line is displayed to a user, and its second identifies the deployment for comparison.
+    ///
+    private String appVersionAnnouncement() {
+        return appVersionAnnouncement(appVersion(), deploymentId());
+    }
+
+    /// Composes the announcement from `appVersion` and `deploymentId`, one per line.
+    ///
+    /// A line break in either would shift the lines that a client reads, so that it would compare and display the wrong text.
+    /// Such values are therefore rejected, and the failure gets logged by `EventSourceDispatchingEmitter`, which then makes no announcement.
+    ///
+    static String appVersionAnnouncement(final String appVersion, final String deploymentId) {
+        if (containsAny(appVersion, '\r', '\n') || containsAny(deploymentId, '\r', '\n')) {
+            throw new InvalidUiConfigException(ERR_APP_VERSION_LINE_BREAK.formatted(appVersion, deploymentId));
+        }
+        return "%s\n%s".formatted(appVersion, deploymentId);
     }
 
     @Override
