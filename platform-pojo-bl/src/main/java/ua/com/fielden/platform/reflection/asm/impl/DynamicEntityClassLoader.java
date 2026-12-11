@@ -116,9 +116,9 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     }
 
     /// Initiates modification of the given type, which can be either a dynamic or a static type (created manually by a developer).
-    /// The resulting type will be loaded with the specified class loader.
+    /// The resulting type will be loaded with the specified class loader, which must not be [sealed][InjectionClassLoader#isSealed()].
     ///
-    public static <T> TypeMaker<T> startModification(final Class<T> origType, final Optional<ClassLoader> classLoader) {
+    public static <T> TypeMaker<T> startModification(final Class<T> origType, final Optional<InjectionClassLoader> classLoader) {
         return new TypeMaker<>(classLoader.orElse(instance), origType).startModification();
     }
 
@@ -129,7 +129,7 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         return modifiedClass(typeName, origType, Optional.of(instance), modifyType);
     }
 
-    /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with `classLoader`.
+    /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with `classLoader`, which must not be [sealed][InjectionClassLoader#isSealed()].
     /// If the named type has already been loaded by `classLoader`, it is returned.
     ///
     /// The modified type is generated from `origType` using function `modifyType`.
@@ -142,7 +142,7 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     /// The function need not call [TypeMaker#startModification()] and [TypeMaker#modifyTypeName] as this method will do so using `typeName`.
     ///
     @SuppressWarnings({ "unchecked" })
-    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Optional<ClassLoader> classLoader, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
+    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Optional<InjectionClassLoader> classLoader, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
         final var cl = classLoader.orElse(instance);
         return (Class<? extends T>) ClassesRetriever.maybeLoadClassWith(typeName, cl)
                 .orElseGet(() -> (Class<Object>) modifyType.apply(new TypeMaker<>(cl, origType).startModification().modifyTypeName(typeName)).endModification());

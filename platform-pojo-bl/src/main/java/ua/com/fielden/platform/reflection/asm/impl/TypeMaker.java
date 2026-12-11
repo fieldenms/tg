@@ -45,6 +45,7 @@ import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.dynamic.DynamicType.Builder.MethodDefinition;
 import net.bytebuddy.dynamic.DynamicType.Builder.MethodDefinition.ReceiverTypeDefinition;
 import net.bytebuddy.dynamic.TargetType;
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import net.bytebuddy.dynamic.scaffold.MethodGraph;
 import net.bytebuddy.dynamic.scaffold.subclass.ConstructorStrategy;
 import net.bytebuddy.implementation.FieldAccessor;
@@ -111,7 +112,7 @@ public class TypeMaker<T> {
     private static final String CONSTRUCTOR_FIELD_PREFIX = "constructorInterceptor$";
     private static final String COLLECTIONAL_SETTER_FIELD_PREFIX = "collectionalSetterInterceptor$";
 
-    private final ClassLoader cl;
+    private final InjectionClassLoader cl;
     private final Class<T> origType;
     private DynamicType.Builder<T> builder;
     private String modifiedName;
@@ -134,7 +135,7 @@ public class TypeMaker<T> {
      */
     private final Map<String, T2<NewProperty<?>, Type>> addedProperties = new LinkedHashMap<>();
 
-    protected TypeMaker(final ClassLoader loader, final Class<T> origType) {
+    protected TypeMaker(final InjectionClassLoader loader, final Class<T> origType) {
         requireNotNullArgument(loader, "loader");
         requireNotNullArgument(origType, "origType");
         this.cl = loader;
@@ -506,7 +507,7 @@ public class TypeMaker<T> {
         final Class<? extends T> loadedType;
         try {
             loadedType = builder.make(TypePool.ClassLoading.of(origType.getClassLoader()))
-                    .load(cl)
+                    .load(cl, InjectionClassLoader.Strategy.INSTANCE)
                     .getLoaded();
         } catch (final Exception ex) {
             // even in case of an exception, let's try to locate the class with name modifiedName again just in case it was already created concurrently

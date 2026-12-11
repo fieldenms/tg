@@ -98,6 +98,21 @@ public class DynamicEntityTypeGenerationTest {
     }
 
     @Test
+    public void a_type_generated_with_a_given_class_loader_is_loaded_by_that_class_loader() {
+        final var classLoader = newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader());
+        final var type = startModification(DEFAULT_ORIG_TYPE, Optional.of(classLoader)).endModification();
+        assertSame(classLoader, type.getClassLoader());
+    }
+
+    @Test
+    public void a_type_cannot_be_generated_with_a_sealed_class_loader() {
+        final var classLoader = newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader());
+        assertTrue("The class loader should not have been sealed yet.", classLoader.seal());
+        final var typeMaker = startModification(DEFAULT_ORIG_TYPE, Optional.of(classLoader));
+        assertThrows(IllegalStateException.class, typeMaker::endModification);
+    }
+
+    @Test
     public void members_of_java_top_level_package_can_not_be_enhanced() {
         assertThrows("%s class should not be allowed to undergo modification.".formatted(String.class), 
                 TypeMakerException.class, () -> {
