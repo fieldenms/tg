@@ -584,3 +584,18 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
   The window governs only refreshes instigated by subsequent SSE events — a pending auto-refresh is not deferred to the new window edge, but cancelled outright by a load (previous bullet).
   Combined effect: an actively working user is never auto-refreshed — each load cancels the pending refresh and pushes the window out for the next one.
   Without it, every SSE event may trigger a refresh (subject to payload `minDelay`/`delay` and the prompt); the load-supersedes-pending cancellation (previous bullet) still applies.
+- Application update notification: upon each (re)connection the server sends an `application-version` event (`EventSourceDispatchingEmitter.APP_VERSION_EVENT_NAME`), whose data has two lines — the version to display and the deployment id to compare.
+  The client compares the deployment id with `deploymentId` from `/app/configuration`, and prompts to reload in the sticky toast (see below) when they differ.
+  `IWebUiConfig.appVersion()` defaults to `title()`; `AbstractWebUiConfig.deploymentId()` combines it with a hash of `checksums.json`, so a release that rebuilds client resources is announced even if the title stays unchanged.
+  An override of `appVersion()` must yield the same value for the lifetime of the server process.
+
+## Sticky Toast
+
+`tg-sticky-toast.js` exports `showStickyMessage(message)` and `dismissStickyMessage()`, for messages a user must not miss.
+
+- A sticky message stays until dismissed, sits below transient toasts, and neither replaces them nor gets replaced by them.
+- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]`), `handlers`, and `id` (defaults to `text`).
+- Markup is assigned with `setHtmlOrText`, so a value with restricted tags is displayed as plain text.
+- Messages stack: the most recent is displayed, and `dismissStickyMessage()` (invoked from a `Close` or `Later` handler) reveals the one beneath.
+  A message whose `id` is already displayed or waiting is ignored.
+- Actions carry class `action` plus `primary` (with `raised` on a `paper-button`) or `secondary`; the calling module imports `paper-button.js` itself.
