@@ -39,6 +39,9 @@ import java.lang.annotation.Target;
 ///
 /// A value that only the server should know is declared as a property outside of the key, annotated with [Unique] if it identifies the entity.
 /// A key, a key member or a union property is allowed to be annotated with [#centreOnly()], as such a property is serialised.
+/// On a union property, [#centreOnly()] excludes the property, and the paths through it, from entity centres and the Web API.
+/// The entities of that union member remain values of the union entity (e.g., autocompleters offer them),
+/// and the Domain Explorer lists the property among the union properties, under each property typed with the union entity.
 ///
 /// ## Common properties of union entities
 ///

@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.cypher;
 
+import jakarta.annotation.Nullable;
 import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
 import org.joda.time.Period;
@@ -15,6 +16,7 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigInteger;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.SignatureException;
@@ -24,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static java.lang.String.format;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.logging.log4j.LogManager.getLogger;
 
 /**
@@ -136,6 +139,22 @@ public final class SessionIdentifierGenerator {
             throw new SignatureException("Failed to generate HMAC : " + e.getMessage());
         }
         return result;
+    }
+
+    /// Tells whether `hmac` is the hash code of `data`, as [#calculateRFC2104HMAC(String, String)] calculates it with `key`.
+    /// This is the way to verify a hash code that was received from outside, such as the signature of a session authenticator.
+    ///
+    /// The time that the comparison takes does not depend on the position at which `hmac` differs from the expected hash code.
+    /// A comparison that returns at the first difference, as `String.equals` does, could be used to work out the expected hash code from response times, one character at a time.
+    ///
+    /// A missing hash code is not verified, as one that differs is not.
+    ///
+    /// @param hmac  the hash code to verify, which is matched exactly, including the case of its hexadecimal digits; `null` is not verified
+    /// @throws SignatureException  if the hash code of `data` cannot be calculated with `key`, e.g., if either of them is `null`
+    ///
+    public boolean verifyRFC2104HMAC(final String data, final String key, final @Nullable String hmac) throws SignatureException {
+        final String expected = calculateRFC2104HMAC(data, key);
+        return hmac != null && MessageDigest.isEqual(expected.getBytes(UTF_8), hmac.getBytes(UTF_8));
     }
 
     /**
