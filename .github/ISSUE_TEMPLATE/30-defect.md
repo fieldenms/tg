@@ -1,7 +1,7 @@
 ---
 name: Defect
 about: Create a new issue for correction of a defect.
-title: 'A short-description (update me)'
+title: 'A short description (update me)'
 labels: ['P3 - normal', 'Defect']
 assignees: ''
 
@@ -9,15 +9,15 @@ assignees: ''
 
 <!-- Any section or subsection that is not applicable should simply be removed. -->
 
-<!-- The issue title should concise and in point. -->
+<!-- The issue title should be concise and to the point. -->
 
 ### Description
 
-<!-- Replace this comment with the problem/feature description, including what needs to be implemented. -->
+<!-- Replace this comment with a description of the defect: what is wrong, and where it was observed. -->
 
 ### Expected outcome
 
-<!-- Replace this comment with a description of the benefits of implementing this issue. -->
+<!-- Replace this comment with a description of what should happen. -->
 
 ### Actual outcome
 
@@ -46,3 +46,9 @@ assignees: ''
 - Edge
 - Opera
 
+### Change overview
+
+<!-- Complete this section as part of PR preparation.
+     Describe the cause of the defect and what was changed.
+     If applicable, document API changes and how they can be used.
+     In case of UI/UX changes illustrate the effect of changes. -->

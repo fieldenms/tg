@@ -1542,6 +1542,18 @@ class Node {
     }
 }
 Node.prototype.text = undefined;
+// V8 can leak big strings if you take a slice from them and hang on
+// to the slice (https://issues.chromium.org/issues/41480525). If it
+// looks like we're on V8 (by stack trace pattern), use such strings
+// as index to an object first to intern them to avoid leaking memory
+// in, for example, inverted steps stored in history. (#1609)
+const v8InternHack = (() => {
+    let { stack } = new Error("/");
+    if (!stack || !/\n\s*at\s/.test(stack))
+        return s => s;
+    let obj = Object.create(null);
+    return s => { obj[s]; return s; };
+})();
 class TextNode extends Node {
     /**
     @internal
@@ -1558,7 +1570,7 @@ class TextNode extends Node {
         return wrapMarks(this.marks, JSON.stringify(this.text));
     }
     get textContent() { return this.text; }
-    textBetween(from, to) { return this.text.slice(from, to); }
+    textBetween(from, to) { return v8InternHack(this.text.slice(from, to)); }
     get nodeSize() { return this.text.length; }
     mark(marks) {
         return marks == this.marks ? this : new TextNode(this.type, this.attrs, this.text, marks);
@@ -1571,7 +1583,7 @@ class TextNode extends Node {
     cut(from = 0, to = this.text.length) {
         if (from == 0 && to == this.text.length)
             return this;
-        return this.withText(this.text.slice(from, to));
+        return this.withText(v8InternHack(this.text.slice(from, to)));
     }
     eq(other) {
         return this.sameMarkup(other) && this.text == other.text;
