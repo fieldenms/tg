@@ -197,9 +197,7 @@ Tests that try to provoke a validator on the loaded value must change the value 
 ### DB load is a separate path
 
 DB load does **not** go through `ObservableMutatorInterceptor`.
-`EntityFromContainerInstantiator.instantiateFully` calls `entity.beginInitialising()` and writes every property's value directly to the underlying field — bypassing setters, validators, and the per-call `@AfterChange` firing.
-The writes go through a `DynamicPropertyAccess.PropertyWriter` for the runtime type of the entity, which resolves the property index of that type once and writes each field with the `VarHandle` from that index.
-The instantiator keeps one writer per runtime type for its own lifetime — one query result, or one batch of a streamed result — so the property index cache is read once per type rather than once per entity or property.
+`EntityFromContainerInstantiator.instantiateFully` calls `entity.beginInitialising()` and writes every property's value directly to the underlying field with `DynamicPropertyAccess.writeProperty` — bypassing setters, validators, and the per-call `@AfterChange` firing.
 For a union entity, only its union members are written; its other properties, such as `key` and `desc`, are derived from the active member.
 `EntityAggregates` keeps its values in a map, so they are assigned with `EntityAggregates.set`; values of collectional properties are also assigned with `set`.
 After all entities have been instantiated, `EntityFetcher` calls `DefinersExecutor.execute(...)`, which DFS-walks the loaded object graph and invokes each property's `@AfterChange` handler with the loaded value, then calls `endInitialising()` per entity.
