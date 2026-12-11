@@ -11,12 +11,14 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.CompletableFuture.delayedExecutor;
 import static java.util.concurrent.CompletableFuture.runAsync;
+import static java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.logging.log4j.LogManager.getLogger;
@@ -51,6 +53,12 @@ public class EventSourceDispatchingEmitter implements IEventSourceEmitter, IEven
     private static final int APP_VERSION_MAX_ATTEMPTS = 5;
 
     private static final long APP_VERSION_RETRY_DELAY_MILLIS = 60_000L;
+
+    /// Runs the announcement and the resolution of the application version off the request thread.
+    /// An announcement writes to a client connection, which may block.
+    /// Each task therefore runs on a virtual thread of its own, rather than occupying a thread of the shared `ForkJoinPool.commonPool()`.
+    ///
+    private static final Executor APP_VERSION_EXECUTOR = newVirtualThreadPerTaskExecutor();
 
     /// A register of emitters. The key is a pair of user id and a client SSE id.
     /// [ConcurrentHashMap] is used as the register to support the concurrent nature of such register.
@@ -144,9 +152,9 @@ public class EventSourceDispatchingEmitter implements IEventSourceEmitter, IEven
     private void announceAppVersion(final IEventSourceEmitter emitter) {
         final var resolvedAppVersion = appVersion;
         if (resolvedAppVersion != null) {
-            runAsync(() -> emitAppVersion(emitter, resolvedAppVersion));
+            runAsync(() -> emitAppVersion(emitter, resolvedAppVersion), APP_VERSION_EXECUTOR);
         } else if (isAppVersionResolutionStarted.compareAndSet(false, true)) {
-            runAsync(() -> resolveAppVersion(APP_VERSION_MAX_ATTEMPTS));
+            runAsync(() -> resolveAppVersion(APP_VERSION_MAX_ATTEMPTS), APP_VERSION_EXECUTOR);
         }
     }
 
@@ -181,7 +189,7 @@ public class EventSourceDispatchingEmitter implements IEventSourceEmitter, IEven
         } catch (final Throwable ex) {
             LOGGER.warn(() -> "Could not resolve the application version. Attempts left: [%s].".formatted(attemptsLeft - 1), ex);
             if (attemptsLeft > 1) {
-                runAsync(() -> resolveAppVersion(attemptsLeft - 1), delayedExecutor(appVersionRetryDelayMillis(), MILLISECONDS));
+                runAsync(() -> resolveAppVersion(attemptsLeft - 1), delayedExecutor(appVersionRetryDelayMillis(), MILLISECONDS, APP_VERSION_EXECUTOR));
             } else {
                 isAppVersionResolutionStarted.set(false);
             }

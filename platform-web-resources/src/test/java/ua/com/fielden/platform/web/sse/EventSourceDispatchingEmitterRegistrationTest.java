@@ -300,10 +300,12 @@ public class EventSourceDispatchingEmitterRegistrationTest {
     }
 
     /// Waits for `emitter` to be announced to, and asserts that the announcement carries `version`.
+    /// Also asserts that the announcement was made on a virtual thread, which a write to a client connection may block.
+    /// This rules out both the registering thread and a thread of a shared pool.
     ///
     private static void assertAnnounced(final RecordingEmitter emitter, final String version) {
         awaitUntil("the emitter is announced to", () -> emitter.announcements.size() == 1);
-        assertEquals(new Announcement(APP_VERSION_EVENT_NAME, version), emitter.announcements.getFirst());
+        assertEquals(new Announcement(APP_VERSION_EVENT_NAME, version, true), emitter.announcements.getFirst());
     }
 
     /// Registers `emitter` for `uid`, asserting that registration succeeded.
@@ -343,9 +345,9 @@ public class EventSourceDispatchingEmitterRegistrationTest {
         }
     }
 
-    /// One event captured by [RecordingEmitter].
+    /// One event captured by [RecordingEmitter], along with whether it was emitted on a virtual thread.
     ///
-    private record Announcement(String name, String data) {}
+    private record Announcement(String name, String data, boolean onVirtualThread) {}
 
     /// A stand-in for [EventSourceEmitter] that records what it was sent.
     ///
@@ -359,7 +361,7 @@ public class EventSourceDispatchingEmitterRegistrationTest {
 
         @Override
         public void event(final String name, final String data) {
-            announcements.add(new Announcement(name, data));
+            announcements.add(new Announcement(name, data, Thread.currentThread().isVirtual()));
         }
 
         @Override
