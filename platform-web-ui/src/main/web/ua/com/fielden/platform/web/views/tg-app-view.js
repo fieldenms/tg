@@ -32,7 +32,7 @@ const template = html`
         </div>
     </div>
     <div class="flex layout vertical">
-        <tg-view-with-menu class="fit" id="view" menu="[[menu]]" menu-item="[[menuItem]]" selected-module="[[selectedModule]]" selected-submodule="{{selectedSubmodule}}"></tg-view-with-menu>
+        <tg-view-with-menu class="fit" id="view" menu="[[menu]]" menu-item="[[menuItem]]" selected-module="[[selectedModule]]" selected-submodule="{{selectedSubmodule}}" new-navigation="[[newNavigation]]"></tg-view-with-menu>
     </div>`;
 
 template.setAttribute('strip-whitespace', '');
@@ -51,6 +51,10 @@ Polymer({
             type: Object,
             notify: true
         },
+        /**
+         * Determines whether the new navigation is used rather than the classic one.
+         */
+        newNavigation: Boolean,
         autoLoad: {
             type: Boolean,
             value: false,

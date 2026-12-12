@@ -1,0 +1,227 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>TgNavigationBehavior tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="ApplicationFixture">
+        <template>
+            <tg-navigation-test-application></tg-navigation-test-application>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
+        import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
+
+        import { TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
+        import { localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
+
+        const item = (key, itemType, position) => ({ key, desc: key, itemType, position, menu: [] });
+
+        const module = (key, position, menu) => ({ key, desc: key, position, actions: [], menu });
+
+        const menu = (classicNavigation = false) => ({
+            classicNavigation,
+            menu: [
+                module('Work', 0, [item('Work Orders', 'MiWorkOrder', 0), { key: 'Set Up', position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0), item('Actions', 'MiAction', 1)] }]),
+                module('Stores', 1, [item('Stock', 'MiStock', 0)])
+            ],
+            favourites: ['MiStock']
+        });
+
+        /**
+         * Stands for `tg-app-template`: requests for saving are collected in `requests`, where the test completes them.
+         */
+        Polymer({
+            _template: html`<div id="menuSettingSaver"></div>`,
+
+            is: 'tg-navigation-test-application',
+
+            behaviors: [TgNavigationBehavior],
+
+            properties: {
+                menuConfig: Object,
+                _route: Object
+            },
+
+            ready: function () {
+                this.requests = [];
+                this.errors = [];
+                this.toaster = { openToastForErrorResult: result => this.errors.push(result.message) };
+                this.$.menuSettingSaver.generateRequest = () => {
+                    const { url, body } = this.$.menuSettingSaver;
+                    return { completes: new Promise(resolve => this.requests.push({ url, body: JSON.parse(body), respond: response => resolve({ response }) })) };
+                };
+            },
+
+            _serialiser: () => ({ serialise: entity => entity, deserialise: response => response }),
+
+            _reflector: () => ({ createSavingInfoHolder: (originallyProducedEntity, modifHolder) => ({ modifHolder }), isError: result => !!result.ex }),
+
+            notifyResize: function () {},
+
+            _showMainMenu: function () {},
+
+            _showView: function (event) {
+                this.set('_route.path', `/${event.detail}`);
+            }
+        });
+
+        suite('navigation of the application', function () {
+
+            let application;
+
+            const RECENT_KEY = localStorageKey('recentMenuItems');
+
+            const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+
+            const create = (path = '/menu', menuConfig = menu()) => {
+                application = fixture('ApplicationFixture');
+                application._route = { path };
+                application.menuConfig = menuConfig;
+            };
+
+            const fire = (type, detail) => application.fire(`tg-navigation-${type}`, detail);
+
+            /** Describes a request, e.g. `MenuFavouriteAction {"menuItem":"MiStock"}`. */
+            const describe = ({ url, body }) => {
+                const { id, version, ...properties } = body.modifHolder;
+                return `${url.match(/^\/entity\/ua\.com\.fielden\.platform\.menu\.(\w+)\/new$/)[1]} ${JSON.stringify(Object.fromEntries(Object.entries(properties).map(([property, { val }]) => [property, val])))}`;
+            };
+
+            const recent = () => application.navigation.recent;
+
+            setup(() => localStorage.removeItem(RECENT_KEY));
+
+            teardown(() => localStorage.removeItem(RECENT_KEY));
+
+            test('the new navigation is used unless the user has chosen the classic one', function () {
+                create();
+                assert.isTrue(application._newNavigation);
+                create('/menu', menu(true));
+                assert.isFalse(application._newNavigation);
+            });
+
+            test('each change is shown at once and saved by the respective action', async function () {
+                create();
+                const module = key => application.navigation.modules.find(module => module.key === key);
+                const keys = list => list.map(element => element.key).join();
+                const changes = [
+                    ['favourite-changed', { menuItem: 'MiCause', favourite: true }, 'MenuFavouriteAction {"menuItem":"MiCause","favourite":true}', () => application.navigation.favourites.join() === 'MiStock,MiCause'],
+                    ['favourites-reordered', { menuItems: ['MiCause', 'MiStock'] }, 'MenuFavouritesOrderAction {"menuItems":["MiCause","MiStock"]}', () => application.navigation.favourites.join() === 'MiCause,MiStock'],
+                    ['favourite-changed', { menuItem: 'MiCause', favourite: false }, 'MenuFavouriteAction {"menuItem":"MiCause","favourite":false}', () => application.navigation.favourites.join() === 'MiStock'],
+                    ['order-changed', { module: null, group: null, entryKeys: ['Stores', 'Work'] }, 'MenuOrderSaveAction {"module":null,"group":null,"entryKeys":["Stores","Work"]}', () => keys(application.navigation.modules) === 'Stores,Work'],
+                    ['order-changed', { module: 'Work', group: 'Set Up', entryKeys: ['MiAction', 'MiCause'] }, 'MenuOrderSaveAction {"module":"Work","group":"Set Up","entryKeys":["MiAction","MiCause"]}', () => keys(module('Work').entries[1].items) === 'MiAction,MiCause'],
+                    ['order-reset', { module: 'Work' }, 'MenuOrderSaveAction {"module":"Work","entryKeys":[]}', () => keys(module('Work').entries[1].items) === 'MiCause,MiAction'],
+                    ['order-reset', { module: null }, 'MenuOrderSaveAction {"module":null,"entryKeys":[]}', () => keys(application.navigation.modules) === 'Work,Stores'],
+                    ['group-collapsed', { module: 'Work', group: 'Set Up', collapsed: true }, 'MenuGroupCollapseAction {"module":"Work","group":"Set Up","collapsed":true}', () => module('Work').entries[1].collapsed],
+                    ['switched', { classicNavigation: true }, 'MenuNavigationAction {"classicNavigation":true}', () => !application._newNavigation]
+                ];
+                for (const [type, detail, request, isShown] of changes) {
+                    fire(type, detail);
+                    assert.isTrue(isShown(), `${type} is shown`);
+                    await settled();
+                    assert.deepEqual(application.requests.map(describe), [request]);
+                    application.requests.pop().respond({});
+                    await settled();
+                    assert.isTrue(isShown(), `${type} remains`);
+                }
+                assert.deepEqual(application.errors, []);
+            });
+
+            test('changes are saved one after another', async function () {
+                create();
+                fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                fire('favourite-changed', { menuItem: 'MiCause', favourite: false });
+                await settled();
+                assert.equal(application.requests.length, 1);
+                application.requests[0].respond({});
+                await settled();
+                assert.deepEqual(application.requests.map(describe), ['MenuFavouriteAction {"menuItem":"MiCause","favourite":true}', 'MenuFavouriteAction {"menuItem":"MiCause","favourite":false}']);
+            });
+
+            test('a change that cannot be saved is reported and undone, and the following ones are still saved', async function () {
+                create();
+                fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                await settled();
+                application.requests[0].respond({ ex: {}, message: 'No access.' });
+                await settled();
+                assert.deepEqual(application.errors, ['No access.']);
+                assert.deepEqual(application.navigation.favourites, ['MiStock']);
+
+                fire('switched', { classicNavigation: true });
+                await settled();
+                application.requests[1].respond({ ex: {}, message: 'No access again.' });
+                await settled();
+                assert.isTrue(application._newNavigation);
+            });
+
+            test('a later change is not lost when an earlier one is undone', async function () {
+                create();
+                fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                fire('group-collapsed', { module: 'Work', group: 'Set Up', collapsed: true });
+                await settled();
+                application.requests[0].respond({ ex: {}, message: 'No access.' });
+                await settled();
+                assert.isTrue(application.navigation.modules[0].entries[1].collapsed);
+            });
+
+            test('an item that is opened becomes the latest of recent ones, on this device', function () {
+                create();
+                assert.deepEqual(recent(), []);
+                application.set('_route.path', '/Work/Work%20Orders');
+                application.set('_route.path', '/Stores/Stock/8469d323');
+                application.set('_route.path', '/Stores/Stock');
+                application.set('_route.path', '/menu');
+                assert.deepEqual(recent(), ['MiStock', 'MiWorkOrder']);
+                assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), ['MiStock', 'MiWorkOrder']);
+
+                create('/Work/Set%20Up/Causes');
+                assert.deepEqual(recent(), ['MiCause', 'MiStock', 'MiWorkOrder']);
+            });
+
+            test('items opened in another tab are retained', function () {
+                create();
+                localStorage.setItem(RECENT_KEY, '["MiAction"]');
+                application.set('_route.path', '/Stores/Stock');
+                assert.deepEqual(recent(), ['MiStock', 'MiAction']);
+            });
+
+            test('an item is opened with the configuration that was last loaded, unless it is the current one', function () {
+                create('/Stores/Stock/8469d323');
+                fire('item-selected', { item: application.navigation.items.get('MiStock') });
+                assert.equal(application._route.path, '/Stores/Stock/8469d323');
+                assert.isUndefined(application._pendingMenuSearchPath);
+                fire('item-selected', { item: application.navigation.items.get('MiCause') });
+                assert.equal(application._route.path, '/Work/Set%20Up/Causes');
+                assert.equal(application._pendingMenuSearchPath, 'Work/Set%20Up/Causes');
+            });
+
+            test('the title is that of the current page, or of the item while the page is being changed', function () {
+                create('/Work/Work%20Orders');
+                const title = () => [application._calcModuleTitle(application._currentPlace), application._calcPageTitle(application._currentPlace, application._pages), application._calcPageDesc(application._currentPlace, application._pages)];
+                assert.deepEqual(title(), ['Work', 'Work Orders', '']);
+                application.fire('tg-page-title-changed', { module: 'Work', page: 'Work%20Orders', title: 'Work Orders (Mine)', desc: 'My work orders' });
+                assert.deepEqual(title(), ['Work', 'Work Orders (Mine)', 'My work orders']);
+                application.set('_route.path', '/Work/Set%20Up/Causes');
+                assert.deepEqual(title(), ['Work', 'Causes', '']);
+                application.set('_route.path', '/Work/_');
+                assert.deepEqual(title(), ['', 'Work', '']);
+                application.set('_route.path', '/menu');
+                assert.deepEqual(title(), ['', 'Home', '']);
+            });
+        });
+    </script>
+</body>
+
+</html>

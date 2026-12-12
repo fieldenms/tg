@@ -147,11 +147,18 @@ const template = html`
         .watermark {
             pointer-events: none;
         }
+        /* In the new navigation, the application has one title bar for all pages, see tg-title-bar. */
+        :host([new-navigation]) #viewToolBar {
+            display: none;
+        }
+        :host([new-navigation]) neon-animated-pages {
+            top: 0;
+        }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
     <app-drawer-layout id="drawerPanel" fullbleed force-narrow>
 
-        <tg-app-drawer disable-swipe="[[!touchEnabled]]" slot="drawer" on-app-drawer-transitioned="_appDrawerTransitioned">
+        <tg-app-drawer disable-swipe="[[_calcSwipeDisabled(touchEnabled, newNavigation)]]" slot="drawer" on-app-drawer-transitioned="_appDrawerTransitioned">
             <div id="menuToolBar" class="tool-bar layout horizontal center">
                 <div class="flex">[[menuItem.key]]</div>
             </div>
@@ -252,6 +259,16 @@ Polymer({
             notify: true
         },
 
+        /**
+         * Determines whether the new navigation is used rather than the classic one.
+         * Then, this element shows pages alone: the panels of `tg-navigation` take the place of the drawer, and `tg-title-bar` that of the toolbar.
+         */
+        newNavigation: {
+            type: Boolean,
+            value: false,
+            reflectToAttribute: true
+        },
+
         //Private members those starts with underscore
         _selectedPage: {
             type: String,
@@ -280,7 +297,8 @@ Polymer({
     ],
 
     observers: [
-        '_updatePage(menuItem, selectedSubmodule)'
+        '_updatePage(menuItem, selectedSubmodule)',
+        '_pageTitleChanged(_selectedPage, selectedPageTitle, saveAsName, saveAsDesc)'
     ],
     
     listeners: {
@@ -432,7 +450,8 @@ Polymer({
         if (menuItem.key === decodeURIComponent(this.selectedModule)) {
             const parts = selectedSubmodule.substring(1).split('?');
             const selectedSubmodulePart = parts[0];
-            // `selectedSubmodule` can arrive from an F3 global search transition that did not carry a `configUuid`.
+            // `selectedSubmodule` can arrive from an F3 global search transition, or from selecting an item in a panel of the new navigation, that did not carry a `configUuid`.
+            // The latter is recorded in the same way as F3 (see `TgNavigationBehavior._openItem`), and what is said about F3 below applies to it too.
             // In this case Entity Centre named configuration for this page must be restored.
             // See `tg-menu-search-input._menuListClosed`, which fires `tg-menu-search-item-selected`, caught by `tg-app-template._onMenuSearchItemSelected`.
             // In such cases `selectedSubmodule` === '/Work%20Orders', not '/Work%20Orders/8469d323-...'.
@@ -488,7 +507,7 @@ Polymer({
     _selectMenu: function (pagePath) {
         var previousTopMenu, menuPath, path, pathParts, topMenu, submenu;
         if (pagePath === '_') {
-            this.$.drawerPanel.drawer.opened = true;
+            this._showModuleMenu();
         } else {
             menuPath = findNestedMenuItem(pagePath, this.menuItem);
             path = menuPath.path;
@@ -513,11 +532,34 @@ Polymer({
                 }
             }
             if (menuPath.menuItem && this._isMenuPresent(menuPath.menuItem.menu)) {
-                this.$.drawerPanel.drawer.opened = true;
+                this._showModuleMenu();
             } else {
                 this.$.drawerPanel.drawer.opened = false;
             }
         }
+    },
+
+    /**
+     * Shows the menu of this module, where the user can choose an item.
+     * In the new navigation, it is the pinned panel, see `TgNavigationBehavior`.
+     */
+    _showModuleMenu: function () {
+        if (!this.newNavigation) {
+            this.$.drawerPanel.drawer.opened = true;
+            return;
+        }
+        this.fire('tg-module-menu-requested', { module: this.menuItem.key });
+        // The page that was selected before remains, and so the URI is made to conform to it.
+        // The drawer does this when it is closed, see `_appDrawerTransitioned`.
+        // Here, the current history entry is rewritten, as it would otherwise lead back to this page again.
+        const submodule = this.selectedSubmodule;
+        this.async(() => {
+            if (this._selectedPage && this._selectedPage !== '_' && this.selectedSubmodule === submodule) {
+                const info = this._centreConfigInfo()[this._selectedPage];
+                const uuidPart = info && info.configUuid ? '/' + info.configUuid : '';
+                rewriteHistoryEntryUri(new URL(`/#/${this.selectedModule}/${this._selectedPage}${uuidPart}`, window.location.origin).href);
+            }
+        });
     },
 
     _showMenu: function (e, detail, source) {
@@ -556,6 +598,19 @@ Polymer({
         return (saveAsDesc === '' || saveAsName === '') ? '' : ('<b>' + saveAsName + '</b><br>' + saveAsDesc);
     },
     
+    /**
+     * Reports the title of the selected page to `TgNavigationBehavior`, which shows it in the title bar of the application in the new navigation.
+     */
+    _pageTitleChanged: function (page, title, saveAsName, saveAsDesc) {
+        if (allDefined(arguments) && page !== '_') {
+            this.fire('tg-page-title-changed', { module: this.menuItem.key, page, title, desc: this._calcSelectedPageDesc(page, saveAsName, saveAsDesc) });
+        }
+    },
+
+    _calcSwipeDisabled: function (touchEnabled, newNavigation) {
+        return !touchEnabled || newNavigation;
+    },
+
     _calcSubmoduleId: function (firtsLevelItem, secondLevelItem) {
         return firtsLevelItem.key + (secondLevelItem ? '/' + secondLevelItem.key : '');
     },

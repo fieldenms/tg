@@ -18,6 +18,8 @@ import '/resources/master/tg-entity-master.js';
 import '/resources/actions/tg-ui-action.js';
 import '/resources/components/tg-message-panel.js';
 import '/resources/components/tg-global-error-handler.js';
+import '/resources/navigation/tg-navigation.js';
+import '/resources/navigation/tg-title-bar.js';
 import { showStickyMessage, dismissStickyMessage } from '/resources/components/tg-sticky-toast.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 
@@ -32,6 +34,7 @@ import { TgViewWithHelpBehavior } from '/resources/components/tg-view-with-help-
 import { TgLongTapHandlerBehaviour } from '/resources/components/tg-long-tap-handler-behaviour.js';
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js'
 import { TgTooltipBehavior } from '/resources/components/tg-tooltip-behavior.js';
+import { TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
 import { InsertionPointManager } from '/resources/centre/tg-insertion-point-manager.js';
 import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
 import { isExternalURL, processURL, checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
@@ -48,6 +51,9 @@ const template = html`
         :host {
             overflow: hidden;
         }
+        .navigation-and-page {
+            min-height: 0;
+        }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
     <tg-global-error-handler id="errorHandler" toaster="[[toaster]]"></tg-global-error-handler>
@@ -55,19 +61,39 @@ const template = html`
     <app-route route="{{_route}}" pattern="/:moduleName" data="{{_routeData}}" tail="{{_subroute}}"></app-route>
     <tg-message-panel></tg-message-panel>
     <iron-ajax id="entityReconstructor" headers="[[_headers]]" method="GET" handle-as="json" reject-with-request></iron-ajax>
-    <div class="relative flex">
-        <neon-animated-pages id="pages" class="fit" attr-for-selected="name" on-neon-animation-finish="_animationFinished" animate-initial-selection>
-            <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]">
-                <paper-icon-button id="helpAction" slot="helpAction" icon="icons:help-outline" tabindex="1"
-                    on-tg-long-tap="_longHelpTapHandler"
-                    on-tg-short-tap="_shortHelpTapHandler"
-                    tooltip-text="Tap to open help in a window or tap with Ctrl/Cmd to open help in a tab.<br>Alt&nbsp+&nbspTap or long touch to edit the help link.">
-                </paper-icon-button>
-            </tg-app-menu>
-            <template is="dom-repeat" items="[[menuConfig.menu]]" on-dom-change="_modulesRendered">
-                <tg-app-view class="fit hero-animatable" name$="[[item.key]]" menu="[[menuConfig.menu]]" menu-item="[[item]]" selected-module="[[_selectedModule]]" selected-submodule="{{_selectedSubmodule}}"></tg-app-view>
-            </template>
-        </neon-animated-pages>
+    <iron-ajax id="menuSettingSaver" headers="[[_headers]]" method="POST" handle-as="json" reject-with-request></iron-ajax>
+    <template is="dom-if" if="[[_newNavigation]]">
+        <tg-title-bar menu-config="[[menuConfig]]" idea-uri="[[ideaUri]]"
+            module-title="[[_calcModuleTitle(_currentPlace)]]"
+            page-title="[[_calcPageTitle(_currentPlace, _pages)]]"
+            page-desc="[[_calcPageDesc(_currentPlace, _pages)]]"
+            classic-navigation="[[_classicNavigation]]"
+            can-reset-strip="[[_areModulesReordered(navigation)]]">
+            <paper-icon-button slot="helpAction" icon="icons:help-outline" tabindex="1"
+                on-tg-long-tap="_longHelpTapHandler"
+                on-tg-short-tap="_shortHelpTapHandler"
+                tooltip-text="Tap to open help in a window or tap with Ctrl/Cmd to open help in a tab.<br>Alt&nbsp+&nbspTap or long touch to edit the help link.">
+            </paper-icon-button>
+        </tg-title-bar>
+    </template>
+    <div class="navigation-and-page flex layout horizontal">
+        <template is="dom-if" if="[[_newNavigation]]">
+            <tg-navigation navigation="[[navigation]]" current-module="[[_calcCurrentModule(_currentPlace)]]" current-path="[[_calcCurrentPath(_currentPlace)]]"></tg-navigation>
+        </template>
+        <div class="relative flex">
+            <neon-animated-pages id="pages" class="fit" attr-for-selected="name" on-neon-animation-finish="_animationFinished" animate-initial-selection>
+                <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]" new-navigation="[[_newNavigation]]" classic-navigation="[[_classicNavigation]]">
+                    <paper-icon-button id="helpAction" slot="helpAction" icon="icons:help-outline" tabindex="1"
+                        on-tg-long-tap="_longHelpTapHandler"
+                        on-tg-short-tap="_shortHelpTapHandler"
+                        tooltip-text="Tap to open help in a window or tap with Ctrl/Cmd to open help in a tab.<br>Alt&nbsp+&nbspTap or long touch to edit the help link.">
+                    </paper-icon-button>
+                </tg-app-menu>
+                <template is="dom-repeat" items="[[menuConfig.menu]]" on-dom-change="_modulesRendered">
+                    <tg-app-view class="fit hero-animatable" name$="[[item.key]]" menu="[[menuConfig.menu]]" menu-item="[[item]]" selected-module="[[_selectedModule]]" selected-submodule="{{_selectedSubmodule}}" new-navigation="[[_newNavigation]]"></tg-app-view>
+                </template>
+            </neon-animated-pages>
+        </div>
     </div>
     <tg-entity-master
         id="masterDom"
@@ -204,7 +230,7 @@ Polymer({
 
     observers: ['_routeChanged(_route.path)'],
 
-    behaviors: [TgEntityMasterBehavior, TgLongTapHandlerBehaviour, TgViewWithHelpBehavior, IronA11yKeysBehavior, TgTooltipBehavior, TgFocusRestorationBehavior, IronResizableBehavior],
+    behaviors: [TgEntityMasterBehavior, TgLongTapHandlerBehaviour, TgViewWithHelpBehavior, IronA11yKeysBehavior, TgTooltipBehavior, TgFocusRestorationBehavior, IronResizableBehavior, TgNavigationBehavior],
     
     keyBindings: {
         'f3': '_searchMenu',
@@ -239,6 +265,12 @@ Polymer({
     },
 
     _searchMenu: function (event) {
+        if (this._newNavigation) {
+            this.persistActiveElement();
+            this.shadowRoot.querySelector('tg-title-bar').searchMenu();
+            tearDownEvent(event);
+            return;
+        }
         // Wrap the selected page title in quotes in the query selector,
         // as it may contain whitespace or special characters.
         const selectedElement = this.shadowRoot.querySelector(`[name='${this.$.pages.selected}']`);
@@ -249,7 +281,15 @@ Polymer({
         }
     },
     
+    /**
+     * Opens the drawer of the current module, or shows and hides the pinned panel in the new navigation.
+     */
     _openModuleMenu: function (event) {
+        if (this._newNavigation) {
+            this._navigationElement().togglePinnedPanel(true);
+            tearDownEvent(event);
+            return;
+        }
         // Wrap the selected page title in quotes in the query selector,
         // as it may contain whitespace or special characters.
         const selectedElement = this.shadowRoot.querySelector(`[name='${this.$.pages.selected}']`);

@@ -1,0 +1,223 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-navigation-model tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+</head>
+
+<body>
+    <script type="module">
+
+        import {
+            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moved, parseRecent,
+            withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem
+        } from '/resources/navigation/tg-navigation-model.js';
+
+        /** An item of the menu, in the form of entity `ModuleMenuItem`. */
+        const item = (key, itemType, position) => ({ key, desc: `${key} Centre`, itemType, position, menu: [] });
+
+        const group = (key, position, collapsed, menu) => ({ key, desc: key, itemType: null, position, collapsed, menu });
+
+        const module = (key, position, menu) => ({ key, desc: key, position, icon: `menu:${key}`, glyph: null, bgColor: '#eeeeee', captionBgColor: '#999999', actions: [], menu });
+
+        /** A menu in the form of entity `Menu`, where entries are in the default order, and the user has changed the order of modules and of the entries of Purchasing. */
+        const menu = () => ({
+            menu: [
+                module('Purchasing', 1, [
+                    item('Orders', 'MiOrder', 1),
+                    group('Set Up', 0, true, [item('Suppliers & Contacts', 'MiSupplier', 0), item('Terms', 'MiTerms', 1)])
+                ]),
+                module('No Access', 2, []),
+                module('Work', 0, [item('Work Orders', 'MiWorkOrder', 0), item('Orders', 'MiOrder', 1)])
+            ],
+            favourites: ['MiWorkOrder', 'MiTerms']
+        });
+
+        const navigation = (recent = []) => createNavigation(menu(), recent);
+
+        const find = (navigation, key) => navigation.modules.find(module => module.key === key);
+
+        const keys = list => list.map(element => element.key);
+
+        /** Describes the order of `navigation`, e.g. `Work[MiWorkOrder], Purchasing[Set Up[MiTerms]]`. */
+        const order = navigation => navigation.modules.map(module => `${module.key}[${module.entries.map(entry => entry.isGroup ? `${entry.key}[${keys(entry.items).join(', ')}]` : entry.key).join(', ')}]`).join(', ');
+
+        const USER_ORDER = 'Work[MiWorkOrder, MiOrder], Purchasing[Set Up[MiSupplier, MiTerms], MiOrder]';
+
+        suite('navigation model: creation', function () {
+
+            test('modules and entries are in the order of the user, without modules that have no items', function () {
+                assert.equal(order(navigation()), USER_ORDER);
+            });
+
+            test('groups and items carry what is shown', function () {
+                const [setUp, orders] = find(navigation(), 'Purchasing').entries;
+                assert.isTrue(setUp.isGroup);
+                assert.isTrue(setUp.collapsed);
+                assert.equal(setUp.items[0].title, 'Suppliers & Contacts');
+                assert.equal(setUp.items[0].path, 'Purchasing/Set%20Up/Suppliers%20%26%20Contacts');
+                assert.equal(setUp.items[0].location, 'Purchasing › Set Up');
+                assert.equal(orders.path, 'Purchasing/Orders');
+                assert.equal(orders.location, 'Purchasing');
+            });
+
+            test('items in groups are counted among the items of a module', function () {
+                assert.deepEqual(keys(itemsOf(find(navigation(), 'Purchasing'))), ['MiSupplier', 'MiTerms', 'MiOrder']);
+            });
+
+            test('an item in several places is represented by the first one in the default order', function () {
+                // Work precedes Purchasing in the order of the user.
+                assert.equal(navigation().items.get('MiOrder').location, 'Purchasing');
+
+                // The same within a module, where the group goes first in the order of the user.
+                const withDuplicate = menu();
+                withDuplicate.menu[0].menu[1].menu.push(item('Orders', 'MiOrder', 2));
+                assert.equal(createNavigation(withDuplicate, []).items.get('MiOrder').location, 'Purchasing');
+            });
+
+            test('the menu is not changed', function () {
+                const original = menu();
+                createNavigation(original, []);
+                assert.deepEqual(original, menu());
+            });
+        });
+
+        suite('navigation model: current place', function () {
+
+            const placeOf = path => {
+                const { module, item } = locate(navigation(), path);
+                return [module && module.key, item && item.path];
+            };
+
+            test('a path leads to an item, with or without a group', function () {
+                assert.deepEqual(placeOf('/Work/Work%20Orders'), ['Work', 'Work/Work%20Orders']);
+                assert.deepEqual(placeOf('/Purchasing/Set%20Up/Suppliers%20%26%20Contacts'), ['Purchasing', 'Purchasing/Set%20Up/Suppliers%20%26%20Contacts']);
+            });
+
+            test('a path with a centre configuration or parameters leads to the same item', function () {
+                assert.deepEqual(placeOf('/Work/Work%20Orders/8469d323-1b2c?status=A/B'), ['Work', 'Work/Work%20Orders']);
+                assert.deepEqual(placeOf('/Purchasing/Set%20Up/Terms?a=b'), ['Purchasing', 'Purchasing/Set%20Up/Terms']);
+            });
+
+            test('a path to a module or a group leads to no item', function () {
+                assert.deepEqual(placeOf('/Work/_'), ['Work', undefined]);
+                assert.deepEqual(placeOf('/Purchasing/Set%20Up'), ['Purchasing', undefined]);
+            });
+
+            test('other paths lead to no place', function () {
+                ['/menu', '', undefined, '/master/fielden.work.WorkOrder/12', '/No%20Access/_', '/%E0%A4%A/_'].forEach(path => assert.deepEqual(placeOf(path), [undefined, undefined], path));
+            });
+        });
+
+        suite('navigation model: order', function () {
+
+            test('elements are moved', function () {
+                assert.deepEqual(moved(['a', 'b', 'c', 'd'], 0, 2), ['b', 'c', 'a', 'd']);
+                assert.deepEqual(moved(['a', 'b', 'c', 'd'], 3, 1), ['a', 'd', 'b', 'c']);
+            });
+
+            test('an element dragged over another one goes before or after it, depending on the half', function () {
+                // Downwards.
+                assert.equal(dropIndex(0, 2, true), 1);
+                assert.equal(dropIndex(0, 2, false), 2);
+                // Upwards.
+                assert.equal(dropIndex(3, 1, true), 1);
+                assert.equal(dropIndex(3, 1, false), 2);
+                // Over the nearest half of a neighbour, it stays in its place.
+                assert.equal(dropIndex(1, 2, true), 1);
+                assert.equal(dropIndex(1, 0, false), 1);
+            });
+
+            test('modules, the entries of a module, and the items of a group are reordered', function () {
+                assert.equal(order(withOrder(navigation(), null, null, ['Purchasing', 'Work'])), 'Purchasing[Set Up[MiSupplier, MiTerms], MiOrder], Work[MiWorkOrder, MiOrder]');
+                assert.equal(order(withOrder(navigation(), 'Work', null, ['MiOrder', 'MiWorkOrder'])), 'Work[MiOrder, MiWorkOrder], Purchasing[Set Up[MiSupplier, MiTerms], MiOrder]');
+                assert.equal(order(withOrder(navigation(), 'Purchasing', 'Set Up', ['MiTerms', 'MiSupplier'])), 'Work[MiWorkOrder, MiOrder], Purchasing[Set Up[MiTerms, MiSupplier], MiOrder]');
+            });
+
+            test('entries that are missing from a new order go last', function () {
+                assert.equal(order(withOrder(navigation(), 'Work', null, ['MiOrder'])), 'Work[MiOrder, MiWorkOrder], Purchasing[Set Up[MiSupplier, MiTerms], MiOrder]');
+            });
+
+            test('the default order of a module is restored, including that of its groups', function () {
+                const reordered = withOrder(navigation(), 'Purchasing', 'Set Up', ['MiTerms', 'MiSupplier']);
+                assert.equal(order(withDefaultOrder(reordered, 'Purchasing')), 'Work[MiWorkOrder, MiOrder], Purchasing[MiOrder, Set Up[MiSupplier, MiTerms]]');
+            });
+
+            test('the default order of modules is restored without affecting their entries', function () {
+                assert.equal(order(withDefaultOrder(navigation())), 'Purchasing[Set Up[MiSupplier, MiTerms], MiOrder], Work[MiWorkOrder, MiOrder]');
+            });
+
+            test('a changed order is recognised', function () {
+                assert.isTrue(areModulesReordered(navigation()));
+                assert.isFalse(areModulesReordered(withDefaultOrder(navigation())));
+
+                assert.isFalse(areEntriesReordered(find(navigation(), 'Work')));
+                assert.isTrue(areEntriesReordered(find(navigation(), 'Purchasing')));
+                const reset = withDefaultOrder(navigation(), 'Purchasing');
+                assert.isFalse(areEntriesReordered(find(reset, 'Purchasing')));
+                // Only the items of the group differ from the default order.
+                assert.isTrue(areEntriesReordered(find(withOrder(reset, 'Purchasing', 'Set Up', ['MiTerms', 'MiSupplier']), 'Purchasing')));
+            });
+
+            test('a model is not changed by reordering', function () {
+                const original = navigation();
+                withOrder(original, null, null, ['Purchasing', 'Work']);
+                withOrder(original, 'Purchasing', 'Set Up', ['MiTerms', 'MiSupplier']);
+                withDefaultOrder(original, 'Purchasing');
+                withDefaultOrder(original);
+                assert.equal(order(original), USER_ORDER);
+            });
+        });
+
+        suite('navigation model: collapsed groups, favourites and recent items', function () {
+
+            test('a group is collapsed and expanded', function () {
+                const isCollapsed = navigation => find(navigation, 'Purchasing').entries[0].collapsed;
+                assert.isFalse(isCollapsed(withGroupCollapsed(navigation(), 'Purchasing', 'Set Up', false)));
+                assert.isTrue(isCollapsed(withGroupCollapsed(withGroupCollapsed(navigation(), 'Purchasing', 'Set Up', false), 'Purchasing', 'Set Up', true)));
+            });
+
+            test('a favourite is added to the end, and removed', function () {
+                const added = withFavourite(navigation(), 'MiOrder', true);
+                assert.deepEqual(added.favourites, ['MiWorkOrder', 'MiTerms', 'MiOrder']);
+                assert.isTrue(isFavourite(added, 'MiOrder'));
+                const removed = withFavourite(added, 'MiWorkOrder', false);
+                assert.deepEqual(removed.favourites, ['MiTerms', 'MiOrder']);
+                assert.isFalse(isFavourite(removed, 'MiWorkOrder'));
+            });
+
+            test('favourites are reordered', function () {
+                assert.deepEqual(withFavourites(navigation(), ['MiTerms', 'MiWorkOrder']).favourites, ['MiTerms', 'MiWorkOrder']);
+            });
+
+            test('an opened item becomes the latest of recent ones, where it is only once', function () {
+                assert.deepEqual(withRecentItem(navigation(), ['MiOrder', 'MiTerms'], 'MiTerms').recent, ['MiTerms', 'MiOrder']);
+                assert.deepEqual(withRecentItem(navigation(), [], 'MiTerms').recent, ['MiTerms']);
+            });
+
+            test('the last 10 opened items are kept', function () {
+                const types = [...Array(12).keys()].map(index => `Mi${index}`);
+                const large = createNavigation({ menu: [module('Large', 0, types.map((type, index) => item(type, type, index)))], favourites: [] }, []);
+                assert.deepEqual(withRecentItem(large, types.slice(0, 10), 'Mi11').recent, ['Mi11', ...types.slice(0, 9)]);
+            });
+
+            test('items that are not in the menu are neither shown nor kept among recent ones', function () {
+                const withRevoked = navigation(['MiRevoked', 'MiOrder']);
+                assert.deepEqual(keys(itemsByTypes(withRevoked, withRevoked.recent)), ['MiOrder']);
+                assert.deepEqual(withRecentItem(withRevoked, withRevoked.recent, 'MiTerms').recent, ['MiTerms', 'MiOrder']);
+            });
+
+            test('a stored value that is not a list of types stands for no recent items', function () {
+                [null, undefined, '', 'not JSON', '{"a": 1}', '5', 'null'].forEach(value => assert.deepEqual(parseRecent(value), [], String(value)));
+                assert.deepEqual(parseRecent('["MiOrder", 5, null, "MiTerms"]'), ['MiOrder', 'MiTerms']);
+            });
+        });
+    </script>
+</body>
+
+</html>

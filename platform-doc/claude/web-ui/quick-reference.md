@@ -88,7 +88,7 @@ The open token alone does not gate menu-item activation — see *Compound master
 ```java
 configDesktopMainMenu()
     .addModule("Assets & Fleet").description("…").securityToken(AssetModuleToken.class)       // parent of the items' access tokens
-        .icon(…).detailIcon(…).bgColor(…).captionBgColor(…)
+        .icon(…).detailIcon(…).glyph("tg-glyphs:cube").bgColor(…).captionBgColor(…)              // the glyph is optional
         .menu()
             .addMenuItem("Asset").description("…").centre(assetCentre).done()
             .addMenuItem("Fleet").description("…").securityToken(FleetModuleToken.class)      // a group with a module token of its own
@@ -108,6 +108,23 @@ The order of menu entries, collapsed groups, favourites and the choice of naviga
 `MenuProducer` serves them with the menu, and action entities (`MenuOrderSaveAction`, `MenuFavouriteAction` etc.) save them.
 Applications can provide initial favourites with `UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)`.
 See *Menu settings of a user* in `reference.md`.
+
+`.glyph(...)` names the single-colour icon of a module on the strip of the new navigation.
+The platform icon set `tg-glyphs` has `cube`, `wrench`, `warehouse`, `checklist-clock`, `clipboard-wrench`, `people`, `documents`, `cog`, `person-clock` and `chart`; an icon of the application's own icon set works too.
+A module without a glyph is shown with its illustration, and so is one with an unknown glyph, which is reported with a warning in the browser console.
+See *Module icons and glyphs* in `reference.md`.
+
+**New and classic navigation:** the new navigation (a strip of modules with hover and pinned panels) is the default on the desktop, and *New navigation* in the user menu switches to the classic tiles and module drawer.
+Phones have the classic navigation only.
+
+| Key | New navigation | Classic navigation |
+|---|---|---|
+| F2 | Shows or hides the pinned panel | Opens the module drawer |
+| F3 | Menu search | Menu search |
+| F10 | Home | Main menu |
+| Esc | Closes the panel shown on hover | Closes the module drawer |
+
+Client code gets the menu, favourites and recent items from `tg-app-template.navigation`, and changes them by firing `tg-navigation-…` events, see *Navigation* in `reference.md`.
 
 ## Topic-Specific Gotcha
 

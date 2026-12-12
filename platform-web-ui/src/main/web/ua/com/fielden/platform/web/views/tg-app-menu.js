@@ -18,8 +18,9 @@ import '/resources/polymer/@polymer/neon-animation/animations/slide-from-top-ani
 
 import '/resources/layout/tg-tile-layout.js';
 import '/resources/components/tg-menu-search-input.js';
-import '/resources/actions/tg-ui-action.js';
 import '/resources/images/tg-icons.js';
+import '/resources/navigation/tg-tile-actions.js';
+import '/resources/navigation/tg-user-menu.js';
 
 import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
@@ -95,6 +96,13 @@ const template = html`
         #watermark {
             pointer-events: none;
         }
+        /* In the new navigation, the application has one title bar for all pages, see tg-title-bar. */
+        :host([new-navigation]) #toolbar {
+            display: none;
+        }
+        :host([new-navigation]) .items {
+            top: 0;
+        }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
 
@@ -102,7 +110,10 @@ const template = html`
         <tg-menu-search-input id="menuSearcher" menu="[[menuConfig.menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
         <div id="watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
         <div id="logoutContainer" class="layout horizontal center">
-            <span class="truncate" style="font-size:1rem; padding-right:8px; text-align: right;">[[menuConfig.userName]]</span>
+            <span class="truncate" hidden$="[[!_mobile]]" style="font-size:1rem; padding-right:8px; text-align: right;">[[menuConfig.userName]]</span>
+            <template is="dom-if" if="[[!_mobile]]">
+                <tg-user-menu user-name="[[menuConfig.userName]]" classic-navigation="[[classicNavigation]]"></tg-user-menu>
+            </template>
             <paper-icon-button id="ideaButton" hidden$="[[!ideaUri]]" icon="icons:lightbulb-outline" tooltip-text$="[[_getIdeaTooltip(ideaUri)]]" on-tap="_showIdeas"></paper-icon-button>
             <slot name="helpAction"></slot>
             <paper-icon-button id="logoutButton" icon="tg-icons:logout" tooltip-text="Logout" on-tap="_logout"></paper-icon-button>
@@ -122,31 +133,7 @@ const template = html`
                                 </div>
                             </div>
                             <div class="tile-toolbar layout horizontal wrap" action-disabled$="[[_isDisabled(item)]]">
-                                <template is="dom-repeat" items="[[item.actions]]" as="action">
-                                    <tg-ui-action
-                                        show-dialog="[[action._showDialog]]"
-                                        toaster="[[action.toaster]]"
-                                        short-desc="[[action.desc]]" 
-                                        long-desc="[[action.longDesc]]"
-                                        icon="[[action.icon]]"
-                                        component-uri="[[action.componentUri]]"
-                                        element-name="[[action.key]]"
-                                        action-kind="[[action.actionKind]]" 
-                                        number-of-action="[[action.numberOfAction]]"
-                                        dynamic-action="[[action.dynamicAction]]"
-                                        attrs="[[action.attrs]]"
-                                        create-context-holder="[[action._createContextHolder]]" 
-                                        require-selection-criteria="[[action.requireSelectionCriteria]]" 
-                                        require-selected-entities="[[action.requireSelectedEntities]]" 
-                                        require-master-entity="[[action.requireMasterEntity]]"
-                                        pre-action="[[action.preAction]]"
-                                        post-action-success="[[action.postActionSuccess]]" 
-                                        post-action-error="[[action.postActionError]]" 
-                                        should-refresh-parent-centre-after-save="[[action.refreshParentCentreAfterSave]]"
-                                        ui-role="[[action.uiRole]]"
-                                        icon-style="[[action.iconStyle]]">
-                                    </tg-ui-action>
-                                </template>
+                                <tg-tile-actions actions="[[item.actions]]"></tg-tile-actions>
                             </div>
                         </div>
 
@@ -182,6 +169,22 @@ Polymer({
         menuConfig: Object,
         appTitle: String,
         ideaUri: String,
+        /**
+         * Determines whether the new navigation is used rather than the classic one.
+         */
+        newNavigation: {
+            type: Boolean,
+            value: false,
+            reflectToAttribute: true
+        },
+        classicNavigation: Boolean,
+        /**
+         * Phones have one navigation, so there is no user menu to choose it in.
+         */
+        _mobile: {
+            type: Boolean,
+            value: isMobileApp
+        },
         animationConfig: {
             value: function () {
                 return {};

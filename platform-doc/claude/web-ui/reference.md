@@ -15,7 +15,7 @@ public class AppWebUiConfig extends AbstractWebUiConfig {
         VehicleWebUiConfig.register(injector, builder);
         configDesktopMainMenu()
             .addModule("Fleet").description("Fleet Management").securityToken(FleetModuleToken.class)
-                .icon("menu:fleet").detailIcon("menu-detailed:fleet")
+                .icon("menu:fleet").detailIcon("menu-detailed:fleet").glyph("tg-glyphs:cube")
                 .bgColor("#00D4AA").captionBgColor("#00AA88")
                 .menu()
                     .addMenuItem("Vehicles").description("Vehicle Centre").centre(vehicleCentre).done()
@@ -41,6 +41,105 @@ Each menu item gets a generated security token, and the menu that a user receive
 A module and a group can be followed by `.securityToken(...)`, but not a menu item with a view, as its own token is generated.
 A module whose items are not accessible to a user is shown as a read-only tile; its tile actions are not filtered.
 See *Main Menu Item Access* in `security/reference.md` for the names, titles and rules of these tokens.
+
+### Module icons and glyphs
+
+| Builder method | Shown |
+|---|---|
+| `.icon(...)` | An illustration on the tile of the module, and in the header of its panel. |
+| `.detailIcon(...)` | A large illustration on the page of the module while no item is selected. |
+| `.glyph(...)`, optional | A single-colour icon on the strip of modules, in white on a rounded tile in the caption colour of the module (`.captionBgColor(...)`). |
+
+A module without a glyph is shown on the strip with its illustration on the background colour (`.bgColor(...)`).
+
+The platform icon set `tg-glyphs` has glyphs for common modules, named after what they show:
+
+| Glyph | Suits |
+|---|---|
+| `tg-glyphs:cube` | Assets |
+| `tg-glyphs:wrench` | Tools |
+| `tg-glyphs:warehouse` | Stores |
+| `tg-glyphs:checklist-clock` | Preventive maintenance |
+| `tg-glyphs:clipboard-wrench` | Work orders |
+| `tg-glyphs:people` | Personnel |
+| `tg-glyphs:documents` | Documents |
+| `tg-glyphs:cog` | Administration |
+| `tg-glyphs:person-clock` | Timesheets |
+| `tg-glyphs:chart` | Analysis and reporting |
+
+A glyph can also come from an icon set of the application, e.g. `.glyph("app-menu:crane")`, whose script is imported by `application-startup-resources.js` as for other icons.
+Such an icon should take the current colour, i.e., have no `fill` of its own, or `fill="currentColor"`.
+
+If a glyph is not in any of the icon sets that the application has loaded, e.g. because its name is mistyped, the illustration is shown in its place, and the browser console has a warning: `Glyph [tg-glyphs:wrnch] is not in any of the loaded icon sets.`
+
+Icon set `tg-glyphs` is generated from `src/main/resources/images/glyphs/*.svg` of `platform-web-ui` by `GlyphIconsetCreator`.
+A glyph is an SVG of 48 by 48 with its name as `id`; where parts are cut out with a mask, the identifier of the mask has to be unique in the icon set.
+
+In client code, `tg-module-glyph` shows the glyph of a module, or its illustration, in a given size.
+
+### Navigation
+
+On the desktop, a user has one of two navigations:
+
+- The **new** navigation, which is the default: a strip on the left with Home, Favourites, Recent and the modules, and panels with their items.
+  Home is the page with tiles at `#/menu`.
+- The **classic** navigation: the tiles, and the drawer of each module.
+
+*New navigation* in the user menu, which opens by tapping the user name in the title bar, switches between them.
+Phones have the classic navigation, without the switch.
+Module pages and `#/Module/Group/Item` URIs are the same in both.
+
+**Behaviour of the new navigation:**
+
+- Hovering over a module, Favourites or Recent shows its panel over the page after 180 ms, and it closes 280 ms after the pointer has left both the strip widget and the panel.
+- Clicking a widget pins its panel beside the strip, and clicking it again closes the panel.
+  After a click, and after dragging a module, hovering has no effect on that widget until the pointer leaves it.
+  On touch, there is no hover, and a tap does the same as a click.
+- The pinned panel follows the current item to its module, unless it shows Favourites or Recent.
+  Whether it is open, and what it shows, is kept in the local storage of the device.
+- Modules are reordered on the strip, groups and top-level items within a panel, items within their group, and favourites within their panel.
+  With a mouse, rows are dragged by the handle on their left, and modules by any point; on devices with a touch screen, rows are dragged by any point after a long press.
+- The last 10 opened items are kept per user in the local storage of the device, however they were opened.
+  Those that the user can no longer access are not shown.
+
+| Key | Action |
+|---|---|
+| F2 | Shows or hides the pinned panel, the same as the hamburger button. Focus moves to the panel, where the arrow keys move between rows and Enter opens an item, and returns when the panel is hidden. |
+| F3 | Opens the menu search. |
+| F10 | Opens Home. |
+| Esc | Closes the panel shown on hover. |
+
+**Client components** (`/resources/navigation/`):
+
+| File | Contents |
+|---|---|
+| `tg-navigation-model.js` | The navigation model and functions that produce its changed versions. They have no dependencies. |
+| `tg-navigation-behavior.js` | `TgNavigationBehavior` of `tg-app-template`: holds the model, saves the settings, keeps recent items, and determines the current place in the menu. |
+| `tg-navigation.js` | The strip with its two panels: hovering, pinning and focus. |
+| `tg-navigation-strip.js`, `tg-navigation-panel.js` | The strip, and a panel, which is the same element for hovering and pinning. |
+| `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
+| `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. |
+| `tg-module-glyph.js`, `tg-tile-actions.js` | The glyph, and the tile actions of a module. With attribute `plain`, actions take the current colour rather than the icon style that is declared for the tile. |
+
+`tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types.
+`itemsByTypes(navigation, navigation.favourites)` returns the items to show, and omits those that are not in the menu.
+The model is never changed in place, and reaches elements by binding.
+
+Elements anywhere within `tg-app-template` request changes with events, which bubble to `TgNavigationBehavior`:
+
+| Event | Detail |
+|---|---|
+| `tg-navigation-item-selected` | `item`, an item of the model, to be opened with the centre configuration that was last loaded for it |
+| `tg-navigation-home-tapped`, `tg-navigation-panel-toggled` | |
+| `tg-navigation-favourite-changed` | `menuItem`, `favourite` |
+| `tg-navigation-favourites-reordered` | `menuItems` |
+| `tg-navigation-order-changed` | `module`, `group`, `entryKeys`; without `module`, the order of modules |
+| `tg-navigation-order-reset` | `module`; without it, the default order of modules is restored |
+| `tg-navigation-group-collapsed` | `module`, `group`, `collapsed` |
+| `tg-navigation-switched` | `classicNavigation` |
+
+A change is shown at once and saved with the respective action, see *Menu settings of a user*.
+Changes are saved one after another, and one that cannot be saved is reported and undone.
 
 ### Menu settings of a user
 
