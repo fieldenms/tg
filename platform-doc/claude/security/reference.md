@@ -10,21 +10,29 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 
 ## Security Token Templates
 
-| Template | Token Name Pattern | Purpose |
-|----------|-------------------|---------|
-| `SAVE` | `Entity_CanSave_Token` | Standard save (most common) |
-| `SAVE_NEW` | `Entity_CanSaveNew_Token` | Save new only (specific cases) |
-| `SAVE_MODIFIED` | `Entity_CanSaveModified_Token` | Save existing only (specific cases) |
-| `DELETE` | `Entity_CanDelete_Token` | Deletion |
-| `READ` | `Entity_CanRead_Token` | Reading data |
-| `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
-| `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
-| `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters |
-| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
-| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Main menu items (generated) |
+| Template | Token Name Pattern | Label | Purpose |
+|----------|-------------------|-------|---------|
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Can Access · main menu | Main menu items (generated) |
+| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Can Access · master menu | Compound master menu items |
+| `MASTER_OPEN` | `Entity_CanOpen_Token` | Can Open | Opening entity masters |
+| `READ` | `Entity_CanRead_Token` | Can Read | Reading data |
+| `READ_MODEL` | `Entity_CanReadModel_Token` | Can Read Model | Reading data model |
+| `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
+| `SAVE_NEW` | `Entity_CanSaveNew_Token` | Can Save New | Save new only (specific cases) |
+| `SAVE_MODIFIED` | `Entity_CanSaveModified_Token` | Can Save Modified | Save existing only (specific cases) |
+| `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
+| `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
+
+`Template.of(tokenType)` returns the template of a token, which is identified by the simple name of the token class, whether the class is hand-written or generated.
+The name may have nothing in place of the entity, as in the default tokens `_CanRead_Token` and `_CanReadModel_Token`.
+A token whose name matches no pattern, such as a module token or a token for a specific purpose, has no template.
+
+A new template needs a class-name format that does not overlap with the others, which `TemplateTest` checks, and a label (`Template.label()`), which names the template in the Security Matrix.
+The matrix lists templates in the order of their declaration.
 
 ## Declarative Authorization
 
@@ -176,6 +184,54 @@ An authorisation model that accesses external information should override this m
    Without grants, the menus of all users are empty, including the Security Matrix.
 3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG.
    Until then, its rows may prevent deletion of the users they refer to.
+
+## Security Matrix
+
+`SecurityMatrixInsertionPointDao` provides the matrix with the tree of tokens, the roles, and the active associations between them.
+An application may rearrange the tree with `ISecurityTokenNodeTransformation`.
+
+| What the matrix receives | Where |
+|---|---|
+| Template of a token | `SecurityTokenNode.getTemplate()`, sent as the name of the template in `SecurityTokenTreeNodeEntity.template`, which is empty for a token without one. It follows from the token class, so a transformation does not affect it. |
+| Labels and descriptions of templates | `SecurityMatrixInsertionPoint.tokenTemplates`, from `Template.label()` and `Template.forDesc()`, in the order of their declaration |
+
+### What is shown
+
+The toolbar has a token filter, a role filter and toggles for templates: *All*, one for each template that the application has tokens of, and *Special* for tokens for a specific purpose, whose class names match no template.
+A toggle shows the number of its tokens.
+Module tokens have no template and only group other tokens, so no toggle counts them, and they are shown only as context.
+Several templates can be selected together, and *All* clears the selection.
+
+- A token is shown if its template is selected, and either its title or the title of a token above it matches the token filter.
+- The tokens above a shown token are shown as context.
+  Hence, a module token is shown only if there are tokens of the selected templates under it, even if its title matches the token filter.
+- While a template is selected or the token filter has a text, the title of a token that has others under it is followed by the number of those shown, at all levels, which are the ones that ticking it affects.
+- Typing in the token filter expands the tree, while selecting templates leaves it as it is.
+- *Reload* clears the filters and the selection of templates.
+
+### Filter syntax
+
+Both filters match titles, ignoring case:
+
+- Commas separate alternatives, with spaces around them ignored, and a title matches when any alternative does.
+- `*` and `%` stand for any characters.
+- An alternative with a wildcard matches the whole title, e.g. `*Can Access`, `Main Menu: Work Orders*`, `Work Order*Can Save`; one without matches anywhere in the title.
+- Every other character matches itself.
+
+`filterRegExp` in `tg-highlighter.js` converts the text of a filter to a regular expression, which both selects the tokens and highlights the matched parts of their titles.
+The menu search and the editors have a syntax of their own, see `searchRegExp` in the same file.
+
+### Ticking
+
+A check box affects only what is shown: the tokens under a parent token that satisfy the filters, and the roles that satisfy the role filter.
+Its state reflects the same tokens and roles, so it changes with the filters.
+With *Can Access · main menu* selected, ticking a module token for a role grants that role all menu items of the module and nothing else.
+
+- The association of a token that has other tokens under it is not displayed in the matrix and cannot be changed there: its check boxes stand for the tokens under it, and are disabled while none of them is shown.
+- Changes remain pending when the filters change.
+  *Save* saves and *Cancel* discards all of them, including those for tokens that are no longer shown.
+
+Client tests: `components/test/tg-security-matrix-test.html` and `editors/test/tg-highlighter.html`.
 
 ## CSRF Protection
 

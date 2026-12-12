@@ -36,6 +36,13 @@ class TgSecurityCheckbox extends PolymerElement {
         if (!allDefined(arguments)) {
             return;
         }
+        this.refresh();
+    }
+
+    /**
+     * Displays the current state of the entity.
+     */
+    refresh () {
         const state = this.entity.entity.getState(this.propertyName);
         this._setState(state === "CHECKED", state);
     }
@@ -50,6 +57,7 @@ class TgSecurityCheckbox extends PolymerElement {
     _setState(value, state) {
         this.$.checkbox.checked = value;
         this.$.checkbox.indeterminate = state === "SEMICHECKED";
+        this.$.checkbox.disabled = state === "UNAVAILABLE";
     }
     
     _stateChanged (e) {

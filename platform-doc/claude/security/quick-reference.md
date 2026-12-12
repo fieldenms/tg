@@ -4,20 +4,24 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 
 ## Security Token Templates
 
-| Template | Token Name Pattern | Purpose |
-|---|---|---|
-| `SAVE` | `Entity_CanSave_Token` | Standard save (most common) |
-| `SAVE_NEW` / `SAVE_MODIFIED` | `Entity_CanSaveNew_Token` / `Entity_CanSaveModified_Token` | Separate create vs update (rare) |
-| `DELETE` | `Entity_CanDelete_Token` | Deletion |
-| `READ` | `Entity_CanRead_Token` | Reading data |
-| `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
-| `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
-| `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters (see *Master-open token enforcement* below) |
-| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
-| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Main menu items; generated (see *Main menu item access* below) |
+| Template | Token Name Pattern | Label | Purpose |
+|---|---|---|---|
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Can Access · main menu | Main menu items; generated (see *Main menu item access* below) |
+| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Can Access · master menu | Compound master menu items |
+| `MASTER_OPEN` | `Entity_CanOpen_Token` | Can Open | Opening entity masters (see *Master-open token enforcement* below) |
+| `READ` | `Entity_CanRead_Token` | Can Read | Reading data |
+| `READ_MODEL` | `Entity_CanReadModel_Token` | Can Read Model | Reading data model |
+| `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
+| `SAVE_NEW` / `SAVE_MODIFIED` | `Entity_CanSaveNew_Token` / `Entity_CanSaveModified_Token` | Can Save New / Can Save Modified | Separate create vs update (rare) |
+| `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
+| `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
 
-The class name of a token identifies its template, so the name patterns must not overlap (`TemplateTest` checks this).
+The class name of a token identifies its template (`Template.of(tokenType)`), so the name patterns must not overlap (`TemplateTest` checks this).
+A token whose class name matches no pattern, such as a module token or a token for a specific purpose, has no template.
+
+The Security Matrix filters tokens by template, so name tokens by the patterns above: a token with another name is found only under *Special* (see *Security Matrix* below).
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
 
@@ -105,6 +109,20 @@ Groups without accessible items are left out; modules without accessible items a
 - **A new menu item is accessible to no role until its token is granted**: wire its token into the release SQL, as for any new token.
 
 See *Main Menu Item Access* in `reference.md`.
+
+## Security Matrix
+
+Tokens are granted to roles in the Security Matrix, which shows the tokens as a tree and the roles as columns.
+
+- **Toggles filter tokens by template**: *All*, one per template that the application has tokens of, and *Special* for tokens for a specific purpose, whose class names match no template.
+  Module tokens are shown only if there are tokens of the selected templates under them.
+  Several can be selected together.
+- **The token and role filters** match titles: commas separate alternatives, `*` or `%` stands for any characters, and an alternative with either matches the whole title, e.g. `*Can Access`, `Main Menu: Work Orders*`.
+- **Check boxes affect and reflect only what is shown.**
+  While tokens are filtered, the number next to a module token tells how many tokens ticking it affects.
+  E.g., to grant a role all menu items of a module and nothing else, select *Can Access · main menu* and tick the module token for that role.
+
+See *Security Matrix* in `reference.md`.
 
 ## Applying a Token
 

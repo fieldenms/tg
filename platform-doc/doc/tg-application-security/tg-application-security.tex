@@ -679,7 +679,15 @@
 
 	Security Matrix provides the ability to filter by security tokens and user roles (case insensitive), which can be convenient when there is a need to work with a specific subset of user roles or security tokens.
 	Filtering is performed by matching the values specified anywhere in the security token titles and user role titles.
-	Multiple filtering values can be specified by separated them with a comma.
+	Multiple filtering values can be specified by separating them with a comma.
+	Characters \texttt{*} and \texttt{\%} are wildcards that stand for any characters.
+	A value with a wildcard matches the whole title; for example, \texttt{*Can Access} matches the titles that end with ``Can Access''.
+
+	Security tokens can also be filtered by their kind with the toggles below the filters.
+	There is a toggle for each kind of security tokens, such as \texttt{Can Read} or \texttt{Can Save}, and toggle \texttt{Special} for those that serve a specific purpose, each with the number of security tokens of that kind.
+	Several toggles can be selected together, and toggle \texttt{All} clears the selection.
+	The states of checkboxes reflect only the visible security tokens and user roles.
+	While security tokens are filtered, each group is followed by the number of visible security tokens in it, which are the ones affected by ticking/unticking the group.
 
 	\hyperref[sec:03_01:fig:5]{Fig.~\ref*{sec:03_01:fig:5}} depicts the result of Security Matrix filtering.
 	Field~(1) is used to filter Security Matrix by security tokens, and in this case it contains value ``holiday''.

@@ -872,8 +872,8 @@ const TEMPLATES = [
   ['EXECUTE', 'Can Execute', /_CanExecute_Token$/, 'Authorises action execution.'],
   ['MODIFY', 'Can Modify property', /_CanModify_.+_Token$/, 'Authorises modification of the specified property.'],
   ['READ_PROP', 'Can Read property', /_CanRead_.+_Token$/, 'Authorises reading of the specified property.'],
-  ['OTHER', 'Other', null, 'Tokens not made from a template, such as module tokens and bespoke ones.']];
-const tplOf = c => (TEMPLATES.find(([, , re]) => re && re.test(c)) || ['OTHER'])[0];
+  ['SPECIAL', 'Special', null, 'Tokens for a specific purpose, which are none of the standard kinds.']];
+const tplOf = c => (TEMPLATES.find(([, , re]) => re && re.test(c)) || ['SPECIAL'])[0];
 const TOKENS = Object.fromEntries(Object.entries(T.tokens).map(([mt, list]) => [mt, list.map(([c, kind]) => ({ c, kind, t: tokTitle(c), tpl: tplOf(c) }))]));
 const tplOn = tpl => !(S.mxTpl || []).length || S.mxTpl.includes(tpl);
 let TPL_N = null;

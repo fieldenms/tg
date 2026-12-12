@@ -1,13 +1,13 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
 import '/resources/polymer/@polymer/iron-flex-layout/iron-flex-layout.js';
+import '/resources/polymer/@polymer/paper-styles/color.js';
 
 import '/resources/components/tg-tree-table.js';
 import '/resources/egi/tg-property-column.js';
 import '/resources/components/security-tree-table/tg-security-checkbox.js';
 
-import { searchRegExp } from '/resources/editors/tg-highlighter.js';
-
+import { filterRegExp, splitByMatches } from '/resources/editors/tg-highlighter.js';
 
 import {Polymer} from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
 import {html} from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
@@ -34,6 +34,15 @@ const template = html`
         </template>
     </tg-tree-table>`;
 
+/**
+ * Returns the number of tokens shown under `token` at all levels, without those that only group other tokens.
+ * These are the tokens that the check boxes of `token` affect.
+ */
+const countShownTokens = function (token) {
+    return token.children.filter(child => child.__model().visible)
+        .reduce((count, child) => count + (child.hasChildren ? countShownTokens(child) : 1), 0);
+};
+
 Polymer({
     _template: template,
 
@@ -49,6 +58,20 @@ Polymer({
         },
         //Filtered columns those are visible.
         __columns: Array,
+        /**
+         * The regular expression that matches the titles of tokens to show, or `null` to match all of them.
+         */
+        _tokenRegExp: {
+            type: Object,
+            value: null
+        },
+        /**
+         * The names of templates whose tokens to show. Tokens of all templates are shown if it is empty.
+         */
+        _templates: {
+            type: Array,
+            value: () => []
+        }
     },
 
     ready: function () {
@@ -65,18 +88,54 @@ Polymer({
     },
 
     //////////////////////////Security token filtering related functions//////////////////////////////
+    /**
+     * Shows the tokens with the titles that match `text` (refer `filterRegExp` for its syntax), and the tokens under them.
+     */
     filterTokens: function (text) {
-        this.$.tokenTree.filter(text);
+        this._tokenRegExp = filterRegExp(text);
+        this._filterTree();
+    },
+
+    /**
+     * Shows the tokens of `templates`, or of all templates if none is specified.
+     * The filter by title applies in addition.
+     *
+     * @param {Array} templates - names of templates.
+     */
+    filterTemplates: function (templates) {
+        this._templates = templates;
+        this._filterTree();
+    },
+
+    _filterTree: function () {
+        this.$.tokenTree.filterBy(this._tokenRegExp, token => this._templates.length === 0 || this._templates.includes(token.$template));
+        this._refreshRows(this.entities);
+    },
+
+    /**
+     * Updates the check boxes and the titles that were rendered before the filters changed, as both depend on what is shown.
+     */
+    _refreshRows: function (entities) {
+        entities.forEach(entity => {
+            const treeItem = entity.__model();
+            Object.values(treeItem.checkBoxes$ || {}).flat().forEach(checkBox => checkBox.refresh());
+            (treeItem.titles$ || []).forEach(title => this._renderTitle(title, entity));
+            this._refreshRows(entity.children);
+        });
     },
 
     //////////////////////////User role filtering related functions//////////////////////////////
+    /**
+     * Shows the roles with the titles that match `text` (refer `filterRegExp` for its syntax).
+     */
     filterRoles: function (text) {
         if (this.columns) {
-            const regexToSearch = searchRegExp(text);
-            this.columns.filter(column => column.slot === "regular-column").forEach((column, index) => {
-                column.visible = column.columnTitle.search(regexToSearch) >= 0;
+            const regExp = filterRegExp(text);
+            this.columns.filter(column => column.slot === "regular-column").forEach(column => {
+                column.visible = !regExp || column.columnTitle.search(regExp) >= 0;
             });
             this._columnsChanged(this.columns);
+            this._refreshRows(this.entities || []);
             this.$.tokenTree._updateTableSizeAsync();
         }
     },
@@ -122,14 +181,63 @@ Polymer({
     },
 
     _buildHierarchyColumnElements: function (parent, entity, column) {
-        const value = entity.entity.get(column.property);
-        const text = document.createElement("span");
-        text.innerHTML = value;
-        text.classList.add("truncate")
         const checkbox = this._getCheckobx(entity, column, "_token");
         checkbox.style.marginLeft = "4px";
         parent.appendChild(checkbox);
-        parent.appendChild(text);
+        parent.appendChild(this._getTitle(entity));
+    },
+
+    /**
+     * Returns an element with the title of a token that is not a part of any row, creating it if needed.
+     *
+     * All such elements are kept in `titles$`, as several rows can have the same token at once.
+     * The list hides the rows that it does not need, but they keep their content.
+     * If a hidden row is needed again for the same token, it is shown without being rendered anew, so its title must be up to date.
+     */
+    _getTitle: function (entity) {
+        if (!entity.titles$) {
+            entity.titles$ = [];
+        }
+        let title = entity.titles$.find(title => title.parentElement === null);
+        if (!title) {
+            title = document.createElement("span");
+            title.classList.add("truncate");
+            // The tree makes the whole title of a matched token bold, but only its matched parts need to be.
+            title.style.fontWeight = "normal";
+            this._renderTitle(title, entity.entity);
+            entity.titles$.push(title);
+        }
+        return title;
+    },
+
+    /**
+     * Displays the title of `token` in `element`, with the parts matched by the token filter in bold.
+     * While tokens are filtered by title or template, the title is followed by the number of tokens shown under `token`, if there are any.
+     */
+    _renderTitle: function (element, token) {
+        const title = document.createElement("span");
+        title.className = "token-title";
+        title.append(...splitByMatches(token.key, this._tokenRegExp).map(({ part, matched }) => {
+            const partElement = document.createElement(matched ? "b" : "span");
+            partElement.textContent = part;
+            return partElement;
+        }));
+        element.replaceChildren(title);
+        const tokenCount = this._isFiltered() ? countShownTokens(token) : 0;
+        if (tokenCount > 0) {
+            const count = document.createElement("span");
+            count.className = "token-count";
+            count.style.cssText = "margin-left: 6px; font-size: 12px; color: var(--paper-grey-600);";
+            count.textContent = tokenCount;
+            element.append(count);
+        }
+    },
+
+    /**
+     * Determines whether tokens are filtered by title or template.
+     */
+    _isFiltered: function () {
+        return this._tokenRegExp !== null || this._templates.length > 0;
     },
 
     _getCheckobx: function (entity, column, propName) {
