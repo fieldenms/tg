@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.domaintree;
 
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import ua.com.fielden.platform.domaintree.ICalculatedProperty.CalculatedPropertyAttribute;
 import ua.com.fielden.platform.domaintree.impl.CalculatedProperty;
 import ua.com.fielden.platform.domaintree.impl.CustomProperty;
@@ -34,9 +35,9 @@ public interface IDomainTreeEnhancer extends IRootTyped {
 
     /// Applies all domain changes.
     ///
-    /// @param classLoader  modified types will be loaded with this class loader
+    /// @param classLoader  modified types will be loaded with this class loader, which must not be [sealed][InjectionClassLoader#isSealed()]
     ///
-    void apply(Optional<ClassLoader> classLoader);
+    void apply(Optional<InjectionClassLoader> classLoader);
 
     /// Discards all unapplied domain changes.
     /// Enhancements that have already been applied are unaffected.

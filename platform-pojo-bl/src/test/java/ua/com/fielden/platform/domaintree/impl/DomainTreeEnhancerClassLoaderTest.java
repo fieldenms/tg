@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.domaintree.impl;
 
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import org.junit.Test;
 import ua.com.fielden.platform.domaintree.testing.EnhancingMasterEntity;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
@@ -44,14 +45,14 @@ public class DomainTreeEnhancerClassLoaderTest {
         assertThat(ClassesRetriever.maybeFindClass(type.getName())).isEmpty();
     }
 
-    private static Class<?> generateTypeWithCalculatedProperty(final Optional<ClassLoader> classLoader, final String expression, final String title) {
+    private static Class<?> generateTypeWithCalculatedProperty(final Optional<InjectionClassLoader> classLoader, final String expression, final String title) {
         final var enhancer = new DomainTreeEnhancer(entityFactory, Set.of(EnhancingMasterEntity.class));
         enhancer.addCalculatedProperty(EnhancingMasterEntity.class, "", expression, title, "Desc", NO_ATTR, "integerProp", DEFAULT_PRECISION, DEFAULT_SCALE);
         enhancer.apply(classLoader);
         return enhancer.getManagedType(EnhancingMasterEntity.class);
     }
 
-    private static ClassLoader newClassLoader() {
+    private static InjectionClassLoader newClassLoader() {
         return newInjectionClassLoader(EnhancingMasterEntity.class.getClassLoader());
     }
 

@@ -19,10 +19,11 @@ import static ua.com.fielden.platform.utils.ArrayUtils.getLast;
 @Singleton
 public final class DynamicPropertyAccess {
 
-    public static final String ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]";
-    public static final String ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]";
-    public static final String ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]";
-    public static final String ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]";
+    public static final String
+        ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]",
+        ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]",
+        ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]",
+        ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]";
 
     /// Accesses the specified property.
     /// Fails if the property cannot be located.
@@ -64,14 +65,7 @@ public final class DynamicPropertyAccess {
     private Object getProperty_(final AbstractEntity<?> entity, final String prop) throws Throwable {
         final Class<? extends AbstractEntity<?>> entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
 
-        final IPropertyIndexer.PropertyIndex index;
-        try {
-            index = indexer.indexFor(entityType);
-        } catch (final Exception e) {
-            throw new DynamicPropertyAccessCriticalError(ERR_PROP_ACCESS_INDEX.formatted(entityType.getTypeName()), e);
-        }
-
-        final var getter = index.getter(prop);
+        final var getter = indexFor(entityType).getter(prop);
         if (getter == null) {
             throw new EntityException(ERR_NO_PROP_GETTER.formatted(prop, entityType.getTypeName()));
         }
@@ -87,16 +81,9 @@ public final class DynamicPropertyAccess {
     /// @param prop  simple property name
     ///
     public void setProperty(final AbstractEntity<?> entity, final CharSequence prop, final Object value) throws Throwable {
-        Class<? extends AbstractEntity<?>> entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
+        final Class<? extends AbstractEntity<?>> entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
 
-        final IPropertyIndexer.PropertyIndex index;
-        try {
-            index = indexer.indexFor(entityType);
-        } catch (final Exception ex) {
-            throw new DynamicPropertyAccessCriticalError(ERR_PROP_ACCESS_INDEX.formatted(entityType.getTypeName()), ex);
-        }
-
-        final MethodHandle setter = index.setter(prop.toString());
+        final MethodHandle setter = indexFor(entityType).setter(prop.toString());
         if (setter == null) {
             throw new EntityException(ERR_NO_PROP_SETTER.formatted(prop, entityType.getTypeName()));
         }
@@ -113,18 +100,19 @@ public final class DynamicPropertyAccess {
     /// @param prop  simple property name
     ///
     public void writeProperty(final AbstractEntity<?> entity, final CharSequence prop, final Object value) {
-        varHandleFor(entity, prop).set(entity, value);
+        final var entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
+        varHandle(indexFor(entityType), entityType, prop).set(entity, value);
     }
 
-    private VarHandle varHandleFor(final AbstractEntity<?> entity, final CharSequence prop) {
-        final var entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
-        final IPropertyIndexer.PropertyIndex index;
+    private IPropertyIndexer.PropertyIndex indexFor(final Class<? extends AbstractEntity<?>> entityType) {
         try {
-            index = indexer.indexFor(entityType);
+            return indexer.indexFor(entityType);
         } catch (final Exception ex) {
             throw new DynamicPropertyAccessCriticalError(ERR_PROP_ACCESS_INDEX.formatted(entityType.getTypeName()), ex);
         }
+    }
 
+    private static VarHandle varHandle(final IPropertyIndexer.PropertyIndex index, final Class<? extends AbstractEntity<?>> entityType, final CharSequence prop) {
         final var varHandle = index.varHandle(prop.toString());
         if (varHandle == null) {
             throw new EntityException(ERR_NO_VAR_HANDLE.formatted(prop, entityType.getTypeName()));

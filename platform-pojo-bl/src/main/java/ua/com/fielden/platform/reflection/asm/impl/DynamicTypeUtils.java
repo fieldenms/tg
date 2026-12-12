@@ -5,6 +5,7 @@ import net.bytebuddy.dynamic.loading.ByteArrayClassLoader;
 import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.Generated;
+import ua.com.fielden.platform.reflection.PropertyTypeDeterminator;
 import ua.com.fielden.platform.reflection.asm.exceptions.DynamicEntityClassLoaderException;
 
 import java.lang.reflect.Field;
@@ -12,6 +13,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 
+import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.stripIfNeeded;
 import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.GET_ORIG_TYPE_METHOD_NAME;
 
 /**
@@ -74,15 +76,13 @@ public class DynamicTypeUtils {
     }
 
     /// Returns the original type for the specified type (the type from which it was generated).
-    /// If the specified type is not a generated type loaded by this class loader, returns the type itself.
+    /// A non-structural enhancement of a type, such as a proxy or an instrumented type, has the original type of the type it enhances (see [PropertyTypeDeterminator#stripIfNeeded(Class)]).
+    /// So, the original type of a proxy is the same canonical type, whether the proxy enhances that canonical type or a type generated from it.
+    /// If the specified type is neither a generated type nor a non-structural enhancement, returns the type itself.
     ///
     @SuppressWarnings("unchecked")
     public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
-        try {
-            return (Class<T>) ORIGINAL_TYPE.get(type);
-        } catch (final NotGeneratedTypeException _) {
-            return (Class<T>) type;
-        }
+        return (Class<T>) ORIGINAL_TYPE.get(type);
     }
 
     /// Creates a new class loader with an optional parent loader.
@@ -96,11 +96,17 @@ public class DynamicTypeUtils {
 
     /// The original types of generated types.
     ///
-    /// If a given type is not generated, the computation throws the marker exception [NotGeneratedTypeException].
+    /// The original type of a non-structural enhancement is that of the type it enhances.
+    /// If a given type is neither generated nor a non-structural enhancement, the computation returns the type itself.
     ///
     private static final ClassValue<Class<?>> ORIGINAL_TYPE = new ClassValue<>() {
         @Override
         protected Class<?> computeValue(final Class<?> type) {
+            final Class<?> enhancedType = stripIfNeeded(type);
+            if (enhancedType != type) {
+                return ORIGINAL_TYPE.get(enhancedType);
+            }
+
             final Method getOrigType;
             try {
                 getOrigType = type.getMethod(GET_ORIG_TYPE_METHOD_NAME);
@@ -109,7 +115,7 @@ public class DynamicTypeUtils {
                     throw new DynamicEntityClassLoaderException("Generated type [%s] does not have required method [%s].".formatted(type.getName(), GET_ORIG_TYPE_METHOD_NAME));
                 }
                 else {
-                    throw NotGeneratedTypeException.INSTANCE;
+                    return type;
                 }
             }
             try {
@@ -119,9 +125,5 @@ public class DynamicTypeUtils {
             }
         }
     };
-
-    private static final class NotGeneratedTypeException extends RuntimeException {
-        static final NotGeneratedTypeException INSTANCE = new NotGeneratedTypeException();
-    }
 
 }
