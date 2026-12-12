@@ -60,7 +60,49 @@ const ACTION_DEFS = {
   'New Timesheet': { mi: 'MiTimesheet', kind: 'other' },
   'Shift Sign-In / Sign-Out': { mi: 'MiTimesheet', kind: 'other' },
 };
-// Menu items without a single centre behind them: Home shows no count for these.
+// Summaries that centres declare with `.withSummary(...)`, in declaration order, as in the application (the column, the summary's title and description).
+// `self`: a count of all matching records; `kind`: n (the count), q (a quantity) or $ (money), with `avg` the mock value per record; `home`: marked for Home.
+// A Home card shows the summaries marked for Home, or else the first three; a centre without summaries shows the number of matching records.
+const SUMMARIES = {
+  MiRePurchaseOrder: [
+    { self: true, title: 'Count', desc: 'The total number of matching Purchase Orders.', kind: 'n' },
+    { col: 'Cost Ordered (inc Freight)', title: 'Sum', desc: 'Cost Ordered (inc Freight) Total.', kind: '$', avg: 5600 },
+    { col: 'Cost Received', title: 'Sum', desc: 'Cost Received Total.', kind: '$', avg: 4300 },
+    { col: 'Invoice Cost', title: 'Sum', desc: 'Invoice Cost Total.', kind: '$', avg: 3900 },
+    { col: 'Cost Ordered (ex Freight)', title: 'Sum', desc: 'Cost Ordered (ex Freight) Total.', kind: '$', avg: 5350 },
+    { col: 'Freight Cost', title: 'Sum', desc: 'Freight Cost Total.', kind: '$', avg: 250 }],
+  MiPurchaseOrderLineAuthorisation: [
+    { col: 'Quantity Ordered', title: 'Sum', desc: 'Quantity Ordered Total.', kind: 'q', avg: 14 },
+    { col: 'Cost Ordered', title: 'Sum', desc: 'Cost Ordered Total.', kind: '$', avg: 1850 }],
+  MiPurchaseOrderLine: [
+    { col: 'Purchase Order', title: 'Count', desc: 'The total number of matching Purchase Orders.', kind: 'q', avg: 0.4 },
+    { self: true, title: 'Count', desc: 'The total number of matching Purchase Order Lines.', kind: 'n' },
+    { col: 'Quantity Ordered', title: 'Sum', desc: 'Quantity Ordered Total.', kind: 'q', avg: 14 },
+    { col: 'Cost Ordered', title: 'Sum', desc: 'Cost Ordered Total.', kind: '$', avg: 1850 }],
+  MiReAsset: [
+    { self: true, title: 'Count', desc: 'The total number of matching Assets.', kind: 'n' },
+    { col: '# of Open WOs', title: 'Count', desc: 'The total number of open Work Orders.', kind: 'q', avg: 1.6 }],
+  MiReReceipt: [
+    { self: true, title: 'Count', desc: 'The total number of matching Receipts.', kind: 'n' },
+    { col: 'Cost Received', title: 'Total Cost Received', desc: '', kind: '$', avg: 1400 }],
+  MiWholeLifeCost: [
+    { self: true, title: 'Count', desc: 'The total number of matching Whole Life Costs.', kind: 'n', home: true },
+    { col: 'Accrued Reading', title: 'Sum', desc: 'Accrued Reading Total.', kind: 'q', avg: 3200 },
+    { col: 'Total Cost', title: 'Sum', desc: 'Totals.', kind: '$', avg: 48000, home: true },
+    { col: 'Purchase Price', title: 'Sum', desc: 'Purchase Price Total.', kind: '$', avg: 210000, home: true }],
+  MiReWorkOrder: [{ self: true, title: 'Count', desc: 'The total number of matching Work Orders.', kind: 'n' }],
+  MiInventory: [{ self: true, title: 'Count', desc: 'The total number of matching Inventory items.', kind: 'n' }],
+};
+const homeSummaries = mi => { const l = SUMMARIES[mi] || []; return l.some(x => x.home) ? l.filter(x => x.home) : l.slice(0, 3); };
+// A summary's label: its column's title and its own title; a count of all records, or a title that already names the column, stands alone.
+const sumLabel = x => x.self || x.title.includes(x.col) ? esc(x.title) : `${esc(x.col)} <i>${esc(x.title)}</i>`;
+const MONEY = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
+const sumValue = (mi, x, n) => {
+  if (x.kind === 'n') return n.toLocaleString('en-AU');
+  const v = n * x.avg * (0.8 + hashInt(mi + x.col) % 40 / 100);
+  return x.kind === '$' ? MONEY.format(Math.round(v * 100) / 100) : Math.round(v).toLocaleString('en-AU');
+};
+// Menu items without a single centre behind them: Home shows no summaries for these.
 const NOT_COUNTABLE = new Set(['MiSecurityMatrix', 'MiDomainExplorer', 'MiWorkBoardMain', 'MiRePlanningWorkOrder', 'MiSchedulingProfile', 'MiRosterCalendar', 'MiRePmRoutineCalendar', 'MiKnowledgeTree']);
 const MODULES = [], ITEMS = new Map(), DUPLICATES = [], ACTIONS = [];
 const MOBILE = new Set(T.mobile);
@@ -557,15 +599,21 @@ function liItem(m, extra = '') {
     <div class="grow"><div class="t">${esc(ITEMS.get(m).title)}</div><div class="d">${esc(pathOf(m))}</div></div>${extra}</div>`;
 }
 const starBtn = m => `<button class="star ${isFav(m) ? 'on' : ''}" data-a="fav" data-mi="${m}" ${tip(isFav(m) ? 'Remove from favourites' : 'Add to favourites')}>${ic(isFav(m) ? 'icons:star' : 'icons:star-border', 's18')}</button>`;
-// ── counts for favourites: the centre run with its last loaded configuration on this device, a few at a time after the page renders
+// ── summaries for favourites: the centre's count and the summaries shown, with its last loaded configuration on this device, a few at a time after the page renders
+// (no data page is retrieved, and the centre's last run is left as it is)
 const countCache = {}; let countRun = 0;
 const countKey = m => dk() + '|' + m + '|' + (S.lastCfg[lastCfgKey(m)] || '');
 function countHtml(m) {
-  if (!countable(m)) return `<div class="cnt na" ${tip('Not backed by a single centre, so there is nothing to count.')}>—</div><div class="cfg">no count for this view</div>`;
+  if (!countable(m)) return `<div class="cnt na" ${tip('Not backed by a single centre, so there are no summaries.')}>—</div><div class="cfg">no summaries for this view</div>`;
   const cfg = S.lastCfg[lastCfgKey(m)], c = cfg && cfgById(cfg), r = countCache[countKey(m)];
   const cfgT = c ? esc(c.title) : 'default configuration';
-  if (!r) return `<div class="cnt"><span class="spin"></span></div><div class="cfg">counting · ${cfgT}</div>`;
-  return `<div class="cnt">${r.n.toLocaleString('en-AU')}</div><div class="cfg" ${tip('Counted ' + r.at + ' with the configuration last loaded on this device')}>${r.n === 1 ? 'record' : 'records'} · ${cfgT}</div>`;
+  if (!r) return `<div class="cnt"><span class="spin"></span></div><div class="cfg">running · ${cfgT}</div>`;
+  const cfgLine = `<div class="cfg" ${tip('Run ' + r.at + ' with the configuration last loaded on this device')}>${cfgT}</div>`;
+  const sums = homeSummaries(m);
+  if (!sums.length) return `<div class="cnt">${r.n.toLocaleString('en-AU')}</div><div class="slab">${r.n === 1 ? 'record' : 'records'}</div>${cfgLine}`;
+  const [first, ...rest] = sums, v1 = sumValue(m, first, r.n);
+  return `<div class="cnt ${v1.length > 9 ? 'long' : ''}" ${first.desc ? tip(first.desc) : ''}>${v1}</div><div class="slab">${sumLabel(first)}</div>
+    ${rest.map(x => `<div class="srow" ${x.desc ? tip(x.desc) : ''}><span class="sl">${sumLabel(x)}</span><span class="sv">${sumValue(m, x, r.n)}</span></div>`).join('')}${cfgLine}`;
 }
 function startCounts() {
   const run = ++countRun;
@@ -600,11 +648,11 @@ function pageHome() {
   return `<div class="page home-${hb}">
     ${hb !== 'none' ? `<div class="home-hero ${hb === 'full' ? 'flat' : ''}" style="${hb === 'banner' ? 'background:' + art.bg : ''}"><img src="${art.img}" alt="">${hb === 'banner' ? '<div class="shade"></div>' : ''}<div class="txt">${hello}</div></div>`
       : `<div class="row" style="margin-bottom:8px"><div class="grow">${hello}</div></div>`}
-    <h2 class="row">Favourites<span class="grow"></span>${favs.some(countable) ? `<button class="ib sm" data-a="recount" ${tip('Count again')}>${ic('icons:refresh', 's18')}</button>` : ''}</h2>
+    <h2 class="row">Favourites<span class="grow"></span>${favs.some(countable) ? `<button class="ib sm" data-a="recount" ${tip('Run the summaries again')}>${ic('icons:refresh', 's18')}</button>` : ''}</h2>
     ${favs.length ? `<div class="fgrid">${favs.map(m => `<div class="paper fcard" data-a="open" data-mi="${m}"><div class="band" style="background:${modOf(m).cap}"></div>
         <div class="row" style="gap:4px"><span class="mod grow">${esc(pathOf(m))}</span>${starBtn(m)}</div>
         <div class="t">${esc(ITEMS.get(m).title)}</div><div class="cntw">${countHtml(m)}</div></div>`).join('')}</div>
-      <p class="muted small" style="margin:8px 2px 0">Counts run each favourite’s centre with the configuration last loaded on this device, two at a time after the page appears, and stop when you leave Home.</p>`
+      <p class="muted small" style="margin:8px 2px 0">Each favourite’s centre runs with the configuration last loaded on this device, for its summaries only, two at a time after the page appears; this stops when you leave Home.</p>`
       : `<div class="note blue">Star menu items in the panel (☆ on the right of each item) to keep them here.</div>`}
     <div class="two" style="margin-top:4px">
       <div><h2>Recent <span class="muted small" style="font-weight:400">· this device</span></h2><div class="list">${recs.length ? recs.map(m => liItem(m, starBtn(m))).join('') : '<div class="li static muted">Menu items you open on this device appear here.</div>'}</div></div>
@@ -612,12 +660,12 @@ function pageHome() {
         <div class="qa grow">${acts.map(a => `<button data-a="action" data-id="${a.id}">${ic(a.icon, 's18')}${esc(a.title)}</button>`).join('')}</div></div>`).join('') || '<div class="li static muted">No actions for your roles.</div>'}</div></div>
     </div></div>`;
 }
+// Modules with no menu items for the person stay as read-only tiles, as today: greyed out, and neither the tile nor its actions respond.
 function pageTiles() {
-  const mods = visibleModules().filter(m => S.device === 'desktop' || countVisible(m)), all = mods.length === MODULES.length;
-  return `<div class="page" style="max-width:1500px;padding-top:12px"><div class="tiles ${all ? '' : 'auto'}">${mods.map((m, k) => `<div class="tile paper" data-a="nav" data-h="#/m/${m.idx}" style="background:${m.bg};${all ? 'grid-area:' + TILE_AREAS[m.idx] : k === 0 ? 'grid-column:span 2;grid-row:span 2' : ''}" ${tip(m.desc)}>
-      <div class="acts">${m.actions.filter(a => hasAccess(a.mi)).map(a => `<button class="ib" data-a="action" data-id="${a.id}" ${tip(a.title)} style="color:${a.color || '#fff'}">${ic(a.icon, 's20')}</button>`).join('')}</div>
-      <div class="img"><img src="${m.img}" alt=""></div><div class="cap" style="background:${m.cap}"><span class="grow">${esc(m.title)}</span>${ic('av:play-arrow', 's20')}</div></div>`).join('')}</div>
-    ${all ? '' : `<p class="muted small" style="margin:10px 2px">Modules with no menu items for your roles are not shown (today they are greyed out).</p>`}</div>`;
+  return `<div class="page" style="max-width:1500px;padding-top:12px"><div class="tiles">${MODULES.map(m => { const on = countVisible(m) > 0;
+    return `<div class="tile paper ${on ? '' : 'ro'}" ${on ? `data-a="nav" data-h="#/m/${m.idx}"` : ''} style="background:${m.bg};grid-area:${TILE_AREAS[m.idx]}" ${tip(on ? m.desc : 'No menu items for your roles.')}>
+      <div class="acts">${m.actions.filter(a => hasAccess(a.mi)).map(a => `<button class="ib" ${on ? `data-a="action" data-id="${a.id}"` : ''} ${tip(a.title)} style="color:${a.color || '#fff'}">${ic(a.icon, 's20')}</button>`).join('')}</div>
+      <div class="img"><img src="${m.img}" alt=""></div><div class="cap" style="background:${m.cap}"><span class="grow">${esc(m.title)}</span>${ic('av:play-arrow', 's20')}</div></div>`; }).join('')}</div></div>`;
 }
 const pageModuleClassic = idx => `<div class="page"><div class="muted" style="padding:40px 8px;text-align:center">${MODULES[idx] ? 'Select an item from the module menu.' : 'Unknown module.'}</div></div>`;
 
@@ -912,25 +960,24 @@ function pageAbout() {
       'Modules with menu items for your roles sit on a side strip. Hovering shows a module’s panel over the page; clicking keeps it open. Tile actions are in the panel header.',
       'Drag to reorder modules on the strip, and groups (with their items) and items within their group in a panel; on touch devices a long press starts the drag, as in compound-master menus and Customise Columns. Order is kept per user on all devices; <b>Reset order</b> restores the default.',
       'Star a menu item (on its right) to add it to Favourites — kept per user on all devices, seeded from each person’s top 5. Recent items are kept on each device.',
-      'Home: greeting, your roles, Favourites with record counts (centre-backed items only, using the configuration last loaded on this device), Recent and the tile actions of your modules.',
-      'The palette (Ctrl+K or F3) searches menu items, like F3 today, and the tile actions of the modules whose tiles you can see.',
-      'The classic menu stays: switch in the user menu. It is filtered by the same tokens, and gains Favourites and Recent in its title bar.',
+      'Home: greeting, your roles, Favourites with the summaries of their centres (centre-backed items only, using the configuration last loaded on this device; the number of matching records where a centre declares no summaries), Recent and the tile actions of your modules.',
+      'The palette (Ctrl+K or F3) searches menu items, like F3 today, and the tile actions of the modules with items for your roles.',
+      'The classic menu stays: switch in the user menu. It is filtered by the same tokens, modules without items for your roles stay as read-only tiles, and it gains Favourites and Recent in its title bar.',
       'Entity Masters, centre configurations and data search are unchanged in this iteration.',
     ].map(t => li(t, '✓')).join('')}</div>
     <h2>Things to try</h2><div class="list">${[
-      'As <b>Sue</b> (PURCHASING OFFICER + SUPERVISOR): hover the module tiles on the strip, then open an item straight from the hover panel. Star a couple of items and watch Home count them.',
+      'As <b>Sue</b> (PURCHASING OFFICER + SUPERVISOR): hover the module tiles on the strip, then open an item straight from the hover panel. Star a couple of items, e.g. Purchase Order and Receipt, and watch Home show their summaries.',
       'Drag a module on the strip, a group (it moves with its items) and an item within a group. Switch to <b>Tom</b> and back — the order is per user.',
-      'Open <b>Work Orders</b>, load the saved configuration “Open repairs — North”, then go Home: its count follows that configuration.',
+      'Open <b>Work Orders</b>, load the saved configuration “Open repairs — North”, then go Home: its summary follows that configuration.',
       'Switch to the <b>classic</b> menu from the user menu (top right): tiles, module drawer and the ☆ and history icons in the title bar.',
-      'As <b>Ada</b> (ADMIN): open Users &amp; Personnel › Users › Security Matrix, expand Work Orders, compare the two title styles, untick a menu item for TECHNICIAN and save; then switch to <b>Tom</b>.',
+      'As <b>Ada</b> (ADMIN): open Users &amp; Personnel › Users › Security Matrix, select the <i>Can Access · main menu</i> template, expand Work Orders, untick a menu item for TECHNICIAN and save; then switch to <b>Tom</b>.',
       'Switch to <b>Mobile</b>: the strip and panel move into the drawer, filtered to the mobile menu.',
     ].map(t => li(t, '→')).join('')}</div>
     <h2>Open questions</h2><div class="list">${[
-      'Token titles: “Main Menu: Item Can Access” clusters a module’s menu tokens; “Item Main Menu Item Can Access” places each beside its entity’s tokens (try both in the Security Matrix).',
-      'Module tokens: menu modules and groups declare one, e.g. <code>.securityToken(AssetModuleToken.class)</code> — and top-level items of <i>Equipment / Fleet &amp; Facilities</i> go under Assets?',
-      'Which items get a count on Home — a builder flag, or “standalone centre without alternative views”? Work Board, Planning and Scheduling are centres with custom views.',
-      'Site Manager seeding: hide the 5 items hidden for everyone with rows, or the 88 hidden for some?',
-      'Stars in the classic module menu too, or only Favourites and Recent in its title bar?',
+      'Identity of menu items without a centre, such as custom views: an explicit token class declared on the menu item, or an identity derived from the view.',
+      'Summaries on a Home card when the centre marks none: the first three in declaration order (as here; <i>Whole Life Cost</i> shows marked ones), or the count only.',
+      'Tile actions: whether the menu also drops tile actions whose own token is not granted (recommended: no, as no actions are hidden elsewhere).',
+      'F3 in the classic menu: today’s menu search, or the palette (recommended: the palette).',
     ].map(t => li(t, '?')).join('')}</div></div>`;
 }
 
