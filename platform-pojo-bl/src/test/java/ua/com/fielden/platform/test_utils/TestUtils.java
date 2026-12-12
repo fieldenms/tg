@@ -3,11 +3,13 @@ package ua.com.fielden.platform.test_utils;
 import org.junit.Assert;
 import org.junit.function.ThrowingRunnable;
 
+import java.lang.ref.Reference;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.Assert.*;
 
 /**
@@ -18,6 +20,18 @@ import static org.junit.Assert.*;
 public final class TestUtils {
 
     private TestUtils() {}
+
+    /// Runs garbage collection until the referent of `reference` is collected.
+    /// Fails if it is not collected within 10 seconds.
+    ///
+    public static void awaitCollection(final Reference<?> reference) throws InterruptedException {
+        final long deadline = System.nanoTime() + SECONDS.toNanos(10);
+        while (!reference.refersTo(null)) {
+            assertTrue("The referent was not garbage collected.", System.nanoTime() < deadline);
+            System.gc();
+            Thread.sleep(10);
+        }
+    }
 
     /**
      * Asserts that an optional is present and returns the value described by it.

@@ -2,30 +2,35 @@ package ua.com.fielden.platform.entity;
 
 import com.google.inject.Inject;
 import jakarta.annotation.Nullable;
+import jakarta.inject.Singleton;
 import ua.com.fielden.platform.entity.exceptions.DynamicPropertyAccessCriticalError;
 import ua.com.fielden.platform.entity.exceptions.EntityException;
 import ua.com.fielden.platform.entity.indexer.IPropertyIndexer;
 import ua.com.fielden.platform.utils.EntityUtils;
 
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.VarHandle;
 
 import static ua.com.fielden.platform.utils.ArrayUtils.getLast;
 
 /**
  * Provides dynamic name-based access (read & write) to property values of entity instances.
  */
+@Singleton
 public final class DynamicPropertyAccess {
 
-    public static final String ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]";
-    public static final String ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]";
-    public static final String ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]";
+    public static final String
+        ERR_PROP_ACCESS_INDEX = "Failed to build an index for entity [%s]",
+        ERR_NO_PROP_SETTER = "Failed to resolve setter for property [%s] in entity [%s]",
+        ERR_NO_PROP_GETTER = "Failed to resolve getter for property [%s] in entity [%s]",
+        ERR_NO_VAR_HANDLE = "Failed to resolve VarHandle for property [%s] in entity [%s]";
 
-    /**
-     * Returns the value of the named property in {@code entity}.
-     * Fails if the named property cannot be located.
-     *
-     * @param propPath  property path
-     */
+    /// Accesses the specified property.
+    /// Fails if the property cannot be located.
+    ///
+    /// @param entity  entity to read from
+    /// @param propPath  property path
+    ///
     public Object getProperty(final AbstractEntity<?> entity, final CharSequence propPath) throws Throwable {
         final String[] propsOnPath = EntityUtils.splitPropPathToArray(propPath);
         final AbstractEntity<?> lastPropOwner = lastPropOwner(entity, propsOnPath);
@@ -60,14 +65,7 @@ public final class DynamicPropertyAccess {
     private Object getProperty_(final AbstractEntity<?> entity, final String prop) throws Throwable {
         final Class<? extends AbstractEntity<?>> entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
 
-        final IPropertyIndexer.PropertyIndex index;
-        try {
-            index = indexer.indexFor(entityType);
-        } catch (final Exception e) {
-            throw new DynamicPropertyAccessCriticalError(ERR_PROP_ACCESS_INDEX.formatted(entityType.getTypeName()), e);
-        }
-
-        final var getter = index.getter(prop);
+        final var getter = indexFor(entityType).getter(prop);
         if (getter == null) {
             throw new EntityException(ERR_NO_PROP_GETTER.formatted(prop, entityType.getTypeName()));
         }
@@ -75,29 +73,51 @@ public final class DynamicPropertyAccess {
         return getter.invoke(entity);
     }
 
-    /**
-     * Assigns the value to the named property in {@code entity}. Fails if the named property cannot be located.
-     * <p>
-     * Unlike {@link #getProperty(AbstractEntity, CharSequence)}, property assignment is supported only for first-level properties.
-     *
-     * @param prop  simple property name
-     */
+    /// Assigns the value to the named property in `entity` by invoking its setter.
+    /// Fails if the named property cannot be located.
+    ///
+    /// Unlike [#getProperty(AbstractEntity, CharSequence)], property assignment is supported only for first-level properties.
+    ///
+    /// @param prop  simple property name
+    ///
     public void setProperty(final AbstractEntity<?> entity, final CharSequence prop, final Object value) throws Throwable {
-        Class<? extends AbstractEntity<?>> entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
+        final Class<? extends AbstractEntity<?>> entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
 
-        final IPropertyIndexer.PropertyIndex index;
-        try {
-            index = indexer.indexFor(entityType);
-        } catch (final Exception ex) {
-            throw new DynamicPropertyAccessCriticalError(ERR_PROP_ACCESS_INDEX.formatted(entityType.getTypeName()), ex);
-        }
-
-        final MethodHandle setter = index.setter(prop.toString());
+        final MethodHandle setter = indexFor(entityType).setter(prop.toString());
         if (setter == null) {
             throw new EntityException(ERR_NO_PROP_SETTER.formatted(prop, entityType.getTypeName()));
         }
 
         setter.invoke(entity, value);
+    }
+
+    /// Assigns the value to the named property in `entity` by writing to the field directly.
+    /// Fails if the named property cannot be located or cannot be written to directly.
+    /// Properties that cannot be written to directly in union types are: `id`, `key`, `desc`, and common properties.
+    ///
+    /// Unlike [#getProperty(AbstractEntity, CharSequence)], property assignment is supported only for first-level properties.
+    ///
+    /// @param prop  simple property name
+    ///
+    public void writeProperty(final AbstractEntity<?> entity, final CharSequence prop, final Object value) {
+        final var entityType = (Class<? extends AbstractEntity<?>>) entity.getClass();
+        varHandle(indexFor(entityType), entityType, prop).set(entity, value);
+    }
+
+    private IPropertyIndexer.PropertyIndex indexFor(final Class<? extends AbstractEntity<?>> entityType) {
+        try {
+            return indexer.indexFor(entityType);
+        } catch (final Exception ex) {
+            throw new DynamicPropertyAccessCriticalError(ERR_PROP_ACCESS_INDEX.formatted(entityType.getTypeName()), ex);
+        }
+    }
+
+    private static VarHandle varHandle(final IPropertyIndexer.PropertyIndex index, final Class<? extends AbstractEntity<?>> entityType, final CharSequence prop) {
+        final var varHandle = index.varHandle(prop.toString());
+        if (varHandle == null) {
+            throw new EntityException(ERR_NO_VAR_HANDLE.formatted(prop, entityType.getTypeName()));
+        }
+        return varHandle;
     }
 
     /**

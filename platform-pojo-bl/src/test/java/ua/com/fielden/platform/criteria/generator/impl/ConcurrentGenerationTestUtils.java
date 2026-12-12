@@ -62,8 +62,8 @@ public class ConcurrentGenerationTestUtils {
                 phaser.arriveAndAwaitAdvance();
                 // do actual work here...
                 doGenTypeWork();
-            } catch (final Exception ex) {
-                if (ex.getMessage().startsWith("There is no field delegate$")) {
+            } catch (final Throwable ex) {
+                if (ex.getMessage() != null && ex.getMessage().startsWith("There is no field delegate$")) {
                     numberOfErrors++;
                 }
                 else {
