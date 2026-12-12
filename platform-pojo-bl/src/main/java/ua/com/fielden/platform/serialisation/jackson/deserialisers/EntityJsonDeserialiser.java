@@ -140,9 +140,10 @@ public class EntityJsonDeserialiser<T extends AbstractEntity<?>> extends StdDese
             final boolean uninstrumented = instrumentedJsonNode == null;
 
             // Properties that were not serialised are proxied.
-            // So are the invisible properties of a persisted entity, which are never serialised: their values exist, but are not known here.
-            // The invisible properties of a new entity are not proxied, as a proxied property can be neither read nor assigned.
+            // So are the invisible properties of an entity with an ID, which are never serialised: their values exist, but are not known here.
+            // The invisible properties of an entity without an ID are not proxied, as a proxied property can be neither read nor assigned.
             // They are left without values instead, so that the server-side logic can assign them (e.g., upon saving).
+            // An entity without an ID is a new one, or a retrieved one that has no ID, such as a synthetic entity whose model yields none.
             final Set<String> proxiedProps = Stream.concat(
                             properties.keySet().stream().filter(prop -> node.get(prop) == null),
                             id == null ? Stream.empty() : invisibleProps.stream())

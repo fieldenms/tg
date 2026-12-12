@@ -97,7 +97,8 @@ public class LogoutResource extends AbstractWebResource {
                     // Deletes sessions from cache and database.
                     final UserSession session = maybeSession.get();
                     // Get tokens by `sid` before the records are deleted.
-                    maybeTokens = ssoSessionController.tokens(session.getSid());
+                    // A session without `sid` is a password session, for which the SSO session controller is not called.
+                    maybeTokens = session.getSid() == null ? Optional.empty() : ssoSessionController.tokens(session.getSid());
                     coUserSession.clearAllWithSid(session.getSid());
                     coUserSession.clearSession(session);
                 } else {

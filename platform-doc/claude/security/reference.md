@@ -180,8 +180,10 @@ This one list drives the serialiser (`EntityJsonSerialiser`), the deserialiser (
 - a value supplied for the property in the JSON of an entity is ignored.
 
 **Deserialisation** — an entity received from a client has no values for its invisible properties.
-For a persisted entity (one with an ID) they are proxied, as properties that were not fetched: the values exist, but are not known, and reading or assigning one fails with `StrictProxyException`, rather than yielding `null` or replacing a value that is not known.
-For a new entity they are not proxied: they are left without values, so that the server-side logic can assign them.
+The deserialiser represents them by the ID of the entity alone.
+For an entity with an ID they are proxied, as properties that were not fetched: the values exist, but are not known, and reading or assigning one fails with `StrictProxyException`, rather than yielding `null` or replacing a value that is not known.
+For an entity without an ID they are not proxied: they are left without values, so that the server-side logic can assign them.
+An entity without an ID is a new one, or a retrieved one that has no ID, such as a synthetic entity whose model yields none.
 
 **Entities of masters** — the entity of a master, and the master entity of a centre context (`CentreContext.masterEntity`), is restored on the server for every request (`EntityRestorationUtils.createValidationPrototype`).
 A persisted entity is refetched by ID, so its invisible properties have their values, if the fetch model includes them.
@@ -195,7 +197,8 @@ Their invisible properties have no values, even if the centre fetches them (e.g.
 - for an entity with an ID they are proxied, so reading one fails with `StrictProxyException`;
 - for an entity without an ID, such as a synthetic entity whose model yields no ID, they are `null`.
 
-To read an invisible property of such an entity, refetch the entity by ID with the property.
+To read an invisible property of such an entity, retrieve the entity again with the property: by ID if it has one, otherwise by the values that identify it.
+Without an ID there is no exception to signal the missing value, as `null` is indistinguishable from an empty one.
 
 **Values from clients** — `EntityResourceUtils.apply` does not apply a value supplied for an invisible property, touched or not, and logs a warning, as the Web UI never sends one.
 
@@ -204,6 +207,8 @@ To read an invisible property of such an entity, refetch the entity by ID with t
 **Domain Explorer** — the data for the Domain Explorer is generated with the same rule (`DomainMetadataModelGenerator.generateDomainPropsData` skips the properties that `isExcluded` excludes).
 Hence, a property annotated with `@Invisible`, in either form, is not listed among the properties of its entity type there.
 A key member with `centreOnly = true` is absent too, so the Domain Explorer lists the key of its entity type without that member: the key order of the remaining members has a gap.
+The rule applies to the properties of entity types.
+Union properties are listed as sub-properties of each persistent property typed with their union entity, without that rule, so a union property with `centreOnly = true` remains listed.
 
 **Common properties of union entities** — a property that is common to the members of a union entity is declared by each member, so the members may annotate it with `@Invisible` differently.
 A client reads a common property from the active entity of a union entity, which may be of any member type, hence a common property is available to clients only if no member hides it:
@@ -228,6 +233,8 @@ Hence, such an entity type is rejected with `EntityDefinitionException` (`INVISI
 The string representation of an entity includes its key, and is used in messages that reach clients, so a key is not a place for a secret in any case.
 Declare a value that only the server should know as an invisible property outside of the key, with `@Unique` if it identifies the entity, and compose the key from properties that clients may know.
 `@Invisible(centreOnly = true)` is accepted on a key, a key member or a union property, as such a property is serialised.
+On a union property it excludes the property, and the paths through it, from entity centres and the Web API (`isExcluded` excludes the descendants of an excluded property).
+The entities of that union member remain values of the union entity: an autocompleter for the union entity offers them, as it queries all union members.
 
 **Meta-properties** — `MetaProperty.isVisible()` is `false` for an invisible property.
 The attribute is determined by the definition of a property, with the same predicate as serialisation, and cannot be changed at runtime.
@@ -255,6 +262,79 @@ None of them is written to logs.
 `Authenticator.logRef()` returns the username and a reference to the value of the authenticator; `Authenticator.toString()` returns the value itself, and must not be logged.
 `UserSessionDao`, `LogoutResource` and `SseServlet` log references only.
 A reference is the same for the same value, so log messages about one session can be related, and the reference of a known value can be computed to find them.
+
+### Verification of hash codes
+
+An authenticator carries a hash code of its token (HMAC-SHA256 with the session hashing key), by which its authenticity is verified.
+A hash code that was received from outside is verified with `SessionIdentifierGenerator.verifyRFC2104HMAC(data, key, hmac)`, as `UserSessionDao.currentSession` and `SseServlet` do.
+A missing hash code (`null`) is not verified, and a `data` or `key` that is `null` results in `SignatureException`, as for `calculateRFC2104HMAC`.
+The time that its comparison takes does not depend on the position at which the presented hash code differs from the expected one.
+A comparison that returns at the first difference (`String.equals`) could be used to work out the expected hash code from response times, one character at a time.
+
+## SSO Session Contract
+
+`ISsoSessionController` is the contract by which an application, or a library for it, integrates Single Sign-On (SSO) with an OpenID Connect Provider (OP) into the life cycle of application sessions (`UserSession`).
+The platform calls it; the default implementation does nothing.
+An SSO session is what an implementation keeps for a session identifier, tokens in particular.
+The Javadoc of the interface is the full statement of the contract; this section summarises it.
+
+### Session identifiers
+
+An application session that was started by SSO has a session identifier (`UserSession.sid`), which the implementation supplies to `IUserSession.newSession(user, isDeviceTrusted, sid)`.
+A session without one (`sid` is `null`) is a password session: the platform does not call the controller for it, and rejects it once it has expired.
+An SSO session that has expired is still regenerated, but only after its refresh has been successful.
+
+The identifier marks a session as started by SSO, is the key by which an implementation keeps the SSO session, and identifies the sessions to end in a front-channel logout request of the OP, `/logout?sid=...`, which is not authenticated.
+Hence, it must be unique to a session and unguessable.
+Claim `sid` of an ID token is such an identifier; where the OP provides none, an implementation generates a random one when the session is established.
+An identifier of a person, such as claim `sub`, is unsuitable: all sessions of that person would share it, and anyone who knows it could end them.
+
+A generated identifier never has to be part of a request: upon logout in the application, the session is identified by its authenticator, and the identifier is read from the session.
+Logout that is initiated by the OP requires an OP that issues `sid`: the OP makes the front-channel request from a page of its own, so the browser does not include the authenticator cookie (`SameSite=Lax`), and without `sid` nothing identifies the sessions to end.
+The application then finds out at the next refresh, and only if the OP refuses it.
+
+### When the controller is called
+
+| Method | When | Notes |
+|---|---|---|
+| `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`) | `sid` is never `null` |
+| `invalidate(sid)` | Application sessions are removed by `sid` (`IUserSession.clearAllWithSid`): logout, a front-channel logout request, an unsuccessful refresh | Called before the sessions are deleted, within the same transaction; an exception is logged and does not prevent the deletion. If it fails after joining that transaction (e.g., with `@SessionRequired`), the transaction is rolled back with its changes, and the sessions are deleted in a new transaction. `sid` may be any value, as a front-channel request is not authenticated, and the call may be repeated |
+| `tokens(sid)` | Logout of an application session with `sid`, before it is removed | Only the ID token is used, as `id_token_hint` in the redirect to the sign-out URI of the OP; the refresh and access tokens are for an implementation's own use, and may be placeholders |
+
+### Results of `refresh`
+
+- A successful result keeps the application sessions with `sid`: the session is regenerated, and the SSO session is refreshed again at the next regeneration.
+- An unsuccessful result ends them: the platform removes all application sessions with `sid`, and calls `invalidate`.
+  The request is denied, even if the removal fails.
+  It is for a refusal by the OP, and for an SSO session that does not exist.
+- A failure to obtain an answer (the OP is unreachable, a timeout) is for the implementation to judge.
+  Reported as unsuccessful, it ends the sessions of every user whose application session is regenerated during an outage of the OP.
+  Reported as successful, it keeps a session without a confirmation by the OP, so an implementation does that only for as long as it is prepared to go without one (e.g., for a limited time since the last confirmation).
+- Outcomes are reported by the result, not by exceptions.
+  An exception, or a `null` result, is logged as an error, and ends no session: the request proceeds with the previous session, unless that has expired, in which case the request is denied.
+  An unsuccessful result is logged (with a log reference to `sid`, see *Sensitive values in logs*) before the sessions are removed.
+- The order of the refresh and the regeneration depends on whether the application session has expired.
+  One that has not expired is regenerated first, so that requests made at the same time find the regenerated session in the cache: by the time of the refresh the regenerated session has been saved, and the expiry time of the previous one has been changed.
+  One that has expired is not valid unless the OP confirms the SSO session, so it is refreshed first, and regenerated only if the result is successful.
+  Requests made at the same time with the same authenticator each wait for their own refresh; a request that finds the session regenerated by another one in the meantime (in the cache) proceeds with it, instead of regenerating the session once more.
+  After an exception or a `null` result, nothing is changed (no session is saved or cached, and the session remains expired), and the requests that follow are denied as well, until a refresh is successful.
+- A session that is removed while it is being regenerated (e.g., by a logout, or together with all sessions of its user) does not come back.
+  The refresh of an expired session may take a while, and its regeneration follows the refresh, so the removal is detected after the regeneration (the session presented no longer exists): the regenerated session is removed, and the request is denied.
+  A session that has not expired is regenerated before the refresh, so a removal by user or by `sid` during the refresh covers the regenerated session, which has the same user and `sid`.
+
+### SSO sessions without application sessions
+
+Only the removal of sessions by `sid` calls `invalidate`.
+The other operations of `IUserSession` that remove sessions (`clearSession`, `clearAll`, `clearUntrusted`, `clearExpired`), and the removal of all sessions of a user upon a suspected theft of an authenticator, may leave an SSO session without an application session that refers to it.
+Such an SSO session cannot be used through the application, but its tokens remain stored.
+Removing such sessions is the responsibility of an implementation.
+An SSO session is established before its first application session, so an implementation tells a session that is being established from an abandoned one by the time it was established or last refreshed.
+
+### Tests
+
+`SsoSessionControllerForTesting` (test sources of `platform-dao`) is the controller of the platform test configuration.
+It records the identifiers it is called with (`refreshedSids()`, `invalidatedSids()`), refuses refreshes on request (`refuseRefresh(true)`), can make a refresh throw or return `null` (`failRefreshWith`, `omitRefreshResult`), runs an action at the next refresh (`beforeNextRefresh`), and can make invalidation fail.
+`UserSessionSsoSessionControllerCallsTestCase` and `LogoutResourceSsoTest` test when the platform calls the controller.
 
 ## Runtime-generated tokens for audit types
 
