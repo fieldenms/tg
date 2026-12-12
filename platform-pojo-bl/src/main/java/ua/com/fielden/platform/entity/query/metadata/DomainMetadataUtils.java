@@ -1,33 +1,24 @@
 package ua.com.fielden.platform.entity.query.metadata;
 
-import static java.lang.String.format;
-import static org.apache.commons.lang3.StringUtils.isNotEmpty;
-import static ua.com.fielden.platform.entity.AbstractEntity.ID;
-import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
-import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.expr;
-import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
-import static ua.com.fielden.platform.reflection.AnnotationReflector.getAnnotation;
-import static ua.com.fielden.platform.reflection.AnnotationReflector.isContextual;
-import static ua.com.fielden.platform.reflection.Finder.getFieldByName;
-import static ua.com.fielden.platform.utils.EntityUtils.isUnionEntityType;
-
-import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.AbstractUnionEntity;
-import ua.com.fielden.platform.entity.annotation.Calculated;
-import ua.com.fielden.platform.entity.query.exceptions.EqlException;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ICaseWhenFunctionWhen;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.IFromAlias;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.IStandAloneExprOperationAndClose;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces.ISubsequentCompletedAndYielded;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.entity.query.model.ExpressionModel;
-import ua.com.fielden.platform.expression.ExpressionText2ModelConverter;
-import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.expr;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
+import static ua.com.fielden.platform.utils.EntityUtils.isUnionEntityType;
 
 public class DomainMetadataUtils {
 
@@ -50,34 +41,6 @@ public class DomainMetadataUtils {
         return expressionModelInProgress.otherwise().val(null).end().model();
     }
 
-    public static ExpressionModel extractExpressionModelFromCalculatedProperty(final Class<? extends AbstractEntity<?>> entityType, final Field calculatedPropfield) throws Exception {
-        final Calculated calcAnnotation = getAnnotation(calculatedPropfield, Calculated.class);
-        if (isNotEmpty(calcAnnotation.value())) {
-            return createExpressionText2ModelConverter(entityType, calcAnnotation).convert().getModel();
-        } else {
-            try {
-                final Field exprField = getFieldByName(entityType, calculatedPropfield.getName() + "_");
-                exprField.setAccessible(true);
-                return (ExpressionModel) exprField.get(null);
-            } catch (final Exception e) {
-                throw new EqlException(format("Can't extract hard-coded expression model for prop [%s] due to: [%s]", calculatedPropfield.getName(), e.getMessage()));
-            }
-        }
-    }
-
-    private static ExpressionText2ModelConverter createExpressionText2ModelConverter(final Class<? extends AbstractEntity<?>> entityType, final Calculated calcAnnotation)
-            throws Exception {
-        if (isContextual(calcAnnotation)) {
-            return new ExpressionText2ModelConverter(getRootType(calcAnnotation), calcAnnotation.contextPath(), calcAnnotation.value());
-        } else {
-            return new ExpressionText2ModelConverter(entityType, calcAnnotation.value());
-        }
-    }
-
-    private static Class<? extends AbstractEntity<?>> getRootType(final Calculated calcAnnotation) throws ClassNotFoundException {
-        return (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.loadType(calcAnnotation.rootTypeName());
-    }
-    
     public static <ET extends AbstractEntity<?>> List<EntityResultQueryModel<ET>> produceUnionEntityModels(final Class<ET> entityType) {
         final List<EntityResultQueryModel<ET>> result = new ArrayList<>();
         if (!isUnionEntityType(entityType)) {

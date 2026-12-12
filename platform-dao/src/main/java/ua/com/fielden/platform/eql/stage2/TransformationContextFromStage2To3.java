@@ -72,7 +72,7 @@ public class TransformationContextFromStage2To3 {
     }
 
     public EqlTable getTable(final Class<? extends AbstractEntity<?>> sourceType) {
-        return eqlTables.getTableForEntityType(sourceType);
+        return eqlTables.getTableForEntityTypeOrThrow(sourceType);
     }
 
     public Map<String, Object> getSqlParamValues() {

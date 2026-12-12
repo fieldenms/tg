@@ -245,9 +245,11 @@ class Mapping {
     mirroring information).
     */
     appendMapping(mapping) {
-        for (let i = 0, startSize = this._maps.length; i < mapping._maps.length; i++) {
+        for (let i = mapping.from, startSize = this._maps.length; i < mapping.to; i++) {
             let mirr = mapping.getMirror(i);
-            this.appendMap(mapping._maps[i], mirr != null && mirr < i ? startSize + mirr : undefined);
+            if (mirr != null)
+                mirr = mirr < i && mirr >= mapping.from ? startSize + (mirr - mapping.from) : undefined;
+            this.appendMap(mapping._maps[i], mirr);
         }
     }
     /**
@@ -273,9 +275,11 @@ class Mapping {
     Append the inverse of the given mapping to this one.
     */
     appendMappingInverted(mapping) {
-        for (let i = mapping.maps.length - 1, totalSize = this._maps.length + mapping._maps.length; i >= 0; i--) {
+        for (let i = mapping.to - 1, totalSize = this._maps.length + (mapping.to - mapping.from); i >= mapping.from; i--) {
             let mirr = mapping.getMirror(i);
-            this.appendMap(mapping._maps[i].invert(), mirr != null && mirr > i ? totalSize - mirr - 1 : undefined);
+            if (mirr != null)
+                mirr = mirr > i && mirr < mapping.to ? totalSize - (mirr - mapping.from) - 1 : undefined;
+            this.appendMap(mapping._maps[i].invert(), mirr);
         }
     }
     /**
@@ -600,7 +604,15 @@ class MarkSetStep extends Step {
         return new StepResult(doc, null);
     }
     invert(doc) {
-        return new MarkSetStep(this.steps.map(s => s.invert(doc)));
+        let steps = [];
+        for (let step of this.steps) {
+            let inv = step.invert(doc);
+            if (inv instanceof MarkSetStep)
+                inv.steps.forEach(s => steps.push(s));
+            else
+                steps.push(inv);
+        }
+        return new MarkSetStep(steps);
     }
     map(mapping) {
         let result = [];
@@ -902,7 +914,7 @@ class ReplaceAroundStep extends Step {
         let from = mapping.mapResult(this.from, 1), to = mapping.mapResult(this.to, -1);
         let gapFrom = this.from == this.gapFrom ? from.pos : mapping.map(this.gapFrom, -1);
         let gapTo = this.to == this.gapTo ? to.pos : mapping.map(this.gapTo, 1);
-        if ((from.deletedAcross && to.deletedAcross) || gapFrom < from.pos || gapTo > to.pos)
+        if ((from.deletedAcross && to.deletedAcross) || gapFrom < from.pos || gapTo > to.pos || gapFrom > gapTo)
             return null;
         return new ReplaceAroundStep(from.pos, to.pos, gapFrom, gapTo, this.slice, this.insert, this.structure);
     }
@@ -1339,17 +1351,24 @@ function dropPoint(doc, pos, slice) {
     for (let pass = 1; pass <= (slice.openStart == 0 && slice.size ? 2 : 1); pass++) {
         for (let d = $pos.depth; d >= 0; d--) {
             let bias = d == $pos.depth ? 0 : $pos.pos <= ($pos.start(d + 1) + $pos.end(d + 1)) / 2 ? -1 : 1;
-            let insertPos = $pos.index(d) + (bias > 0 ? 1 : 0);
-            let parent = $pos.node(d), fits = false;
-            if (pass == 1) {
-                fits = parent.canReplace(insertPos, insertPos, content);
+            for (let attempt = 0; attempt < 2; attempt++) {
+                if (attempt) {
+                    if (!bias)
+                        break;
+                    bias = -bias;
+                }
+                let insertPos = $pos.index(d) + (bias > 0 ? 1 : 0);
+                let parent = $pos.node(d), fits = false;
+                if (pass == 1) {
+                    fits = parent.canReplace(insertPos, insertPos, content);
+                }
+                else {
+                    let wrapping = parent.contentMatchAt(insertPos).findWrapping(content.firstChild.type);
+                    fits = wrapping && parent.canReplaceWith(insertPos, insertPos, wrapping[0]);
+                }
+                if (fits)
+                    return bias == 0 ? $pos.pos : bias < 0 ? $pos.before(d + 1) : $pos.after(d + 1);
             }
-            else {
-                let wrapping = parent.contentMatchAt(insertPos).findWrapping(content.firstChild.type);
-                fits = wrapping && parent.canReplaceWith(insertPos, insertPos, wrapping[0]);
-            }
-            if (fits)
-                return bias == 0 ? $pos.pos : bias < 0 ? $pos.before(d + 1) : $pos.after(d + 1);
         }
     }
     return null;
@@ -1558,15 +1577,14 @@ class Fitter {
         if (toEnd && openEndCount < 0 && parent && parent.type == this.frontier[this.depth].type && this.frontier.length > 1)
             this.closeFrontierNode();
         // Add new frontier nodes for any open nodes at the end.
-        for (let i = 0, cur = fragment; i < openEndCount; i++) {
-            let node = cur.lastChild;
-            this.frontier.push({ type: node.type, match: node.contentMatchAt(node.childCount) });
-            cur = node.content;
+        for (let i = 0, cur = add[add.length - 1]; cur && i < openEndCount; i++) {
+            this.frontier.push({ type: cur.type, match: cur.contentMatchAt(cur.childCount) });
+            cur = cur.lastChild;
         }
         // Update `this.unplaced`. Drop the entire node from which we
         // placed it we got to its end, otherwise just drop the placed
         // nodes.
-        this.unplaced = !toEnd ? new Slice(dropFromFragment(slice.content, sliceDepth, taken), slice.openStart, slice.openEnd)
+        this.unplaced = !toEnd ? new Slice(dropFromFragment(slice.content, sliceDepth, taken), sliceDepth, slice.openEnd)
             : sliceDepth == 0 ? Slice.empty
                 : new Slice(dropFromFragment(slice.content, sliceDepth - 1, 1), sliceDepth - 1, openEndCount < 0 ? slice.openEnd : sliceDepth - 1);
     }

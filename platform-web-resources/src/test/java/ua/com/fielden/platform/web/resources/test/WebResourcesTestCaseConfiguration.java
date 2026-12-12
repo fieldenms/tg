@@ -63,10 +63,6 @@ public final class WebResourcesTestCaseConfiguration implements IDomainDrivenTes
         props.setProperty("hibernate.format_sql", "true");
         // Cache configuration for the dynamic property access
         props.setProperty("dynamicPropertyAccess.caching", "enabled");
-        props.setProperty("dynamicPropertyAccess.typeCache.concurrencyLevel", "100");
-        props.setProperty("dynamicPropertyAccess.typeCache.expireAfterAccess", "12h");
-        props.setProperty("dynamicPropertyAccess.tempTypeCache.maxSize", "2048");
-        props.setProperty("dynamicPropertyAccess.tempTypeCache.expireAfterWrite", "10m");
         return props;
     }
 
