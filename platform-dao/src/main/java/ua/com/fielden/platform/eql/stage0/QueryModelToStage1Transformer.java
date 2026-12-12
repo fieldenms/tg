@@ -37,16 +37,8 @@ public class QueryModelToStage1Transformer {
     public final IFilter filter;
     private final Optional<String> username;
     private final Map<String, Object> paramValues = new HashMap<>();
+    // TODO Extract source ID generation into a standalone generator class.
     private int sourceId;
-
-    public QueryModelToStage1Transformer(
-            final IFilter filter,
-            final Optional<String> username,
-            final QueryNowValue nowValue,
-            final Map<String, Object> paramValues)
-    {
-        this(filter, username, nowValue, paramValues, 0);
-    }
 
     /// Creates a transformer that issues source IDs from `initialSourceId` upwards.
     ///
@@ -69,8 +61,17 @@ public class QueryModelToStage1Transformer {
         this.sourceId = initialSourceId;
     }
 
+    public QueryModelToStage1Transformer(
+            final IFilter filter,
+            final Optional<String> username,
+            final QueryNowValue nowValue,
+            final Map<String, Object> paramValues)
+    {
+        this(filter, username, nowValue, paramValues, 0);
+    }
+
     public QueryModelToStage1Transformer() {
-        this(null, Optional.empty(), null, emptyMap());
+        this(null, Optional.empty(), null, emptyMap(), 0);
     }
 
     /// Issues the next source ID.
