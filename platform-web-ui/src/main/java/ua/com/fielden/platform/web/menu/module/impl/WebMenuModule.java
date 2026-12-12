@@ -14,6 +14,7 @@ import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionElement;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
+import ua.com.fielden.platform.web.menu.module.IModuleConfig2;
 import ua.com.fielden.platform.web.menu.module.IModuleConfigWithSecurityToken;
 
 public class WebMenuModule {
@@ -25,6 +26,7 @@ public class WebMenuModule {
     private String captionBgColor;
     private String icon;
     private String detailIcon;
+    private String glyph;
     private WebMenu menu;
     private WebView view;
     private Optional<Class<? extends ISecurityToken>> maybeSecurityToken = Optional.empty();
@@ -72,6 +74,13 @@ public class WebMenuModule {
         return this;
     }
 
+    /// Assigns the glyph that represents this module, see [IModuleConfig2#glyph(String)].
+    ///
+    public WebMenuModule glyph(final String glyph) {
+        this.glyph = glyph;
+        return this;
+    }
+
     public WebMenu menu() {
         this.menu = new WebMenu();
         return this.menu;
@@ -103,6 +112,7 @@ public class WebMenuModule {
                 setCaptionBgColor(captionBgColor).
                 setIcon(icon).
                 setDetailIcon(detailIcon).
+                setGlyph(glyph).
                 setKey(title).
                 setDesc(description).
                 setActions(buildTileActions(tileActionIndexSupplier));

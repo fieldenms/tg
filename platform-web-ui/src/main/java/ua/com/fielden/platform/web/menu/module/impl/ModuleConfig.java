@@ -15,6 +15,7 @@ import ua.com.fielden.platform.web.menu.module.IModuleConfig3;
 import ua.com.fielden.platform.web.menu.module.IModuleConfig4;
 import ua.com.fielden.platform.web.menu.module.IModuleConfigDone;
 import ua.com.fielden.platform.web.menu.module.IModuleConfigWithAction;
+import ua.com.fielden.platform.web.menu.module.IModuleConfigWithBgColor;
 import ua.com.fielden.platform.web.menu.module.IModuleConfigWithSecurityToken;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 
@@ -55,6 +56,12 @@ public class ModuleConfig implements IModuleConfig, IModuleConfigWithSecurityTok
     @Override
     public IModuleConfig2 detailIcon(final String icon) {
         module.detailIcon(icon);
+        return this;
+    }
+
+    @Override
+    public IModuleConfigWithBgColor glyph(final String glyph) {
+        module.glyph(glyph);
         return this;
     }
 

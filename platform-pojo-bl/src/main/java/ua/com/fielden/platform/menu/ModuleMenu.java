@@ -42,6 +42,12 @@ public class ModuleMenu extends AbstractEntity<String> {
     @Title("Detail Icon")
     private String detailIcon;
 
+    /// The single-colour icon that represents this module on the module strip, or `null` if the module has none.
+    ///
+    @IsProperty
+    @Title(value = "Glyph", desc = "The single-colour icon that represents this module.")
+    private String glyph;
+
     @IsProperty(ModuleMenuItem.class)
     @Title("Module menu")
     private final List<ModuleMenuItem> menu = new ArrayList<ModuleMenuItem>();
@@ -59,6 +65,16 @@ public class ModuleMenu extends AbstractEntity<String> {
     @IsProperty
     @Title(value = "Position", desc = "The position of this module in the order chosen by the current user.")
     private Integer position;
+
+    @Observable
+    public ModuleMenu setGlyph(final String glyph) {
+        this.glyph = glyph;
+        return this;
+    }
+
+    public String getGlyph() {
+        return glyph;
+    }
 
     @Observable
     public ModuleMenu setPosition(final Integer position) {

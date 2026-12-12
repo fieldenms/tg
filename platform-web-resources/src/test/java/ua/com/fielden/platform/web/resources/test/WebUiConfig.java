@@ -109,7 +109,7 @@ class WebUiConfig extends AbstractWebUiConfig {
         // The main menu, for tests of authorisation by the access tokens of its items.
         configDesktopMainMenu()
                 .addModule("Users").description("Users").securityToken(AuditModuleToken.class)
-                    .icon("").detailIcon("").bgColor("").captionBgColor("")
+                    .icon("").detailIcon("").glyph("tg-glyphs:people").bgColor("").captionBgColor("")
                     .menu()
                         .addMenuItem("User Role").description("User Role").centre(userRoleCentre).done()
                         .addMenuItem("Custom View").description("Custom View").view(customViewInMainMenu).done()

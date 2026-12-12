@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web.menu.impl;
 
 import com.google.inject.Inject;
 import org.junit.Test;
+import ua.com.fielden.platform.menu.ModuleMenu;
 import ua.com.fielden.platform.menu.ModuleMenuItem;
 import ua.com.fielden.platform.sample.domain.TgVehicleModel;
 import ua.com.fielden.platform.security.AuditModuleToken;
@@ -22,8 +23,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
-/// A test case for the specifications of access tokens for the items of the main menu.
+/// A test case for the main menu that is built, including the specifications of access tokens for its items.
 ///
 public class MainMenuBuilderTest extends AbstractWebResourceWithDaoTestCase {
 
@@ -126,6 +128,28 @@ public class MainMenuBuilderTest extends AbstractWebResourceWithDaoTestCase {
         .addModule("Without Menu").description("Without Menu").icon("").detailIcon("").bgColor("").captionBgColor("").view(null).done();
 
         assertThat(specs(builder)).isEmpty();
+    }
+
+    @Test
+    public void module_carries_its_glyph_if_one_is_declared() {
+        final var builder = new MainMenuBuilder(webUiConfig);
+        builder.addModule("With Glyph").description("With Glyph").icon("icon").detailIcon("detail-icon").glyph("glyph").bgColor("#111111").captionBgColor("#222222")
+            .menu()
+                .addMenuItem("Centre").description("Centre").centre(centre()).done()
+            .done()
+        .done()
+        .addModule("Without Glyph").description("Without Glyph").icon("icon").detailIcon("detail-icon").bgColor("#111111").captionBgColor("#222222")
+            .menu()
+                .addMenuItem("Centre").description("Centre").centre(centre()).done()
+            .done()
+        .done()
+        .setLayoutFor(Device.DESKTOP, null, "[[]]").setLayoutFor(Device.TABLET, null, "[[]]").setLayoutFor(Device.MOBILE, null, "[[]]");
+
+        assertThat(builder.getMenu().getMenu())
+                .extracting(ModuleMenu::getKey, ModuleMenu::getGlyph, ModuleMenu::getIcon, ModuleMenu::getDetailIcon, ModuleMenu::getBgColor, ModuleMenu::getCaptionBgColor)
+                .containsExactly(
+                        tuple("With Glyph", "glyph", "icon", "detail-icon", "#111111", "#222222"),
+                        tuple("Without Glyph", null, "icon", "detail-icon", "#111111", "#222222"));
     }
 
     private static IModuleMenuConfig menu(final IModuleConfigWithAction moduleConfig) {

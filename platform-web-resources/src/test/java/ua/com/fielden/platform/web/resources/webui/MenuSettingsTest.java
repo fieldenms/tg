@@ -63,7 +63,7 @@ import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
 import static ua.com.fielden.platform.web.resources.webui.AbstractWebResource.DEVICE_PROFILE_HEADER;
 
-/// A test case for the settings of a user for the main menu, as clients save them and receive them with the menu.
+/// A test case for the settings of a user for the main menu, as clients save them and receive them with the menu, and for the glyphs of modules.
 ///
 /// All requests are handled by [EntityResource].
 /// The menu is described by `WebUiConfig` of the test application.
@@ -271,6 +271,17 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
                            .flatMap(type -> Finder.streamRealProperties(type))
                            .map(Field::getType))
                 .doesNotContain(User.class);
+    }
+
+    ////////////////////////////////// Glyphs //////////////////////////////////
+
+    @Test
+    public void glyph_of_a_module_is_provided_with_the_menu() {
+        final var modules = menu(DESKTOP).path("menu");
+        assertThat(modules).extracting(module -> module.path("key").asText()).containsExactly("Users", "Vehicles");
+        assertThat(modules.path(0).path("glyph").asText()).isEqualTo("tg-glyphs:people");
+        // Module `Vehicles` declares no glyph, so that a client shows its illustration.
+        assertThat(modules.path(1).path("glyph").asText(null)).isNull();
     }
 
     ////////////////////////////////// Requests //////////////////////////////////
