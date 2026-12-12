@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.test.runners;
 
+import jakarta.annotation.Nullable;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.Logger;
 import org.junit.runner.Description;
@@ -17,6 +18,7 @@ import ua.com.fielden.platform.entity.query.IDbVersionProvider;
 import ua.com.fielden.platform.test.*;
 import ua.com.fielden.platform.test.exceptions.DomainDrivenTestException;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.time.DateTimeException;
 import java.time.ZoneId;
@@ -233,7 +235,9 @@ public abstract class AbstractDomainDrivenTestCaseRunner extends BlockJUnit4Clas
             return true;
         }
 
-        final var atWithDbVersion = child.getAnnotation(WithDbVersion.class);
+        // The class-level annotation is resolved against the test class being run rather than the method's declaring class:
+        // for an inherited test method, the declaring class is an ancestor, which would miss an annotation on the concrete class.
+        final var atWithDbVersion = getFirstAnnotation(WithDbVersion.class, child, getTestClass().getJavaClass());
         final var dbVersionMatches = atWithDbVersion == null || ArrayUtils.contains(atWithDbVersion.value(), testConfig.dbVersionProvider().dbVersion());
         if (!dbVersionMatches) {
             logger.info(() -> INFO_TEST_IGNORED_DUE_TO_DB_VERSION.formatted(
@@ -308,6 +312,18 @@ public abstract class AbstractDomainDrivenTestCaseRunner extends BlockJUnit4Clas
         assignStatic(AbstractDomainDrivenTestCase.class.getDeclaredField("instantiator"), instFun);
         assignStatic(AbstractDomainDrivenTestCase.class.getDeclaredField("coFinder"), config.getInstance(ICompanionObjectFinder.class));
         assignStatic(AbstractDomainDrivenTestCase.class.getDeclaredField("factory"), config.getInstance(EntityFactory.class));
+    }
+
+    private static <A extends Annotation> @Nullable A getFirstAnnotation(
+            final Class<A> annotType,
+            final FrameworkMethod child,
+            final Class<?> klass)
+    {
+        final var childAnnot = child.getAnnotation(annotType);
+        if (childAnnot != null) {
+            return childAnnot;
+        }
+        return klass.getAnnotation(annotType);
     }
 
 }
