@@ -617,3 +617,24 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
   The window governs only refreshes instigated by subsequent SSE events — a pending auto-refresh is not deferred to the new window edge, but cancelled outright by a load (previous bullet).
   Combined effect: an actively working user is never auto-refreshed — each load cancels the pending refresh and pushes the window out for the next one.
   Without it, every SSE event may trigger a refresh (subject to payload `minDelay`/`delay` and the prompt); the load-supersedes-pending cancellation (previous bullet) still applies.
+- Application update notification: upon each (re)connection the server sends an `application-version` event (`EventSourceDispatchingEmitter.APP_VERSION_EVENT_NAME`), whose data has two lines — the version to display and the deployment id to compare.
+  The client compares the deployment id with `deploymentId` from `/app/configuration`, and prompts to reload in the sticky toast (see below) when they differ.
+  `IWebUiConfig.appVersion()` defaults to `title()`; `AbstractWebUiConfig.deploymentId()` combines it with a hash of `checksums.json`, so a release that rebuilds client resources is announced even if the title stays unchanged.
+  An override of `appVersion()` must yield the same value for the lifetime of the server process; override it when the title does not carry the version, as the prompt names `appVersion()` as the new version.
+  An override of `deploymentId()` should add to `super.deploymentId()` (e.g. a build number), as replacing it loses the detection of rebuilt client resources.
+  Neither may contain a line break: `AbstractWebUiConfig` rejects such values, and the version is then not announced.
+  - The announcement needs a working SSE connection, which every client opens, whether or not any centre uses event sources; a reverse proxy must pass `/sse/` requests through.
+    To verify, look for an `application-version` event on the `sse/…` request in the browser developer tools.
+  - Clients loaded from a build that predates this feature have no listener for it, so prompts start with the release that follows the platform upgrade.
+  - All servers of one deployment must run the same build; otherwise `/app/configuration` and SSE report different deployment ids, and a client is prompted upon every reconnect.
+
+## Sticky Toast
+
+`tg-sticky-toast.js` exports `showStickyMessage(message)` and `dismissStickyMessage()`, for messages a user must not miss.
+
+- A sticky message stays until dismissed, sits below transient toasts, and neither replaces them nor gets replaced by them.
+- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]`), `handlers`, and `id` (defaults to `text`).
+- Markup is assigned with `setHtmlOrText`, so a value with restricted tags is displayed as plain text.
+- Messages stack: the most recent is displayed, and `dismissStickyMessage()` (invoked from a `Close` or `Later` handler) reveals the one beneath.
+  A message whose `id` is already displayed or waiting replaces that one in its place, e.g. the update prompt (`id` `application-update`) upon a yet newer deployment.
+- Actions carry class `action` plus `primary` (with `raised` on a `paper-button`) or `secondary`; the calling module imports `paper-button.js` itself.

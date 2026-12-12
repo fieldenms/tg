@@ -423,6 +423,7 @@ public abstract class AbstractDomainTreeRepresentation extends AbstractDomainTre
                 EntityUtils.isEntityType(propertyType) && !AnnotationReflector.isAnnotationPresentForClass(KeyType.class, propertyType) || // exclude properties / entities of entity type without KeyType annotation
                 EntityUtils.isEntityType(propertyType) && EntityUtils.isIntrospectionDenied(propertyType) || // exclude properties / entities of entity type with DenyIntrospection annotation
                 !isEntityItself && AnnotationReflector.isPropertyAnnotationPresent(Invisible.class, penultType, lastPropertyName) || // exclude invisible properties
+                !isEntityItself && isCommonPropertyInvisibleInUnionMember(penultType, lastPropertyName) || // exclude common properties of a union entity that are invisible in any of its members
                 !isEntityItself && AnnotationReflector.isPropertyAnnotationPresent(Ignore.class, penultType, lastPropertyName) || // exclude ignored properties
                 // The logic below (determining whether property represents link property) is important to maintain the integrity of domain trees.
                 // However, it also causes performance bottlenecks when invoking multiple times (findLinkProperty, getOriginalValue, etc.).
@@ -435,6 +436,21 @@ public abstract class AbstractDomainTreeRepresentation extends AbstractDomainTre
                 !isEntityItself && isExcluded(root, PropertyTypeDeterminator.isDotExpression(property) ? penultPropertyName : "", manuallyExcludedProperties, rootTypes, strictKeys, strictIsPropertyProps); // exclude property if it is an ascender (any level) of already excluded property
         // logger().info("\t\tEnded isExcludedImmutably for property [" + property + "].");
         return excl;
+    }
+
+    /// Returns `true` if `property` is a common property of union entity type `type`, and at least one union member annotates it with [Invisible].
+    ///
+    /// The annotations of a common property are otherwise looked up in the first union member only.
+    /// A common property is read from the active entity of a union entity, which may be of any member type, hence all members are considered here:
+    /// a property that is invisible in one of them is available through the union entity for some entities, but not for others.
+    ///
+    private static boolean isCommonPropertyInvisibleInUnionMember(final Class<?> type, final String property) {
+        if (!AbstractUnionEntity.class.isAssignableFrom(type)) {
+            return false;
+        }
+        final var unionType = (Class<? extends AbstractUnionEntity>) type;
+        return AbstractUnionEntity.commonProperties(unionType).contains(property)
+               && Finder.streamUnionCommonPropertyFields(unionType, property).anyMatch(field -> AnnotationReflector.isAnnotationPresent(field, Invisible.class));
     }
 
     @Override

@@ -65,8 +65,6 @@ public class GetOriginalTypeStressTest {
                 .map(v -> exec.scheduleWithFixedDelay(new AccessOriginalType(fun.get()), ThreadLocalRandom.current().nextInt(3, 10), ThreadLocalRandom.current().nextInt(2, 10), TimeUnit.MILLISECONDS))
                 .collect(toList());
 
-        final ScheduledFuture<?> logger = exec.scheduleWithFixedDelay(() -> LOGGER.info("Cache size [%s].".formatted(DynamicEntityClassLoader.size())), limitThreadsInPool, 2, TimeUnit.SECONDS);
-
         // put the main thread to sleep for the duration of the stress test
         final var testDurationInMillis = 1000*60*5;
         LOGGER.info("Test started and should run for %s minutes...".formatted(TimeUnit.MINUTES.convert(testDurationInMillis, TimeUnit.MILLISECONDS)));
@@ -78,7 +76,6 @@ public class GetOriginalTypeStressTest {
             future.cancel(true);
             LOGGER.info("shutdown %s".formatted(++count));
         }
-        logger.cancel(true);
         exec.shutdown();
         LOGGER.info("Completed the test.");
         System.exit(0);

@@ -197,7 +197,9 @@ Tests that try to provoke a validator on the loaded value must change the value 
 ### DB load is a separate path
 
 DB load does **not** go through `ObservableMutatorInterceptor`.
-`EntityFromContainerInstantiator.instantiateFully` calls `entity.beginInitialising()` and writes every property's value directly to the underlying field via reflection — bypassing setters, validators, and the per-call `@AfterChange` firing.
+`EntityFromContainerInstantiator.instantiateFully` calls `entity.beginInitialising()` and writes every property's value directly to the underlying field with `DynamicPropertyAccess.writeProperty` — bypassing setters, validators, and the per-call `@AfterChange` firing.
+For a union entity, only its union members are written; its other properties, such as `key` and `desc`, are derived from the active member.
+`EntityAggregates` keeps its values in a map, so they are assigned with `EntityAggregates.set`; values of collectional properties are also assigned with `set`.
 After all entities have been instantiated, `EntityFetcher` calls `DefinersExecutor.execute(...)`, which DFS-walks the loaded object graph and invokes each property's `@AfterChange` handler with the loaded value, then calls `endInitialising()` per entity.
 
 Two practical consequences:
@@ -294,6 +296,7 @@ Model polymorphic references where a property can reference different entity typ
 **Key methods:** `activeEntity()`, `setUnionProperty(entity)`, `isActivePropertyUnionMemberOf(OtherUnion.class)`
 
 **Common properties** (exist on *all* members) can be accessed transparently through dot-notation in EQL, fetch models, and UI configurations — the platform auto-expands to each member.
+A common property that any member annotates with `@Invisible` remains a common property for EQL and fetch models, but is excluded from UI configurations (entity centres) and the Web API, and is not known to clients as a common one (see `security/reference.md` § *Invisible properties*).
 
 **Interface contract pattern:** Union members implement a common interface; union entity delegates via `activeEntity()` cast.
 

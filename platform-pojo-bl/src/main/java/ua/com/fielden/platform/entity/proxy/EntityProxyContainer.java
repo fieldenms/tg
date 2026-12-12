@@ -2,6 +2,8 @@ package ua.com.fielden.platform.entity.proxy;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
 import com.google.common.collect.ImmutableSet;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.DynamicType.Builder;
@@ -33,9 +35,13 @@ import static ua.com.fielden.platform.entity.AbstractEntity.PROXIED_PROPERTY_NAM
 public class EntityProxyContainer {
 
     private static final MethodDelegation proxyChecker = MethodDelegation.to(ProxyPropertyInterceptor.class);
-    
-    private static final Cache<Class<? extends AbstractEntity<?>>, Cache<Object, Class<? extends AbstractEntity<?>>>>
-            TYPES = CacheBuilder.newBuilder().weakKeys().initialCapacity(1000).maximumSize(10000).concurrencyLevel(50).build();
+
+    /// Weak keys ensure that generated types are not retained.
+    /// The inner cache uses weak values for the same reason.
+    ///
+    private static final LoadingCache<Class<? extends AbstractEntity<?>>, Cache<Object, Class<? extends AbstractEntity<?>>>>
+            TYPES = CacheBuilder.newBuilder().weakKeys().initialCapacity(1000).maximumSize(10000).concurrencyLevel(50)
+                                .build(CacheLoader.from(() -> CacheBuilder.newBuilder().weakValues().build()));
     
     public static long cleanUp() {
         TYPES.cleanUp();
@@ -128,7 +134,7 @@ public class EntityProxyContainer {
     protected static <T extends AbstractEntity<?>>
     Cache<Object, Class<? extends AbstractEntity<?>>> getOrCreateTypeCache(final Class<T> entityType) {
         try {
-            return TYPES.get(entityType, () -> CacheBuilder.newBuilder().weakValues().build());
+            return TYPES.get(entityType);
         } catch (final ExecutionException ex) {
             throw new RuntimeException("Failed to create type cache.", ex);
         }
