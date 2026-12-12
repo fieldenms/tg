@@ -4,9 +4,17 @@ import org.apache.commons.lang3.StringUtils;
 import ua.com.fielden.platform.basic.config.Workflows;
 import ua.com.fielden.platform.dom.InnerTextElement;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.sample.domain.TgEntityWithPropertyDependency;
+import ua.com.fielden.platform.sample.domain.TgGeneratedEntity;
+import ua.com.fielden.platform.sample.domain.TgGeneratedEntityGenerator;
+import ua.com.fielden.platform.sample.domain.TgVehicle;
 import ua.com.fielden.platform.sample.domain.TgVehicleModel;
 import ua.com.fielden.platform.security.AuditModuleToken;
+import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.ui.menu.sample.MiTgEntityWithPropertyDependency;
+import ua.com.fielden.platform.ui.menu.sample.MiTgGeneratedEntity;
 import ua.com.fielden.platform.web.app.config.IWebUiBuilder;
+import ua.com.fielden.platform.web.centre.EntityCentre;
 import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.interfaces.IRenderable;
 import ua.com.fielden.platform.web.resources.webui.AbstractWebUiConfig;
@@ -15,6 +23,7 @@ import ua.com.fielden.platform.web.resources.webui.test_entities.Action1;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action2;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3Producer;
+import ua.com.fielden.platform.web.resources.webui.test_entities.MiTgVehicle;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 import ua.com.fielden.platform.web.view.master.api.actions.MasterActions;
 import ua.com.fielden.platform.web.view.master.api.impl.SimpleMasterBuilder;
@@ -24,9 +33,11 @@ import java.util.Properties;
 
 import static ua.com.fielden.platform.web.centre.api.actions.impl.EntityActionBuilder.action;
 import static ua.com.fielden.platform.web.centre.api.context.impl.EntityCentreContextSelector.context;
+import static ua.com.fielden.platform.web.centre.api.impl.EntityCentreBuilder.centreFor;
 import static ua.com.fielden.platform.web.interfaces.ILayout.Device.DESKTOP;
 import static ua.com.fielden.platform.web.layout.api.impl.LayoutBuilder.cell;
 import static ua.com.fielden.platform.web.layout.api.impl.LayoutComposer.mkActionLayoutForMaster;
+import static ua.com.fielden.platform.web.layout.api.impl.LayoutComposer.mkGridForCentre;
 import static ua.com.fielden.platform.web.view.master.EntityMaster.noUiFunctionalMaster;
 
 /// Web UI configuration for web resource tests.
@@ -86,6 +97,11 @@ class WebUiConfig extends AbstractWebUiConfig {
         // A standalone centre of the platform, for tests of Entity Centre configurations.
         final var userRoleCentre = builder.register(UserRoleWebUiConfig.register(injector(), builder).centre);
 
+        // Standalone centres, for tests of the Home cards of menu items.
+        final var vehicleCentre = builder.register(createVehicleCentre());
+        final var centreWithRequiredCriterion = builder.register(createCentreWithRequiredCriterion());
+        final var centreWithGenerator = builder.register(createCentreWithGenerator());
+
         final var customViewInMainMenu = new CustomViewInMainMenu();
         builder.addCustomView(customViewInMainMenu);
         builder.addCustomView(new CustomViewOutsideMainMenu());
@@ -97,6 +113,11 @@ class WebUiConfig extends AbstractWebUiConfig {
                     .menu()
                         .addMenuItem("User Role").description("User Role").centre(userRoleCentre).done()
                         .addMenuItem("Custom View").description("Custom View").view(customViewInMainMenu).done()
+                        .addMenuItem("Home Cards").description("Home Cards")
+                            .addMenuItem("Vehicle").description("Vehicle").centre(vehicleCentre).done()
+                            .addMenuItem("Required Criterion").description("Required Criterion").centre(centreWithRequiredCriterion).done()
+                            .addMenuItem("Generator").description("Generator").centre(centreWithGenerator).done()
+                        .done()
                     .done()
                 .done();
         configMobileMainMenu()
@@ -136,6 +157,37 @@ class WebUiConfig extends AbstractWebUiConfig {
         private CustomViewOutsideMainMenu() {
             super("custom-view-outside-main-menu");
         }
+    }
+
+    /// A centre, in which the marked summaries are neither the first ones nor next to each other, and reading of property `price` is guarded by a token.
+    ///
+    private EntityCentre<TgVehicle> createVehicleCentre() {
+        return new EntityCentre<>(MiTgVehicle.class, centreFor(TgVehicle.class)
+                .addCrit("this").asMulti().autocompleter(TgVehicle.class).also()
+                .addCrit("price").asRange().decimal()
+                .setLayoutFor(DESKTOP, Optional.empty(), mkGridForCentre(1, 2))
+                .addProp("this").withSummary("total_count", "COUNT(SELF)", "Count:The number of matching vehicles.").also()
+                .addProp("price").withSummary("sum_price", "SUM(price)", "Sum:The total price.").showOnHome()
+                                 .withSummary("max_price", "MAX(price)", "Max:The maximum price.").also()
+                .addProp("purchasePrice").withSummary("sum_purchase_price", "SUM(purchasePrice)", "Total Purchase Price", 20, 4).showOnHome()
+                .build(), injector());
+    }
+
+    private EntityCentre<TgEntityWithPropertyDependency> createCentreWithRequiredCriterion() {
+        return new EntityCentre<>(MiTgEntityWithPropertyDependency.class, centreFor(TgEntityWithPropertyDependency.class)
+                .addCrit("critOnlySingleProp").asSingle().date()
+                .setLayoutFor(DESKTOP, Optional.empty(), mkGridForCentre(1, 1))
+                .addProp("this")
+                .build(), injector());
+    }
+
+    private EntityCentre<TgGeneratedEntity> createCentreWithGenerator() {
+        return new EntityCentre<>(MiTgGeneratedEntity.class, centreFor(TgGeneratedEntity.class)
+                .addCrit("createdBy").asMulti().autocompleter(User.class)
+                .setLayoutFor(DESKTOP, Optional.empty(), mkGridForCentre(1, 1))
+                .withGenerator(TgGeneratedEntity.class, TgGeneratedEntityGenerator.class)
+                .addProp("entityKey").withSummary("total_count", "COUNT(SELF)", "Count")
+                .build(), injector());
     }
 
     private <E extends AbstractEntity<?>> EntityMaster<E> createEmptyMaster(final Class<E> entityType) {

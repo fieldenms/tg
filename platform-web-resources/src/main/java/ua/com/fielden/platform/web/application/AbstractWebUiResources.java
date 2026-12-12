@@ -191,6 +191,7 @@ public abstract class AbstractWebUiResources extends Application {
         router.attach("/criteria/{mitype}/{saveAsName}", new CriteriaResourceFactory(webUiConfig, injector));
         router.attach("/centre/{mitype}/{saveAsName}", new CentreResourceFactory(webUiConfig, injector));
         router.attach("/centre_ui/{mitype}", new CentreComponentResourceFactory(webResourceLoader, restUtil, deviceProvider, dates));
+        router.attach(MenuItemSummaryResourceFactory.BINDING_PATH, new MenuItemSummaryResourceFactory(webUiConfig, injector));
     }
 
     /// Configures router for file resources needed for web browser client.

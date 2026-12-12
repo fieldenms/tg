@@ -1,6 +1,8 @@
 package ua.com.fielden.platform.web.resources.test;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.sample.domain.TgEntityWithPropertyDependency;
+import ua.com.fielden.platform.sample.domain.TgGeneratedEntity;
 import ua.com.fielden.platform.test.PlatformTestDomainTypes;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action1;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action2;
@@ -21,7 +23,9 @@ class WebResourcesTestDomainTypes extends PlatformTestDomainTypes {
                 // Additional entity types go here.
                 List.of(Action1.class,
                         Action2.class,
-                        Action3.class));
+                        Action3.class,
+                        TgEntityWithPropertyDependency.class,
+                        TgGeneratedEntity.class));
     }
 
 }

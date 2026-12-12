@@ -170,6 +170,7 @@ They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a data
 | Custom view in the main menu | `CustomViewResource` responds with status 403, unless its menu-item token is granted. |
 | Master in the main menu | Authorised by its own tokens. |
 | Web API | `CanRead` of the entity type, see `FieldVisibility`. Menu-item tokens have no effect on it. |
+| Home card of a menu item (`MenuItemSummaryResource`) | The menu-item token, whatever the item opens. For a centre, the same checks as for running it (`CriteriaResource.authoriseCriteriaEntity`), including criteria for properties guarded by `@Authorise`. Summaries of columns that the user may not read are left out. A denial is not an error, but reason `ACCESS_DENIED` for the card to have no values. |
 
 `TokenUtils.authoriseCentreReading` is applied in two places: `CriteriaResource.authoriseCriteriaEntity` reports a denial together with the criteria entity, which the client needs to update the centre, and `EntityQueryCriteriaUtils.createCompletedQuery` guards every query of a centre, whichever way it is executed.
 

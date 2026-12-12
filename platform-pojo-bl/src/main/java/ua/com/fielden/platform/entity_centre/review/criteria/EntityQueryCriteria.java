@@ -268,6 +268,27 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         return new Pair<>(getPage(resultQuery.getKey(), pageNumber, pageCapacity), getSummary(resultQuery.getValue()));
     }
 
+    /// Computes the number of entities that match this criteria and the values of `summaryProps`, without retrieving any of those entities.
+    ///
+    /// If `maybeCountProp` is present, the number is computed by the same query as the summaries, otherwise by a query of its own.
+    ///
+    /// @param summaryProps    the names of summary properties of the managed type
+    /// @param maybeCountProp  the name of a summary property that represents the number of all matching entities, if there is one
+    /// @return  the number of entities, and an entity with the values of `summaryProps`, which is `null` if there is nothing to compute but the number
+    ///
+    public final Pair<Integer, T> countWithSummaries(final Set<String> summaryProps, final Optional<String> maybeCountProp) {
+        final Map<String, Object> paramMap = getParameters();
+        final EntityResultQueryModel<T> query = createFilterableQuery();
+        final Set<String> allSummaryProps = Stream.concat(summaryProps.stream(), maybeCountProp.stream()).collect(toCollection(LinkedHashSet::new));
+        final T summary = allSummaryProps.isEmpty()
+                          ? null
+                          : getSummary(adjustLightweightness(query, false).with(DynamicFetchBuilder.createTotalFetchModel(getManagedType(), allSummaryProps)).with(paramMap).model());
+        final int count = maybeCountProp.isPresent() && summary != null
+                          ? summary.<Number>get(maybeCountProp.get()).intValue()
+                          : dao.count(query, paramMap);
+        return pair(count, summary);
+    }
+
     /// Calculates the summaries for the given `query`.
     ///
     private T getSummary(final QueryExecutionModel<T, EntityResultQueryModel<T>> query) {

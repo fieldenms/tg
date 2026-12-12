@@ -106,6 +106,8 @@ Groups without accessible items are left out; modules without accessible items a
   All other centres (e.g., embedded ones) and the Web API check `CanRead`, so revoking a menu-item token does not affect access to the same data through them.
 - **Custom views** check the token when they load.
   A master in the main menu is authorised by its own tokens, and its menu-item token only governs the menu.
+- **The Home card of a menu item** is authorised by the same token, and its summaries as running the centre.
+  Summaries of columns that the user may not read are left out.
 - **A new menu item is accessible to no role until its token is granted**: wire its token into the release SQL, as for any new token.
 
 See *Main Menu Item Access* in `reference.md`.

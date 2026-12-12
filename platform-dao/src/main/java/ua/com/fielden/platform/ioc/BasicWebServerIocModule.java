@@ -13,6 +13,7 @@ import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
 import ua.com.fielden.platform.basic.config.Workflows;
+import ua.com.fielden.platform.basic.config.exceptions.ApplicationConfigurationException;
 import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
 import ua.com.fielden.platform.criteria.generator.impl.CriteriaGenerator;
 import ua.com.fielden.platform.dao.GeneratedEntityDao;
@@ -61,6 +62,12 @@ import static ua.com.fielden.platform.web_api.GraphQLService.*;
 ///
 public class BasicWebServerIocModule extends CompanionIocModule {
     private static final Logger LOGGER = getLogger(BasicWebServerIocModule.class);
+
+    /// The name of an optional application property, which limits the time, in seconds, for computing the summaries of a Home card.
+    ///
+    public static final String HOME_SUMMARIES_TIME_LIMIT = "home.summaries.timeLimit";
+    private static final int DEFAULT_HOME_SUMMARIES_TIME_LIMIT = 10;
+    private static final String ERR_NON_POSITIVE_HOME_SUMMARIES_TIME_LIMIT = "Application property [%s] should be a positive number of seconds, but was [%s].";
 
     private final Properties props;
     protected final IApplicationDomainProvider applicationDomainProvider;
@@ -121,6 +128,12 @@ public class BasicWebServerIocModule extends CompanionIocModule {
         }
         bindConstant().annotatedWith(Names.named(maxQueryDepthKey)).to(insufficientMaxQueryDepth ? DEFAULT_MAX_QUERY_DEPTH : maxQueryDepth);
         bindConstant().annotatedWith(Names.named("web.api.maxPageCapacity")).to(Integer.parseInt(props.getProperty("web.api.maxPageCapacity", String.valueOf(DEFAULT_MAX_PAGE_CAPACITY))));
+        // Home
+        final int homeSummariesTimeLimit = Integer.parseInt(props.getProperty(HOME_SUMMARIES_TIME_LIMIT, String.valueOf(DEFAULT_HOME_SUMMARIES_TIME_LIMIT)));
+        if (homeSummariesTimeLimit <= 0) {
+            throw new ApplicationConfigurationException(ERR_NON_POSITIVE_HOME_SUMMARIES_TIME_LIMIT.formatted(HOME_SUMMARIES_TIME_LIMIT, homeSummariesTimeLimit));
+        }
+        bindConstant().annotatedWith(Names.named(HOME_SUMMARIES_TIME_LIMIT)).to(homeSummariesTimeLimit);
         // user management
         bindConstant().annotatedWith(Names.named("users.selfEdit")).to(props.getProperty("users.selfEdit", "true"));
         // authentication parameters

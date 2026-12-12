@@ -58,6 +58,35 @@ Mark the summaries to show on the card with `.showOnHome()`, which follows the d
   The number of all records (`COUNT(SELF)`), and a summary whose title already contains the title of its column, are labelled with their own titles alone.
   `HomeSummary` is the only place with these rules.
 
+`MenuItemSummaryResource` provides the values for a card: `GET /menu_item_summary/<itemType>`, e.g. `/menu_item_summary/MiPurchaseOrder`.
+
+- The values are computed for the configuration that the centre would open with on the device profile of the request, including unsaved changes of criteria (`PreferredCentreReader`).
+- Only the number of matching entities and the summaries are computed, with one query if the centre declares a summary `COUNT(SELF)`, whether or not it is shown, and two otherwise.
+  Entities are not retrieved, and neither the last run nor any other saved state of the centre is changed.
+- The queries of a card together are limited to 10 seconds, or the number of seconds in the application property `home.summaries.timeLimit` (see *Limiting the time of queries* in `eql/reference.md`).
+- The values are not cached by the server.
+  Requests are independent and idempotent, so a client may cache the values, and repeat or abandon requests.
+
+The instance of a successful result is a map:
+
+| Key | Value |
+|---|---|
+| `itemType` | The type that identifies the menu item. |
+| `configTitle` | The title of the configuration, `null` for the default one. |
+| `count` | The number of matching entities. |
+| `summaries` | The summaries to show; empty for a centre without summaries. Each has `alias`, `columnTitle` and `title` (the parts of the label, the former may be `null`), `desc` (the tooltip), `value`, `type`, `precision` and `scale` (`null` where the default applies). A client formats `value` as the summary row of the centre does. |
+| `noValuesReason`, `noValuesMessage` | Present instead of `count` and `summaries` if there are no values to show for an expected reason. |
+
+| Reason | When |
+|---|---|
+| `NO_CENTRE` | The item opens a master or a custom view. |
+| `ACCESS_DENIED` | The user has no access to the item, or to a property with a criterion. |
+| `INVALID_CRITERIA` | The criteria are not valid, e.g. a required one is missing. |
+| `GENERATED_DATA` | The centre has a generator (`.withGenerator(...)`), and running it would replace the data of the last run. |
+| `TIME_LIMIT_EXCEEDED` | The queries did not complete in time. |
+
+Errors are reported as by other resources, with an unsuccessful result and an error status: 404 if there is no such item in the main menu, and 500 for an unexpected failure.
+
 ## Entity Centre
 
 Grid/listing component via `EntityCentreBuilder`:
