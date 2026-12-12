@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
+import jakarta.annotation.Nullable;
 import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.entity.AbstractEntity;
@@ -39,13 +40,17 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     private static final DynamicEntityClassLoader instance = new DynamicEntityClassLoader(ClassLoader.getSystemClassLoader());
 
     /// Returns the original type for the specified type (the type from which it was generated).
-    /// If the specified type is not a generated type loaded by this class loader, returns the type itself.
+    /// Equivalent to [DynamicTypeUtils#getOriginalType(Class)].
     ///
     public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
         return DynamicTypeUtils.getOriginalType(type);
     }
 
-    /// Optionally returns a generated class whose binary name is `name`.
+    /// Returns the class with the specified binary name that [DynamicEntityClassLoader] has already defined.
+    /// The lookup neither defines nor loads a class, and never delegates to the parent class loader.
+    /// Returns an empty optional if [DynamicEntityClassLoader] has not defined such a class.
+    ///
+    /// @see #loadType(String)
     ///
     public static Optional<Class<?>> getCachedClass(final String name) {
         return ofNullable(instance.findDefinedClass(name));
@@ -55,9 +60,9 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         super(parent, /*sealed*/ false);
     }
 
-    /// Returns a total number of generated classes currently cached.
+    /// Always returns zero.
     ///
-    /// @deprecated  As the cache is no longer maintained, this method always returns zero.
+    /// @deprecated  To be removed, as the result carries no information.
     ///
     @Deprecated(forRemoval = true)
     public static long size() {
@@ -85,16 +90,19 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         }
     }
 
-    /// Returns the class with binary name `name` that was defined by this class loader, or `null` if there is no such class.
+    /// Returns the class with the specified binary name that this class loader has defined, or null.
+    /// Unlike [#findLoadedClass(String)], excludes classes that this class loader loaded by delegation to its parent.
     ///
-    /// Unlike [#findLoadedClass(String)], excludes classes that were loaded through this class loader by delegation to its parent.
-    ///
-    private Class<?> findDefinedClass(final String name) {
+    private @Nullable Class<?> findDefinedClass(final String name) {
         final Class<?> klass = findLoadedClass(name);
         return klass != null && klass.getClassLoader() == this ? klass : null;
     }
 
-    /// A static wrapper to call [ClassLoader#loadClass(String)] for the singleton.
+    /// Calls [DynamicEntityClassLoader] to load a class with the specified binary name.
+    /// The lookup will delegate to the parent class loader if the class is not found in [DynamicEntityClassLoader].
+    ///
+    /// @throws ClassNotFoundException  if the specified class was not found
+    /// @see #getCachedClass(String)
     ///
     public static Class<?> loadType(final String typeName) throws ClassNotFoundException {
         return instance.loadClass(typeName);
@@ -108,9 +116,9 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     }
 
     /// Initiates modification of the given type, which can be either a dynamic or a static type (created manually by a developer).
-    /// The resulting type will be loaded with the specified class loader.
+    /// The resulting type will be loaded with the specified class loader, which must not be [sealed][InjectionClassLoader#isSealed()].
     ///
-    public static <T> TypeMaker<T> startModification(final Class<T> origType, final Optional<ClassLoader> classLoader) {
+    public static <T> TypeMaker<T> startModification(final Class<T> origType, final Optional<InjectionClassLoader> classLoader) {
         return new TypeMaker<>(classLoader.orElse(instance), origType).startModification();
     }
 
@@ -121,8 +129,9 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         return modifiedClass(typeName, origType, Optional.of(instance), modifyType);
     }
 
-    /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with `classLoader`.
-    /// If the named type has already been loaded by `classLoader`, it is returned.
+    /// Produces a modified type whose fully qualified-name is `typeName` and that will be loaded with `classLoader`, which must not be [sealed][InjectionClassLoader#isSealed()].
+    /// If `classLoader` can load a class named `typeName`, including by delegation to its parent class loaders, that class is returned.
+    /// Thus, names of generated types are unique within the class loader hierarchy of `classLoader`.
     ///
     /// The modified type is generated from `origType` using function `modifyType`.
     ///
@@ -134,7 +143,7 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
     /// The function need not call [TypeMaker#startModification()] and [TypeMaker#modifyTypeName] as this method will do so using `typeName`.
     ///
     @SuppressWarnings({ "unchecked" })
-    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Optional<ClassLoader> classLoader, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
+    public static <T> Class<? extends T> modifiedClass(final String typeName, final Class<T> origType, final Optional<InjectionClassLoader> classLoader, final Function<TypeMaker<T>, TypeMaker<T>> modifyType) {
         final var cl = classLoader.orElse(instance);
         return (Class<? extends T>) ClassesRetriever.maybeLoadClassWith(typeName, cl)
                 .orElseGet(() -> (Class<Object>) modifyType.apply(new TypeMaker<>(cl, origType).startModification().modifyTypeName(typeName)).endModification());

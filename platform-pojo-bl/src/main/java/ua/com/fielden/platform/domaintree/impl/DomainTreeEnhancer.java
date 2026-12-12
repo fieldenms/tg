@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.domaintree.impl;
 
 import jakarta.annotation.Nullable;
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.domaintree.ICalculatedProperty;
@@ -247,7 +248,7 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
     }
 
     @Override
-    public void apply(final Optional<ClassLoader> classLoader) {
+    public void apply(final Optional<InjectionClassLoader> classLoader) {
         //////////// Performs migration [calculatedProperties => originalAndEnhancedRootTypes] ////////////
         final Map<Class<?>, Class<?>> freshOriginalAndEnhancedRootTypes = EnhancedTypeGenerator.generateHierarchy(
                 originalAndEnhancedRootTypes.keySet(), calculatedProperties, customProperties, classLoader);
@@ -652,7 +653,7 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
                 final Set<Class<?>> rootTypes,
                 final Map<Class<?>, List<CalculatedProperty>> calculatedProperties,
                 final Map<Class<?>, List<CustomProperty>> customProperties,
-                final Optional<ClassLoader> classLoader)
+                final Optional<InjectionClassLoader> classLoader)
         {
             final Map<String, Object> typeDiff = linkedMapOf(t2(CALCULATED_PROPERTIES, calculatedPropertiesInfo(calculatedProperties, rootTypes)),
                                                              t2(CUSTOM_PROPERTIES, customPropertiesInfo(customProperties)));
@@ -802,7 +803,7 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
         /// Generates the type described by `enhancement`, after the types of its retyped properties, all of which are defined by `classLoader` ([DynamicEntityClassLoader] if empty).
         /// If that class loader has already defined a type with the name of `enhancement`, it is returned, and nothing is generated.
         ///
-        private static Class<?> generate(final TypeEnhancement enhancement, final Optional<ClassLoader> classLoader) {
+        private static Class<?> generate(final TypeEnhancement enhancement, final Optional<InjectionClassLoader> classLoader) {
             try {
                 return modifiedClass(enhancement.name(), enhancement.type(), classLoader, typeMaker -> {
                     final var retypedProperties = enhancement.retypedProperties()

@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.domaintree.impl;
 
+import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.domaintree.*;
 import ua.com.fielden.platform.domaintree.ICalculatedProperty.CalculatedPropertyAttribute;
@@ -129,7 +130,7 @@ public abstract class AbstractDomainTreeManagerAndEnhancer implements IDomainTre
         }
 
         @Override
-        public void apply(final Optional<ClassLoader> classLoader) {
+        public void apply(final Optional<InjectionClassLoader> classLoader) {
             final Map<Class<?>, List<CalculatedProperty>> oldCalculatedProperties = DomainTreeEnhancer.extractAll(baseEnhancer(), false);
             final Map<Class<?>, List<CalculatedProperty>> newCalculatedProperties = new HashMap<>(baseEnhancer().calculatedProperties());
 

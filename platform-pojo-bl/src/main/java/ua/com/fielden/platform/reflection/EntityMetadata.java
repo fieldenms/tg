@@ -50,7 +50,8 @@ public class EntityMetadata {
             }
             typeCount++;
         }
-        LOGGER.info(MSG_ENTITY_METADATA_BUILT.formatted(typeCount, propCount));
+        final long builtTypeCount = typeCount, builtPropCount = propCount;
+        LOGGER.info(() -> MSG_ENTITY_METADATA_BUILT.formatted(builtTypeCount, builtPropCount));
     }
 
     /// Determines the type of property KEY.
