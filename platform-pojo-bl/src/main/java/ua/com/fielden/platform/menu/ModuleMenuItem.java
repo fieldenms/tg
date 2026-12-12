@@ -7,7 +7,6 @@ import java.util.List;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.CompanionObject;
 import ua.com.fielden.platform.entity.annotation.DescTitle;
-import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.annotation.KeyTitle;
 import ua.com.fielden.platform.entity.annotation.KeyType;
@@ -40,16 +39,45 @@ public class ModuleMenuItem extends AbstractEntity<String> {
     /// It is empty for a group and for an item without a view.
     ///
     /// The access token of this menu item is named after it, see [MainMenuItemTokenSpec#itemType()].
-    /// It is used only by the server to determine whether this menu item is accessible, hence `@Invisible`.
+    /// It is also the key of this menu item in the settings of users, and in requests for the values of its Home card.
     ///
     @IsProperty
-    @Invisible
     @Title(value = "Item Type", desc = "The type that identifies this menu item.")
     private String itemType;
 
     @IsProperty
     @Title(value = "Icon", desc = "Menu item icon")
     private String icon;
+
+    /// The position of this item or group among the entries of its module or group in the order chosen by the current user, starting from 0.
+    ///
+    @IsProperty
+    @Title(value = "Position", desc = "The position of this menu item in the order chosen by the current user.")
+    private Integer position;
+
+    @IsProperty
+    @Title(value = "Collapsed?", desc = "Determines whether the current user has collapsed this group.")
+    private boolean collapsed;
+
+    @Observable
+    public ModuleMenuItem setCollapsed(final boolean collapsed) {
+        this.collapsed = collapsed;
+        return this;
+    }
+
+    public boolean isCollapsed() {
+        return collapsed;
+    }
+
+    @Observable
+    public ModuleMenuItem setPosition(final Integer position) {
+        this.position = position;
+        return this;
+    }
+
+    public Integer getPosition() {
+        return position;
+    }
 
     @Observable
     public ModuleMenuItem setIcon(final String icon) {

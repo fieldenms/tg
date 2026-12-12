@@ -42,6 +42,69 @@ A module and a group can be followed by `.securityToken(...)`, but not a menu it
 A module whose items are not accessible to a user is shown as a read-only tile; its tile actions are not filtered.
 See *Main Menu Item Access* in `security/reference.md` for the names, titles and rules of these tokens.
 
+### Menu settings of a user
+
+A user can reorder modules, groups and items, collapse groups, keep favourites, and choose between the new and the classic navigation.
+These settings are stored on the server, and shared by all devices of the user.
+
+| Entity | Key | Settings |
+|---|---|---|
+| `UserMenuSettings` | user | `classicNavigation`; the new navigation is the default |
+| `UserMenuSection` | user, section | `entryOrder` and `collapsed` of the strip of modules (`*`), a module (`Work Orders`) or a group (`Work Orders > Administration`), see `MenuSection` |
+| `UserFavouriteMenuItem` | user, menu item | `ordinal` |
+
+Entries are identified by keys:
+
+- An item is identified by the simple name of the type that names its access token, e.g. `MiWorkOrder` (`ModuleMenuItem.itemType`), so its settings survive changes of its title.
+  Renaming that type loses them, unless a release script renames the type in `USERFAVOURITEMENUITEM_.MENUITEM_` and `USERMENUSECTION_.ENTRYORDER_`.
+- Modules and groups are identified by their titles.
+  A renamed module or group is treated as a new one: it goes last in a saved order, and its own contents return to the default order.
+
+**Reading.** The settings are served with the menu by `MenuProducer`, which is the only place that reconciles them with the menu.
+Modules, groups and items are in the default order, which is the order of the classic menu, and the settings are provided by additional properties:
+
+- `position` of each `ModuleMenu` and `ModuleMenuItem`: its place among its siblings in the order of the user, starting from 0.
+  Entries that are missing from the saved order, e.g. newly accessible ones, go last.
+- `collapsed` of each group.
+- `favourites` of `Menu`: the item types of favourites in their order, limited to the items of this menu.
+  The mobile menu usually has fewer items, and an item that is no longer accessible is left out until it is accessible again.
+- `classicNavigation` of `Menu`.
+
+**Saving.** Clients save each change with an action entity, as any other entity is saved (`POST /entity/<type>/new`).
+The actions affect only the current user.
+
+| Action | Properties | Effect |
+|---|---|---|
+| `MenuOrderSaveAction` | `module`, `group`, `entryKeys` | Saves the order of modules (without `module`), of the entries of a module, or of the items of a group. Without `entryKeys`, the default order is restored; for a module, this includes its groups. |
+| `MenuGroupCollapseAction` | `module`, `group`, `collapsed` | Collapses or expands a group. |
+| `MenuFavouriteAction` | `menuItem`, `favourite` | Adds an item to the end of favourites, or removes it. |
+| `MenuFavouritesOrderAction` | `menuItems` | Reorders favourites. |
+| `MenuNavigationAction` | `classicNavigation` | Chooses the navigation. |
+
+A request needs neither a preceding retrieval nor a context: a `SavingInfoHolder` with the changed properties is sufficient, e.g.
+
+```json
+{ "@id": "ua.com.fielden.platform.entity.functional.centre.SavingInfoHolder#1", "id": null, "key": "NO_KEY", "version": 0,
+  "modifHolder": { "id": null, "version": 0, "menuItem": { "val": "MiWorkOrder", "origVal": null }, "favourite": { "val": true, "origVal": null } } }
+```
+
+As for any other action, a failure is an unsuccessful result with status 200, e.g. an attempt to use an item that is not accessible.
+
+A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
+An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
+
+**Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:
+
+```java
+final UserFavouriteMenuItemCo co$Favourite = co$(UserFavouriteMenuItem.class);
+co$Favourite.seedFavourites(user, List.of("MiWorkOrder", "MiPurchaseOrder"));
+```
+
+Favourites are seeded only for a user who has none, so the method can be called repeatedly.
+
+The tables are created by the scripts `20261213-#2915-*.sql` in `platform-db-evolution`.
+Deleting a user (`UserDao.batchDelete`) deletes the settings of that user.
+
 ### Home cards
 
 On Home, a favourite menu item is shown as a card with the summaries of its centre.

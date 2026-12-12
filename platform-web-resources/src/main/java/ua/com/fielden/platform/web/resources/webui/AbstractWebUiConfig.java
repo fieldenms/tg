@@ -16,6 +16,11 @@ import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
 import ua.com.fielden.platform.entity.*;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.menu.Menu;
+import ua.com.fielden.platform.menu.MenuFavouriteAction;
+import ua.com.fielden.platform.menu.MenuFavouritesOrderAction;
+import ua.com.fielden.platform.menu.MenuGroupCollapseAction;
+import ua.com.fielden.platform.menu.MenuNavigationAction;
+import ua.com.fielden.platform.menu.MenuOrderSaveAction;
 import ua.com.fielden.platform.menu.exceptions.MenuInitialisationException;
 import ua.com.fielden.platform.ref_hierarchy.ReferenceHierarchy;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
@@ -274,6 +279,12 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         .addMaster(genericEntityDeleteActionMaster)
         .addMaster(genericEntityExportActionMaster)
         .addMaster(menuMaster)
+        // actions that save the menu settings of a user
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuOrderSaveAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuGroupCollapseAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuFavouriteAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuFavouritesOrderAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuNavigationAction.class, injector()))
         .addMaster(userDefinableHelpMaster)
         .addMaster(persistentEntityInfoMaster)
         .addMaster(persistentEntityInfoCompoundMaster)

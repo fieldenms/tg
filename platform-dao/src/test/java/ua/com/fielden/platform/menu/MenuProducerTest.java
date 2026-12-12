@@ -24,7 +24,9 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.joining;
+import static java.util.Comparator.comparing;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static ua.com.fielden.platform.security.tokens.Template.MAIN_MENU_ITEM_ACCESS;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
@@ -47,6 +49,7 @@ public class MenuProducerTest extends AbstractDaoTestCase {
     private static final String
             USER_OF_ASSETS = "USER_OF_ASSETS",
             USER_OF_ASSETS_AND_WORK = "USER_OF_ASSETS_AND_WORK",
+            USER_WITH_ALL_ITEMS = "USER_WITH_ALL_ITEMS",
             USER_WITHOUT_ROLES = "USER_WITHOUT_ROLES",
             USER_WITH_INACTIVE_ROLE = "USER_WITH_INACTIVE_ROLE";
 
@@ -131,6 +134,98 @@ public class MenuProducerTest extends AbstractDaoTestCase {
         assertThat(produceMenuFor(USER_OF_ASSETS).getUserName()).isEqualTo(USER_OF_ASSETS);
     }
 
+    ////////////////////////////////// Settings of the user //////////////////////////////////
+
+    @Test
+    public void menu_of_a_user_without_settings_has_the_default_ones() {
+        final var menu = produceMenuFor(USER_OF_ASSETS_AND_WORK);
+
+        assertThat(describeInOrder(menu)).isEqualTo("Assets[Asset, Meter, Administration[Model]], Work[Knowledge[Fault]]");
+        assertThat(menu.getFavourites()).isEmpty();
+        assertThat(menu.isClassicNavigation()).isFalse();
+        assertThat(groups(menu)).extracting(ModuleMenuItem::isCollapsed).containsExactly(false, false);
+    }
+
+    @Test
+    public void positions_represent_the_order_of_the_user_while_the_menu_is_in_the_default_order() {
+        final var user = findUser(USER_WITH_ALL_ITEMS);
+        saveOrder(user, MenuSection.STRIP, "Work", "Assets");
+        saveOrder(user, MenuSection.module("Assets"), "Administration", "MiMeter", "MiAsset");
+        saveOrder(user, MenuSection.group("Assets", "Administration"), "MiModel", "MiMake");
+        // The settings of one user do not affect another.
+        saveOrder(findUser(USER_OF_ASSETS), MenuSection.module("Work"), "Knowledge", "MiWorkOrder");
+
+        final var menu = produceMenuFor(USER_WITH_ALL_ITEMS);
+
+        assertThat(describeInOrder(menu)).isEqualTo("Work[Work Order, Knowledge[Fault]], Assets[Administration[Model, Make], Meter, Asset]");
+        assertThat(describe(menu)).isEqualTo("Assets[Asset, Meter, Administration[Make, Model]], Work[Work Order, Knowledge[Fault]]");
+        assertThat(menu.getMenu()).extracting(ModuleMenu::getPosition).containsExactly(1, 0);
+        assertThat(menu.getMenu().getFirst().getMenu()).extracting(ModuleMenuItem::getPosition).containsExactly(2, 1, 0);
+    }
+
+    @Test
+    public void newly_accessible_entries_go_last_and_revoked_ones_drop_out() {
+        saveOrder(findUser(USER_OF_ASSETS), MenuSection.module("Assets"), "Administration", "MiMeter", "MiAsset");
+        assertThat(describeInOrder(produceMenuFor(USER_OF_ASSETS))).isEqualTo("Assets[Administration[Model], Asset], Work[]");
+
+        // The order was saved before access to `Meter` was granted.
+        saveOrder(findUser(USER_OF_ASSETS_AND_WORK), MenuSection.module("Assets"), "Administration", "MiAsset");
+        assertThat(describeInOrder(produceMenuFor(USER_OF_ASSETS_AND_WORK))).isEqualTo("Assets[Administration[Model], Asset, Meter], Work[Knowledge[Fault]]");
+    }
+
+    @Test
+    public void order_saved_for_a_module_or_group_that_was_renamed_is_ignored() {
+        final var user = findUser(USER_WITH_ALL_ITEMS);
+        saveOrder(user, MenuSection.STRIP, "Work", "Former Assets");
+        saveOrder(user, MenuSection.module("Former Assets"), "MiMeter", "MiAsset");
+        saveOrder(user, MenuSection.module("Work"), "Former Knowledge", "MiWorkOrder");
+        saveOrder(user, MenuSection.group("Assets", "Former Administration"), "MiModel", "MiMake");
+
+        assertThat(describeInOrder(produceMenuFor(USER_WITH_ALL_ITEMS))).isEqualTo("Work[Work Order, Knowledge[Fault]], Assets[Asset, Meter, Administration[Make, Model]]");
+    }
+
+    @Test
+    public void favourites_are_those_in_the_menu_in_the_order_of_the_user() {
+        final UserFavouriteMenuItemCo co$Favourite = co$(UserFavouriteMenuItem.class);
+        co$Favourite.seedFavourites(findUser(USER_OF_ASSETS), List.of("MiModel", "MiFault", "MiRemoved", "MiAsset"));
+        co$Favourite.seedFavourites(findUser(USER_OF_ASSETS_AND_WORK), List.of("MiFault"));
+
+        // There is no access to `MiFault`, and no item `MiRemoved`.
+        assertThat(produceMenuFor(USER_OF_ASSETS).getFavourites()).containsExactly("MiModel", "MiAsset");
+
+        // The mobile menu has fewer items.
+        getInstance(IDeviceProvider.class).setDeviceProfile(MOBILE);
+        assertThat(produceMenuFor(USER_OF_ASSETS).getFavourites()).containsExactly("MiAsset");
+    }
+
+    @Test
+    public void groups_collapsed_by_the_user_and_the_choice_of_navigation_are_provided() {
+        final var user = findUser(USER_WITH_ALL_ITEMS);
+        final UserMenuSectionCo co$Section = co$(UserMenuSection.class);
+        co$Section.saveCollapsed(user, MenuSection.group("Work", "Knowledge"), true);
+        // A group that has settings, but is not collapsed.
+        saveOrder(user, MenuSection.group("Assets", "Administration"), "MiModel", "MiMake");
+        final UserMenuSettingsCo co$Settings = co$(UserMenuSettings.class);
+        co$Settings.saveNavigation(user, true);
+
+        final var menu = produceMenuFor(USER_WITH_ALL_ITEMS);
+
+        assertThat(groups(menu)).extracting(ModuleMenuItem::getKey, ModuleMenuItem::isCollapsed).containsExactly(tuple("Administration", false), tuple("Knowledge", true));
+        assertThat(menu.isClassicNavigation()).isTrue();
+    }
+
+    private void saveOrder(final User user, final MenuSection section, final String... entryKeys) {
+        this.<UserMenuSectionCo, UserMenuSection> co$(UserMenuSection.class).saveOrder(user, section, List.of(entryKeys));
+    }
+
+    private User findUser(final String username) {
+        return co(User.class).findByKey(username);
+    }
+
+    private static List<ModuleMenuItem> groups(final Menu menu) {
+        return menu.getMenu().stream().flatMap(module -> module.getMenu().stream()).filter(entry -> !entry.getMenu().isEmpty()).toList();
+    }
+
     @Override
     protected void populateDomain() {
         super.populateDomain();
@@ -145,7 +240,10 @@ public class MenuProducerTest extends AbstractDaoTestCase {
         final var work = createRole("WORK", MiFault.class, MiMeter.class, MiAsset.class);
         final var inactive = createRole("INACTIVE", MiWorkOrder.class);
 
+        final var all = createRole("ALL", MiAsset.class, MiMeter.class, MiMake.class, MiModel.class, MiWorkOrder.class, MiFault.class);
+
         createUser(USER_OF_ASSETS, assets);
+        createUser(USER_WITH_ALL_ITEMS, all);
         createUser(USER_OF_ASSETS_AND_WORK, assets, work);
         createUser(USER_WITHOUT_ROLES);
         createUser(USER_WITH_INACTIVE_ROLE, inactive);
@@ -175,11 +273,9 @@ public class MenuProducerTest extends AbstractDaoTestCase {
 
     private Menu produceMenu() {
         final var producer = new MenuProducer(
-                MENU_RETRIEVER,
+                new AccessibleMenuProvider(MENU_RETRIEVER, getInstance(IAuthorisationModel.class), getInstance(ISecurityTokenProvider.class)),
                 getInstance(IUserProvider.class),
                 getInstance(IDeviceProvider.class),
-                getInstance(IAuthorisationModel.class),
-                getInstance(ISecurityTokenProvider.class),
                 getInstance(ICompanionObjectFinder.class),
                 getInstance(EntityFactory.class));
         producer.setContext(new CentreContext<>());
@@ -207,6 +303,20 @@ public class MenuProducerTest extends AbstractDaoTestCase {
     private static String describe(final List<ModuleMenuItem> items) {
         return items.stream()
                 .map(item -> item.getMenu().isEmpty() ? item.getKey() : "%s[%s]".formatted(item.getKey(), describe(item.getMenu())))
+                .collect(joining(", "));
+    }
+
+    /// The same as [#describe(Menu)], but by positions.
+    ///
+    private static String describeInOrder(final Menu menu) {
+        return menu.getMenu().stream().sorted(comparing(ModuleMenu::getPosition))
+                .map(module -> "%s[%s]".formatted(module.getKey(), describeInOrder(module.getMenu())))
+                .collect(joining(", "));
+    }
+
+    private static String describeInOrder(final List<ModuleMenuItem> items) {
+        return items.stream().sorted(comparing(ModuleMenuItem::getPosition))
+                .map(item -> item.getMenu().isEmpty() ? item.getKey() : "%s[%s]".formatted(item.getKey(), describeInOrder(item.getMenu())))
                 .collect(joining(", "));
     }
 

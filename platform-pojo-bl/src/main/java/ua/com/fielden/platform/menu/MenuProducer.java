@@ -4,58 +4,45 @@ import com.google.inject.Inject;
 import ua.com.fielden.platform.entity.DefaultEntityProducerWithContext;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
-import ua.com.fielden.platform.security.IAuthorisationModel;
-import ua.com.fielden.platform.security.ISecurityToken;
-import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
-import ua.com.fielden.platform.security.tokens.Template;
 import ua.com.fielden.platform.security.user.IUserProvider;
+import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Stream;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import static java.util.stream.Collectors.toUnmodifiableSet;
-import static ua.com.fielden.platform.security.tokens.Template.MAIN_MENU_ITEM_ACCESS;
-import static ua.com.fielden.platform.security.tokens.TokenUtils.findToken;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
 
-/// Produces the main menu with the items that are accessible to the current user.
+/// Produces the main menu for the current user: the items that are accessible, see [AccessibleMenuProvider], together with the settings of the user.
 ///
-/// An item is accessible if its access token ([Template#MAIN_MENU_ITEM_ACCESS]) is authorised.
-/// An item without a view has no access token, and so is never accessible.
-/// Groups without accessible items are left out.
-/// Modules without accessible items are kept without items, so that a client can show them as not available.
+/// Modules, groups and items are in their default order, which is the order of the classic menu.
+/// The order chosen by the user is provided by the positions of modules and their entries, see [ModuleMenu#getPosition()] and [ModuleMenuItem#getPosition()].
+/// The positions take into account changes of access and of the menu itself:
+/// entries that were not there when the user chose the order go last, and those that are no longer there or accessible are not in the menu.
 ///
-/// Tile actions of modules are not filtered.
-/// An action that the current user may not run fails with an authorisation error when invoked.
+/// Favourites are those of the user that are in the menu for the device profile, see [Menu#getFavourites()].
 ///
 public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
 
-    private final IMenuRetriever menuRetriever;
+    private final AccessibleMenuProvider accessibleMenuProvider;
     private final IUserProvider userProvider;
     private final IDeviceProvider deviceProvider;
-    private final IAuthorisationModel authorisationModel;
-    private final ISecurityTokenProvider securityTokenProvider;
 
     @Inject
     public MenuProducer(
-            final IMenuRetriever menuRetriever,
+            final AccessibleMenuProvider accessibleMenuProvider,
             final IUserProvider userProvider,
             final IDeviceProvider deviceProvider,
-            final IAuthorisationModel authorisationModel,
-            final ISecurityTokenProvider securityTokenProvider,
             final ICompanionObjectFinder coFinder,
             final EntityFactory entityFactory) {
         super(entityFactory, Menu.class, coFinder);
-        this.menuRetriever = menuRetriever;
+        this.accessibleMenuProvider = accessibleMenuProvider;
         this.userProvider = userProvider;
         this.deviceProvider = deviceProvider;
-        this.authorisationModel = authorisationModel;
-        this.securityTokenProvider = securityTokenProvider;
     }
 
     /// Builds the main menu for the device profile of the current request, as provided by [IDeviceProvider].
@@ -66,46 +53,45 @@ public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
     ///
     @Override
     protected Menu provideDefaultValues(final Menu entity) {
-        final var menu = menuRetriever.getMenuEntity(deviceProvider.isMobile() ? MOBILE : DESKTOP).setUserName(userProvider.getUser().getKey());
-        final var accessibleItemTypes = accessibleItemTypes(menu);
-        menu.getMenu().forEach(module -> module.setMenu(accessibleItems(module.getMenu(), accessibleItemTypes)));
+        final var user = userProvider.getUser();
+        final var menu = accessibleMenuProvider.menuFor(deviceProvider.isMobile() ? MOBILE : DESKTOP).setUserName(user.getKey());
+        applySettings(menu, user);
         return menu.copyTo(entity);
     }
 
-    /// Returns the types of those items of `menu`, whose access tokens are authorised for the current user, see [ModuleMenuItem#getItemType()].
-    ///
-    private Set<String> accessibleItemTypes(final Menu menu) {
-        final Map<String, Class<? extends ISecurityToken>> tokensByItemType = new HashMap<>();
-        menu.getMenu().stream()
-                .flatMap(module -> module.getMenu().stream())
-                .flatMap(MenuProducer::leaves)
-                .map(ModuleMenuItem::getItemType)
-                .filter(itemType -> itemType != null)
-                .forEach(itemType -> findToken(itemType, MAIN_MENU_ITEM_ACCESS, securityTokenProvider)
-                                     .ifPresent(token -> tokensByItemType.put(itemType, token)));
-        final var authorisedTokens = authorisationModel.authorised(tokensByItemType.values());
-        return tokensByItemType.entrySet().stream()
-                .filter(entry -> authorisedTokens.contains(entry.getValue()))
-                .map(Map.Entry::getKey)
-                .collect(toUnmodifiableSet());
+    private void applySettings(final Menu menu, final User user) {
+        final UserMenuSettingsCo coSettings = co$(UserMenuSettings.class);
+        final UserMenuSectionCo coSection = co$(UserMenuSection.class);
+        final UserFavouriteMenuItemCo coFavourite = co$(UserFavouriteMenuItem.class);
+
+        final Map<String, UserMenuSection> sections = coSection.findSections(user);
+        assignPositions(menu.getMenu(), ModuleMenu::getKey, ModuleMenu::setPosition, MenuSection.STRIP, sections);
+        menu.getMenu().forEach(module -> {
+            assignPositions(module.getMenu(), AccessibleMenuProvider::entryKey, ModuleMenuItem::setPosition, MenuSection.module(module.getKey()), sections);
+            module.getMenu().stream().filter(AccessibleMenuProvider::isGroup).forEach(group -> {
+                final var section = MenuSection.group(module.getKey(), group.getKey());
+                assignPositions(group.getMenu(), AccessibleMenuProvider::entryKey, ModuleMenuItem::setPosition, section, sections);
+                group.setCollapsed(sections.containsKey(section.toString()) && sections.get(section.toString()).isCollapsed());
+            });
+        });
+
+        final var itemTypes = AccessibleMenuProvider.items(menu).map(ModuleMenuItem::getItemType).collect(toUnmodifiableSet());
+        menu.setFavourites(coFavourite.findFavourites(user).stream().filter(itemTypes::contains).toList());
+        menu.setClassicNavigation(coSettings.isClassicNavigation(user));
     }
 
-    private static Stream<ModuleMenuItem> leaves(final ModuleMenuItem item) {
-        return isGroup(item) ? item.getMenu().stream().flatMap(MenuProducer::leaves) : Stream.of(item);
-    }
-
-    /// Returns `items` without inaccessible ones, and without groups that have no accessible items.
-    ///
-    private static List<ModuleMenuItem> accessibleItems(final List<ModuleMenuItem> items, final Set<String> accessibleItemTypes) {
-        return items.stream()
-                .filter(item -> isGroup(item)
-                                ? !item.setMenu(accessibleItems(item.getMenu(), accessibleItemTypes)).getMenu().isEmpty()
-                                : item.getItemType() != null && accessibleItemTypes.contains(item.getItemType()))
-                .toList();
-    }
-
-    private static boolean isGroup(final ModuleMenuItem item) {
-        return !item.getMenu().isEmpty();
+    private static <T> void assignPositions(
+            final List<T> entries,
+            final Function<? super T, String> keyOf,
+            final BiConsumer<T, Integer> setPosition,
+            final MenuSection section,
+            final Map<String, UserMenuSection> sections)
+    {
+        final List<String> savedOrder = sections.containsKey(section.toString()) ? sections.get(section.toString()).entryKeys() : List.of();
+        final var orderedEntries = MenuOrder.reconcile(entries, keyOf, savedOrder);
+        for (int position = 0; position < orderedEntries.size(); position++) {
+            setPosition.accept(orderedEntries.get(position), position);
+        }
     }
 
 }

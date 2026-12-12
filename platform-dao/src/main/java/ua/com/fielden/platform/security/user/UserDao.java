@@ -21,6 +21,9 @@ import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.entity.query.model.OrderingModel;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.menu.UserFavouriteMenuItem;
+import ua.com.fielden.platform.menu.UserMenuSection;
+import ua.com.fielden.platform.menu.UserMenuSettings;
 import ua.com.fielden.platform.mcp.McpAccessToken;
 import ua.com.fielden.platform.mcp.McpAccessTokenCo;
 import ua.com.fielden.platform.mcp.McpAuthorisationCode;
@@ -467,6 +470,11 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
 
         final EntityResultQueryModel<EntityCentreConfig> qEntityCentreConfig = select(EntityCentreConfig.class).where().prop("owner.id").in().values(userIds).model();
         this.co$(EntityCentreConfig.class).batchDelete(qEntityCentreConfig);
+
+        // The menu settings of users.
+        co$(UserMenuSettings.class).batchDelete(select(UserMenuSettings.class).where().prop(USER + "." + ID).in().values(userIds).model());
+        co$(UserMenuSection.class).batchDelete(select(UserMenuSection.class).where().prop(USER + "." + ID).in().values(userIds).model());
+        co$(UserFavouriteMenuItem.class).batchDelete(select(UserFavouriteMenuItem.class).where().prop(USER + "." + ID).in().values(userIds).model());
 
         // let's remove secrets for all users
         co$(UserSecret.class).batchDelete(userIds);

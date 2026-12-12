@@ -54,6 +54,22 @@ public class ModuleMenu extends AbstractEntity<String> {
     @Title("Actions")
     private final List<Action> actions = new ArrayList<>();
 
+    /// The position of this module among all modules in the order chosen by the current user, starting from 0.
+    ///
+    @IsProperty
+    @Title(value = "Position", desc = "The position of this module in the order chosen by the current user.")
+    private Integer position;
+
+    @Observable
+    public ModuleMenu setPosition(final Integer position) {
+        this.position = position;
+        return this;
+    }
+
+    public Integer getPosition() {
+        return position;
+    }
+
     @Observable
     public ModuleMenu setActions(final List<Action> actions) {
         this.actions.clear();

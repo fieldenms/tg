@@ -47,6 +47,38 @@ public class Menu extends AbstractEntity<String> {
     @Title("User name")
     private String userName;
 
+    /// The favourite items of the current user in their order, each identified by [ModuleMenuItem#getItemType()].
+    /// All of them are in this menu.
+    ///
+    @IsProperty(String.class)
+    @Title(value = "Favourites", desc = "The favourite menu items of the current user.")
+    private final List<String> favourites = new ArrayList<>();
+
+    @IsProperty
+    @Title(value = "Classic Navigation?", desc = "Determines whether the current user has chosen the classic navigation over the new one.")
+    private boolean classicNavigation;
+
+    @Observable
+    public Menu setClassicNavigation(final boolean classicNavigation) {
+        this.classicNavigation = classicNavigation;
+        return this;
+    }
+
+    public boolean isClassicNavigation() {
+        return classicNavigation;
+    }
+
+    @Observable
+    public Menu setFavourites(final List<String> favourites) {
+        this.favourites.clear();
+        this.favourites.addAll(favourites);
+        return this;
+    }
+
+    public List<String> getFavourites() {
+        return unmodifiableList(favourites);
+    }
+
     @Observable
     public Menu setUserName(final String userName) {
         this.userName = userName;

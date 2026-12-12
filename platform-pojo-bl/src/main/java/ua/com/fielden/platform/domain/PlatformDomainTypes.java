@@ -95,6 +95,14 @@ public class PlatformDomainTypes {
         types.add(CustomView.class);
         types.add(ModuleMenu.class);
         types.add(Menu.class);
+        types.add(UserMenuSettings.class);
+        types.add(UserMenuSection.class);
+        types.add(UserFavouriteMenuItem.class);
+        types.add(MenuOrderSaveAction.class);
+        types.add(MenuGroupCollapseAction.class);
+        types.add(MenuFavouriteAction.class);
+        types.add(MenuFavouritesOrderAction.class);
+        types.add(MenuNavigationAction.class);
         types.add(EntityMasterView.class);
         types.add(SecurityMatrixInsertionPoint.class);
         types.add(SecurityTokenTreeNodeEntity.class);
@@ -132,6 +140,8 @@ public class PlatformDomainTypes {
         typesDependentOnWebUI.add(CentreConfigSaveAction.class);
         typesDependentOnWebUI.add(CentreConfigConfigureAction.class);
         typesDependentOnWebUI.add(AuditCompoundMenuItem.class);
+        typesDependentOnWebUI.add(MenuOrderSaveAction.class);
+        typesDependentOnWebUI.add(MenuGroupCollapseAction.class);
 
         typesNotDependentOnWebUI.addAll(types);
         typesNotDependentOnWebUI.removeAll(typesDependentOnWebUI);

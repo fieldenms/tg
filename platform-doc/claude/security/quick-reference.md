@@ -108,6 +108,7 @@ Groups without accessible items are left out; modules without accessible items a
   A master in the main menu is authorised by its own tokens, and its menu-item token only governs the menu.
 - **The Home card of a menu item** is authorised by the same token, and its summaries as running the centre.
   Summaries of columns that the user may not read are left out.
+- **Menu settings of a user** (order, favourites etc.) are changed by the user alone, without tokens, and only for accessible entries.
 - **A new menu item is accessible to no role until its token is granted**: wire its token into the release SQL, as for any new token.
 
 See *Main Menu Item Access* in `reference.md`.

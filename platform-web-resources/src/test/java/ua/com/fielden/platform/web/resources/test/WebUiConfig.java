@@ -119,6 +119,12 @@ class WebUiConfig extends AbstractWebUiConfig {
                             .addMenuItem("Generator").description("Generator").centre(centreWithGenerator).done()
                         .done()
                     .done()
+                .done()
+                .addModule("Vehicles").description("Vehicles")
+                    .icon("").detailIcon("").bgColor("").captionBgColor("")
+                    .menu()
+                        .addMenuItem("Vehicle").description("Vehicle").centre(vehicleCentre).done()
+                    .done()
                 .done();
         configMobileMainMenu()
                 .addModule("Users on Mobile").description("Users on Mobile")
@@ -126,6 +132,17 @@ class WebUiConfig extends AbstractWebUiConfig {
                     .menu()
                         .addMenuItem("User Role on Mobile").description("User Role on Mobile").centre(userRoleCentre).done()
                         .addMenuItem("Vehicle Model on Mobile").description("Vehicle Model on Mobile").master(vehicleModelMaster).done()
+                    .done()
+                .done()
+                // The same module as on desktop, with one of its items missing, and another one that is only here.
+                .addModule("Users").description("Users")
+                    .icon("").detailIcon("").bgColor("").captionBgColor("")
+                    .menu()
+                        .addMenuItem("User Role").description("User Role").centre(userRoleCentre).done()
+                        .addMenuItem("Vehicle Model").description("Vehicle Model").master(vehicleModelMaster).done()
+                        .addMenuItem("Home Cards").description("Home Cards")
+                            .addMenuItem("Vehicle").description("Vehicle").centre(vehicleCentre).done()
+                        .done()
                     .done()
                 .done();
     }

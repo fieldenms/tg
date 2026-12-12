@@ -164,17 +164,18 @@ They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a data
 
 | What | Rule |
 |---|---|
-| Main menu (`MenuProducer`) | An item is served if its token is granted to at least one active role of the user. Groups without accessible items are left out. Modules without accessible items are kept with no items. Tile actions are not filtered. |
+| Main menu (`AccessibleMenuProvider`, `MenuProducer`) | An item is served if its token is granted to at least one active role of the user. Groups without accessible items are left out. Modules without accessible items are kept with no items. Tile actions are not filtered. |
 | Centre in the main menu | Its menu-item token alone authorises running, paging, refreshing, exporting and actions on all matching entities (`TokenUtils.authoriseCentreReading`). `CanRead` of its entity type is neither needed nor sufficient. Hence, once the token is revoked, the centre can no longer be run in a browser tab that was opened earlier. Criteria for properties guarded by `@Authorise` are authorised in addition. |
 | Any other centre, e.g., embedded | `CanRead` of its entity type; for a centre embedded in a compound master, besides the access token of the compound-master menu item. If a centre in the main menu is also embedded under the same menu item type, the rule above applies to both. |
 | Custom view in the main menu | `CustomViewResource` responds with status 403, unless its menu-item token is granted. |
 | Master in the main menu | Authorised by its own tokens. |
 | Web API | `CanRead` of the entity type, see `FieldVisibility`. Menu-item tokens have no effect on it. |
 | Home card of a menu item (`MenuItemSummaryResource`) | The menu-item token, whatever the item opens. For a centre, the same checks as for running it (`CriteriaResource.authoriseCriteriaEntity`), including criteria for properties guarded by `@Authorise`. Summaries of columns that the user may not read are left out. A denial is not an error, but reason `ACCESS_DENIED` for the card to have no values. |
+| Menu settings of a user (`MenuOrderSaveAction`, `MenuGroupCollapseAction`, `MenuFavouriteAction`, `MenuFavouritesOrderAction`, `MenuNavigationAction`) | Every user may change their own settings, so the actions have no tokens of their own, and take the user from the session. Entries can be ordered, groups collapsed and items added to favourites only if they are accessible to the user. Favourites can be removed regardless. The persistent entities with the settings have no masters, and are not available through the Web API (`@DenyIntrospection`). |
 
 `TokenUtils.authoriseCentreReading` is applied in two places: `CriteriaResource.authoriseCriteriaEntity` reports a denial together with the criteria entity, which the client needs to update the centre, and `EntityQueryCriteriaUtils.createCompletedQuery` guards every query of a centre, whichever way it is executed.
 
-`MenuProducer` obtains the granted tokens of all menu items at once with `IAuthorisationModel.authorised(tokens)`.
+`AccessibleMenuProvider` obtains the granted tokens of all menu items at once with `IAuthorisationModel.authorised(tokens)`.
 An authorisation model that accesses external information should override this method, so that it does not do so per token.
 
 ### Adopting it in an application
@@ -185,6 +186,9 @@ An authorisation model that accesses external information should override this m
    Without grants, the menus of all users are empty, including the Security Matrix.
 3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG.
    Until then, its rows may prevent deletion of the users they refer to.
+4. Regenerate the vulcanised web resources, as they contain the type information of the menu and of the actions that save its settings.
+   With outdated resources, the main menu does not load in the `deployment` workflow.
+5. Create the tables for the menu settings of users with script `20261213-#2915-mssql.sql` or `20261213-#2915-postgre.sql` of `platform-db-evolution`.
 
 ## Security Matrix
 

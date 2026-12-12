@@ -104,6 +104,11 @@ The same token alone decides whether the role can run the centre; `CanRead` appl
 When adding a menu item, grant its token to the relevant roles in the release SQL, otherwise nobody sees it.
 See *Main menu item access* in `security/quick-reference.md`.
 
+The order of menu entries, collapsed groups, favourites and the choice of navigation are settings of each user, stored by item type (`MiVehicle`), and by title for modules and groups.
+`MenuProducer` serves them with the menu, and action entities (`MenuOrderSaveAction`, `MenuFavouriteAction` etc.) save them.
+Applications can provide initial favourites with `UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)`.
+See *Menu settings of a user* in `reference.md`.
+
 ## Topic-Specific Gotcha
 
 **Compound master fetch providers**: Menu item entities receive their key from the root entity's companion fetch provider, not their own.
