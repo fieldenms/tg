@@ -8,7 +8,6 @@ import '/resources/polymer/@polymer/paper-styles/paper-styles.js';
 import '/resources/polymer/@polymer/paper-icon-button/paper-icon-button.js';
 import '/resources/polymer/@polymer/paper-item/paper-item.js';
 import '/resources/polymer/@polymer/paper-listbox/paper-listbox.js';
-import '/resources/polymer/@polymer/paper-checkbox/paper-checkbox.js'
 
 import '/resources/components/tg-app-drawer.js';
 import '/resources/polymer/@polymer/app-layout/app-drawer-layout/app-drawer-layout.js';
@@ -19,7 +18,6 @@ import '/resources/polymer/@polymer/neon-animation/animations/slide-from-bottom-
 import '/resources/polymer/@polymer/neon-animation/animations/slide-up-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/slide-down-animation.js';
 
-import '/resources/actions/tg-ui-action.js';
 import '/resources/components/tg-menu-search-input.js';
 import '/resources/views/tg-menu-item-view.js';
 import '/resources/components/tg-sublistbox.js'
@@ -30,7 +28,7 @@ import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js'
 import { TgReflector } from '/app/tg-reflector.js';
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js';
 import {TgBackButtonBehavior} from '/resources/views/tg-back-button-behavior.js';
-import { tearDownEvent, allDefined, isMobileApp, isIPhoneOs, isTouchEnabled, getParentAnd, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
+import { allDefined, isMobileApp, isIPhoneOs, isTouchEnabled, getParentAnd, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
 
 import { NeonAnimatableBehavior } from '/resources/polymer/@polymer/neon-animation/neon-animatable-behavior.js';
 
@@ -78,37 +76,11 @@ const template = html`
         .main-content {
             @apply --layout-vertical;
         }
-        tg-ui-action {
-            padding-right: 8px;
-        }
-        paper-checkbox {
-            padding-right: 8px;
-            --paper-checkbox-size: 16px;
-            --paper-checkbox-unchecked-color: var(--paper-listbox-color);
-            --paper-checkbox-unchecked-ink-color: var(--paper-listbox-color);
-            --paper-checkbox-checked-color: var(--paper-listbox-color);
-            --paper-checkbox-checked-ink-color: var(--paper-listbox-color);
-            --paper-checkbox-label: {
-                display: none !important;
-            }
-        }
-        paper-checkbox.undone {
-            --paper-checkbox-checked-color: var(--checkbox-undone-color);
-            --paper-checkbox-checked-ink-color: var(--checkbox-undone-color);
-        }
-        paper-checkbox[undone] {
-            --paper-checkbox-checked-color: var(--checkbox-undone-color);
-            --paper-checkbox-checked-ink-color: var(--checkbox-undone-color);
-        }
         paper-item {
             color: var(--paper-blue-grey-500);
-            --paper-listbox-color: var(--paper-blue-grey-500);
-            --checkbox-undone-color: var(--paper-blue-grey-100);
         }
         paper-item.iron-selected:not([focused]) {
             color: var(--paper-light-blue-700);
-            --paper-listbox-color: var(--paper-light-blue-700);
-            --checkbox-undone-color: var(--paper-light-blue-100);
         }
         neon-animated-pages {
             position: absolute;
@@ -177,7 +149,6 @@ const template = html`
         }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
-    <slot id="menuItemAction" name="menuItemAction"></slot>
     <app-drawer-layout id="drawerPanel" fullbleed force-narrow>
 
         <tg-app-drawer disable-swipe="[[!touchEnabled]]" slot="drawer" on-app-drawer-transitioned="_appDrawerTransitioned">
@@ -185,61 +156,19 @@ const template = html`
                 <div class="flex">[[menuItem.key]]</div>
             </div>
             <paper-listbox id="menu" attr-for-selected="name" on-iron-activate="_itemActivated" style="overflow:auto;">
-                <template is="dom-repeat" items="[[menuItem.menu]]" as="firstLevelItem" index-as="groupIndex">
+                <template is="dom-repeat" items="[[menuItem.menu]]" as="firstLevelItem">
                     <tg-sublistbox name$="[[_calcItemPath(firstLevelItem)]]" opened={{firstLevelItem.opened}} on-focus="_focusSubmenu" on-focus-next-parent-item="_focusNextMenuItem" on-tg-submenu-module-esc="_closeDrawerOnEsc">
                         <paper-item tooltip-text$="[[firstLevelItem.desc]]" slot="trigger">
                             <iron-icon class="menu-icon" icon="[[firstLevelItem.icon]]" has-no-any-icon$="[[!_hasSomeIcon]]" has-no-icon$="[[_calcHasNoIcon(firstLevelItem.icon)]]"></iron-icon>
                             <span class="flex menu-item-title">[[firstLevelItem.key]]</span>
-                            <paper-checkbox undone$="[[firstLevelItem.semiVisible]]" group-item$="[[groupIndex]]" hidden$="[[!canEdit]]" checked="[[firstLevelItem.visible]]" on-change="_changeGroupVisibility" on-tap="_tapCheckbox" tooltip-text$="[[_calcCheckboxTooltip(firstLevelItem.menu, firstLevelItem.visible)]]"></paper-checkbox>
-                            <tg-ui-action
-                                hidden$="[[!_menuItemActionVisible(canEdit, firstLevelItem.menu)]]"
-                                ui-role="ICON"
-                                group-item-index="[[groupIndex]]"
-                                menu-item-index="[[groupIndex]]"
-                                short-desc="[[_calcShortDescForMenuItem(firstLevelItem)]]"
-                                long-desc="[[_calcLongDescForMenuItem(firstLevelItem)]]" 
-                                icon="icons:list"
-                                component-uri="[[_menuItemAction.componentUri]]"
-                                element-name="[[_menuItemAction.elementName]]"
-                                show-dialog="[[_menuItemAction.showDialog]]"
-                                toaster="[[_menuItemAction.toaster]]"
-                                create-context-holder="[[_menuItemAction.createContextHolder]]"
-                                attrs="[[_menuItemAction.attrs]]"
-                                require-selection-criteria="[[_menuItemAction.requireSelectionCriteria]]"
-                                require-selected-entities="[[_menuItemAction.requireSelectedEntities]]"
-                                require-master-entity="[[_menuItemAction.requireMasterEntity]]"
-                                current-entity="[[_visibilityMenuItem(firstLevelItem)]]"
-                                post-action-success="[[_menuVisibilitySaved]]">
-                            </tg-ui-action>
                             <iron-icon class="submenu-trigger-icon" icon="[[_calcExpandCollapseIcon(firstLevelItem.opened)]]" opened$="[[firstLevelItem.opened]]" has-no-any-icon$="[[!_hasSomeMenu]]" hidden$="[[!_isMenuPresent(firstLevelItem.menu)]]"></iron-icon>
                         </paper-item>
                         <template is="dom-if" if="[[_isMenuPresent(firstLevelItem.menu)]]">
                             <paper-listbox slot="content" name$="[[_calcItemPath(firstLevelItem)]]" attr-for-selected="name">
                                 <template is="dom-repeat" items="[[firstLevelItem.menu]]">
-                                    <paper-item class="submenu-item" name$="[[_calcItemPath(firstLevelItem, item, groupIndex)]]" tooltip-text$="[[item.desc]]">
+                                    <paper-item class="submenu-item" name$="[[_calcItemPath(firstLevelItem, item)]]" tooltip-text$="[[item.desc]]">
                                         <iron-icon class="menu-icon" icon="[[item.icon]]" has-no-icon$="[[_calcHasNoIcon(item.icon)]]"></iron-icon>
                                         <span class="flex menu-item-title">[[item.key]]</span>
-                                        <paper-checkbox hidden$="[[!canEdit]]" undone$="[[item.semiVisible]]" checked="[[item.visible]]" on-change="_changeVisibility" on-tap="_tapCheckbox" tooltip-text$="[[_calcCheckboxTooltip(item.menu, item.visible)]]"></paper-checkbox>
-                                        <tg-ui-action
-                                            hidden$="[[!_menuItemActionVisible(canEdit, item.menu)]]"
-                                            ui-role="ICON"
-                                            group-item-index="[[groupIndex]]"
-                                            menu-item-index="[[index]]"
-                                            short-desc="[[_calcShortDescForMenuItem(item)]]"
-                                            long-desc="[[_calcLongDescForMenuItem(item)]]" 
-                                            icon="icons:list"
-                                            component-uri="[[_menuItemAction.componentUri]]"
-                                            element-name="[[_menuItemAction.elementName]]"
-                                            show-dialog="[[_menuItemAction.showDialog]]"
-                                            toaster="[[_menuItemAction.toaster]]"
-                                            create-context-holder="[[_menuItemAction.createContextHolder]]"
-                                            attrs="[[_menuItemAction.attrs]]"
-                                            require-selection-criteria="[[_menuItemAction.requireSelectionCriteria]]"
-                                            require-selected-entities="[[_menuItemAction.requireSelectedEntities]]"
-                                            require-master-entity="[[_menuItemAction.requireMasterEntity]]"
-                                            current-entity="[[_visibilityMenuItem(firstLevelItem, item)]]"
-                                            post-action-success="[[_menuVisibilitySaved]]">
-                                        </tg-ui-action>
                                     </paper-item>
                                 </template>
                             </paper-listbox>
@@ -301,47 +230,6 @@ function findNestedMenuItem (itemPath, menuItem) {
     };
 };
 
-/**
- * Calculates menu item visible and ssemiVisible properties
- * 
- * @param {Entity} entity - saved entity for edit menu item visibility master
- * @param {Number} groupIndex - index of the hroup menu item that contains menu item on itemIndex.
- * @param {Number} itemIndex - index of the menu item in group. It might be undefined if the grpup doesn't have sub menu.
- */
-function _changeVisibilityForMenuItem(entity, groupIndex, itemIndex) {
-    let menuItem = this.menuItem.menu[groupIndex];
-    let basePropName = 'menuItem.menu.' + groupIndex;
-    //If menu item has submenu
-    if (this._isMenuPresent(menuItem.menu)) {
-        menuItem = menuItem.menu[itemIndex];
-        basePropName += '.menu.' + itemIndex;
-    }
-    //If all items were selected or unselected then it is visible
-    if (entity.chosenIds.length === entity.users.length || entity.chosenIds.length === 0) {
-        this.set(basePropName + '.visible', entity.chosenIds.length === entity.users.length);
-        this.set(basePropName + '.semiVisible', false);
-    } else { //Otherwise it is semi-visible
-        this.set(basePropName + '.visible', true);
-        this.set(basePropName + '.semiVisible', true);
-    }
-};
-
-/**
- * Calculates visible and semiVisible proeprties for group menu item with sub menu.
- * 
- * @param {Number} groupIndex The index of group menu item that has submenu
- */
-function _changeVisibilityForGroupItem(groupIndex) {
-    if (this._isMenuPresent(this.menuItem.menu[groupIndex].menu)) {
-        const groupMenuItemVisible = this.menuItem.menu[groupIndex].menu.some(item => item.visible);
-        const groupMenuItemSemiVisible = groupMenuItemVisible && 
-            (this.menuItem.menu[groupIndex].menu.some(item => !item.visible) || this.menuItem.menu[groupIndex].menu.some(item => item.semiVisible));
-        const basePropName = 'menuItem.menu.' + groupIndex;
-        this.set(basePropName + '.visible', groupMenuItemVisible);
-        this.set(basePropName + '.semiVisible', groupMenuItemSemiVisible);
-    }
-}
-
 Polymer({
     _template: template,
 
@@ -363,8 +251,6 @@ Polymer({
             type: String,
             notify: true
         },
-        canEdit: Boolean,
-        menuSaveCallback: Function,
 
         //Private members those starts with underscore
         _selectedPage: {
@@ -384,9 +270,7 @@ Polymer({
         saveAsDesc: {
             type: String,
             value: ''
-        },
-        //Action to open user to menu item visibility associator 
-        _menuItemAction: Object,
+        }
     },
 
     behaviors: [
@@ -415,13 +299,11 @@ Polymer({
         this._watermarkCss = window.TG_APP.watermarkStyle;
         this._focusNextMenuItem = this._focusNextMenuItem.bind(this.$.menu);
         this._focusPreviousMenuItem = this._focusPreviousMenuItem.bind(this.$.menu);
-        this._menuVisibilitySaved = this._menuVisibilitySaved.bind(this);
         this._menuEscKey = this._menuEscKey.bind(this);
         this.$.menu._focusNext = this._focusNextMenuItem;
         this.$.menu._focusPrevious = this._focusPreviousMenuItem;
         this._oldMenuEscKey = this.$.menu._onEscKey;
         this.$.menu._onEscKey = this._menuEscKey;
-        this._menuItemAction = this.$.menuItemAction.assignedNodes({ flatten: true })[0];
 
         this.animationConfig = {
             'entry': [
@@ -533,99 +415,6 @@ Polymer({
 
     openModuleMenu: function (event) {
         this.$.drawerPanel.drawer.open();
-    },
-
-    _calcCheckboxTooltip: function (menu, visible) {
-        return "Toggle to make this " + (this._isMenuPresent(menu) ? "group of menu items " : "menu item ") + (visible ? "invisible" : "visible");
-    },
-
-    /**
-     * Calculates the value that controls access to menu item action.
-     * 
-     * @param {Boolean} canEdit Indicates whether current user can edit menu item or not
-     * @param {Object} menu - the sub menu 
-     * @returns Boolean value that indicates whether menu item action is visible or not
-     */
-    _menuItemActionVisible: function (canEdit, menu) {
-        return canEdit && !this._isMenuPresent(menu);
-    },
-
-    /**
-     * Creates menu item invisibility entity and returns as current entity.
-     * 
-     * @param {Object} firstLevelItem - group menu item
-     * @param {Object} item  - menu item
-     * @returns current entity function.
-     */
-    _visibilityMenuItem: function (firstLevelItem, item) {
-        const menuItemUri = this._createUriFromModel(this.menuItem.key, firstLevelItem.key, item && item.key);
-        const entity = this._reflector.newEntity('ua.com.fielden.platform.menu.WebMenuItemInvisibility');
-        entity['menuItemUri'] = menuItemUri;
-        return () => entity;
-    },
-
-    _calcShortDescForMenuItem: function (menuItem) {
-        return `${menuItem.key} menu item visibility`;
-    },
-
-    _calcLongDescForMenuItem: function (menuItem) {
-        return `Edit visibility of menu item ${menuItem.key} for individual users`; 
-    },
-
-    /**
-     * Post save success method for menu item actions that calculates visible and semi visible properties for menu item and griup menu item.
-     */
-    _menuVisibilitySaved: function (entity, action, master) {
-        //First change the visibility and visible for all users property for menu item
-        _changeVisibilityForMenuItem.bind(this)(entity, action.groupItemIndex, action.menuItemIndex);
-        _changeVisibilityForGroupItem.bind(this)(action.groupItemIndex);
-        this.updateStyles();
-    },
-
-    _changeGroupVisibility: function (e) {
-        var groupUri = this._createUriFromModel(this.menuItem.key, e.model.firstLevelItem.key);
-        var modelVisibility = e.target.checked;
-        var visisbleItems = [];
-        var invisibleItems = [];
-        var arrayToBeUsed = modelVisibility ? visisbleItems : invisibleItems;
-        if (e.model.firstLevelItem.view) {
-            arrayToBeUsed.push(groupUri);
-        }
-        this.set("menuItem.menu." + e.model.groupIndex + ".visible", modelVisibility);
-        if (e.model.firstLevelItem.menu) {
-            e.model.firstLevelItem.menu.forEach(function (menuItem, menuItemIndex) {
-                if (menuItem.visible !== modelVisibility) {
-                    arrayToBeUsed.push(this._createUriFromModel(this.menuItem.key, e.model.firstLevelItem.key, menuItem.key));
-                    this.set("menuItem.menu." + e.model.groupIndex + ".menu." + menuItemIndex + ".visible", modelVisibility);
-                    this.set("menuItem.menu." + e.model.groupIndex + ".menu." + menuItemIndex + ".semiVisible", false);
-                }
-            }.bind(this));
-        }
-        this.set('menuItem.menu.' + e.model.groupIndex + '.semiVisible', false);
-        this.updateStyles();
-        this.menuSaveCallback(visisbleItems, invisibleItems);
-    },
-
-    _changeVisibility: function (e) {
-        const menuItemUri = this._createUriFromModel(this.menuItem.key, e.model.firstLevelItem.key, e.model.item.key);
-        const modelVisibility = e.target.checked;
-        const visisbleItems = [];
-        const invisibleItems = [];
-        // Changing model in order to find out whether group item should be changed or not.
-        this.set("menuItem.menu." + e.model.groupIndex + ".menu." + e.model.index + ".visible", modelVisibility);
-        this.set("menuItem.menu." + e.model.groupIndex + ".menu." + e.model.index + ".semiVisible", false);
-        
-        // Find out what action should be performed hiding menu items or to make them visible.
-        const arrayToBeUsed = modelVisibility ? visisbleItems : invisibleItems;
-        arrayToBeUsed.push(menuItemUri);
-        
-        _changeVisibilityForGroupItem.bind(this)(e.model.groupIndex);
-        this.updateStyles();
-        this.menuSaveCallback(visisbleItems, invisibleItems);
-    },
-
-    _createUriFromModel(menuItem, groupItem, item) {
-        return encodeURIComponent(menuItem) + "/" + encodeURIComponent(groupItem) + (item ? "/" + encodeURIComponent(item) : "");
     },
 
     _isMenuPresent: function (menu) {
@@ -826,10 +615,6 @@ Polymer({
         }
     },
 
-    _tapCheckbox: function (event) {
-        tearDownEvent(event);
-    },
-    
     /**
      * Updates saveAsName from its 'change' event. It controls the title change.
      */

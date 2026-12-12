@@ -65,22 +65,7 @@ const template = html`
                 </paper-icon-button>
             </tg-app-menu>
             <template is="dom-repeat" items="[[menuConfig.menu]]" on-dom-change="_modulesRendered">
-                <tg-app-view class="fit hero-animatable" name$="[[item.key]]" menu="[[menuConfig.menu]]" menu-item="[[item]]" can-edit="[[menuConfig.canEdit]]" menu-save-callback="[[_saveMenuVisibilityChanges]]" selected-module="[[_selectedModule]]" selected-submodule="{{_selectedSubmodule}}">
-                    <tg-ui-action
-                        id="openUserMenuVisibilityAssociatorMaster"
-                        ui-role='ICON'
-                        component-uri='/master_ui/ua.com.fielden.platform.menu.UserMenuVisibilityAssociator'
-                        element-name='tg-UserMenuVisibilityAssociator-master'
-                        show-dialog='[[_showDialog]]'
-                        toaster='[[toaster]]'
-                        create-context-holder='[[_createContextHolder]]'
-                        attrs='[[_openUserMenuVisibilityAssociatorAttrs]]'
-                        require-selection-criteria='false'
-                        require-selected-entities='ONE'
-                        require-master-entity='false'
-                        slot="menuItemAction">
-                    </tg-ui-action>
-                </tg-app-view>
+                <tg-app-view class="fit hero-animatable" name$="[[item.key]]" menu="[[menuConfig.menu]]" menu-item="[[item]]" selected-module="[[_selectedModule]]" selected-submodule="{{_selectedSubmodule}}"></tg-app-view>
             </template>
         </neon-animated-pages>
     </div>
@@ -98,19 +83,6 @@ const template = html`
         _process-saver-response="[[_processSaverResponse]]"
         _process-saver-error="[[_processSaverError]]"
         _saver-loading="{{_saverLoading}}">
-        <tg-ui-action
-            id="menuSaveAction"
-            ui-role='ICON'
-            component-uri='/master_ui/ua.com.fielden.platform.menu.MenuSaveAction'
-            element-name='tg-MenuSaveAction-master'
-            show-dialog='[[_showDialog]]'
-            toaster='[[toaster]]'
-            create-context-holder='[[_createContextHolder]]'
-            attrs='[[_attrs]]'
-            require-selection-criteria='false'
-            require-selected-entities='NONE'
-            require-master-entity='false'>
-        </tg-ui-action>
         <tg-ui-action
             id="tgOpenHelpMasterAction"
             slot="helpAction"
@@ -142,22 +114,6 @@ function findModule (moduleName, menuConfig) {
         }
     }
     return "menu";
-}
-
-function addAllElements (elementsToAdd, addToArray, removeFromArray) {
-    addToArray = addToArray || [];
-    if (elementsToAdd) {
-        elementsToAdd.forEach(function(element) {
-            if (addToArray.indexOf(element) < 0) {
-                var indexInInvisible = removeFromArray ? removeFromArray.indexOf(element) : -1;
-                if (indexInInvisible >= 0) {
-                    removeFromArray.splice(indexInInvisible, 1);
-                }
-                addToArray.push(element);
-            }
-        });
-    }
-    return addToArray;
 }
 
 /**
@@ -219,13 +175,6 @@ Polymer({
             observer: "_selectedSubmoduleChanged"
         },
 
-        // Action related properties.
-        _attrs: Object,
-        _saveIdentifier: Number,
-        _visibleMenuItems: Array,
-        _invisibleMenuItems: Array,
-        _saveMenuVisibilityChanges: Function,
-        
         /// The `state` object of the history entry that an application currently occupies.
         ///
         /// Its only member, `currIndex`, numbers the history entries that an application records.
@@ -790,8 +739,6 @@ Polymer({
     ready: function () {
         //setting the uuid for this master.
         this.uuid = this.is + '/' + generateUUID();
-        this._attrs = {entityType: "ua.com.fielden.platform.menu.MenuSaveAction", currentState: "EDIT", centreUuid: this.uuid};
-        this._openUserMenuVisibilityAssociatorAttrs = {entityType: "ua.com.fielden.platform.menu.UserMenuVisibilityAssociator", currentState: "EDIT", centreUuid: this.uuid};
         this.tgOpenMasterAction.requireMasterEntity = 'false';
 
         //Configure help action
@@ -799,18 +746,6 @@ Polymer({
             return this._reflector().newEntity(this._currEntity.type().notEnhancedFullClassName());
         }
 
-        //Configuring menu visibility save functionality.
-        this._saveMenuVisibilityChanges = function (visibleItems, invisibleItems) {
-            if (this._saveIdentifier) {
-                this.cancelAsync(this._saveIdentifier);
-                this._saveIdentifier = null;
-            }
-            this._visibleMenuItems = addAllElements(visibleItems, this._visibleMenuItems, this._invisibleMenuItems);
-            this._invisibleMenuItems = addAllElements(invisibleItems, this._invisibleMenuItems, this._visibleMenuItems);
-            this._saveIdentifier = this.async(function () {
-                this.$.menuSaveAction._run();
-            }, 500);
-        }.bind(this);
         //Init master realted properties
         this.entityType = "ua.com.fielden.platform.menu.Menu";
         //Init master related functions.
@@ -846,18 +781,6 @@ Polymer({
         }.bind(this);
         this.postValidated = function (validatedEntity, bindingEntity, customObject) {};
         this.postSaved = function (potentiallySavedOrNewEntity, newBindingEntity) {};
-        //Init action related functions
-        this.$.menuSaveAction.modifyFunctionalEntity = function (bindingEntity, master) {
-            if (this._visibleMenuItems && this._visibleMenuItems.length > 0) {
-                this.$.menuSaveAction.modifyValue4Property("visibleMenuItems", bindingEntity, this._visibleMenuItems);
-                this._visibleMenuItems = null;
-            }
-            if (this._invisibleMenuItems && this._invisibleMenuItems.length > 0) {
-                this.$.menuSaveAction.modifyValue4Property("invisibleMenuItems", bindingEntity, this._invisibleMenuItems);
-                this._invisibleMenuItems = null;
-            }
-        }.bind(this);
-        
         //Add iron-resize event listener
         this.addEventListener("iron-resize", this._resizeEventListener.bind(this));
         

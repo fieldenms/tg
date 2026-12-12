@@ -3,7 +3,6 @@ package ua.com.fielden.platform.menu;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.CompanionObject;
@@ -26,7 +25,7 @@ import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 @KeyTitle(value = "Title", desc = "Menu item title")
 @CompanionObject(IModuleMenuItem.class)
 @DescTitle(value = "Description", desc = "Menu item description")
-public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManager {
+public class ModuleMenuItem extends AbstractEntity<String> {
 
     @IsProperty(ModuleMenuItem.class)
     @Title("Submenu")
@@ -47,14 +46,6 @@ public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManag
     @Invisible
     @Title(value = "Item Type", desc = "The type that identifies this menu item.")
     private String itemType;
-
-    @IsProperty
-    @Title(value = "Visible?", desc = "Is menu item visible?")
-    private boolean visible = true;
-
-    @IsProperty
-    @Title(value = "Semi Visible?", desc = "Is menu item semi visible?")
-    private boolean semiVisible = false;
 
     @IsProperty
     @Title(value = "Icon", desc = "Menu item icon")
@@ -81,28 +72,6 @@ public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManag
     }
 
     @Observable
-    public ModuleMenuItem setSemiVisible(final boolean semiVisible) {
-        this.semiVisible = semiVisible;
-        return this;
-    }
-
-    @Override
-    public boolean isSemiVisible() {
-        return this.semiVisible;
-    }
-
-    @Observable
-    public ModuleMenuItem setVisible(final boolean isVisible) {
-        this.visible = isVisible;
-        return this;
-    }
-
-    @Override
-    public boolean isVisible() {
-        return visible;
-    }
-
-    @Observable
     public ModuleMenuItem setView(final View view) {
         this.view = view;
         return this;
@@ -119,24 +88,8 @@ public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManag
         return this;
     }
 
-    @Override
     public List<ModuleMenuItem> getMenu() {
         return Collections.unmodifiableList(menu);
-    }
-
-    @Override
-    public Optional<ModuleMenuItem> getMenuItem(final String title) {
-        return menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst();
-    }
-
-    @Override
-    public boolean removeMenuItem(final String title) {
-        return menu.removeIf(menuItem -> menuItem.getKey().equals(title));
-    }
-
-    @Override
-    public void makeMenuItemInvisible(final String title) {
-        menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst().ifPresent(menuItem -> menuItem.setVisible(false));
     }
 
     @Override
@@ -149,13 +102,4 @@ public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManag
         return (ModuleMenuItem) super.setDesc(desc);
     }
 
-    @Override
-    public String getTitle() {
-        return getKey();
-    }
-
-    @Override
-    public void makeMenuItemSemiVisible(final String title) {
-        menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst().ifPresent(menuItem -> menuItem.setSemiVisible(true));
-    }
 }

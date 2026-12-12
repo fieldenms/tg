@@ -4,11 +4,10 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.*;
 import ua.com.fielden.platform.entity.annotation.Observable;
 
-import java.util.*;
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 
 import static java.util.Collections.unmodifiableList;
-import static java.util.Collections.unmodifiableSet;
 
 /**
  * Represents device-profile-specific application menu with tiles and actions on them.
@@ -18,15 +17,11 @@ import static java.util.Collections.unmodifiableSet;
  */
 @KeyType(String.class)
 @CompanionObject(MenuCo.class)
-public class Menu extends AbstractEntity<String> implements IMenuManager {
+public class Menu extends AbstractEntity<String> {
 
     @IsProperty(ModuleMenu.class)
     @Title("Menu")
     private final List<ModuleMenu> menu = new ArrayList<>();
-
-    @IsProperty
-    @Title("Edit menu items")
-    private boolean canEdit;
 
     @IsProperty
     @Title("Desktop layout")
@@ -113,58 +108,14 @@ public class Menu extends AbstractEntity<String> implements IMenuManager {
     }
 
     @Observable
-    public Menu setCanEdit(final boolean canEdit) {
-        this.canEdit = canEdit;
-        return this;
-    }
-
-    public boolean getCanEdit() {
-        return canEdit;
-    }
-
-    @Observable
     public Menu setMenu(final List<ModuleMenu> menu) {
         this.menu.clear();
         this.menu.addAll(menu);
         return this;
     }
 
-    @Override
     public List<ModuleMenu> getMenu() {
         return unmodifiableList(menu);
-    }
-
-    @Override
-    public Optional<ModuleMenu> getMenuItem(final String title) {
-        return menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst();
-    }
-
-    @Override
-    public boolean removeMenuItem(final String title) {
-        return menu.removeIf(menuItem -> menuItem.getKey().equals(title));
-    }
-
-    @Override
-    public void makeMenuItemInvisible(final String title) {
-    }
-
-    @Override
-    public void makeMenuItemSemiVisible(final String title) {
-    }
-
-    @Override
-    public String getTitle() {
-        return getKey();
-    }
-
-    @Override
-    public boolean isVisible() {
-        return true;
-    }
-
-    @Override
-    public boolean isSemiVisible() {
-        return false;
     }
 
 }

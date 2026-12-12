@@ -96,8 +96,6 @@ public class PlatformDomainTypes {
         types.add(ModuleMenu.class);
         types.add(Menu.class);
         types.add(EntityMasterView.class);
-        types.add(MenuSaveAction.class);
-        types.add(WebMenuItemInvisibility.class);
         types.add(SecurityMatrixInsertionPoint.class);
         types.add(SecurityTokenTreeNodeEntity.class);
         types.add(SecurityMatrixSaveAction.class);
@@ -116,7 +114,6 @@ public class PlatformDomainTypes {
         types.add(DomainExplorerInsertionPoint.class);
         types.add(DomainTreeEntity.class);
         types.add(DomainPropertyTreeEntity.class);
-        types.add(UserMenuVisibilityAssociator.class);
         types.add(OpenUserMasterAction.class);
         types.add(UserMaster_OpenMain_MenuItem.class);
         types.add(UserMaster_OpenUserAndRoleAssociation_MenuItem.class);
