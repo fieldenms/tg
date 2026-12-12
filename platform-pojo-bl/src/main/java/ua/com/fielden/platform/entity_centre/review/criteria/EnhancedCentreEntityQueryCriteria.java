@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static java.util.Optional.empty;
+import static java.util.Optional.ofNullable;
 
 
 /**
@@ -103,6 +104,11 @@ public class EnhancedCentreEntityQueryCriteria<T extends AbstractEntity<?>, DAO 
      */
     public Class<? extends MiWithConfigurationSupport<?>> miType() {
         return miType;
+    }
+
+    @Override
+    protected Optional<Class<? extends MiWithConfigurationSupport<?>>> maybeMiType() {
+        return ofNullable(miType);
     }
 
     public void setCentreColumnWidthsAdjuster(final Consumer<Consumer<ICentreDomainTreeManagerAndEnhancer>> centreColumnWidthsAdjuster) {

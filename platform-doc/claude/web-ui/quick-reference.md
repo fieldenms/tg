@@ -80,6 +80,27 @@ Each new master also needs a corresponding role-association row in the applicati
 A compound master also requires a separate `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` per compound-master menu item `M`, enforced by `@Authorise` on each menu-item DAO's `save()`.
 The open token alone does not gate menu-item activation — see *Compound master menu item access* in `security/quick-reference.md`.
 
+## Main Menu
+
+```java
+configDesktopMainMenu()
+    .addModule("Assets & Fleet").description("…").securityToken(AssetModuleToken.class)       // parent of the items' access tokens
+        .icon(…).detailIcon(…).bgColor(…).captionBgColor(…)
+        .menu()
+            .addMenuItem("Asset").description("…").centre(assetCentre).done()
+            .addMenuItem("Fleet").description("…").securityToken(FleetModuleToken.class)      // a group with a module token of its own
+                .addMenuItem("Vehicle").description("…").centre(vehicleCentre).done()
+            .done()
+        .done()
+    .done()
+```
+
+Each menu item gets a generated access token (e.g. `MiVehicle_CanAccess_Token`), and the menu contains only the items whose tokens are granted to the user's roles.
+The same token alone decides whether the role can run the centre; `CanRead` applies to centres outside the main menu and to the Web API.
+`.securityToken(...)` is declared on modules and groups, never on items: it places the items' tokens in the Security Matrix.
+When adding a menu item, grant its token to the relevant roles in the release SQL, otherwise nobody sees it.
+See *Main menu item access* in `security/quick-reference.md`.
+
 ## Topic-Specific Gotcha
 
 **Compound master fetch providers**: Menu item entities receive their key from the root entity's companion fetch provider, not their own.

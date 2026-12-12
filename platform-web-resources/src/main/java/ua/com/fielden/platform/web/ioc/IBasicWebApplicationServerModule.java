@@ -85,6 +85,8 @@ public interface IBasicWebApplicationServerModule {
         webApp.setInjector(injector);
         // Initialise IWebApp with its masters / centres.
         webApp.initConfiguration();
+        // The main menu is configured, so the access tokens of its items can be generated.
+        webApp.registerMainMenuItemTokens();
     }
 
     /**

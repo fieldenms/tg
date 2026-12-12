@@ -25,6 +25,7 @@ import ua.com.fielden.platform.entity_centre.review.criteria.EnhancedCentreEntit
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.security.tokens.TokenUtils;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.types.either.Either;
@@ -70,9 +71,8 @@ import static org.joda.time.Days.daysBetween;
 import static ua.com.fielden.platform.data.generator.IGenerator.FORCE_REGENERATION_KEY;
 import static ua.com.fielden.platform.data.generator.IGenerator.shouldForceRegeneration;
 import static ua.com.fielden.platform.error.Result.failure;
-import static ua.com.fielden.platform.security.tokens.Template.READ;
+import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseCentreReading;
 import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseCriteria;
-import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseReading;
 import static ua.com.fielden.platform.streaming.ValueCollectors.toLinkedHashMap;
 import static ua.com.fielden.platform.types.either.Either.left;
 import static ua.com.fielden.platform.types.either.Either.right;
@@ -773,11 +773,20 @@ public class CriteriaResource extends AbstractWebResource {
         return !savedCentre.getFirstTick().selectionCriteriaEquals(freshCentre.getFirstTick()) ? CHANGED : NONE;
     }
 
-    private Result authoriseCriteriaEntity(final EnhancedCentreEntityQueryCriteria<?, ?> criteriaEntity) {
-        final var entityAuthorisationResult = authoriseReading(getEntityType(miType).getSimpleName(), READ, authorisationModel, securityTokenProvider);
-        return entityAuthorisationResult.isSuccessful()
+    /// Authorises criteria entity on data reading for the whole centre and for individual guarded criteria with non-empty values.
+    ///
+    /// Reading for the whole centre is authorised by the access token of its main menu item, if the centre has one, see [TokenUtils#authoriseCentreReading].
+    ///
+    public static Result authoriseCriteriaEntity(
+        final EnhancedCentreEntityQueryCriteria<?, ?> criteriaEntity,
+        final IAuthorisationModel authorisationModel,
+        final ISecurityTokenProvider securityTokenProvider
+    ) {
+        final var miType = criteriaEntity.miType();
+        final var centreAuthorisationResult = authoriseCentreReading(of(miType), getEntityType(miType), authorisationModel, securityTokenProvider);
+        return centreAuthorisationResult.isSuccessful()
                ? authoriseCriteria(criteriaEntity.queryProperties.get(), authorisationModel, securityTokenProvider)
-               : entityAuthorisationResult;
+               : centreAuthorisationResult;
     }
 
     /// Handles `PUT` requests triggered by the `tg-selection-criteria.run()` method.
@@ -886,7 +895,7 @@ public class CriteriaResource extends AbstractWebResource {
                         return restUtil.rawListJsonRepresentation(freshCentreAppliedCriteriaEntity, updateResultantCustomObject(freshCentreAppliedCriteriaEntity.centreDirtyCalculator(), miType, saveAsName, updatedFreshCentre, new LinkedHashMap<>(), of(criteriaIndication)));
                     }
 
-                    final Result authorisationResult = authoriseCriteriaEntity(freshCentreAppliedCriteriaEntity);
+                    final Result authorisationResult = authoriseCriteriaEntity(freshCentreAppliedCriteriaEntity, authorisationModel, securityTokenProvider);
                     if (!authorisationResult.isSuccessful()) {
                         LOGGER.debug("CRITERIA_RESOURCE: run failed (authorisation validation failed).");
                         final var criteriaIndication = createCriteriaIndication(
@@ -982,7 +991,7 @@ public class CriteriaResource extends AbstractWebResource {
                 // Performs criteria validation on centre refresh / navigate.
                 // It is needed if the user changed token role association between run and refresh actions.
                 if (!isRunning) {
-                    final Result authorisationResult = authoriseCriteriaEntity(previouslyRunCriteriaEntity);
+                    final Result authorisationResult = authoriseCriteriaEntity(previouslyRunCriteriaEntity, authorisationModel, securityTokenProvider);
                     if (!authorisationResult.isSuccessful()) {
                         LOGGER.debug("CRITERIA_RESOURCE: refresh failed (authorisation validation failed).");
                         return restUtil.resultJSONRepresentation(

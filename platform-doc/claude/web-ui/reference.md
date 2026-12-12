@@ -14,16 +14,33 @@ public class AppWebUiConfig extends AbstractWebUiConfig {
         final IWebUiBuilder builder = configApp();
         VehicleWebUiConfig.register(injector, builder);
         configDesktopMainMenu()
-            .addModule("Fleet").description("Fleet Management").icon("menu:fleet")
+            .addModule("Fleet").description("Fleet Management").securityToken(FleetModuleToken.class)
+                .icon("menu:fleet").detailIcon("menu-detailed:fleet")
                 .bgColor("#00D4AA").captionBgColor("#00AA88")
                 .menu()
-                    .addMenuItem("Vehicles").centre(vehicleCentre).done()
+                    .addMenuItem("Vehicles").description("Vehicle Centre").centre(vehicleCentre).done()
+                    .addMenuItem("Facilities").description("Facilities").securityToken(FacilitiesModuleToken.class)
+                        .addMenuItem("Buildings").description("Building Centre").centre(buildingCentre).done()
+                    .done()
                 .done()
             .done()
             .setLayoutFor(Device.DESKTOP, null, "[[], [], []]");
     }
 }
 ```
+
+### Main menu and security tokens
+
+Each menu item gets a generated security token, and the menu that a user receives contains only the items whose tokens are granted to the user's roles.
+`.securityToken(...)` declares the parent of these tokens, i.e., where they are placed in the Security Matrix:
+
+- on a module, after `.description(...)`, for all items of the module;
+- on a group, after `.description(...)` or `.icon(...)`, for the items of that group, instead of the token of the module.
+  It suits a menu module that spans several module tokens, such as a module for equipment, fleet and facilities.
+
+A module and a group can be followed by `.securityToken(...)`, but not a menu item with a view, as its own token is generated.
+A module whose items are not accessible to a user is shown as a read-only tile; its tile actions are not filtered.
+See *Main Menu Item Access* in `security/reference.md` for the names, titles and rules of these tokens.
 
 ## Entity Centre
 

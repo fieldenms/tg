@@ -1438,7 +1438,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
             property.setValue(3);
             property.setValue2(7);
 
-            assertThatCode(() -> createCompletedQuery(MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates))
+            assertThatCode(() -> createCompletedQuery(empty(), MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates))
                     .hasMessage("Permission denied due to token [Master Entity Can Read property [unauthorisedProp]] restriction.");
         });
     }
@@ -1449,7 +1449,7 @@ public class DynamicQueryBuilderSqlTest extends AbstractDaoTestCase {
             final QueryProperty property = queryProperties.get("unauthorisedProp");
             property.setOrNull(true);
 
-            assertThatCode(() -> createCompletedQuery(MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates))
+            assertThatCode(() -> createCompletedQuery(empty(), MasterEntity.class, (Class<MasterEntity>) masterKlass, new ArrayList<>(queryProperties.values()), empty(), empty(), empty(), dates))
                     .hasMessage("Permission denied due to token [Master Entity Can Read property [unauthorisedProp]] restriction.");
         });
     }

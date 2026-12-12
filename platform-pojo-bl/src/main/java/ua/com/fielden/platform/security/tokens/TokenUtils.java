@@ -6,6 +6,7 @@ import ua.com.fielden.platform.security.Authorise;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 
 import java.util.List;
 import java.util.Optional;
@@ -14,12 +15,15 @@ import java.util.stream.Stream;
 import static java.lang.String.format;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
+import static java.util.Optional.ofNullable;
 import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.getPropertyAnnotationOptionally;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.stripIfNeeded;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getOriginalType;
 import static ua.com.fielden.platform.security.tokens.Template.EXECUTE;
+import static ua.com.fielden.platform.security.tokens.Template.MAIN_MENU_ITEM_ACCESS;
 import static ua.com.fielden.platform.security.tokens.Template.MASTER_OPEN;
+import static ua.com.fielden.platform.security.tokens.Template.READ;
 
 /// A set of utilities for security tokens.
 ///
@@ -57,6 +61,38 @@ public class TokenUtils {
                .or(() -> findDefaultToken(readingKind, securityTokenProvider))
                .map(authorisation::authorise)
                .orElseGet(() -> failure(format(ERR_TOKEN_NOT_FOUND, readingKind, entityTypeSimpleName)));
+    }
+
+    /// Authorises reading of data by an entity centre, which includes running, refreshing, paging and exporting.
+    ///
+    /// For a centre in the main menu, the access token of its menu item is decisive (see [Template#MAIN_MENU_ITEM_ACCESS]):
+    /// if granted, it is sufficient, and if not, the centre is denied even if reading of `entityType` is authorised.
+    /// This way, a centre that is not accessible in the menu cannot be run by other means, e.g., in a browser tab that was opened earlier.
+    ///
+    /// For any other centre, such as an embedded one, reading of `entityType` needs to be authorised, see [#authoriseReading].
+    ///
+    /// @param maybeMiType           the menu item type of the centre, if known
+    /// @param entityType            the entity type of the centre
+    /// @param authorisation         a model executing authorisation checks
+    /// @param securityTokenProvider a security token provider, used to get a token class by name.
+    ///
+    public static Result authoriseCentreReading(
+            final Optional<Class<? extends MiWithConfigurationSupport<?>>> maybeMiType,
+            final Class<?> entityType,
+            final IAuthorisationModel authorisation,
+            final ISecurityTokenProvider securityTokenProvider)
+    {
+        return maybeMiType
+               .flatMap(miType -> findToken(miType.getSimpleName(), MAIN_MENU_ITEM_ACCESS, securityTokenProvider))
+               .map(authorisation::authorise)
+               .orElseGet(() -> authoriseReading(entityType.getSimpleName(), READ, authorisation, securityTokenProvider));
+    }
+
+    /// Returns the template that `token` was generated from.
+    /// The result is empty for a token that was not generated.
+    ///
+    public static Optional<Template> generatedFrom(final Class<? extends ISecurityToken> token) {
+        return ofNullable(token.getDeclaredAnnotation(GeneratedFromTemplate.class)).map(GeneratedFromTemplate::value);
     }
 
     /// Validates the criteria values to determine whether they can be applied under the authorisation model.

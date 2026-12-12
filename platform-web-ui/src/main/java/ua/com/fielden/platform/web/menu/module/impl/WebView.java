@@ -7,11 +7,14 @@ import ua.com.fielden.platform.menu.CustomView;
 import ua.com.fielden.platform.menu.EntityCentreView;
 import ua.com.fielden.platform.menu.EntityMasterView;
 import ua.com.fielden.platform.menu.View;
+import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 import ua.com.fielden.platform.web.centre.EntityCentre;
 import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.interfaces.IExecutable;
 import ua.com.fielden.platform.web.minijs.JsCode;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
+
+import java.util.Optional;
 
 public class WebView implements IExecutable {
 
@@ -35,6 +38,21 @@ public class WebView implements IExecutable {
         this.customView = customView;
         this.entityCentre = entityCentre;
         this.entityMaster = entityMaster;
+    }
+
+    /// Returns the type that identifies a menu item with this view, and names its access token.
+    /// It is the menu item type of an entity centre, the entity type of an entity master, or the class of a custom view.
+    ///
+    /// @see MainMenuItemTokenSpec#itemType()
+    ///
+    public Optional<Class<?>> itemType() {
+        if (entityCentre != null) {
+            return Optional.of(entityCentre.getMenuItemType());
+        } else if (entityMaster != null) {
+            return Optional.of(entityMaster.getEntityType());
+        } else {
+            return Optional.ofNullable(customView).map(AbstractCustomView::getClass);
+        }
     }
 
     @Override

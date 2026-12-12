@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.web.menu.module.impl;
 
+import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.web.centre.EntityCentre;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
@@ -14,9 +15,10 @@ import ua.com.fielden.platform.web.menu.module.IModuleConfig3;
 import ua.com.fielden.platform.web.menu.module.IModuleConfig4;
 import ua.com.fielden.platform.web.menu.module.IModuleConfigDone;
 import ua.com.fielden.platform.web.menu.module.IModuleConfigWithAction;
+import ua.com.fielden.platform.web.menu.module.IModuleConfigWithSecurityToken;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 
-public class ModuleConfig implements IModuleConfig, IModuleConfigWithAction, IModuleConfig0, IModuleConfig1, IModuleConfig2, IModuleConfig3, IModuleConfig4, IModuleConfigDone {
+public class ModuleConfig implements IModuleConfig, IModuleConfigWithSecurityToken, IModuleConfig0, IModuleConfig1, IModuleConfig2, IModuleConfig3, IModuleConfig4, IModuleConfigDone {
 
     private final WebMenuModule module;
     private final MainMenuBuilder menuConfig;
@@ -27,8 +29,14 @@ public class ModuleConfig implements IModuleConfig, IModuleConfigWithAction, IMo
     }
 
     @Override
-    public IModuleConfigWithAction description(final String description) {
+    public IModuleConfigWithSecurityToken description(final String description) {
         module.description(description);
+        return this;
+    }
+
+    @Override
+    public IModuleConfigWithAction securityToken(final Class<? extends ISecurityToken> securityToken) {
+        module.securityToken(securityToken);
         return this;
     }
 

@@ -22,6 +22,7 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_CanAccess_Token` | Main menu items (generated) |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
 
@@ -119,6 +120,63 @@ For compound masters specifically, the application owes the platform two layers 
 2. **Access each menu item `M`:** `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` + `@Authorise` on the menu-item DAO's `save()`.
 
 All declared tokens must also be wired into release SQL with the appropriate role associations.
+
+## Main Menu Item Access
+
+Access to the items of the main menu is granted per role, by a security token per menu item.
+Template `MAIN_MENU_ITEM_ACCESS` shares the class-name format `%s_CanAccess_Token` with `MASTER_MENU_ITEM_ACCESS`.
+
+### Generation
+
+The tokens are generated once the Web UI is configured:
+
+1. `IBasicWebApplicationServerModule.initWebAppWithoutCaching` calls `IWebUiConfig.registerMainMenuItemTokens()` right after `initConfiguration()`.
+   During development, `AppIndexResource` does the same after it reloads the configuration.
+2. The menu builders provide a `MainMenuItemTokenSpec` per menu item: the type that identifies the item, its title and the parent token.
+3. `ISecurityTokenProvider.registerMainMenuItemTokens(...)` generates the tokens with `ISecurityTokenGenerator.generateMainMenuItemToken(...)` and adds them to the tokens it serves.
+
+| | |
+|---|---|
+| Name | `${tokens.package}.main_menu.<ItemType>_CanAccess_Token` |
+| `<ItemType>` | the menu item type of an entity centre (`Mi…`), the entity type of an entity master, or the class of a custom view |
+| Title | `Main Menu: Group › Item Can Access`; the group is left out for an item outside a group, and for an item whose group declares the parent token |
+| Parent | the token declared by the group of the item, otherwise by its module; without either, the token is at the top level of the Security Matrix |
+
+- Items identified by the same type share a token: an item in both the desktop and the mobile menus, or one listed in several modules.
+  Its title and parent come from the first such item, in the order of the desktop menu followed by the mobile menu.
+- Application startup fails if two items are identified by different types with the same simple name, or if a token with the name of a menu-item token exists already.
+- An item without a view has no token, and so is never shown.
+- Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script.
+
+Processes without the Web UI, such as DAO tests, do not have these tokens.
+They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a database with menu-item grants, as it deletes the associations with tokens that are not registered.
+
+Every generated token, including those for audit types, records its template in annotation `@GeneratedFromTemplate`, which `TokenUtils.generatedFrom(token)` reads.
+
+### Authorisation
+
+| What | Rule |
+|---|---|
+| Main menu (`MenuProducer`) | An item is served if its token is granted to at least one active role of the user. Groups without accessible items are left out. Modules without accessible items are kept with no items. Tile actions are not filtered. |
+| Centre in the main menu | Its menu-item token alone authorises running, paging, refreshing, exporting and actions on all matching entities (`TokenUtils.authoriseCentreReading`). `CanRead` of its entity type is neither needed nor sufficient. Hence, once the token is revoked, the centre can no longer be run in a browser tab that was opened earlier. Criteria for properties guarded by `@Authorise` are authorised in addition. |
+| Any other centre, e.g., embedded | `CanRead` of its entity type; for a centre embedded in a compound master, besides the access token of the compound-master menu item. If a centre in the main menu is also embedded under the same menu item type, the rule above applies to both. |
+| Custom view in the main menu | `CustomViewResource` responds with status 403, unless its menu-item token is granted. |
+| Master in the main menu | Authorised by its own tokens. |
+| Web API | `CanRead` of the entity type, see `FieldVisibility`. Menu-item tokens have no effect on it. |
+
+`TokenUtils.authoriseCentreReading` is applied in two places: `CriteriaResource.authoriseCriteriaEntity` reports a denial together with the criteria entity, which the client needs to update the centre, and `EntityQueryCriteriaUtils.createCompletedQuery` guards every query of a centre, whichever way it is executed.
+
+`MenuProducer` obtains the granted tokens of all menu items at once with `IAuthorisationModel.authorised(tokens)`.
+An authorisation model that accesses external information should override this method, so that it does not do so per token.
+
+### Adopting it in an application
+
+1. Declare module tokens with `.securityToken(...)` on the modules, and on those groups that have a module token of their own.
+2. Grant the menu-item tokens to roles in a release script, e.g. from the menu items that were visible to the users of each role.
+   A menu-item token lets a role run the centre, so grant it only where the role may read the entity.
+   Without grants, the menus of all users are empty, including the Security Matrix.
+3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG.
+   Until then, its rows may prevent deletion of the users they refer to.
 
 ## CSRF Protection
 

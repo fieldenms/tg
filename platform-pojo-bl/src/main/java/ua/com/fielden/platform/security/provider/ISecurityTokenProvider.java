@@ -2,6 +2,8 @@ package ua.com.fielden.platform.security.provider;
 
 import com.google.inject.ImplementedBy;
 import ua.com.fielden.platform.security.ISecurityToken;
+import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
+import ua.com.fielden.platform.security.tokens.Template;
 
 import java.util.Collection;
 import java.util.Optional;
@@ -37,6 +39,21 @@ public interface ISecurityTokenProvider {
     /// The result is equal to flattening the result of [#getTopLevelSecurityTokenNodes()].
     ///
     Collection<Class<? extends ISecurityToken>> allSecurityTokens();
+
+    /// Generates and registers security tokens that authorise access to the items of the main menu (template [Template#MAIN_MENU_ITEM_ACCESS]).
+    ///
+    /// The main menu is known only once the Web UI is configured, which happens after this provider is created.
+    /// This method therefore completes the initialisation of this provider, and needs to be called before any requests are served.
+    ///
+    /// Several items may be identified by the same type, e.g., an item in both the desktop and the mobile menus.
+    /// They share a token, whose title and parent are determined by the first of them.
+    ///
+    /// This method may be called repeatedly, e.g., when the Web UI configuration is reloaded during development.
+    /// The existing tokens remain as they are, and only those for new items are generated.
+    ///
+    /// @param specs  the specifications of tokens in the order of the menu items
+    ///
+    void registerMainMenuItemTokens(Collection<MainMenuItemTokenSpec> specs);
 
     /// A security token that is used in place of a non-existing token, when trying to reconstruct a security token class from a string representation,
     /// when reading data from a database.

@@ -19,6 +19,7 @@ import ua.com.fielden.platform.menu.Menu;
 import ua.com.fielden.platform.menu.MenuSaveAction;
 import ua.com.fielden.platform.menu.exceptions.MenuInitialisationException;
 import ua.com.fielden.platform.ref_hierarchy.ReferenceHierarchy;
+import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.types.try_wrapper.TryWrapper;
 import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
@@ -304,6 +305,12 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         appDomainProvider.entityTypes().stream().filter(AuditUtils::isAudited).forEach(entityType -> {
             configApp().register(auditCentreFactory.createEmbeddedCentre(entityType));
         });
+    }
+
+    @Override
+    public final void registerMainMenuItemTokens() {
+        injector.getInstance(ISecurityTokenProvider.class).registerMainMenuItemTokens(
+                StreamUtils.concat(configDesktopMainMenu().streamMenuItemTokenSpecs(), configMobileMainMenu().streamMenuItemTokenSpecs()).toList());
     }
 
     @Override

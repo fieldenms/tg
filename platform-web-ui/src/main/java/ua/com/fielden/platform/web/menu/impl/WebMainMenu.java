@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.menu.impl;
 
 import ua.com.fielden.platform.menu.ModuleMenu;
+import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
 import ua.com.fielden.platform.web.menu.module.impl.WebMenuModule;
@@ -52,6 +53,10 @@ public class WebMainMenu {
 
     JsCode createActionsObject() {
         return new JsCode(null);
+    }
+
+    public Stream<MainMenuItemTokenSpec> streamMenuItemTokenSpecs() {
+        return modules.stream().flatMap(WebMenuModule::streamMenuItemTokenSpecs);
     }
 
     public Stream<EntityActionConfig> streamActionConfigs() {

@@ -3,13 +3,18 @@ package ua.com.fielden.platform.web.menu.module.impl;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import ua.com.fielden.platform.menu.Action;
 import ua.com.fielden.platform.menu.ModuleMenu;
+import ua.com.fielden.platform.security.ISecurityToken;
+import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionElement;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
+import ua.com.fielden.platform.web.menu.module.IModuleConfigWithSecurityToken;
 
 public class WebMenuModule {
 
@@ -22,6 +27,7 @@ public class WebMenuModule {
     private String detailIcon;
     private WebMenu menu;
     private WebView view;
+    private Optional<Class<? extends ISecurityToken>> maybeSecurityToken = Optional.empty();
     private List<EntityActionConfig> actions = new ArrayList<>();
 
     public WebMenuModule(final String title) {
@@ -31,6 +37,19 @@ public class WebMenuModule {
     public WebMenuModule description(final String description) {
         this.description = description;
         return this;
+    }
+
+    /// Assigns the parent of the access tokens of the menu items, see [IModuleConfigWithSecurityToken#securityToken].
+    ///
+    public WebMenuModule securityToken(final Class<? extends ISecurityToken> securityToken) {
+        this.maybeSecurityToken = Optional.of(securityToken);
+        return this;
+    }
+
+    /// Returns the specifications of the access tokens of the items of this module, in the order of the items.
+    ///
+    public Stream<MainMenuItemTokenSpec> streamMenuItemTokenSpecs() {
+        return menu == null ? Stream.empty() : menu.streamTokenSpecs(maybeSecurityToken);
     }
 
     public WebMenuModule bgColor(final String bgColor) {

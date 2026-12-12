@@ -15,6 +15,7 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters (see *Master-open token enforcement* below) |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_CanAccess_Token` | Main menu items; always generated (see *Main menu item access* below) |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
 
@@ -86,6 +87,23 @@ Each menu item requires its own token + annotation pair; like the compound-maste
 - Compound master open: `Open<Entity>MasterAction_CanOpen_Token` + `@Authorise` on `Open<Entity>MasterActionProducer.provideDefaultValues`.
 - For each menu item `M`: `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` + `@Authorise` on `<Entity>Master_Open<M>_MenuItemDao.save`.
 - Wire all tokens into the application's release SQL so they get associated with the appropriate roles.
+
+## Main menu item access
+
+What a person sees in the main menu is granted per role: every menu item has a security token, and `MenuProducer` serves only the items whose token is granted to at least one role of the person, on desktop and mobile.
+Groups without accessible items are left out; modules without accessible items are kept as read-only tiles.
+
+- **The tokens are generated at startup**, in package `${tokens.package}.main_menu` — do not hand-write them.
+  A token is named after the type that identifies the item: the `Mi…` type of a centre, the entity type of a master, or the class of a custom view, e.g. `MiWorkOrder_CanAccess_Token`, `SecurityMatrixInsertionPoint_CanAccess_Token`.
+- **Their place in the Security Matrix** is declared with `.securityToken(...)` on the modules and groups of the menu (see *Main Menu* in `web-ui/quick-reference.md`).
+- **Running a centre in the main menu** is authorised by its menu-item token alone: if granted, the centre can be run, paged, refreshed and exported without `Entity_CanRead_Token`; if not, it is denied even with that token.
+  All other centres (e.g., embedded ones) and the Web API check `CanRead`, so revoking a menu-item token does not affect access to the same data through them.
+- **Custom views** check the token when they load.
+  A master in the main menu is authorised by its own tokens, and its menu-item token only governs the menu.
+- **A new menu item is accessible to no role until its token is granted**: wire its token into the release SQL, as for any new token.
+
+`TokenUtils.generatedFrom(token)` returns the template of a generated token, which tells main-menu tokens from compound-master ones, as both are named `…_CanAccess_Token`.
+See *Main menu item access* in `reference.md`.
 
 ## Applying a Token
 
@@ -164,7 +182,8 @@ See *SSO Session Contract* in `reference.md`.
 
 ## Topic-Specific Gotcha
 
-**Audit security tokens are runtime-generated — do not hand-write them.**
+**Security tokens for main menu items and audit types are runtime-generated — do not hand-write them.**
+For main menu items, see *Main menu item access* above.
 `Re{E}_a3t_CanRead_Token` and `Re{E}_a3t_CanReadModel_Token` are generated at application startup by `ISecurityTokenGenerator` and served through `ISecurityTokenProvider`.
 Persistent audit-entity types (`E_a3t_{n}`) and audit-prop types receive no tokens — users never query those directly.
 See `auditing/reference.md` for the full generation design.

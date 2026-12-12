@@ -2,9 +2,13 @@ package ua.com.fielden.platform.web.resources.test;
 
 import org.apache.commons.lang3.StringUtils;
 import ua.com.fielden.platform.basic.config.Workflows;
+import ua.com.fielden.platform.dom.InnerTextElement;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.sample.domain.TgVehicleModel;
+import ua.com.fielden.platform.security.AuditModuleToken;
 import ua.com.fielden.platform.web.app.config.IWebUiBuilder;
+import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
+import ua.com.fielden.platform.web.interfaces.IRenderable;
 import ua.com.fielden.platform.web.resources.webui.AbstractWebUiConfig;
 import ua.com.fielden.platform.web.resources.webui.UserRoleWebUiConfig;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action1;
@@ -77,15 +81,61 @@ class WebUiConfig extends AbstractWebUiConfig {
                                                  .build())
                                     .build());
 
-        builder.register(createEmptyMaster(TgVehicleModel.class));
+        final var vehicleModelMaster = builder.register(createEmptyMaster(TgVehicleModel.class));
 
         // A standalone centre of the platform, for tests of Entity Centre configurations.
-        builder.register(UserRoleWebUiConfig.register(injector(), builder).centre);
+        final var userRoleCentre = builder.register(UserRoleWebUiConfig.register(injector(), builder).centre);
+
+        final var customViewInMainMenu = new CustomViewInMainMenu();
+        builder.addCustomView(customViewInMainMenu);
+        builder.addCustomView(new CustomViewOutsideMainMenu());
+
+        // The main menu, for tests of authorisation by the access tokens of its items.
+        configDesktopMainMenu()
+                .addModule("Users").description("Users").securityToken(AuditModuleToken.class)
+                    .icon("").detailIcon("").bgColor("").captionBgColor("")
+                    .menu()
+                        .addMenuItem("User Role").description("User Role").centre(userRoleCentre).done()
+                        .addMenuItem("Custom View").description("Custom View").view(customViewInMainMenu).done()
+                    .done()
+                .done();
+        configMobileMainMenu()
+                .addModule("Users on Mobile").description("Users on Mobile")
+                    .icon("").detailIcon("").bgColor("").captionBgColor("")
+                    .menu()
+                        .addMenuItem("User Role on Mobile").description("User Role on Mobile").centre(userRoleCentre).done()
+                        .addMenuItem("Vehicle Model on Mobile").description("Vehicle Model on Mobile").master(vehicleModelMaster).done()
+                    .done()
+                .done();
     }
 
     @Override
     public int getPort() {
         return port;
+    }
+
+    private static abstract class TestCustomView extends AbstractCustomView {
+
+        private TestCustomView(final String viewName) {
+            super(viewName);
+        }
+
+        @Override
+        public IRenderable build() {
+            return () -> new InnerTextElement("The content of [%s].".formatted(getViewName()));
+        }
+    }
+
+    private static class CustomViewInMainMenu extends TestCustomView {
+        private CustomViewInMainMenu() {
+            super("custom-view-in-main-menu");
+        }
+    }
+
+    private static class CustomViewOutsideMainMenu extends TestCustomView {
+        private CustomViewOutsideMainMenu() {
+            super("custom-view-outside-main-menu");
+        }
     }
 
     private <E extends AbstractEntity<?>> EntityMaster<E> createEmptyMaster(final Class<E> entityType) {

@@ -8,11 +8,13 @@ import java.util.Optional;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.CompanionObject;
 import ua.com.fielden.platform.entity.annotation.DescTitle;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.annotation.KeyTitle;
 import ua.com.fielden.platform.entity.annotation.KeyType;
 import ua.com.fielden.platform.entity.annotation.Observable;
 import ua.com.fielden.platform.entity.annotation.Title;
+import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 
 /**
  * Represents the module's menu item with view.
@@ -34,6 +36,18 @@ public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManag
     @Title(value = "View", desc = "Menu item view")
     private View view;
 
+    /// The simple name of the type that identifies this menu item:
+    /// the menu item type of an entity centre, the entity type of an entity master, or the class of a custom view.
+    /// It is empty for a group and for an item without a view.
+    ///
+    /// The access token of this menu item is named after it, see [MainMenuItemTokenSpec#itemType()].
+    /// It is used only by the server to determine whether this menu item is accessible, hence `@Invisible`.
+    ///
+    @IsProperty
+    @Invisible
+    @Title(value = "Item Type", desc = "The type that identifies this menu item.")
+    private String itemType;
+
     @IsProperty
     @Title(value = "Visible?", desc = "Is menu item visible?")
     private boolean visible = true;
@@ -54,6 +68,16 @@ public class ModuleMenuItem extends AbstractEntity<String> implements IMenuManag
 
     public String getIcon() {
         return icon;
+    }
+
+    @Observable
+    public ModuleMenuItem setItemType(final String itemType) {
+        this.itemType = itemType;
+        return this;
+    }
+
+    public String getItemType() {
+        return itemType;
     }
 
     @Observable

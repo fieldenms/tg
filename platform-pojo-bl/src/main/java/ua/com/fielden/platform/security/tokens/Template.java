@@ -19,7 +19,10 @@ public enum Template {
 
     // UI security tokens.
     MASTER_OPEN ("%s_CanOpen_Token", "%s Can Open", "Authorises opening of a master."),
-    MASTER_MENU_ITEM_ACCESS ("%s_CanAccess_Token", "%s Can Access", "Authorises access to a menu item of a compound master.");
+    MASTER_MENU_ITEM_ACCESS ("%s_CanAccess_Token", "%s Can Access", "Authorises access to a menu item of a compound master."),
+    /// Tokens of this template are generated, see [ISecurityTokenGenerator#generateMainMenuItemToken].
+    /// They share the class-name format with [#MASTER_MENU_ITEM_ACCESS], and are told apart by [GeneratedFromTemplate].
+    MAIN_MENU_ITEM_ACCESS ("%s_CanAccess_Token", "Main Menu: %s Can Access", "Authorises access to an item of the main menu.");
     
     private final String forClassName;
     private final String forTitle;
