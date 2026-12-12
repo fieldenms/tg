@@ -42,6 +42,22 @@ A module and a group can be followed by `.securityToken(...)`, but not a menu it
 A module whose items are not accessible to a user is shown as a read-only tile; its tile actions are not filtered.
 See *Main Menu Item Access* in `security/reference.md` for the names, titles and rules of these tokens.
 
+### Home cards
+
+On Home, a favourite menu item is shown as a card with the summaries of its centre.
+Mark the summaries to show on the card with `.showOnHome()`, which follows the declaration of a summary:
+
+```java
+.addProp(PurchaseOrder_.costReceived()).minWidth(80)
+    .withSummary("cost_received_total_", "SUM(costReceived)", "Sum:Cost Received Total.").showOnHome()
+```
+
+- Without marks, the card shows the first three summaries in the order of declaration (`HomeSummary.MAX_UNMARKED`), and the number of matching entities if the centre has no summaries.
+  Mark summaries where the first three do not represent the centre.
+- A summary is labelled with the title of its column followed by its own title, e.g. *Cost Received Sum*.
+  The number of all records (`COUNT(SELF)`), and a summary whose title already contains the title of its column, are labelled with their own titles alone.
+  `HomeSummary` is the only place with these rules.
+
 ## Entity Centre
 
 Grid/listing component via `EntityCentreBuilder`:
@@ -86,7 +102,7 @@ builder.register(centre);
 - `.asSingle().autocompleter(EntityType.class)` / `.text()` / `.integer()` / `.decimal()` / `.date()` / `.dateTime()` — single value (requires `@CritOnly(SINGLE)`)
 - `.asRange().integer()` / `.decimal()` / `.date()` / `.dateTime()` / `.time()` — range
 
-**Result property options:** `.order(n).asc()/.desc()`, `.width(px)/.minWidth(px)`, `.withSummary(alias, eqlExpr, titleAndDesc)`, `.withAction(config)`, `.withWordWrap()`
+**Result property options:** `.order(n).asc()/.desc()`, `.width(px)/.minWidth(px)`, `.withSummary(alias, eqlExpr, titleAndDesc)` (optionally followed by `.showOnHome()`, see *Home cards*), `.withAction(config)`, `.withWordWrap()`
 
 **Centre options:** `.runAutomatically()`, `.hideCheckboxes()`, `.hideToolbar()`, `.setPageCapacity(n)`, `.retrieveAll()`, `.enforcePostSaveRefresh()`, `.hasEventSource(EventSourceClass.class)`, `.withMinAutoRefreshInterval(seconds)`
 

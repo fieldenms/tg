@@ -10,6 +10,7 @@ import ua.com.fielden.platform.basic.autocompleter.FallbackValueMatcherWithCentr
 import ua.com.fielden.platform.domaintree.centre.ICentreDomainTreeManager;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.fetch.IFetchProvider;
+import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.types.tuples.T3;
 import ua.com.fielden.platform.utils.Pair;
 import ua.com.fielden.platform.utils.StreamUtils;
@@ -31,6 +32,7 @@ import ua.com.fielden.platform.web.centre.api.resultset.IRenderingCustomiser;
 import ua.com.fielden.platform.web.centre.api.resultset.PropDef;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
 import ua.com.fielden.platform.web.centre.api.resultset.scrolling.IScrollConfig;
+import ua.com.fielden.platform.web.centre.api.resultset.summary.IWithSummary;
 import ua.com.fielden.platform.web.centre.api.resultset.toolbar.IToolbarConfig;
 import ua.com.fielden.platform.web.centre.exceptions.PropertyDefinitionException;
 import ua.com.fielden.platform.web.layout.FlexLayout;
@@ -41,6 +43,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static java.lang.String.format;
@@ -48,6 +51,7 @@ import static java.util.Collections.*;
 import static java.util.Optional.*;
 import static java.util.stream.Collectors.toList;
 import static ua.com.fielden.platform.domaintree.impl.CalculatedProperty.generateNameFrom;
+import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.web.centre.WebApiUtils.treeName;
 import static ua.com.fielden.platform.web.centre.api.EntityCentreConfig.MatcherOptions.HIDE_ACTIVE_ONLY_ACTION;
 import static ua.com.fielden.platform.web.centre.api.insertion_points.InsertionPoints.ALTERNATIVE_VIEW;
@@ -361,12 +365,17 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
     /// This is just a convenience structure for capturing a summary property definition.
     ///
     public static class SummaryPropDef {
+        private static final Pattern PATTERN_COUNT_OF_ALL_RECORDS = Pattern.compile("\\s*COUNT\\s*\\(\\s*SELF\\s*\\)\\s*", Pattern.CASE_INSENSITIVE);
+
         public final String alias;
         public final String expression;
         public final String title;
         public final String desc;
         public final int precision;
         public final int scale;
+        /// Whether this summary is marked as one to show on the Home page, see [IWithSummary#showOnHome()].
+        ///
+        public final boolean markedForHome;
 
         public SummaryPropDef(
                 final String alias,
@@ -374,13 +383,27 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
                 final String title,
                 final String desc,
                 final int precision,
-                final int scale) {
+                final int scale,
+                final boolean markedForHome) {
             this.alias = alias;
             this.expression = expression;
             this.title = title;
             this.desc = desc;
             this.precision = precision;
             this.scale = scale;
+            this.markedForHome = markedForHome;
+        }
+
+        /// Returns a copy of this definition that is marked as one to show on the Home page.
+        ///
+        public SummaryPropDef withHomeMark() {
+            return new SummaryPropDef(alias, expression, title, desc, precision, scale, true);
+        }
+
+        /// Determines whether this summary is the number of all matching records, which does not depend on the column it is declared for.
+        ///
+        public boolean isCountOfAllRecords() {
+            return PATTERN_COUNT_OF_ALL_RECORDS.matcher(expression).matches();
         }
     }
 
@@ -668,6 +691,14 @@ public class EntityCentreConfig<T extends AbstractEntity<?>> {
 
     public ListMultimap<String, SummaryPropDef> getSummaryExpressions() {
         return ImmutableListMultimap.copyOf(summaryExpressions);
+    }
+
+    /// Returns all summaries in the order of their declaration, each paired with the property of its column as it appears in [ICentreDomainTreeManager].
+    ///
+    public Stream<T2<String, SummaryPropDef>> streamSummaries() {
+        return resultSetProperties.stream()
+                .flatMap(resultSetProp -> resultSetProp.propName.stream())
+                .flatMap(propName -> summaryExpressions.get(propName).stream().map(summary -> t2(treeName(propName), summary)));
     }
 
     public Optional<Map<String, T3<Class<? extends IValueMatcherWithCentreContext<? extends AbstractEntity<?>>>, Optional<CentreContextConfig>, List<MatcherOptions>>>> getValueMatchersForSelectionCriteria() {

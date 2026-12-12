@@ -41,6 +41,9 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 `.order(n).asc()/.desc()`, `.width(px)/.minWidth(px)`, `.withSummary(alias, eqlExpr, titleAndDesc)`, `.withAction(config)`, `.withWordWrap()`
 
+`.withSummary(...).showOnHome()` marks a summary for the Home card of the centre's menu item.
+Without marks, the card shows the first three summaries; mark them where those do not represent the centre (see *Home cards* in `reference.md`).
+
 ## Dynamic Columns
 
 `.addProps(Entity_.collection(), DynColumnBuilder.class, prepFn, context)` + `.setFetchProvider(...)` including collectional sub-properties.
