@@ -111,7 +111,7 @@ T.menu.forEach((m, idx) => {
   const add = (n, g) => {
     if (ITEMS.has(n.mi)) { DUPLICATES.push({ mi: n.mi, title: n.t, removedFrom: m.t + (g ? ' › ' + g : '') }); return false; }
     const modTok = (GROUP_TOKEN[idx] || {})[g] || MOD_TOKEN[idx];
-    ITEMS.set(n.mi, { mi: n.mi, title: n.t, desc: n.d || n.t + ' Centre', mod: idx, group: g, token: n.mi + '_CanAccess_Token', modTok, mobile: MOBILE.has(n.mi) });
+    ITEMS.set(n.mi, { mi: n.mi, title: n.t, desc: n.d || n.t + ' Centre', mod: idx, group: g, token: n.mi + '_MainMenuCanAccess_Token', modTok, mobile: MOBILE.has(n.mi) });
     return true;
   };
   m.c.forEach(n => {
@@ -858,10 +858,9 @@ function tokTitle(c) {
   return words(c);
 }
 const miTokTitle = i => `Main Menu: ${i.group && !GROUP_TOKEN[i.mod]?.[i.group] ? i.group + ' › ' : ''}${i.title} Can Access`;
-// Token templates: a generated token carries the template it was generated with (menu-item tokens are all generated);
-// any other token is classified by matching its class name against the templates’ class-name formats, or else is “Other”.
+// Token templates: a token is classified by matching its class name against the templates’ class-name formats, or else is “Other”.
 const TEMPLATES = [
-  ['MAIN_MENU_ITEM_ACCESS', 'Can Access · main menu', null, 'Authorises access to a main-menu item.'],
+  ['MAIN_MENU_ITEM_ACCESS', 'Can Access · main menu', /_MainMenuCanAccess_Token$/, 'Authorises access to a main-menu item.'],
   ['MASTER_MENU_ITEM_ACCESS', 'Can Access · master menu', /_CanAccess_Token$/, 'Authorises access to a menu item of a compound master.'],
   ['MASTER_OPEN', 'Can Open', /_CanOpen_Token$/, 'Authorises opening of a master.'],
   ['READ', 'Can Read', /_CanRead_Token$/, 'Authorises reading of data.'],

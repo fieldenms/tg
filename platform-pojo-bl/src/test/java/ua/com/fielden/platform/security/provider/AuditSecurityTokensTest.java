@@ -13,7 +13,6 @@ import ua.com.fielden.platform.security.tokens.Template;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static ua.com.fielden.platform.security.tokens.TokenUtils.generatedFrom;
 
 /// A test case to ensure correct generation of security tokens for audit types.
 ///
@@ -48,9 +47,9 @@ public class AuditSecurityTokensTest {
         assertThat(synEntityAuditTypes)
                 .allSatisfy(ty -> {
                     assertThat(provider.getTokenByName(Template.READ.forClassName().formatted(ty.getSimpleName())))
-                            .hasValueSatisfying(token -> assertThat(generatedFrom(token)).contains(Template.READ));
+                            .isPresent();
                     assertThat(provider.getTokenByName(Template.READ_MODEL.forClassName().formatted(ty.getSimpleName())))
-                            .hasValueSatisfying(token -> assertThat(generatedFrom(token)).contains(Template.READ_MODEL));
+                            .isPresent();
                 });
     }
 

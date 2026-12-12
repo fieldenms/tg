@@ -95,7 +95,7 @@ configDesktopMainMenu()
     .done()
 ```
 
-Each menu item gets a generated access token (e.g. `MiVehicle_CanAccess_Token`), and the menu contains only the items whose tokens are granted to the user's roles.
+Each menu item gets a generated access token (e.g. `MiVehicle_MainMenuCanAccess_Token`), and the menu contains only the items whose tokens are granted to the user's roles.
 The same token alone decides whether the role can run the centre; `CanRead` applies to centres outside the main menu and to the Web API.
 `.securityToken(...)` is declared on modules and groups, never on items: it places the items' tokens in the Security Matrix.
 When adding a menu item, grant its token to the relevant roles in the release SQL, otherwise nobody sees it.

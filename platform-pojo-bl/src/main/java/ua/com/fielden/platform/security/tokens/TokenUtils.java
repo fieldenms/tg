@@ -15,7 +15,6 @@ import java.util.stream.Stream;
 import static java.lang.String.format;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
-import static java.util.Optional.ofNullable;
 import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.getPropertyAnnotationOptionally;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.stripIfNeeded;
@@ -86,13 +85,6 @@ public class TokenUtils {
                .flatMap(miType -> findToken(miType.getSimpleName(), MAIN_MENU_ITEM_ACCESS, securityTokenProvider))
                .map(authorisation::authorise)
                .orElseGet(() -> authoriseReading(entityType.getSimpleName(), READ, authorisation, securityTokenProvider));
-    }
-
-    /// Returns the template that `token` was generated from.
-    /// The result is empty for a token that was not generated.
-    ///
-    public static Optional<Template> generatedFrom(final Class<? extends ISecurityToken> token) {
-        return ofNullable(token.getDeclaredAnnotation(GeneratedFromTemplate.class)).map(GeneratedFromTemplate::value);
     }
 
     /// Validates the criteria values to determine whether they can be applied under the authorisation model.

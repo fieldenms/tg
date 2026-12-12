@@ -15,7 +15,9 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters (see *Master-open token enforcement* below) |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
-| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_CanAccess_Token` | Main menu items; always generated (see *Main menu item access* below) |
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Main menu items; generated (see *Main menu item access* below) |
+
+The class name of a token identifies its template, so the name patterns must not overlap (`TemplateTest` checks this).
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
 
@@ -94,7 +96,7 @@ What a person sees in the main menu is granted per role: every menu item has a s
 Groups without accessible items are left out; modules without accessible items are kept as read-only tiles.
 
 - **The tokens are generated at startup**, in package `${tokens.package}.main_menu` — do not hand-write them.
-  A token is named after the type that identifies the item: the `Mi…` type of a centre, the entity type of a master, or the class of a custom view, e.g. `MiWorkOrder_CanAccess_Token`, `SecurityMatrixInsertionPoint_CanAccess_Token`.
+  A token is named after the type that identifies the item: the `Mi…` type of a centre, the entity type of a master, or the class of a custom view, e.g. `MiWorkOrder_MainMenuCanAccess_Token`, `SecurityMatrixInsertionPoint_MainMenuCanAccess_Token`.
 - **Their place in the Security Matrix** is declared with `.securityToken(...)` on the modules and groups of the menu (see *Main Menu* in `web-ui/quick-reference.md`).
 - **Running a centre in the main menu** is authorised by its menu-item token alone: if granted, the centre can be run, paged, refreshed and exported without `Entity_CanRead_Token`; if not, it is denied even with that token.
   All other centres (e.g., embedded ones) and the Web API check `CanRead`, so revoking a menu-item token does not affect access to the same data through them.
@@ -102,8 +104,7 @@ Groups without accessible items are left out; modules without accessible items a
   A master in the main menu is authorised by its own tokens, and its menu-item token only governs the menu.
 - **A new menu item is accessible to no role until its token is granted**: wire its token into the release SQL, as for any new token.
 
-`TokenUtils.generatedFrom(token)` returns the template of a generated token, which tells main-menu tokens from compound-master ones, as both are named `…_CanAccess_Token`.
-See *Main menu item access* in `reference.md`.
+See *Main Menu Item Access* in `reference.md`.
 
 ## Applying a Token
 

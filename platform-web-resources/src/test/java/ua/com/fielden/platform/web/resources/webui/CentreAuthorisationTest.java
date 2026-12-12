@@ -112,7 +112,7 @@ public class CentreAuthorisationTest extends AbstractEntityCentreConfigTestCase 
     }
 
     private Class<? extends ISecurityToken> menuItemAccessToken() {
-        return securityTokenProvider.getTokenByName("MiUserRole_CanAccess_Token").orElseThrow();
+        return securityTokenProvider.getTokenByName("MiUserRole_MainMenuCanAccess_Token").orElseThrow();
     }
 
     private void createUserWithRole(final String username, final String roleName, final List<Class<? extends ISecurityToken>> tokens) {

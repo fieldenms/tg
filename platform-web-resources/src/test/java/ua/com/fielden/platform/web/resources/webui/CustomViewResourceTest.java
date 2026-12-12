@@ -79,7 +79,7 @@ public class CustomViewResourceTest extends AbstractWebResourceWithDaoTestCase {
         final var role = save(new_(UserRole.class, "ROLE", "Role").setActive(true));
         final SecurityRoleAssociationCo co$Association = co$(SecurityRoleAssociation.class);
         co$Association.addAssociations(List.of(
-                co$Association.new_().setRole(role).setSecurityToken(securityTokenProvider.getTokenByName("CustomViewInMainMenu_CanAccess_Token").orElseThrow())));
+                co$Association.new_().setRole(role).setSecurityToken(securityTokenProvider.getTokenByName("CustomViewInMainMenu_MainMenuCanAccess_Token").orElseThrow())));
         save(new_composite(UserAndRoleAssociation.class, createUser(USER_WITH_ACCESS), role));
         createUser(USER_WITHOUT_ACCESS);
     }

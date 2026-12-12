@@ -46,8 +46,6 @@ import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toCollection;
 import static org.apache.commons.collections4.CollectionUtils.disjunction;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.requireAnnotation;
-import static ua.com.fielden.platform.security.tokens.Template.MAIN_MENU_ITEM_ACCESS;
-import static ua.com.fielden.platform.security.tokens.TokenUtils.generatedFrom;
 
 /// Tokens are accumulated from the following sources:
 /// - The location of security tokens given by application properties `tokens.path` and `tokens.package` is scanned.
@@ -64,8 +62,7 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
 
     public static final String
             ERR_UNREGISTERED_SECURITY_TOKENS = "There are %s unregistered tokens. They should be registered with [%s]. Unregistered tokens: [%s].",
-            ERR_AMBIGUOUS_MAIN_MENU_ITEM_TOKEN = "Security token [%s] for main menu item [%s] cannot be generated: items are identified by types with the same simple name, [%s] and [%s].",
-            ERR_MAIN_MENU_ITEM_TOKEN_EXISTS = "Security token [%s] for main menu item [%s] cannot be generated: token [%s] with the same simple name already exists.";
+            ERR_AMBIGUOUS_MAIN_MENU_ITEM_TOKEN = "Security token [%s] for main menu item [%s] cannot be generated: items are identified by types with the same simple name, [%s] and [%s].";
 
     static final String MAIN_MENU_TOKENS_PACKAGE = "main_menu";
 
@@ -280,14 +277,10 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
         final var newTokenClassesByName = new HashMap<>(tokenClassesByName);
         final var newTokenClassesBySimpleName = new HashMap<>(tokenClassesBySimpleName);
         specsByTokenName.forEach((tokenSimpleName, spec) -> {
-            final var existingToken = tokenClassesBySimpleName.get(tokenSimpleName);
-            if (existingToken == null) {
+            if (!tokenClassesBySimpleName.containsKey(tokenSimpleName)) {
                 final var token = generator.generateMainMenuItemToken(spec, Optional.of(mainMenuTokensPkgName));
                 newTokenClassesByName.put(token.getName(), token);
                 newTokenClassesBySimpleName.put(token.getSimpleName(), token);
-            }
-            else if (generatedFrom(existingToken).filter(MAIN_MENU_ITEM_ACCESS::equals).isEmpty()) {
-                throw new SecurityException(ERR_MAIN_MENU_ITEM_TOKEN_EXISTS.formatted(tokenSimpleName, spec.itemTitle(), existingToken.getName()));
             }
         });
 

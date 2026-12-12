@@ -48,8 +48,9 @@ public interface ISecurityTokenProvider {
     /// Several items may be identified by the same type, e.g., an item in both the desktop and the mobile menus.
     /// They share a token, whose title and parent are determined by the first of them.
     ///
-    /// This method may be called repeatedly, e.g., when the Web UI configuration is reloaded during development.
-    /// The existing tokens remain as they are, and only those for new items are generated.
+    /// A token is generated only for an item without one.
+    /// Hence, an application can declare a token class for an item, following the class-name format of the template.
+    /// This method may also be called repeatedly, e.g., when the Web UI configuration is reloaded during development.
     ///
     /// @param specs  the specifications of tokens in the order of the menu items
     ///

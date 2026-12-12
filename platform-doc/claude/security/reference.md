@@ -22,7 +22,7 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
-| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_CanAccess_Token` | Main menu items (generated) |
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Main menu items (generated) |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
 
@@ -124,7 +124,7 @@ All declared tokens must also be wired into release SQL with the appropriate rol
 ## Main Menu Item Access
 
 Access to the items of the main menu is granted per role, by a security token per menu item.
-Template `MAIN_MENU_ITEM_ACCESS` shares the class-name format `%s_CanAccess_Token` with `MASTER_MENU_ITEM_ACCESS`.
+These tokens have template `MAIN_MENU_ITEM_ACCESS` with class-name format `%s_MainMenuCanAccess_Token`, which tells them apart from the tokens of compound-master menu items (`%s_CanAccess_Token`).
 
 ### Generation
 
@@ -137,21 +137,20 @@ The tokens are generated once the Web UI is configured:
 
 | | |
 |---|---|
-| Name | `${tokens.package}.main_menu.<ItemType>_CanAccess_Token` |
+| Name | `${tokens.package}.main_menu.<ItemType>_MainMenuCanAccess_Token` |
 | `<ItemType>` | the menu item type of an entity centre (`Mi…`), the entity type of an entity master, or the class of a custom view |
 | Title | `Main Menu: Group › Item Can Access`; the group is left out for an item outside a group, and for an item whose group declares the parent token |
 | Parent | the token declared by the group of the item, otherwise by its module; without either, the token is at the top level of the Security Matrix |
 
 - Items identified by the same type share a token: an item in both the desktop and the mobile menus, or one listed in several modules.
   Its title and parent come from the first such item, in the order of the desktop menu followed by the mobile menu.
-- Application startup fails if two items are identified by different types with the same simple name, or if a token with the name of a menu-item token exists already.
+- Application startup fails if two items are identified by different types with the same simple name.
+- If an application declares a token class with the name of an item's token, that class is used, and no token is generated for the item.
 - An item without a view has no token, and so is never shown.
 - Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script.
 
 Processes without the Web UI, such as DAO tests, do not have these tokens.
 They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a database with menu-item grants, as it deletes the associations with tokens that are not registered.
-
-Every generated token, including those for audit types, records its template in annotation `@GeneratedFromTemplate`, which `TokenUtils.generatedFrom(token)` reads.
 
 ### Authorisation
 

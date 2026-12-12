@@ -24,7 +24,7 @@ public class MainMenuItemTokenRegistrationTest extends AbstractWebResourceWithDa
 
     @Test
     public void item_in_both_menus_has_one_token_with_the_title_and_the_parent_according_to_the_desktop_menu() {
-        final var token = token("MiUserRole_CanAccess_Token");
+        final var token = token("MiUserRole_MainMenuCanAccess_Token");
 
         assertThat(shortDesc(token)).isEqualTo("Main Menu: User Role Can Access");
         assertThat(token.getSuperclass()).isEqualTo(AuditModuleToken.class);
@@ -32,7 +32,7 @@ public class MainMenuItemTokenRegistrationTest extends AbstractWebResourceWithDa
 
     @Test
     public void item_in_only_the_mobile_menu_has_a_token_according_to_the_mobile_menu() {
-        final var token = token("TgVehicleModel_CanAccess_Token");
+        final var token = token("TgVehicleModel_MainMenuCanAccess_Token");
 
         assertThat(shortDesc(token)).isEqualTo("Main Menu: Vehicle Model on Mobile Can Access");
         assertThat(isTopLevel(token)).isTrue();

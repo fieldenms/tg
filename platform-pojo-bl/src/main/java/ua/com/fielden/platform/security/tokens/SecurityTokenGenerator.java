@@ -1,7 +1,6 @@
 package ua.com.fielden.platform.security.tokens;
 
 import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.modifier.FieldManifestation;
 import net.bytebuddy.description.modifier.Ownership;
 import net.bytebuddy.description.modifier.Visibility;
@@ -73,7 +72,6 @@ final class SecurityTokenGenerator implements ISecurityTokenGenerator {
                 .subclass(maybeParentType.orElse(ISecurityToken.class))
                 .name(tokenFqn)
                 .modifiers(Visibility.PUBLIC)
-                .annotateType(AnnotationDescription.Builder.ofType(GeneratedFromTemplate.class).define("value", template).build())
                 .defineField("TITLE", String.class, Visibility.PUBLIC, Ownership.STATIC, FieldManifestation.FINAL)
                     .value(format(template.forTitle(), titleParam))
                 .defineField("DESC", String.class, Visibility.PUBLIC, Ownership.STATIC, FieldManifestation.FINAL)

@@ -1,6 +1,9 @@
 package ua.com.fielden.platform.security.tokens;
 
-/// Various standard templates for titles and descriptions of security tokens.
+/// Various standard templates for class names, titles and descriptions of security tokens.
+///
+/// The class name of a security token identifies its template.
+/// Hence, a class name must match [#forClassName()] of one template only.
 ///
 public enum Template {
 
@@ -20,9 +23,8 @@ public enum Template {
     // UI security tokens.
     MASTER_OPEN ("%s_CanOpen_Token", "%s Can Open", "Authorises opening of a master."),
     MASTER_MENU_ITEM_ACCESS ("%s_CanAccess_Token", "%s Can Access", "Authorises access to a menu item of a compound master."),
-    /// Tokens of this template are generated, see [ISecurityTokenGenerator#generateMainMenuItemToken].
-    /// They share the class-name format with [#MASTER_MENU_ITEM_ACCESS], and are told apart by [GeneratedFromTemplate].
-    MAIN_MENU_ITEM_ACCESS ("%s_CanAccess_Token", "Main Menu: %s Can Access", "Authorises access to an item of the main menu.");
+    /// A token of this template is generated for each item of the main menu that has none, see [ISecurityTokenGenerator#generateMainMenuItemToken].
+    MAIN_MENU_ITEM_ACCESS ("%s_MainMenuCanAccess_Token", "Main Menu: %s Can Access", "Authorises access to an item of the main menu.");
     
     private final String forClassName;
     private final String forTitle;

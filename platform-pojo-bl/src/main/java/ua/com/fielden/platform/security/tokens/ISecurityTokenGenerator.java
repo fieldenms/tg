@@ -9,7 +9,6 @@ import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import java.util.Optional;
 
 /// Generates security token types at runtime.
-/// Each generated token records the template it was generated with in annotation [GeneratedFromTemplate].
 ///
 /// This facility should be used only within the initialisation code of {@link ISecurityTokenProvider}.
 /// Otherwise, the generated tokens will not be registered with {@link ISecurityTokenProvider}.
@@ -36,7 +35,7 @@ public interface ISecurityTokenGenerator {
             Optional<Class<? extends ISecurityToken>> maybeParentType);
 
     /// Generates a security token type that authorises access to an item of the main menu, using template [Template#MAIN_MENU_ITEM_ACCESS].
-    /// The token is named after the type that identifies the item, e.g., `MiWorkOrder_CanAccess_Token`.
+    /// The token is named after the type that identifies the item, e.g., `MiWorkOrder_MainMenuCanAccess_Token`.
     ///
     /// @param spec  the item, the title and the parent of the token
     /// @param maybePkgName  a package name for the generated token; by default, it is the package of the type that identifies the item
