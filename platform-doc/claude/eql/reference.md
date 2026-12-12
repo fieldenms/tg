@@ -140,6 +140,21 @@ try (final Stream<WorkOrder> stream = co(WorkOrder.class).stream(from(allOpenWor
 }
 ```
 
+## Limiting the Time of Queries
+
+By default, queries are not limited in time.
+Where a slow query should not hold a database connection, e.g. for values that are not worth waiting for, execute the queries within `QueryTimeLimit` (`platform-dao`):
+
+```java
+final int count = QueryTimeLimit.callWithin(Duration.ofSeconds(10), () -> co(Vehicle.class).count(query));
+```
+
+- The limit applies to all EQL queries of the block together, on the current thread.
+  Each is executed with the remaining time as its JDBC statement time-out, upon which the database cancels it.
+- A query that is cancelled, or has no time left to be executed, fails with `QueryTimeLimitExceededException`, which may be wrapped by the caller of the query (check the causal chain).
+- The time-out is in whole seconds, so a block may take up to a second longer than its limit.
+- Use the limit only for reading: statements that change data are not limited, while the queries that saving makes are, and their failure would roll back the transaction.
+
 ## Existence Checks: `exists` over `count`
 
 When the goal is to check **whether matching rows exist** — not to obtain their count — prefer `co.exists(model)` over `co.count(model) == 0` (or `> 0`).
