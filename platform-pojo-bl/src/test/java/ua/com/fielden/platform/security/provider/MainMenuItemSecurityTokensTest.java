@@ -63,6 +63,15 @@ public class MainMenuItemSecurityTokensTest {
     }
 
     @Test
+    public void node_of_a_generated_token_has_the_template_of_main_menu_items_and_the_node_of_its_module_token_has_none() {
+        provider.registerMainMenuItemTokens(List.of(spec(MiUser.class, "User", AuditModuleToken.class)));
+
+        final var moduleNode = provider.getTopLevelSecurityTokenNodes().stream().filter(node -> node.getToken() == AuditModuleToken.class).findFirst().orElseThrow();
+        assertThat(moduleNode.getTemplate()).isEmpty();
+        assertThat(moduleNode.getSubTokenNode(token("MiUser_MainMenuCanAccess_Token")).getTemplate()).contains(MAIN_MENU_ITEM_ACCESS);
+    }
+
+    @Test
     public void token_of_an_item_without_a_parent_token_is_placed_at_the_top_level() {
         provider.registerMainMenuItemTokens(List.of(new MainMenuItemTokenSpec(MiUser.class, "User", Optional.empty())));
 
