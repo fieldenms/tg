@@ -786,6 +786,12 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
         return dslDefaultConfig.getEventSourceClass();
     }
 
+    /// Returns the minimum interval in seconds between automatic refreshes of this entity centre, which are driven by SSE events.
+    ///
+    public Optional<Integer> minAutoRefreshInterval() {
+        return dslDefaultConfig.getMinAutoRefreshInterval();
+    }
+
     /// Returns the instance of rendering customiser for this entity centre.
     ///
     public Optional<IRenderingCustomiser<?>> getRenderingCustomiser() {

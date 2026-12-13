@@ -12,7 +12,9 @@ import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
 import { TgReflector } from '/app/tg-reflector.js';
-import { presentValues } from '/resources/navigation/tg-home-summaries.js';
+import { TgSseBehavior } from '/resources/sse/tg-sse-behavior.js';
+import { ageOf, hasValues, presentValues } from '/resources/navigation/tg-home-summaries.js';
+import moment from '/resources/polymer/lib/moment-lib.js';
 import { escapeHtmlText, isTouchEnabled, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
 
 const template = html`
@@ -119,10 +121,30 @@ const template = html`
         .main-value[long] {
             font-size: 22px;
         }
-        .main-label {
+        .main-footer {
+            display: flex;
+            align-items: center;
+            gap: 8px;
             margin-bottom: 4px;
             font-size: 12px;
+        }
+        .main-label {
+            flex: 1;
+            min-width: 0;
             color: var(--paper-grey-700);
+        }
+        .age {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            color: var(--paper-grey-600);
+        }
+        .age iron-icon {
+            width: 14px;
+            height: 14px;
+            color: var(--paper-orange-700);
         }
         .other {
             display: flex;
@@ -186,11 +208,17 @@ const template = html`
             <iron-icon class="star" icon="icons:star" tooltip-text="Remove from favourites" on-tap="_starTapped"></iron-icon>
         </div>
         <div class="content">
-            <paper-spinner active="[[_isLoading(state)]]" hidden$="[[!_isLoading(state)]]" alt="Computing the summaries"></paper-spinner>
+            <paper-spinner active="[[_isWaiting(state)]]" hidden$="[[!_isWaiting(state)]]" alt="Computing the summaries"></paper-spinner>
             <div class="values" hidden$="[[!_main]]">
                 <div tooltip-text$="[[_calcTooltip(_main.desc)]]">
                     <div class="main-value truncate" long$="[[_isLong(_main)]]">[[_main.value]]</div>
-                    <div class="main-label truncate">[[_main.label]]</div>
+                    <div class="main-footer">
+                        <div class="main-label truncate">[[_main.label]]</div>
+                        <div class="age" tooltip-text$="[[_calcAgeTooltip(state)]]">
+                            <iron-icon icon="icons:cloud-off" hidden$="[[!state.isFailed]]"></iron-icon>
+                            <span>[[_calcAge(state, now)]]</span>
+                        </div>
+                    </div>
                 </div>
                 <template is="dom-repeat" items="[[_others]]">
                     <div class="other" tooltip-text$="[[_calcTooltip(item.desc)]]">
@@ -238,14 +266,27 @@ const LONG_VALUE_LENGTH = 12;
  * - `tg-navigation-item-selected`: `item` has been selected.
  * - `tg-navigation-favourite-changed`: the item of type `menuItem` is no longer to be a favourite.
  *
- * Event `tg-home-card-reload-requested`, with `menuItem`, is for `tg-home`: the summaries are to be computed again.
+ * Events with `menuItem` for `tg-home`:
+ *
+ * - `tg-home-card-reload-requested`: the summaries are to be computed again.
+ * - `tg-home-card-outdated`: the data of the centre have changed, which an SSE event with `eventSourceClass` has told. The summaries are to be computed again in `delay` milliseconds or later.
  */
 Polymer({
     _template: template,
 
     is: 'tg-home-card',
 
+    behaviors: [TgSseBehavior],
+
     properties: {
+        /**
+         * Events are passed on at once, as it is Home that decides when to react.
+         */
+        useTimerBasedScheduling: {
+            type: Boolean,
+            value: false
+        },
+
         /**
          * An item of the navigation model, see `tg-navigation-model.js`.
          */
@@ -266,6 +307,11 @@ Polymer({
         },
 
         /**
+         * The current time in milliseconds, which the age of the values is calculated for.
+         */
+        now: Number,
+
+        /**
          * The main value, the other ones, the note that is shown in place of them, and the title of the centre configuration, unless it is the default one.
          */
         _main: Object,
@@ -279,6 +325,7 @@ Polymer({
 
     created: function () {
         this._reflector = new TgReflector();
+        this.dataHandler = msg => this.fire('tg-home-card-outdated', { menuItem: this.item.key, delay: this.calcSseDelay(msg) });
     },
 
     ready: function () {
@@ -287,11 +334,10 @@ Polymer({
 
     _stateChanged: function (state) {
         const values = state && state.values;
-        const hasValues = !!values && !values.noValuesReason;
-        const [main = null, ...others] = hasValues ? presentValues(values, this._reflector.tg_valueToString.bind(this._reflector)) : [];
+        const [main = null, ...others] = hasValues(state) ? presentValues(values, this._reflector.tg_valueToString.bind(this._reflector)) : [];
         this._main = main;
         this._others = others;
-        this._note = state && state.isFailed ? FAILURE
+        this._note = state && state.isFailed && !main ? FAILURE
             : values && NOTES[values.noValuesReason] ? { ...NOTES[values.noValuesReason], desc: values.noValuesMessage }
             : null;
         this._configuration = values && values.configTitle || '';
@@ -299,6 +345,24 @@ Polymer({
 
     _isLoading: function (state) {
         return !!state && !!state.isLoading;
+    },
+
+    /**
+     * Values are shown while they are being computed again.
+     */
+    _isWaiting: function (state) {
+        return this._isLoading(state) && !hasValues(state);
+    },
+
+    _calcAge: function (state, now) {
+        return !hasValues(state) ? '' : state.isLoading ? 'updating…' : ageOf(state.time, now);
+    },
+
+    /**
+     * The time is that of the user, also if the application works in the time zone of the server.
+     */
+    _calcAgeTooltip: function (state) {
+        return !hasValues(state) ? '' : `${state.isFailed ? 'The summaries could not be computed again.<br>' : ''}Computed at ${moment(state.time).tz(moment.tz.guess(true)).format('L LT')}.`;
     },
 
     _canReload: function (item, state) {

@@ -24,6 +24,7 @@ import ua.com.fielden.platform.web.resources.webui.test_entities.Action2;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3Producer;
 import ua.com.fielden.platform.web.resources.webui.test_entities.MiTgVehicle;
+import ua.com.fielden.platform.web.test.eventsources.TgPersistentEntityWithPropertiesEventSrouce;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 import ua.com.fielden.platform.web.view.master.api.actions.MasterActions;
 import ua.com.fielden.platform.web.view.master.api.impl.SimpleMasterBuilder;
@@ -177,9 +178,13 @@ class WebUiConfig extends AbstractWebUiConfig {
     }
 
     /// A centre, in which the marked summaries are neither the first ones nor next to each other, and reading of property `price` is guarded by a token.
+    /// It has an event source, and a minimum interval between automatic refreshes.
     ///
     private EntityCentre<TgVehicle> createVehicleCentre() {
         return new EntityCentre<>(MiTgVehicle.class, centreFor(TgVehicle.class)
+                .hasEventSource(TgPersistentEntityWithPropertiesEventSrouce.class)
+                .withMinAutoRefreshInterval(300)
+                .withRefreshPrompt()
                 .addCrit("this").asMulti().autocompleter(TgVehicle.class).also()
                 .addCrit("price").asRange().decimal()
                 .setLayoutFor(DESKTOP, Optional.empty(), mkGridForCentre(1, 2))

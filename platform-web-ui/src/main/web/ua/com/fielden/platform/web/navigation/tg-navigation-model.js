@@ -11,8 +11,9 @@
  *   Each has `key` (the title that identifies it), `desc`, `icon`, `glyph`, `bgColor`, `captionBgColor`, `defaultIndex`, `entries`, and `source`, which is the respective `ModuleMenu` entity.
  * - `entries` of a module: groups and items, in the order of the user.
  *   A group has `key` (the title that identifies it), `title`, `desc`, `icon`, `isGroup`, `collapsed`, `defaultIndex` and `items`.
- *   An item has `key` (the type that identifies it, such as `MiWorkOrder`), `title`, `desc`, `icon`, `path`, `location`, `isCentre`, `defaultIndex`, and `module` and `captionBgColor` of its module.
+ *   An item has `key` (the type that identifies it, such as `MiWorkOrder`), `title`, `desc`, `icon`, `path`, `location`, `isCentre`, `eventSourceClass`, `defaultIndex`, and `module` and `captionBgColor` of its module.
  *   `path` is the URI-encoded path of the item, as in `#/Module/Group/Item`, `location` is the place of the item in the menu, as in `Module › Group`, and `isCentre` tells whether the item opens an Entity Centre.
+ *   `eventSourceClass` identifies the SSE events that tell about changes of the data of the centre, and is `null` if there are none.
  * - `items`: a map from types to items.
  * - `favourites`: the types of favourite items, in the order of the user.
  * - `recent`: the types of recently opened items, the latest first.
@@ -56,6 +57,7 @@ const createItem = (entity, module, group) => ({
     path: group ? pathOf(module.key, group.key, entity.key) : pathOf(module.key, entity.key),
     location: group ? `${module.key} › ${group.key}` : module.key,
     isCentre: !!entity.view && entity.view.viewType === 'centre',
+    eventSourceClass: (entity.view && entity.view.attrs && entity.view.attrs.eventSourceClass) || null,
     module: module.key,
     captionBgColor: module.captionBgColor
 });

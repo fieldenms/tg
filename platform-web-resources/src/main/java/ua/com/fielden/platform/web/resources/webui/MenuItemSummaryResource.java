@@ -62,7 +62,7 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesir
 /// Requests are independent of each other and idempotent, so a client may repeat and abandon them, and may issue several at a time.
 /// The values are not cached by the server.
 ///
-/// The instance of a successful [Result] is a map with keys [#KEY_ITEM_TYPE], [#KEY_CONFIG_TITLE], and either [#KEY_COUNT] and [#KEY_SUMMARIES], or [#KEY_NO_VALUES_REASON] and [#KEY_NO_VALUES_MESSAGE].
+/// The instance of a successful [Result] is a map with keys [#KEY_ITEM_TYPE], [#KEY_CONFIG_TITLE], and either [#KEY_COUNT], [#KEY_SUMMARIES] and [#KEY_MIN_AUTO_REFRESH_INTERVAL], or [#KEY_NO_VALUES_REASON] and [#KEY_NO_VALUES_MESSAGE].
 /// The latter is for the expected situations in which there are no values to show, see [NoValuesReason].
 /// Errors result in an unsuccessful [Result] with the respective status code.
 ///
@@ -82,6 +82,8 @@ public class MenuItemSummaryResource extends AbstractWebResource {
     /// A list of summaries to be shown in the order of the list, each a map with the keys below.
     /// It is empty for a centre without summaries, for which the number of matching entities is to be shown.
     public static final String KEY_SUMMARIES = "summaries";
+    /// The minimum interval in seconds between automatic refreshes of the centre (see [EntityCentre#minAutoRefreshInterval()]), which applies to its Home card too; `null` if the centre does not have one.
+    public static final String KEY_MIN_AUTO_REFRESH_INTERVAL = "minAutoRefreshInterval";
 
     /// The name of the summary property.
     public static final String KEY_ALIAS = "alias";
@@ -242,6 +244,7 @@ public class MenuItemSummaryResource extends AbstractWebResource {
         final var values = mkValues(preferredCentre.saveAsName());
         values.put(KEY_COUNT, countAndSummary.getKey());
         values.put(KEY_SUMMARIES, summaries.stream().map(summary -> toMap(summary, criteria.getManagedType(), countAndSummary.getValue())).toList());
+        values.put(KEY_MIN_AUTO_REFRESH_INTERVAL, centre.minAutoRefreshInterval().orElse(null));
         return values;
     }
 

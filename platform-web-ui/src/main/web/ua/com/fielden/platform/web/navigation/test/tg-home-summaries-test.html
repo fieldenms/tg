@@ -13,7 +13,7 @@
 <body>
     <script type="module">
 
-        import { HomeSummaries, MAX_REQUESTS, TIME_TO_LIVE, labelOf, presentValues } from '/resources/navigation/tg-home-summaries.js';
+        import { AUTO_REFRESH_INTERVAL, HomeSummaries, MAX_REQUESTS, TIME_TO_LIVE, ageOf, labelOf, presentValues } from '/resources/navigation/tg-home-summaries.js';
 
         suite('values of Home cards: presentation', function () {
 
@@ -45,6 +45,13 @@
                 assert.deepEqual(present(1), ['1 Integer null: record']);
                 assert.deepEqual(present(2), ['2 Integer null: records']);
             });
+
+            test('an age is in minutes, hours or days', function () {
+                const second = 1000, minute = 60 * second, hour = 60 * minute, day = 24 * hour;
+                const ages = [-5 * second, 0, minute - 1, minute, 2 * minute - 1, hour - 1, hour, day - 1, day, 2 * day - 1, 2 * day, 40 * day];
+                assert.deepEqual(ages.map(age => ageOf(1000000, 1000000 + age)),
+                    ['just now', 'just now', 'just now', '1 min ago', '1 min ago', '59 min ago', '1 h ago', '23 h ago', '1 day ago', '1 day ago', '2 days ago', '40 days ago']);
+            });
         });
 
         suite('values of Home cards: requests', function () {
@@ -68,10 +75,10 @@
                 await settled();
             };
 
-            /** Describes the states of types, e.g. `A loading, B 1, C failed, D none`. */
+            /** Describes the states of types, e.g. `A loading, B 1, C failed, D none, E 1 loading`. */
             const states = (...types) => types.map(type => {
                 const state = summaries.stateOf(type);
-                return `${type} ${!state ? 'none' : state.isLoading ? 'loading' : state.isFailed ? 'failed' : state.values.count}`;
+                return [type, ...!state ? ['none'] : [state.values && (state.values.noValuesReason || state.values.count), state.isLoading && 'loading', state.isFailed && 'failed'].filter(part => part)].join(' ');
             }).join(', ');
 
             setup(function () {
@@ -181,7 +188,86 @@
                 now += 1;
                 summaries.load(['A']);
                 assert.equal(requested(), 'A,A');
+            });
+
+            test('values remain while they are being computed again, also if that is abandoned', async function () {
+                summaries.load(['A', 'B', 'C']);
+                await respond('A', { count: 1 });
+                await respond('B', { count: 2 });
+                await respond('C', { count: 3 });
+                const { time } = summaries.stateOf('A');
+
+                now += TIME_TO_LIVE;
+                summaries.load(['A', 'B', 'C']);
+                assert.equal(states('A', 'B', 'C'), 'A 1 loading, B 2 loading, C 3 loading');
+                summaries.load(['A', 'B']);
+                assert.equal(states('A', 'B', 'C'), 'A 1 loading, B 2 loading, C 3', 'a card that is no longer shown');
+                summaries.abandon();
+                assert.equal(states('A', 'B', 'C'), 'A 1, B 2, C 3');
+                assert.equal(summaries.stateOf('A').time, time);
+
+                summaries.load(['A']);
+                await respond('A', { count: 5 });
+                assert.equal(states('A'), 'A 5');
+                assert.equal(summaries.stateOf('A').time, now);
+            });
+
+            test('values that wait for their turn to be computed again are not skipped by a loading', async function () {
+                summaries.load(['A', 'B', 'C']);
+                await respond('A');
+                await respond('B');
+                await respond('C');
+                summaries.reload(['A', 'B', 'C']);
+                summaries.load(['A', 'B', 'C', 'D']);
+                await respond('A');
+                assert.equal(requested(), 'A,B,C,A,B,C');
+                await respond('C', { count: 3 });
+                assert.equal(states('C'), 'C 3');
+            });
+
+            test('values remain if computing them again fails, which is repeated upon the next loading', async function () {
+                summaries.load(['A']);
+                await respond('A');
+                const { time } = summaries.stateOf('A');
+                now += 1000;
+                summaries.reload(['A']);
+                await fail('A');
+                assert.equal(states('A'), 'A 1 failed');
+                assert.equal(summaries.stateOf('A').time, time);
+
+                summaries.load(['A']);
+                assert.equal(requested(), 'A,A,A');
+                assert.equal(states('A'), 'A 1 loading');
+            });
+
+            test('values remain if computing them again takes too long, which is not repeated for a minute', async function () {
+                summaries.load(['A']);
+                await respond('A');
+                const { time } = summaries.stateOf('A');
+                now += 5 * TIME_TO_LIVE;
+                summaries.load(['A']);
+                await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
+                assert.equal(states('A'), 'A 1 failed');
+                assert.equal(summaries.stateOf('A').time, time);
+
+                now += TIME_TO_LIVE - 1;
+                summaries.load(['A']);
+                assert.equal(requested(), 'A,A');
+                now += 1;
+                summaries.load(['A']);
+                assert.equal(requested(), 'A,A,A');
+            });
+
+            test('values give way to other reasons for their absence, which do not remain', async function () {
+                summaries.load(['A']);
+                await respond('A');
+                summaries.reload(['A']);
+                await respond('A', { noValuesReason: 'ACCESS_DENIED' });
+                assert.equal(states('A'), 'A ACCESS_DENIED');
+                summaries.reload(['A']);
                 assert.equal(states('A'), 'A loading');
+                await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
+                assert.equal(states('A'), 'A TIME_LIMIT_EXCEEDED');
             });
 
             test('the absence of values for an expected reason is kept too', async function () {
@@ -220,7 +306,7 @@
 
                 summaries.reload(['A']);
                 assert.equal(requested(), 'A,B,C,D,A');
-                assert.equal(states('A'), 'A loading');
+                assert.equal(states('A'), 'A 1 loading');
                 await respond('A', { count: 3 });
                 assert.equal(states('A'), 'A 3');
             });
@@ -232,6 +318,151 @@
                 await respond('A');
                 await respond('B');
                 assert.equal(requested(), 'A,B,D');
+            });
+
+            suite('outdated values', function () {
+
+                /** Requests the values for `types`, and receives them with the minimum interval between automatic refreshes, if any, in seconds. */
+                const obtain = async (types, minAutoRefreshInterval = null) => {
+                    summaries.load(types);
+                    for (const type of types) {
+                        await respond(type, { count: 1, minAutoRefreshInterval });
+                    }
+                    requests.length = 0;
+                };
+
+                test('are refreshed two minutes after they were computed, or after the interval of the centre', async function () {
+                    assert.equal(AUTO_REFRESH_INTERVAL, 2 * 60 * 1000);
+                    await obtain(['A']);
+                    await obtain(['B'], 300);
+                    await obtain(['C']);
+                    summaries.outdate('A', 0);
+                    summaries.outdate('B', 0);
+
+                    now += AUTO_REFRESH_INTERVAL - 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), '');
+                    now += 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A');
+                    assert.equal(states('A', 'B', 'C'), 'A 1 loading, B 1, C 1');
+                    await respond('A', { count: 2 });
+                    assert.equal(states('A'), 'A 2');
+
+                    now += 300 * 1000 - AUTO_REFRESH_INTERVAL - 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A');
+                    now += 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,B', 'A is up to date');
+                });
+
+                test('are not refreshed before the delay of the first event has passed', async function () {
+                    await obtain(['A']);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.outdate('A', 10000);
+                    now += 5000;
+                    summaries.outdate('A', 0);
+                    summaries.outdate('A', 60000);
+                    now += 4999;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), '');
+                    now += 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A');
+                });
+
+                test('are refreshed once more if the data change during a refresh, but not if they changed before it', async function () {
+                    await obtain(['A']);
+                    summaries.outdate('A', 0);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.load(['A']);
+                    await respond('A');
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A');
+
+                    summaries.reload(['A']);
+                    summaries.outdate('A', 0);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,A', 'the refresh is in progress');
+                    await respond('A');
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,A');
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,A,A');
+                });
+
+                test('include those that are still being computed for the first time when the data change', async function () {
+                    summaries.load(['A']);
+                    summaries.outdate('A', 0);
+                    summaries.refreshOutdated();
+                    await respond('A');
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,A');
+                });
+
+                test('are refreshed later if that has failed, unless it was not for a change of the data', async function () {
+                    await obtain(['A', 'B']);
+                    summaries.outdate('A', 0);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    summaries.reload(['B']);
+                    await fail('A');
+                    await fail('B');
+                    assert.equal(states('A', 'B'), 'A 1 failed, B 1 failed');
+
+                    now += AUTO_REFRESH_INTERVAL - 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,B');
+                    now += 1;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,B,A');
+                });
+
+                test('remain outdated if a refresh is aborted', async function () {
+                    await obtain(['A']);
+                    summaries.outdate('A', 0);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    summaries.abandon();
+                    assert.equal(states('A'), 'A 1');
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A aborted,A');
+                    await respond('A');
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A aborted,A');
+
+                    summaries.reload(['A']);
+                    summaries.abandon();
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A aborted,A,A aborted', 'these values were not outdated');
+                });
+
+                test('are not refreshed if computing them took too long, and neither is their absence', async function () {
+                    await obtain(['A', 'B']);
+                    summaries.reload(['A', 'B']);
+                    await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
+                    await respond('B', { noValuesReason: 'INVALID_CRITERIA' });
+                    summaries.outdate('A', 0);
+                    summaries.outdate('B', 0);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), 'A,B');
+                });
+
+                test('are not refreshed for a card that is no longer shown', async function () {
+                    await obtain(['A', 'B']);
+                    summaries.outdate('A', 0);
+                    summaries.load(['B']);
+                    now += AUTO_REFRESH_INTERVAL;
+                    summaries.refreshOutdated();
+                    assert.equal(requested(), '');
+                });
             });
         });
     </script>

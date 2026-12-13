@@ -51,6 +51,14 @@
 
         suite('navigation model: creation', function () {
 
+            test('items carry the source of events about the data of their centres', function () {
+                const eventSourceOf = view => createNavigation({ menu: [module('Work', 0, [{ ...item('Orders', 'MiOrder', 0), view }])], favourites: [] }, []).items.get('MiOrder').eventSourceClass;
+                assert.equal(eventSourceOf({ viewType: 'centre', attrs: { eventSourceClass: 'events.Orders' } }), 'events.Orders');
+                assert.isNull(eventSourceOf({ viewType: 'centre', attrs: { eventSourceClass: '' } }));
+                assert.isNull(eventSourceOf({ viewType: 'customView' }));
+                assert.isNull(eventSourceOf(null));
+            });
+
             test('modules and entries are in the order of the user, without modules that have no items', function () {
                 assert.equal(order(navigation()), USER_ORDER);
             });

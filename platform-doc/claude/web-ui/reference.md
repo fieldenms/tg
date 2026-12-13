@@ -176,7 +176,7 @@ Phones have the menu search in its place.
 | `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
 | `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. |
 | `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
-| `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. |
+| `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. `ageOf(time, now)` words the age of values. |
 | `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |
 | `tg-module-glyph.js`, `tg-tile-actions.js` | The glyph, and the tile actions of a module. With attribute `plain`, actions take the current colour rather than the icon style that is declared for the tile, and with `labelled`, they are shown with their titles. Method `run(action)` runs an action from code. |
 
@@ -298,7 +298,8 @@ The instance of a successful result is a map:
 | `configTitle` | The title of the configuration, `null` for the default one. |
 | `count` | The number of matching entities. |
 | `summaries` | The summaries to show; empty for a centre without summaries. Each has `alias`, `columnTitle` and `title` (the parts of the label, the former may be `null`), `desc` (the tooltip), `value`, `type`, `precision` and `scale` (`null` where the default applies). A client formats `value` as the summary row of the centre does. |
-| `noValuesReason`, `noValuesMessage` | Present instead of `count` and `summaries` if there are no values to show for an expected reason. |
+| `minAutoRefreshInterval` | The minimum interval between automatic refreshes of the centre in seconds, `null` if it has none. |
+| `noValuesReason`, `noValuesMessage` | Present instead of the above, other than `itemType` and `configTitle`, if there are no values to show for an expected reason. |
 
 | Reason | When |
 |---|---|
@@ -314,14 +315,22 @@ Errors are reported as by other resources, with an unsuccessful result and an er
 
 - Requests are sent once Home has been rendered, two at a time, in the order of cards.
   They are aborted when the user leaves Home.
-- Values are kept for a minute, so returning to Home does not compute them again.
-  The exception is an item that has been opened meanwhile, as its criteria or configuration may have changed.
+- Values that are older than a minute are computed again when the user returns to Home from another page, or to the browser tab with Home.
+  The values of an item that has been opened meanwhile are forgotten, as its criteria or configuration may have changed.
+- The values for a centre with an event source (`.hasEventSource(...)`) are refreshed when an event tells that its data have changed, without a prompt and only while Home is visible.
+  Otherwise, they are refreshed upon returning to Home.
+  Events are handled after their `minDelay` and `delay`, and not sooner than the minimum interval of the centre (`.withMinAutoRefreshInterval(...)`) after the values were last computed, or 2 minutes if the centre has none.
+  Values that exceeded the time limit are not refreshed in this way.
 - The user can compute the summaries of a card, or of all cards, again at any time.
+- The card shows when its values were computed: *just now*, or the number of minutes, hours or days ago, with the time in the tooltip.
+- Values remain on the card while they are being computed again, with *updating…* in place of their age.
+  They also remain, with an icon next to their age, if that fails or exceeds the time limit.
+  They give way to a note for any other reason for their absence, e.g. if the user no longer has access.
 - A value is formatted with `tg_valueToString` of the reflector, which is the conversion that the summary row uses, for a type and a scale rather than for a property of an entity type.
 - The first summary is the main value of the card.
   The title of the configuration is shown unless it is the default one.
 
-In place of values, a card shows a short note with `noValuesMessage` as its tooltip.
+If there are no values to show, a card has a short note with `noValuesMessage` as its tooltip.
 Where the time limit was exceeded, and where a request has failed, the note has *Try again*; failures are not reported with toasts.
 A card without a centre has neither values nor a note.
 
@@ -873,7 +882,8 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 ## Server-Sent Events (SSE)
 
 - `IEventSource` / `AbstractEventSource<T, OK>` — implement `eventToData(T event)`
-- `SseServlet` — separate Jetty server (default port 8092), configurable via `sse.*` properties
+- `SseServlet` — separate Jetty server (default port 8092), configurable via `sse.*` properties.
+  An application creates it with `SseServlet.createSseService`, and starts it along with itself, as `TgTestApplicationConfiguration` of the TG test application does.
 - Integration: `.hasEventSource(EventSourceClass.class).withMinAutoRefreshInterval(300).withCountdownRefreshPrompt(5)`
 - A started data load (Run, paging, refresh) supersedes a pending SSE-driven auto-refresh and any SSE events still awaiting their delayed (`minDelay`/`delay`) handling — the auto-refresh is skipped as redundant; only the next SSE event can instigate one again.
   Applies to all SSE-enabled centres, with or without `withMinAutoRefreshInterval`.
@@ -884,6 +894,8 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
   The window governs only refreshes instigated by subsequent SSE events — a pending auto-refresh is not deferred to the new window edge, but cancelled outright by a load (previous bullet).
   Combined effect: an actively working user is never auto-refreshed — each load cancels the pending refresh and pushes the window out for the next one.
   Without it, every SSE event may trigger a refresh (subject to payload `minDelay`/`delay` and the prompt); the load-supersedes-pending cancellation (previous bullet) still applies.
+- Home cards of centres with an event source are refreshed upon its events too, see *Home cards*.
+  Every client with such a card on a visible Home sends a request, at most once in the minimum interval, so centres with frequent events or costly summaries should have one.
 - Application update notification: upon each (re)connection the server sends an `application-version` event (`EventSourceDispatchingEmitter.APP_VERSION_EVENT_NAME`), whose data has two lines — the version to display and the deployment id to compare.
   The client compares the deployment id with `deploymentId` from `/app/configuration`, and prompts to reload in the sticky toast (see below) when they differ.
   `IWebUiConfig.appVersion()` defaults to `title()`; `AbstractWebUiConfig.deploymentId()` combines it with a hash of `checksums.json`, so a release that rebuilds client resources is announced even if the title stays unchanged.

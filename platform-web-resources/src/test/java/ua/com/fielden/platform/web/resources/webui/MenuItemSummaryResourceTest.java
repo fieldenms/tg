@@ -136,6 +136,12 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
         assertThat(aliases(values)).isEmpty();
     }
 
+    @Test
+    public void minimum_interval_between_automatic_refreshes_is_that_of_the_centre() {
+        assertThat(values(VEHICLES).path(KEY_MIN_AUTO_REFRESH_INTERVAL).asInt()).isEqualTo(300);
+        assertThat(values(USER_ROLES).path(KEY_MIN_AUTO_REFRESH_INTERVAL).isNull()).isTrue();
+    }
+
     ////////////////////////////////// Configurations //////////////////////////////////
 
     @Test

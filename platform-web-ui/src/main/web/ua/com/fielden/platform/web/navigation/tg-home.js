@@ -234,7 +234,7 @@ const template = html`
     </h2>
     <div class="cards">
         <template id="cards" is="dom-repeat" items="[[_favourites]]">
-            <tg-home-card item="[[item]]" module="[[_moduleOf(item, navigation)]]" state="[[_stateOf(item, _states)]]"></tg-home-card>
+            <tg-home-card item="[[item]]" module="[[_moduleOf(item, navigation)]]" state="[[_stateOf(item, _states)]]" now="[[_now]]" event-source-class="[[item.eventSourceClass]]"></tg-home-card>
         </template>
     </div>
     <div id="noFavourites" class="empty" hidden$="[[!_isEmpty(_favourites)]]">
@@ -280,11 +280,19 @@ template.setAttribute('strip-whitespace', '');
 export const greetingFor = hour => hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
 /**
+ * How often the age of values is updated, and outdated values are looked for, in milliseconds.
+ */
+const TICK = 10 * 1000;
+
+/**
  * Home, the starting page of the new navigation: a greeting with the roles of the user, favourites as cards with the summaries of their centres, recent items, and the tile actions of the modules that have items for the user.
  *
  * Summaries are requested once Home has been rendered, see `HomeSummaries`.
  * When the user leaves Home, requests in progress are aborted, and the remaining ones are abandoned.
- * The values are kept for a short while, so returning to Home does not compute them again, except for an item that has been opened meanwhile, as its criteria may have changed.
+ * The values are not computed again for a short while after that, so returning to Home does not do it, except for an item that has been opened meanwhile, as its criteria may have changed.
+ * Returning to the browser tab with Home is the same as returning to Home from another page.
+ * The former values are shown with their age while new ones are being computed.
+ * While Home is visible, values are also refreshed if the data of their centres have changed, which SSE events tell about.
  *
  * Events, which are handled by `TgNavigationBehavior`:
  *
@@ -330,6 +338,20 @@ Polymer({
             observer: '_openedItemChanged'
         },
 
+        /**
+         * Determines whether the browser tab with the application is visible.
+         */
+        _tabVisible: {
+            type: Boolean,
+            value: () => !document.hidden,
+            observer: '_tabVisibleChanged'
+        },
+
+        /**
+         * The current time in milliseconds, which is updated while Home is visible.
+         */
+        _now: Number,
+
         _greeting: String,
 
         _favourites: Array,
@@ -359,15 +381,17 @@ Polymer({
         }
     },
 
-    observers: ['_summariesNeeded(active, _favourites)'],
+    observers: ['_summariesNeeded(active, _favourites)', '_visibilityChanged(active, _tabVisible)'],
 
     listeners: {
-        'tg-home-card-reload-requested': '_cardReloadRequested'
+        'tg-home-card-reload-requested': '_cardReloadRequested',
+        'tg-home-card-outdated': '_cardOutdated'
     },
 
     created: function () {
         this._reflector = new TgReflector();
         this._serialiser = new TgSerialiser();
+        this._tabVisibilityChanged = () => this._tabVisible = !document.hidden;
         this._summaries = new HomeSummaries({
             request: type => this._requestValues(type),
             changed: type => this._states = { ...this._states, [type]: this._summaries.stateOf(type) }
@@ -378,7 +402,15 @@ Polymer({
         this._showBackground(window.TG_APP || {});
     },
 
+    attached: function () {
+        document.addEventListener('visibilitychange', this._tabVisibilityChanged);
+        this._tabVisibilityChanged();
+        this._visibilityChanged(this.active, this._tabVisible);
+    },
+
     detached: function () {
+        document.removeEventListener('visibilitychange', this._tabVisibilityChanged);
+        this._visibilityChanged(false, false);
         this._summaries.abandon();
     },
 
@@ -408,6 +440,25 @@ Polymer({
                 }
             });
         }
+    },
+
+    _tabVisibleChanged: function (_tabVisible) {
+        if (_tabVisible && this.active && this._favourites) {
+            this._summaries.load(this._centreTypes());
+        }
+    },
+
+    _visibilityChanged: function (active, _tabVisible) {
+        clearInterval(this._ticker);
+        if (active && _tabVisible) {
+            this._now = Date.now();
+            this._ticker = setInterval(() => this._tick(), TICK);
+        }
+    },
+
+    _tick: function () {
+        this._now = Date.now();
+        this._summaries.refreshOutdated();
     },
 
     /**
@@ -454,6 +505,11 @@ Polymer({
 
     _cardReloadRequested: function (event) {
         this._summaries.reload([event.detail.menuItem]);
+    },
+
+    _cardOutdated: function (event) {
+        const { menuItem, delay } = event.detail;
+        this._summaries.outdate(menuItem, delay);
     },
 
     // Content

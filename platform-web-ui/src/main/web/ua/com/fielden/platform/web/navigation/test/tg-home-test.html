@@ -25,7 +25,7 @@
         import { greetingFor } from '/resources/navigation/tg-home.js';
         import { createNavigation, withFavourite, withOrder } from '/resources/navigation/tg-navigation-model.js';
 
-        const item = (key, itemType, viewType = 'centre') => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [], view: { viewType } });
+        const item = (key, itemType, viewType = 'centre') => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [], view: { viewType, attrs: { eventSourceClass: `events.${itemType}` } } });
 
         const action = desc => ({ key: 'tg-Some-master', desc, longDesc: `${desc}.`, icon: 'icons:add', componentUri: '/master_ui/Some', uiRole: 'ICON', attrs: {} });
 
@@ -48,6 +48,16 @@
 
             let home, requests, events;
 
+            /** Changes the visibility of the browser tab. */
+            const setTabVisible = visible => {
+                Object.defineProperty(document, 'hidden', { configurable: true, value: !visible });
+                document.dispatchEvent(new Event('visibilitychange'));
+            };
+
+            setup(() => setTabVisible(true));
+
+            teardown(() => delete document.hidden);
+
             const $ = selector => home.shadowRoot.querySelector(selector);
             const $$ = selector => [...home.shadowRoot.querySelectorAll(selector)];
             const isShown = element => !!element.offsetParent;
@@ -55,6 +65,8 @@
             const cards = () => $$('tg-home-card');
             const cardOf = title => cards().find(card => card.item.title === title);
             const inCard = (title, selector) => cardOf(title).shadowRoot.querySelector(selector);
+
+            const ageIn = title => inCard(title, '.age > span').textContent;
 
             /** Describes what a card shows below its title, e.g. `[5: Cost Sum | 2: Average] Mine`. */
             const contentOf = title => {
@@ -328,6 +340,124 @@
                     assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause,MiOrder,MiCause');
                     await respond('MiOrder', values([]));
                     assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause,MiOrder,MiCause,MiWorkOrder');
+                });
+
+                /** Runs `test` with `{ tickers, tick, later }`: the current intervals, a function that runs them, and a function that moves the current time by a number of minutes from the actual one. */
+                const withClock = async test => {
+                    const { setInterval, clearInterval } = window, { now } = Date;
+                    const tickers = new Map();
+                    window.setInterval = (callback, delay) => tickers.set(tickers.size + 1, { callback, delay }).size;
+                    window.clearInterval = id => tickers.delete(id);
+                    try {
+                        await test({ tickers, tick: () => tickers.forEach(({ callback }) => callback()), later: minutes => Date.now = () => now() + minutes * 60 * 1000 });
+                    } finally {
+                        Object.assign(window, { setInterval, clearInterval });
+                        Date.now = now;
+                    }
+                };
+
+                test('are shown with their age, which is updated only while Home is visible', function () {
+                    return withClock(async ({ tickers, tick, later }) => {
+                        await create();
+                        await respond('MiOrder', values([]));
+                        assert.equal(ageIn('Orders'), 'just now');
+                        assert.equal(ageIn('Causes'), '');
+
+                        assert.deepEqual([...tickers.values()].map(({ delay }) => delay), [10000]);
+                        later(5);
+                        tick();
+                        assert.equal(ageIn('Orders'), '5 min ago');
+
+                        setTabVisible(false);
+                        assert.equal(tickers.size, 0);
+                        later(120);
+                        setTabVisible(true);
+                        assert.equal(tickers.size, 1);
+                        home.active = false;
+                        assert.equal(tickers.size, 0);
+                        home.active = true;
+                        assert.equal(tickers.size, 1);
+                        assert.approximately(home._now, Date.now(), 1000);
+                        const parent = home.parentElement;
+                        home.remove();
+                        assert.equal(tickers.size, 0);
+                        parent.appendChild(home);
+                        assert.equal(tickers.size, 1);
+                        home.remove();
+                        setTabVisible(false);
+                        parent.appendChild(home);
+                        assert.equal(tickers.size, 0);
+                        home.remove();
+                    });
+                });
+
+                test('are refreshed when the data of their centres change, only while Home is visible', function () {
+                    const publish = (itemType, msg) => postal.publish({ channel: 'sse-event', topic: `/events.${itemType}/message`, data: { msg } });
+                    return withClock(async ({ tick, later }) => {
+                        await create({ menuConfig: { ...menu(), favourites: ['MiOrder', 'MiCause'] } });
+                        await respond('MiOrder', values([]));
+                        await respond('MiCause', values([]));
+                        publish('MiStock', {});
+                        publish('MiOrder', { minDelay: 10 * 60 * 1000 });
+                        later(9);
+                        tick();
+                        assert.equal(requested(), 'MiOrder,MiCause');
+                        later(11);
+                        tick();
+                        assert.equal(requested(), 'MiOrder,MiCause,MiOrder');
+                        assert.equal(contentOf('Orders'), '[1,234: records]');
+                        assert.equal(ageIn('Orders'), 'updating…');
+                        await respond('MiOrder', values([]));
+
+                        setTabVisible(false);
+                        publish('MiCause', {});
+                        later(30);
+                        tick();
+                        assert.equal(requested(), 'MiOrder,MiCause,MiOrder');
+                        setTabVisible(true);
+                        assert.equal(requested(), 'MiOrder,MiCause,MiOrder,MiOrder,MiCause');
+                    });
+                });
+
+                test('are shown while they are being computed again, and if that fails', async function () {
+                    await create();
+                    await respond('MiOrder', values([]));
+                    const tooltip = () => inCard('Orders', '.age').getAttribute('tooltip-text');
+                    const computed = tooltip();
+                    assert.match(computed, /^Computed at .*\d:\d\d.*\.$/);
+                    assert.isFalse(isShown(inCard('Orders', '.age iron-icon')));
+
+                    inCard('Orders', '#refreshButton').click();
+                    await respond('MiCause', values([]));
+                    await respond('MiWorkOrder', values([]));
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                    assert.equal(ageIn('Orders'), 'updating…');
+
+                    await respond('MiOrder', { ex: {}, message: 'Failed.' });
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                    assert.equal(ageIn('Orders'), 'just now');
+                    assert.isTrue(isShown(inCard('Orders', '.age iron-icon')));
+                    assert.equal(tooltip(), `The summaries could not be computed again.<br>${computed}`);
+                });
+
+                test('that are out of date are computed again upon returning to the browser tab', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: ['MiOrder', 'MiCause'] } });
+                    await respond('MiOrder', values([]));
+                    await respond('MiCause', values([]));
+                    home._summaries.stateOf('MiOrder').time -= 60 * 1000;
+
+                    setTabVisible(false);
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause');
+                    setTabVisible(true);
+                    assert.equal(requested(), 'MiOrder,MiCause,MiOrder');
+
+                    await respond('MiOrder', values([]));
+                    home._summaries.stateOf('MiOrder').time -= 60 * 1000;
+                    home.active = false;
+                    setTabVisible(false);
+                    setTabVisible(true);
+                    assert.equal(requested(), 'MiOrder,MiCause,MiOrder', 'another page is shown');
                 });
 
                 test('are abandoned when Home is left, and those that are known are kept', async function () {
