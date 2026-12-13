@@ -10,6 +10,7 @@ import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
 import { checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
+import { TgWatermarkBehavior } from '/resources/navigation/tg-watermark-behavior.js';
 import { isIos, isMacOs, isMenuOnRight, isMobileApp } from '/resources/reflection/tg-polymer-utils.js';
 
 const template = html`
@@ -45,9 +46,29 @@ const template = html`
             flex: none;
         }
         #title {
+            display: flex;
             padding-left: 4px;
         }
-        .module {
+        #breadcrumb {
+            display: flex;
+            align-items: center;
+            min-width: 0;
+            line-height: 22px; /* letters of different sizes are centred in lines of the same height, which is not subject to rounding */
+        }
+        /* If there is not enough space, the module is shortened first, and the page only once the module has its least width. */
+        .separator {
+            flex: none;
+            width: 14px;
+            text-align: center;
+        }
+        .page {
+            flex: none;
+            max-width: calc(100% - 38px); /* the least width of the module and the separator */
+        }
+        .module[hidden] ~ .page, :host([mobile]) .page {
+            max-width: 100%;
+        }
+        .module, .separator {
             font-size: 15px;
             opacity: .72;
         }
@@ -100,7 +121,7 @@ const template = html`
         :host([mobile]) {
             padding: 0 4px;
         }
-        :host([mobile]) .module, :host([mobile]) .extra {
+        :host([mobile]) .module, :host([mobile]) .separator, :host([mobile]) .extra {
             display: none;
         }
         :host([mobile]) #paletteButton {
@@ -132,14 +153,19 @@ const template = html`
         .watermark {
             pointer-events: none;
         }
+        .watermark[covered] {
+            visibility: hidden;
+        }
         [hidden] {
             display: none !important;
         }
     </style>
     <paper-icon-button id="menuButton" icon="icons:menu" tooltip-text$="[[_calcMenuTooltip(mobile)]]" on-tap="_menuTapped"></paper-icon-button>
     <paper-icon-button id="backButton" hidden$="[[!_hasBackButton(ios, homeActive)]]" icon="icons:arrow-back" aria-label="Back" tooltip-text="Back" on-tap="_backTapped"></paper-icon-button>
-    <div id="title" class="flex truncate" tooltip-text$="[[pageDesc]]"><span class="module" hidden$="[[!moduleTitle]]">[[moduleTitle]] › </span><span>[[pageTitle]]</span></div>
-    <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
+    <div id="title" class="flex" tooltip-text$="[[pageDesc]]">
+        <div id="breadcrumb"><span class="module truncate" hidden$="[[!moduleTitle]]">[[moduleTitle]]</span><span class="separator" hidden$="[[!moduleTitle]]"> › </span><span class="page truncate">[[pageTitle]]</span></div>
+    </div>
+    <div id="watermark" class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
     <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="[[_calcPaletteTooltip(mobile, _paletteKey)]]" on-click="_paletteTapped">
         <iron-icon icon="icons:search"></iron-icon>
         <span class="flex truncate">Search menu…</span>
@@ -166,6 +192,8 @@ Polymer({
     _template: template,
 
     is: 'tg-title-bar',
+
+    behaviors: [TgWatermarkBehavior],
 
     properties: {
         /**
@@ -229,9 +257,13 @@ Polymer({
         }
     },
 
-    ready: function () {
-        this._watermark = window.TG_APP && window.TG_APP.watermark;
-        this._watermarkCss = window.TG_APP && window.TG_APP.watermarkStyle;
+    _watermarkBar: function () {
+        return this;
+    },
+
+    _watermarkNeighbours: function () {
+        const { watermark, title, breadcrumb } = this.$;
+        return [breadcrumb, ...[...this.shadowRoot.children].filter(element => element !== watermark && element !== title)];
     },
 
     _hasBackButton: function (ios, homeActive) {

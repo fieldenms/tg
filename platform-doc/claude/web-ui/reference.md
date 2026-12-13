@@ -226,7 +226,8 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | `tg-panel-state-behavior.js` | `TgPanelStateBehavior`: what the panel shows and whether it is pinned, which the strip with panels and the drawer share, and which is kept in the local storage of the device. |
 | `tg-navigation-lists.js` | The buttons with favourites and recent items in the toolbars of the classic navigation. |
 | `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
-| `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. |
+| `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. If a title does not fit, the module is shortened before the page. |
+| `tg-watermark-behavior.js` | `TgWatermarkBehavior` of the title bar and of the toolbars of the classic navigation: hides the watermark of the application where the title or a button needs its place, as the style of the watermark usually fixes it in the middle of the window. |
 | `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
 | `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. `ageOf(time, now)` words the age of values. |
 | `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |

@@ -31,6 +31,7 @@ import { IronResizableBehavior } from '/resources/polymer/@polymer/iron-resizabl
 import { NeonAnimatableBehavior } from '/resources/polymer/@polymer/neon-animation/neon-animatable-behavior.js';
 
 import { TgAppAnimationBehavior } from '/resources/views/tg-app-animation-behavior.js'; 
+import { TgWatermarkBehavior } from '/resources/navigation/tg-watermark-behavior.js';
 import { isMobileApp, isIPhoneOs} from '/resources/reflection/tg-polymer-utils.js';
 import { checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
 
@@ -91,6 +92,9 @@ const template = html`
         /* Without this rule it would swallow taps that are meant for whatever it happens to overlay. */
         #watermark {
             pointer-events: none;
+        }
+        #watermark[covered] {
+            visibility: hidden;
         }
         #paletteButton {
             margin-left: -8px;
@@ -224,12 +228,11 @@ Polymer({
     behaviors: [
         IronResizableBehavior,
         NeonAnimatableBehavior,
-        TgAppAnimationBehavior
+        TgAppAnimationBehavior,
+        TgWatermarkBehavior
     ],
     
     ready: function () {
-        this._watermark = window.TG_APP.watermark;
-        this._watermarkCss = window.TG_APP.watermarkStyle;
         if (isMobileApp() && isIPhoneOs()) {
             // The margin is for the left edge of the toolbar.
             this.$.paletteButton.style.marginLeft = 0;
@@ -237,6 +240,14 @@ Polymer({
         }
     },
     
+    _watermarkBar: function () {
+        return this.$.toolbar;
+    },
+
+    _watermarkNeighbours: function () {
+        return [this.$.paletteButton, this.$.logoutContainer];
+    },
+
     /**
      * Is called before moving on to page that implements this behavior. Prev - the name of previously selected page.
      */

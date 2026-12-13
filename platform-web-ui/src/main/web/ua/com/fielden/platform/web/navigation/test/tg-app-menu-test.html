@@ -107,6 +107,22 @@
                 assert.equal(appMenu.sharedElements.hero.getAttribute('name'), 'Stores');
             });
 
+            test('the watermark of the classic navigation is hidden where a button needs its place', async function () {
+                await create(false);
+                const isVisible = async left => {
+                    appMenu._watermarkCss = `position: fixed; top: 11px; left: ${left}px; width: 70px;`;
+                    appMenu._watermark = `TG Demo ${left}`;
+                    appMenu.$.watermark.style.height = `${20 + left % 2}px`;
+                    await rendered();
+                    return getComputedStyle(appMenu.$.watermark).visibility === 'visible';
+                };
+                const { paletteButton, logoutContainer } = appMenu.$;
+                const right = Math.ceil(paletteButton.getBoundingClientRect().right), left = Math.floor(logoutContainer.getBoundingClientRect().left);
+                assert.isFalse(await isVisible(right));
+                assert.isTrue(await isVisible(right + 21));
+                assert.isFalse(await isVisible(left - 70));
+            });
+
             test('the search of the classic navigation opens the palette', async function () {
                 await create(false);
                 assert.isTrue(isShown(appMenu.$.paletteButton));

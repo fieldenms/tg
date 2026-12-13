@@ -86,6 +86,28 @@
                 assert.deepEqual(['Work Orders', 'Actions'].map(title => star(title).hasAttribute('favourite')), [true, false]);
             });
 
+            test('the watermark is hidden where the title or a button needs its place', async function () {
+                await create();
+                const { watermark, title, titleText } = view.$;
+                const isVisible = async () => {
+                    await rendered();
+                    return getComputedStyle(watermark).visibility === 'visible';
+                };
+                view.setProperties({ _watermark: 'TG Demo', _watermarkCss: 'position: fixed; top: 11px; left: 300px; width: 70px;', _selectedPage: 'Work%20Orders' });
+                assert.isTrue(await isVisible());
+                // The title has the name of the loaded configuration.
+                view.saveAsName = 'Productivity of Persons by Workshop, Trade and Project';
+                assert.isFalse(await isVisible());
+                view.saveAsName = '';
+                assert.isTrue(await isVisible());
+                view.parentElement.style.width = '380px';
+                assert.isFalse(await isVisible());
+                // A title that does not fit ends with the space for it.
+                view.saveAsName = 'Productivity of Persons by Workshop, Trade and Project';
+                assert.isAbove(titleText.scrollWidth, titleText.clientWidth);
+                assert.equal(titleText.getBoundingClientRect().right, title.getBoundingClientRect().right);
+            });
+
             test('the toolbar has the palette, and favourites and recent items', async function () {
                 await create({ currentPath: 'Work/Work%20Orders' });
                 // See `tg-palette.open`.

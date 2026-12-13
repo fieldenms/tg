@@ -29,6 +29,7 @@ import { TgReflector } from '/app/tg-reflector.js';
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js';
 import {TgBackButtonBehavior} from '/resources/views/tg-back-button-behavior.js';
 import { isFavourite } from '/resources/navigation/tg-navigation-model.js';
+import { TgWatermarkBehavior } from '/resources/navigation/tg-watermark-behavior.js';
 import { allDefined, isMobileApp, isIPhoneOs, isTouchEnabled, getParentAnd, rewriteHistoryEntryUri, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
 
 import { NeonAnimatableBehavior } from '/resources/polymer/@polymer/neon-animation/neon-animatable-behavior.js';
@@ -173,6 +174,16 @@ const template = html`
         .watermark {
             pointer-events: none;
         }
+        .watermark[covered] {
+            visibility: hidden;
+        }
+        #title {
+            min-width: 0;
+        }
+        #titleText {
+            width: fit-content;
+            max-width: 100%;
+        }
         /* In the new navigation, the application has one title bar for all pages, see tg-title-bar. */
         :host([new-navigation]) #viewToolBar {
             display: none;
@@ -219,8 +230,8 @@ const template = html`
                 <div id="viewToolBarContainer" style="display: contents">
                     <paper-icon-button id="menuButton" icon="menu" tooltip-text="Module menu (tap or hit F2 to invoke)." on-tap="_togglePanel"></paper-icon-button>
                     <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_calcPaletteTooltip(mobile)]]" on-click="_paletteTapped"></paper-icon-button>
-                    <div class="flex truncate" tooltip-text$="[[_calcSelectedPageDesc(_selectedPage, saveAsName, saveAsDesc)]]">[[selectedPageTitle]]</div>
-                    <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
+                    <div id="title" class="flex" tooltip-text$="[[_calcSelectedPageDesc(_selectedPage, saveAsName, saveAsDesc)]]"><div id="titleText" class="truncate">[[selectedPageTitle]]</div></div>
+                    <div id="watermark" class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
                     <!-- On phones, the title needs the space, and the palette, when it opens, shows favourites and recent items. -->
                     <tg-navigation-lists id="lists" hidden$="[[mobile]]" navigation="[[navigation]]" current-path="[[currentPath]]"></tg-navigation-lists>
                     <paper-icon-button id="mainMenu" icon="apps" tooltip-text="Main menu (tap or hit F10 to invoke)." on-tap="_showMenu"></paper-icon-button>
@@ -332,7 +343,8 @@ Polymer({
     behaviors: [
         NeonAnimatableBehavior,
         TgFocusRestorationBehavior,
-        TgBackButtonBehavior
+        TgBackButtonBehavior,
+        TgWatermarkBehavior
     ],
 
     observers: [
@@ -352,8 +364,6 @@ Polymer({
     },
     
     ready: function () {
-        this._watermark = window.TG_APP.watermark;
-        this._watermarkCss = window.TG_APP.watermarkStyle;
         this._focusNextMenuItem = this._focusNextMenuItem.bind(this.$.menu);
         this._focusPreviousMenuItem = this._focusPreviousMenuItem.bind(this.$.menu);
         this._menuEscKey = this._menuEscKey.bind(this);
@@ -392,6 +402,15 @@ Polymer({
 
         this._hasSomeIcon = this._calcMenuIconsExistence(this.menuItem);
         this._hasSomeMenu = this._calcSomeMenuExistance(this.menuItem);
+    },
+
+    _watermarkBar: function () {
+        return this.$.viewToolBar;
+    },
+
+    _watermarkNeighbours: function () {
+        const { watermark, title, titleText, viewToolBarContainer } = this.$;
+        return [titleText, ...[...viewToolBarContainer.children].filter(element => element !== watermark && element !== title)];
     },
 
     _focusNextMenuItem: function () {
