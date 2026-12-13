@@ -246,7 +246,7 @@
                 const { time } = summaries.stateOf('A');
                 now += 5 * TIME_TO_LIVE;
                 summaries.load(['A']);
-                await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
+                await respond('A', { noValuesReason: 'TIME_BUDGET_EXCEEDED' });
                 assert.equal(states('A'), 'A 1 failed');
                 assert.equal(summaries.stateOf('A').time, time);
 
@@ -266,13 +266,13 @@
                 assert.equal(states('A'), 'A ACCESS_DENIED');
                 summaries.reload(['A']);
                 assert.equal(states('A'), 'A loading');
-                await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
-                assert.equal(states('A'), 'A TIME_LIMIT_EXCEEDED');
+                await respond('A', { noValuesReason: 'TIME_BUDGET_EXCEEDED' });
+                assert.equal(states('A'), 'A TIME_BUDGET_EXCEEDED');
             });
 
             test('the absence of values for an expected reason is kept too', async function () {
                 summaries.load(['A']);
-                await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
+                await respond('A', { noValuesReason: 'TIME_BUDGET_EXCEEDED' });
                 summaries.load(['A']);
                 assert.equal(requested(), 'A');
             });
@@ -446,7 +446,7 @@
                 test('are not refreshed if computing them took too long, and neither is their absence', async function () {
                     await obtain(['A', 'B']);
                     summaries.reload(['A', 'B']);
-                    await respond('A', { noValuesReason: 'TIME_LIMIT_EXCEEDED' });
+                    await respond('A', { noValuesReason: 'TIME_BUDGET_EXCEEDED' });
                     await respond('B', { noValuesReason: 'INVALID_CRITERIA' });
                     summaries.outdate('A', 0);
                     summaries.outdate('B', 0);

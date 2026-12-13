@@ -21,6 +21,7 @@ import ua.com.fielden.platform.dao.IGeneratedEntityController;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.entity_centre.review.criteria.EntityQueryCriteriaUtils;
+import ua.com.fielden.platform.eql.retrieval.QueryTimeBudget;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.ServerAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenController;
@@ -63,11 +64,13 @@ import static ua.com.fielden.platform.web_api.GraphQLService.*;
 public class BasicWebServerIocModule extends CompanionIocModule {
     private static final Logger LOGGER = getLogger(BasicWebServerIocModule.class);
 
-    /// The name of an optional application property, which limits the time, in seconds, for computing the summaries of a Home card.
+    /// The name of an optional application property with the time, in seconds, that a request for the summaries of a Home card may spend on database queries.
+    /// All queries of a request share this budget, see [QueryTimeBudget].
     ///
-    public static final String HOME_SUMMARIES_TIME_LIMIT = "home.summaries.timeLimit";
-    private static final int DEFAULT_HOME_SUMMARIES_TIME_LIMIT = 10;
-    private static final String ERR_NON_POSITIVE_HOME_SUMMARIES_TIME_LIMIT = "Application property [%s] should be a positive number of seconds, but was [%s].";
+    public static final String HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS = "home.summaries.queryTimeBudgetInSeconds";
+
+    private static final int DEFAULT_QUERY_TIME_BUDGET_IN_SECONDS = 10;
+    private static final String ERR_NON_POSITIVE_QUERY_TIME_BUDGET = "Application property [%s] should be a positive number of seconds, but was [%s].";
 
     private final Properties props;
     protected final IApplicationDomainProvider applicationDomainProvider;
@@ -129,11 +132,11 @@ public class BasicWebServerIocModule extends CompanionIocModule {
         bindConstant().annotatedWith(Names.named(maxQueryDepthKey)).to(insufficientMaxQueryDepth ? DEFAULT_MAX_QUERY_DEPTH : maxQueryDepth);
         bindConstant().annotatedWith(Names.named("web.api.maxPageCapacity")).to(Integer.parseInt(props.getProperty("web.api.maxPageCapacity", String.valueOf(DEFAULT_MAX_PAGE_CAPACITY))));
         // Home
-        final int homeSummariesTimeLimit = Integer.parseInt(props.getProperty(HOME_SUMMARIES_TIME_LIMIT, String.valueOf(DEFAULT_HOME_SUMMARIES_TIME_LIMIT)));
-        if (homeSummariesTimeLimit <= 0) {
-            throw new ApplicationConfigurationException(ERR_NON_POSITIVE_HOME_SUMMARIES_TIME_LIMIT.formatted(HOME_SUMMARIES_TIME_LIMIT, homeSummariesTimeLimit));
+        final int homeSummariesQueryTimeBudgetInSeconds = Integer.parseInt(props.getProperty(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS, String.valueOf(DEFAULT_QUERY_TIME_BUDGET_IN_SECONDS)));
+        if (homeSummariesQueryTimeBudgetInSeconds <= 0) {
+            throw new ApplicationConfigurationException(ERR_NON_POSITIVE_QUERY_TIME_BUDGET.formatted(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS, homeSummariesQueryTimeBudgetInSeconds));
         }
-        bindConstant().annotatedWith(Names.named(HOME_SUMMARIES_TIME_LIMIT)).to(homeSummariesTimeLimit);
+        bindConstant().annotatedWith(Names.named(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS)).to(homeSummariesQueryTimeBudgetInSeconds);
         // user management
         bindConstant().annotatedWith(Names.named("users.selfEdit")).to(props.getProperty("users.selfEdit", "true"));
         // authentication parameters

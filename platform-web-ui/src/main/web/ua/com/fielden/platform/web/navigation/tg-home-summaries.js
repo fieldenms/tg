@@ -22,7 +22,7 @@ export const AUTO_REFRESH_INTERVAL = 2 * 60 * 1000;
 /**
  * The reason for the absence of values that does not make the former ones invalid.
  */
-const TIME_LIMIT_EXCEEDED = 'TIME_LIMIT_EXCEEDED';
+const TIME_BUDGET_EXCEEDED = 'TIME_BUDGET_EXCEEDED';
 
 /**
  * Returns the label of `summary`, the parts of which are determined by the server.
@@ -241,7 +241,7 @@ export class HomeSummaries {
         }
         this._requests.delete(type);
         const kept = keptOf(this._states.get(type));
-        if (values && !(kept && values.noValuesReason === TIME_LIMIT_EXCEEDED)) {
+        if (values && !(kept && values.noValuesReason === TIME_BUDGET_EXCEEDED)) {
             this._setState(type, { values, time: this._now() });
         } else {
             this._setState(type, { ...kept, isFailed: true, isTimedOut: !!values, attempted: this._now() });

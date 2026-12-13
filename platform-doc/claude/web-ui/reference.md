@@ -349,7 +349,7 @@ Mark the summaries to show on the card with `.showOnHome()`, which follows the d
 - The values are computed for the configuration that the centre would open with on the device profile of the request, including unsaved changes of criteria (`PreferredCentreReader`).
 - Only the number of matching entities and the summaries are computed, with one query if the centre declares a summary `COUNT(SELF)`, whether or not it is shown, and two otherwise.
   Entities are not retrieved, and neither the last run nor any other saved state of the centre is changed.
-- The queries of a card together are limited to 10 seconds, or the number of seconds in the application property `home.summaries.timeLimit` (see *Limiting the time of queries* in `eql/reference.md`).
+- The queries of a card together are limited to 10 seconds, or the value of the application property `home.summaries.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
 - The values are not cached by the server.
   Requests are independent and idempotent, so a client may cache the values, and repeat or abandon requests.
 
@@ -370,7 +370,7 @@ The instance of a successful result is a map:
 | `ACCESS_DENIED` | The user has no access to the item, or to a property with a criterion. |
 | `INVALID_CRITERIA` | The criteria are not valid, e.g. a required one is missing. |
 | `GENERATED_DATA` | The centre has a generator (`.withGenerator(...)`), and running it would replace the data of the last run. |
-| `TIME_LIMIT_EXCEEDED` | The queries did not complete in time. |
+| `TIME_BUDGET_EXCEEDED` | The queries did not complete in time. |
 
 Errors are reported as by other resources, with an unsuccessful result and an error status: 404 if there is no such item in the main menu, and 500 for an unexpected failure.
 
@@ -383,18 +383,18 @@ Errors are reported as by other resources, with an unsuccessful result and an er
 - The values for a centre with an event source (`.hasEventSource(...)`) are refreshed when an event tells that its data have changed, without a prompt and only while Home is visible.
   Otherwise, they are refreshed upon returning to Home.
   Events are handled after their `minDelay` and `delay`, and not sooner than the minimum interval of the centre (`.withMinAutoRefreshInterval(...)`) after the values were last computed, or 2 minutes if the centre has none.
-  Values that exceeded the time limit are not refreshed in this way.
+  Values that exceeded the time budget are not refreshed in this way.
 - The user can refresh a card, or all cards with the button next to *Favourites*, at any time.
 - The card shows when its values were computed: *just now*, or the number of minutes, hours or days ago, with the time in the tooltip.
 - Values remain on the card while they are being computed again, with *updating…* in place of their age.
-  They also remain, with an icon next to their age, if that fails or exceeds the time limit.
+  They also remain, with an icon next to their age, if that fails or exceeds the time budget.
   They give way to a note for any other reason for their absence, e.g. if the user no longer has access.
 - A value is formatted with `tg_valueToString` of the reflector, which is the conversion that the summary row uses, for a type and a scale rather than for a property of an entity type.
 - The first summary is the main value of the card.
   The title of the configuration is shown unless it is the default one.
 
 If there are no values to show, a card has a short note with `noValuesMessage` as its tooltip.
-Where the time limit was exceeded, and where a request has failed, the note has *Try again*; failures are not reported with toasts.
+Where the time budget was exceeded, and where a request has failed, the note has *Try again*; failures are not reported with toasts.
 A card without a centre has neither values nor a note.
 
 ## Entity Centre

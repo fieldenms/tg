@@ -32,7 +32,7 @@ import static ua.com.fielden.platform.eql.retrieval.EntityResultTreeBuilder.buil
 import static ua.com.fielden.platform.eql.retrieval.HibernateScalarsExtractor.getSortedScalars;
 
 /// Executes EQL queries.
-/// Their execution is subject to [QueryTimeLimit].
+/// Their execution is subject to [QueryTimeBudget].
 ///
 @Singleton
 final class EntityContainerFetcherImpl implements IEntityContainerFetcher {
@@ -117,7 +117,7 @@ final class EntityContainerFetcherImpl implements IEntityContainerFetcher {
 
         // Uncomment to time the duration.
         // final DateTime st = new DateTime();
-        final List<?> res = QueryTimeLimit.execute(query, Query::list);
+        final List<?> res = QueryTimeBudget.execute(query, Query::list);
         // final Period pd = new Period(st, new DateTime());
         // logger.debug(format("Query exec duration: %s m %s s %s ms for type [%s].", pd.getMinutes(), pd.getSeconds(), pd.getMillis(), modelResult.resultType().getSimpleName()));
 
@@ -133,7 +133,7 @@ final class EntityContainerFetcherImpl implements IEntityContainerFetcher {
         final int batchSize = fetchSize.orElse(100);
         final var query = produceQueryWithoutPagination(session, modelResult.sql(), getSortedScalars(resultTree), modelResult.paramValues(), dbVersionProvider.dbVersion())
                           .setFetchSize(batchSize);
-        final Stream<Object[]> stream = ScrollableResultStream.streamOf(QueryTimeLimit.execute(query, q -> q.scroll(ScrollMode.FORWARD_ONLY)));
+        final Stream<Object[]> stream = ScrollableResultStream.streamOf(QueryTimeBudget.execute(query, q -> q.scroll(ScrollMode.FORWARD_ONLY)));
 
         final var entityRawResultConverter = new EntityRawResultConverter<E>(entityFactory);
 

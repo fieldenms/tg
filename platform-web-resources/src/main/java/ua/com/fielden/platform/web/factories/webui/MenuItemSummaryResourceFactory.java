@@ -22,7 +22,7 @@ import ua.com.fielden.platform.web.resources.webui.MenuItemSummaryResource;
 
 import java.time.Duration;
 
-import static ua.com.fielden.platform.ioc.BasicWebServerIocModule.HOME_SUMMARIES_TIME_LIMIT;
+import static ua.com.fielden.platform.ioc.BasicWebServerIocModule.HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS;
 
 /// A factory for [MenuItemSummaryResource].
 ///
@@ -34,7 +34,7 @@ public class MenuItemSummaryResourceFactory extends Restlet {
     public static final String BINDING_PATH = "/menu_item_summary/{%s}".formatted(ITEM_TYPE);
 
     private final IWebUiConfig webUiConfig;
-    private final Duration timeLimit;
+    private final Duration queryTimeBudget;
     private final RestServerUtil restUtil;
     private final ICompanionObjectFinder companionFinder;
     private final ICriteriaGenerator critGenerator;
@@ -47,14 +47,14 @@ public class MenuItemSummaryResourceFactory extends Restlet {
     private final IDates dates;
 
     public MenuItemSummaryResourceFactory(final IWebUiConfig webUiConfig, final Injector injector) {
-        this(webUiConfig, injector, Duration.ofSeconds(injector.getInstance(Key.get(Integer.class, Names.named(HOME_SUMMARIES_TIME_LIMIT)))));
+        this(webUiConfig, injector, Duration.ofSeconds(injector.getInstance(Key.get(Integer.class, Names.named(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS)))));
     }
 
-    /// A constructor for tests that require a custom time limit.
+    /// A constructor for tests that require a custom budget for the time of queries.
     ///
-    public MenuItemSummaryResourceFactory(final IWebUiConfig webUiConfig, final Injector injector, final Duration timeLimit) {
+    public MenuItemSummaryResourceFactory(final IWebUiConfig webUiConfig, final Injector injector, final Duration queryTimeBudget) {
         this.webUiConfig = webUiConfig;
-        this.timeLimit = timeLimit;
+        this.queryTimeBudget = queryTimeBudget;
         this.restUtil = injector.getInstance(RestServerUtil.class);
         this.companionFinder = injector.getInstance(ICompanionObjectFinder.class);
         this.critGenerator = injector.getInstance(ICriteriaGenerator.class);
@@ -74,7 +74,7 @@ public class MenuItemSummaryResourceFactory extends Restlet {
         if (Method.GET.equals(request.getMethod())) {
             new MenuItemSummaryResource(
                     (String) request.getAttributes().get(ITEM_TYPE),
-                    timeLimit,
+                    queryTimeBudget,
                     webUiConfig,
                     restUtil,
                     companionFinder,

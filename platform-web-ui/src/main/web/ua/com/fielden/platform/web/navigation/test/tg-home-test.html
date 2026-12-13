@@ -286,7 +286,7 @@
                 test('are replaced with a note if there are no values', async function () {
                     const notes = {
                         INVALID_CRITERIA: 'Selection criteria need attention.',
-                        TIME_LIMIT_EXCEEDED: 'The summaries take too long. Try again',
+                        TIME_BUDGET_EXCEEDED: 'The summaries take too long. Try again',
                         ACCESS_DENIED: 'You have no access to the summaries.',
                         GENERATED_DATA: 'The summaries are available upon running the view.',
                         NO_CENTRE: ''
@@ -312,7 +312,7 @@
 
                 test('a note gives way to values', async function () {
                     await create();
-                    await respond('MiOrder', noValues('TIME_LIMIT_EXCEEDED', 'Too long.'));
+                    await respond('MiOrder', noValues('TIME_BUDGET_EXCEEDED', 'Too long.'));
                     inCard('Orders', '#retryButton').click();
                     assert.equal(contentOf('Orders'), 'loading');
                     await respond('MiCause', values([]));

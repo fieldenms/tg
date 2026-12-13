@@ -244,7 +244,7 @@ template.setAttribute('strip-whitespace', '');
  */
 const NOTES = {
     INVALID_CRITERIA: { icon: 'icons:error-outline', text: 'Selection criteria need attention.', isWarning: true },
-    TIME_LIMIT_EXCEEDED: { icon: 'icons:hourglass-empty', text: 'The summaries take too long.', canRetry: true },
+    TIME_BUDGET_EXCEEDED: { icon: 'icons:hourglass-empty', text: 'The summaries take too long.', canRetry: true },
     ACCESS_DENIED: { icon: 'icons:lock-outline', text: 'You have no access to the summaries.' },
     GENERATED_DATA: { icon: 'icons:info-outline', text: 'The summaries are available upon running the view.' }
 };

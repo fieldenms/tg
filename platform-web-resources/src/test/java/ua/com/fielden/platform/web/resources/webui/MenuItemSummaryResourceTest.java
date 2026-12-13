@@ -274,11 +274,11 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
     }
 
     @Test
-    public void computation_that_exceeds_the_time_limit_results_in_no_values() {
+    public void computation_that_exceeds_the_query_time_budget_results_in_no_values() {
         final var response = send(Method.GET, VEHICLES, DESKTOP, new MenuItemSummaryResourceFactory(webUiConfig, injector, Duration.ZERO));
 
         assertThat(response.getStatus()).isEqualTo(Status.SUCCESS_OK);
-        assertNoValues(resultOf(response).path("instance"), NoValuesReason.TIME_LIMIT_EXCEEDED);
+        assertNoValues(resultOf(response).path("instance"), NoValuesReason.TIME_BUDGET_EXCEEDED);
         // The limit does not outlive the request.
         assertThat(values(VEHICLES).path(KEY_COUNT).asInt()).isEqualTo(3);
     }

@@ -13,8 +13,8 @@ import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.functional.centre.CentreContextHolder;
 import ua.com.fielden.platform.entity_centre.review.criteria.EnhancedCentreEntityQueryCriteria;
-import ua.com.fielden.platform.eql.retrieval.QueryTimeLimit;
-import ua.com.fielden.platform.eql.retrieval.exceptions.QueryTimeLimitExceededException;
+import ua.com.fielden.platform.eql.retrieval.QueryTimeBudget;
+import ua.com.fielden.platform.eql.retrieval.exceptions.QueryTimeBudgetExceededException;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
@@ -107,7 +107,7 @@ public class MenuItemSummaryResource extends AbstractWebResource {
     public static final String KEY_NO_VALUES_MESSAGE = "noValuesMessage";
 
     private final String itemType;
-    private final Duration timeLimit;
+    private final Duration queryTimeBudget;
     private final IWebUiConfig webUiConfig;
     private final RestServerUtil restUtil;
     private final ICompanionObjectFinder companionFinder;
@@ -129,8 +129,8 @@ public class MenuItemSummaryResource extends AbstractWebResource {
         INVALID_CRITERIA("Selection criteria are not valid."),
         /// The data of the centre are generated for the user upon running, which would replace the data of the last run.
         GENERATED_DATA("The data of this view are generated upon running it."),
-        /// The values could not be computed within the time limit.
-        TIME_LIMIT_EXCEEDED("The summaries take too long to compute.");
+        /// The values could not be computed within the budget for the time of queries.
+        TIME_BUDGET_EXCEEDED("The summaries take too long to compute.");
 
         private final String defaultMessage;
 
@@ -141,7 +141,7 @@ public class MenuItemSummaryResource extends AbstractWebResource {
 
     public MenuItemSummaryResource(
             final String itemType,
-            final Duration timeLimit,
+            final Duration queryTimeBudget,
             final IWebUiConfig webUiConfig,
             final RestServerUtil restUtil,
             final ICompanionObjectFinder companionFinder,
@@ -159,7 +159,7 @@ public class MenuItemSummaryResource extends AbstractWebResource {
     {
         super(context, request, response, deviceProvider, dates);
         this.itemType = itemType;
-        this.timeLimit = timeLimit;
+        this.queryTimeBudget = queryTimeBudget;
         this.webUiConfig = webUiConfig;
         this.restUtil = restUtil;
         this.companionFinder = companionFinder;
@@ -233,10 +233,10 @@ public class MenuItemSummaryResource extends AbstractWebResource {
         complementCriteriaEntityBeforeRunning(criteria, webUiConfig, companionFinder, user, critGenerator, entityFactory, entityFactory.newEntity(CentreContextHolder.class), sharingModel);
         final Pair<Integer, AbstractEntity<?>> countAndSummary;
         try {
-            countAndSummary = QueryTimeLimit.callWithin(timeLimit, () -> criteria.countWithSummaries(summaries.stream().map(HomeSummary::alias).collect(toSet()), centre.maybeCountOfAllRecordsAlias()));
+            countAndSummary = QueryTimeBudget.callWithin(queryTimeBudget, () -> criteria.countWithSummaries(summaries.stream().map(HomeSummary::alias).collect(toSet()), centre.maybeCountOfAllRecordsAlias()));
         } catch (final RuntimeException ex) {
-            if (getCausalChain(ex).stream().anyMatch(QueryTimeLimitExceededException.class::isInstance)) {
-                return noValues(NoValuesReason.TIME_LIMIT_EXCEEDED, successful(), preferredCentre.saveAsName());
+            if (getCausalChain(ex).stream().anyMatch(QueryTimeBudgetExceededException.class::isInstance)) {
+                return noValues(NoValuesReason.TIME_BUDGET_EXCEEDED, successful(), preferredCentre.saveAsName());
             }
             throw ex;
         }
