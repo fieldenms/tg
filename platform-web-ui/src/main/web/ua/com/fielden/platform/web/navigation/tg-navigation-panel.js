@@ -126,6 +126,7 @@ const template = html`
             min-height: 0;
             overflow: auto;
             padding: 6px 0 16px;
+            touch-action: pan-y pinch-zoom; /* a swipe is for the drawer */
         }
         .row {
             position: relative;
@@ -304,6 +305,34 @@ const template = html`
             cursor: pointer;
             white-space: nowrap;
         }
+        /* Rows are taller on devices that are used mostly by touch. This is the primary pointer rather than the one in use, as rows should not move under a finger. */
+        @media (pointer: coarse) {
+            .row {
+                height: 46px;
+                font-size: 15px;
+            }
+            .row.located {
+                min-height: 54px;
+            }
+            .row .location {
+                font-size: 13px;
+            }
+            .group-header {
+                height: 42px;
+                font-size: 12px;
+            }
+            .star {
+                padding: 11px;
+                margin-right: -8px;
+            }
+            .footer {
+                padding: 12px 16px;
+            }
+            .reset {
+                margin: -12px -16px;
+                padding: 12px 16px;
+            }
+        }
     </style>
     <div class$="[[_calcHeaderClass(_module)]]" style$="[[_calcHeaderStyle(_module)]]">
         <iron-icon class="illustration" hidden$="[[!_module]]" icon="[[_module.icon]]" style$="[[_calcIllustrationStyle(_module)]]"></iron-icon>
@@ -311,9 +340,9 @@ const template = html`
         <div class="module-title" tooltip-text$="[[_module.desc]]">[[_title]]</div>
         <!-- An action is bound to its dialog for as long as that is open, so each module retains its own actions once they have been shown. -->
         <template is="dom-repeat" items="[[_shownModules]]" as="module">
-            <tg-tile-actions class="actions" plain hidden$="[[!_isShown(module, _module)]]" actions="[[module.actions]]" on-click="_actionTapped"></tg-tile-actions>
+            <tg-tile-actions class="actions" plain hidden$="[[!_isShown(module, _module)]]" actions="[[module.actions]]"></tg-tile-actions>
         </template>
-        <paper-icon-button id="modeButton" class="mode-button" icon="[[_calcModeIcon(mode)]]" tooltip-text$="[[_calcModeTooltip(mode)]]" on-tap="_modeTapped"></paper-icon-button>
+        <paper-icon-button id="modeButton" class="mode-button" hidden$="[[!_hasModeButton(mode)]]" icon="[[_calcModeIcon(mode)]]" tooltip-text$="[[_calcModeTooltip(mode)]]" on-tap="_modeTapped"></paper-icon-button>
     </div>
     <div id="body" on-keydown="_keyDown">
         <template is="dom-repeat" items="[[_rows]]" as="entry" index-as="entryIndex">
@@ -354,7 +383,7 @@ template.setAttribute('strip-whitespace', '');
 
 /**
  * A panel of the navigation, which shows the items of a module, favourites, or recently opened items.
- * The same element is used for the panel that is shown on hover and for the pinned one, see `mode`.
+ * The same element is used for the panel that is shown on hover, the pinned one, the one in the drawer on phones, and the lists of the classic navigation, see `mode`.
  *
  * The panel does not change the model. It reports what the user does with events, which are handled by `TgNavigationBehavior`:
  *
@@ -390,7 +419,8 @@ Polymer({
         view: String,
 
         /**
-         * `hover` or `pinned`.
+         * Where the panel is: `hover`, `pinned`, `drawer` or `dropdown`.
+         * The first two can be changed to one another, and closed, with the button in the header.
          */
         mode: String,
 
@@ -433,6 +463,11 @@ Polymer({
     },
 
     observers: ['_contentChanged(navigation, view)'],
+
+    ready: function () {
+        // A tap on an action does not leave it, and by touch, it is not followed by a click, so it can only be captured.
+        this.shadowRoot.addEventListener('tap', event => this._tapCaptured(event), true);
+    },
 
     /**
      * Moves focus to the row of the current item, or to the first row.
@@ -486,6 +521,10 @@ Polymer({
 
     _calcIllustrationStyle: function (_module) {
         return _module ? `color: ${_module.bgColor};` : '';
+    },
+
+    _hasModeButton: function (mode) {
+        return mode === 'hover' || mode === 'pinned';
     },
 
     _calcModeIcon: function (mode) {
@@ -593,9 +632,12 @@ Polymer({
         this.fire('tg-navigation-panel-mode-tapped', { mode: this.mode, view: this.view });
     },
 
-    _actionTapped: function (event) {
+    /**
+     * Reports that a tile action has been tapped, once the action itself has handled the tap, as the panel can be hidden in response.
+     */
+    _tapCaptured: function (event) {
         if (event.composedPath().some(node => node.localName === 'tg-ui-action')) {
-            this.fire('tg-navigation-action-tapped');
+            this.async(() => this.fire('tg-navigation-action-tapped'));
         }
     },
 

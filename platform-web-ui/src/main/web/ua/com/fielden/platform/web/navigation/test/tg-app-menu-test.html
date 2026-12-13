@@ -15,7 +15,7 @@
 <body>
     <test-fixture id="AppMenuFixture">
         <template>
-            <tg-app-menu style="position: relative; width: 900px; height: 600px;" app-title="Test Application"></tg-app-menu>
+            <tg-app-menu style="display: block; position: relative; width: 900px; height: 600px;" app-title="Test Application"><paper-icon-button id="help" slot="helpAction" icon="icons:help-outline"></paper-icon-button></tg-app-menu>
         </template>
     </test-fixture>
 
@@ -23,16 +23,21 @@
 
         import '/resources/views/tg-app-menu.js';
         import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { deepestActiveElement } from '/resources/reflection/tg-polymer-utils.js';
 
-        const module = key => ({
-            key, desc: key, position: 0, icon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [],
-            menu: [{ key: 'Orders', desc: 'Orders', itemType: `Mi${key}`, position: 0, menu: [] }]
+        const module = (key, isAccessible = true) => ({
+            key, desc: key, position: 0, icon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)',
+            actions: [{ key: `tg-${key}-master`, desc: `New ${key}`, longDesc: '', icon: 'icons:add', componentUri: `/master_ui/${key}`, uiRole: 'ICON', attrs: {}, _showDialog: action => runs.push(action.shortDesc) }],
+            menu: isAccessible ? [{ key: 'Orders', desc: 'Orders', itemType: `Mi${key}`, position: 0, menu: [] }] : []
         });
 
-        const LAYOUT = '[[[]], [[]]]';
+        /** The titles of the actions that have been run. */
+        const runs = [];
+
+        const LAYOUT = '[[[]], [[]], [[]]]';
 
         const menu = () => ({
-            userName: 'Sue', roles: ['SUPERVISOR'], menu: [module('Work'), module('Stores')], favourites: ['MiWork'],
+            userName: 'Sue', roles: ['SUPERVISOR'], menu: [module('Work'), module('Stores'), module('Assets', false)], favourites: ['MiWork'],
             whenDesktop: LAYOUT, whenTablet: LAYOUT, whenMobile: LAYOUT, minCellHeight: '100px', minCellWidth: '100px'
         });
 
@@ -49,6 +54,7 @@
             const create = async newNavigation => {
                 appMenu = fixture('AppMenuFixture');
                 events = [];
+                runs.length = 0;
                 appMenu.addEventListener('tg-palette-requested', () => events.push('palette'));
                 appMenu.setProperties({ menuConfig: menu(), navigation: createNavigation(menu(), []), newNavigation });
                 await rendered();
@@ -103,10 +109,67 @@
 
             test('the search of the classic navigation opens the palette', async function () {
                 await create(false);
-                assert.isFalse(isShown(appMenu.$.menuSearcher));
                 assert.isTrue(isShown(appMenu.$.paletteButton));
                 appMenu.$.paletteButton.click();
                 assert.deepEqual(events, ['palette']);
+            });
+
+            test('the toolbar of the classic navigation has favourites, recent items and the user menu', async function () {
+                await create(false);
+                const lists = appMenu.shadowRoot.querySelector('tg-navigation-lists'), userMenu = appMenu.shadowRoot.querySelector('tg-user-menu');
+                assert.isTrue(isShown(lists));
+                assert.strictEqual(lists.navigation, appMenu.navigation);
+                assert.isTrue(isShown(userMenu));
+                assert.equal(userMenu.userName, 'Sue');
+                assert.isFalse(userMenu.classicNavigation);
+                appMenu.navigation = createNavigation({ ...menu(), classicNavigation: true }, []);
+                assert.isTrue(userMenu.classicNavigation);
+            });
+
+            test('a long name of the user does not move buttons out of the toolbar', async function () {
+                await create(false);
+                appMenu.style.width = '360px';
+                appMenu.menuConfig = { ...menu(), userName: 'john.citizen@company.com.au' };
+                await rendered();
+                assert.isAtMost(appMenu.$.logoutButton.getBoundingClientRect().right, appMenu.getBoundingClientRect().right);
+                assert.deepEqual([appMenu.$.paletteButton, appMenu.querySelector('#help'), appMenu.$.logoutButton].map(button => button.offsetWidth), [40, 40, 40]);
+            });
+
+            test('the actions of a read-only tile can be used neither with a pointer nor with the keyboard', async function () {
+                await create(false);
+                appMenu.scrollIntoView();
+                const buttonOf = key => [...appMenu.shadowRoot.querySelectorAll('.item.relative')].find(tile => tile.getAttribute('name') === key)
+                    .querySelector('tg-tile-actions').shadowRoot.querySelector('tg-ui-action').$.iActionButton;
+
+                /** The element that receives a click in the middle of `element`. */
+                const targetAt = element => {
+                    const { left, top, width, height } = element.getBoundingClientRect();
+                    let target = document.elementFromPoint(left + width / 2, top + height / 2);
+                    while (target && target.shadowRoot && target.shadowRoot.elementFromPoint(left + width / 2, top + height / 2)) {
+                        const inner = target.shadowRoot.elementFromPoint(left + width / 2, top + height / 2);
+                        if (inner === target) {
+                            break;
+                        }
+                        target = inner;
+                    }
+                    return target;
+                };
+                const isWithin = (element, target) => {
+                    while (target && target !== element) {
+                        target = target.parentElement || target.getRootNode().host;
+                    }
+                    return !!target;
+                };
+                const isFocusable = element => {
+                    element.focus();
+                    return deepestActiveElement() === element;
+                };
+                assert.isTrue(isWithin(buttonOf('Work'), targetAt(buttonOf('Work'))), 'a click on an action reaches it');
+                assert.isFalse(isWithin(buttonOf('Assets'), targetAt(buttonOf('Assets'))), 'a click on an action of a read-only tile does not reach it');
+                assert.deepEqual(['Work', 'Assets'].map(key => isFocusable(buttonOf(key))), [true, false]);
+                buttonOf('Work').click();
+                await new Promise(resolve => setTimeout(resolve, 200));
+                assert.deepEqual(runs, ['New Work']);
             });
         });
     </script>

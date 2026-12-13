@@ -91,6 +91,15 @@ export function getRelativePos (x, y, container) {
 };
 
 /**
+ * Returns the horizontal offset for a dropdown of `width`, which is aligned with the right edge of `target`.
+ * If there is not enough space to the left of that edge, as on phones, the dropdown is moved to the right, so that it fits into the window.
+ */
+export const offsetWithinWindow = function (target, width) {
+    const margin = 8;
+    return Math.min(0, target.getBoundingClientRect().right - Math.min(margin + width, window.innerWidth - margin));
+};
+
+/**
  * Scrolls the given container up or down if the y-coordinate is near the top or bottom edge of the scrollable area.
  */
 export function scrollContainerIfPointNearTheEdge(scrollContainer, y) {

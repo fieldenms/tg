@@ -19,9 +19,9 @@ import '/resources/polymer/@polymer/neon-animation/animations/fade-in-animation.
 import '/resources/polymer/@polymer/neon-animation/animations/fade-out-animation.js';
 
 import '/resources/layout/tg-tile-layout.js';
-import '/resources/components/tg-menu-search-input.js';
 import '/resources/images/tg-icons.js';
 import '/resources/navigation/tg-home.js';
+import '/resources/navigation/tg-navigation-lists.js';
 import '/resources/navigation/tg-tile-actions.js';
 import '/resources/navigation/tg-user-menu.js';
 
@@ -81,13 +81,6 @@ const template = html`
             margin: 4px -4px;
             overflow: auto;
         }
-        tg-menu-search-input {
-            --menu-search-icon-color: white;
-            --menu-search-input-color: white;
-        }
-        .tile-toolbar[action-disabled] ::slotted(tg-ui-action) {
-            pointer-events: none;
-        }     
         .truncate {
             white-space: nowrap;
             overflow: hidden;
@@ -102,6 +95,13 @@ const template = html`
         #paletteButton {
             margin-left: -8px;
         }
+        /* A long name of the user is shortened rather than the buttons moved out of the window. */
+        #logoutContainer {
+            min-width: 0;
+        }
+        #toolbar paper-icon-button, #toolbar ::slotted(paper-icon-button) {
+            flex: none;
+        }
         /* In the new navigation, the application has one title bar for all pages, see tg-title-bar, and Home takes the place of tiles. */
         :host([new-navigation]) #toolbar, :host([new-navigation]) .items {
             display: none;
@@ -110,14 +110,11 @@ const template = html`
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
 
     <div id="toolbar" class="tool-bar">
-        <tg-menu-search-input id="menuSearcher" hidden$="[[!_mobile]]" menu="[[menuConfig.menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
-        <paper-icon-button id="paletteButton" hidden$="[[_mobile]]" icon="icons:search" tooltip-text="Search menu items and actions (tap or hit F3 to invoke)." on-tap="_paletteTapped"></paper-icon-button>
+        <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_paletteTooltip]]" on-tap="_paletteTapped"></paper-icon-button>
         <div id="watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
         <div id="logoutContainer" class="layout horizontal center">
-            <span class="truncate" hidden$="[[!_mobile]]" style="font-size:1rem; padding-right:8px; text-align: right;">[[menuConfig.userName]]</span>
-            <template is="dom-if" if="[[!_mobile]]">
-                <tg-user-menu user-name="[[menuConfig.userName]]" classic-navigation="[[classicNavigation]]"></tg-user-menu>
-            </template>
+            <tg-navigation-lists navigation="[[navigation]]"></tg-navigation-lists>
+            <tg-user-menu user-name="[[menuConfig.userName]]" classic-navigation="[[navigation.classicNavigation]]"></tg-user-menu>
             <paper-icon-button id="ideaButton" hidden$="[[!ideaUri]]" icon="icons:lightbulb-outline" tooltip-text$="[[_getIdeaTooltip(ideaUri)]]" on-tap="_showIdeas"></paper-icon-button>
             <slot name="helpAction"></slot>
             <paper-icon-button id="logoutButton" icon="tg-icons:logout" tooltip-text="Logout" on-tap="_logout"></paper-icon-button>
@@ -141,7 +138,8 @@ const template = html`
                                     <iron-icon class="fit" style$="[[_calcIconStyleForItem(item)]]" icon="[[item.icon]]"></iron-icon>
                                 </div>
                             </div>
-                            <div class="tile-toolbar layout horizontal wrap" action-disabled$="[[_isDisabled(item)]]">
+                            <!-- A read-only tile does not let its actions be used, with the keyboard either. -->
+                            <div class="tile-toolbar layout horizontal wrap" inert$="[[_isDisabled(item)]]">
                                 <tg-tile-actions actions="[[item.actions]]"></tg-tile-actions>
                             </div>
                         </div>
@@ -194,7 +192,6 @@ Polymer({
             type: Boolean,
             value: false
         },
-        classicNavigation: Boolean,
         /**
          * The navigation model, see `tg-navigation-model.js`.
          */
@@ -211,11 +208,11 @@ Polymer({
          */
         openedItem: String,
         /**
-         * Phones have one navigation, so there is no user menu to choose it in.
+         * Phones do not have the key.
          */
-        _mobile: {
-            type: Boolean,
-            value: isMobileApp
+        _paletteTooltip: {
+            type: String,
+            value: () => isMobileApp() ? 'Search menu items and actions.' : 'Search menu items and actions (tap or hit F3 to invoke).'
         },
         animationConfig: {
             value: function () {
@@ -234,8 +231,9 @@ Polymer({
         this._watermark = window.TG_APP.watermark;
         this._watermarkCss = window.TG_APP.watermarkStyle;
         if (isMobileApp() && isIPhoneOs()) {
-            this.$.toolbar.removeChild(this.$.menuSearcher);
-            this.$.logoutContainer.insertBefore(this.$.menuSearcher, this.$.logoutButton);
+            // The margin is for the left edge of the toolbar.
+            this.$.paletteButton.style.marginLeft = 0;
+            this.$.logoutContainer.insertBefore(this.$.paletteButton, this.$.logoutButton);
         }
     },
     
@@ -308,10 +306,6 @@ Polymer({
         this.sharedElements = {
             'hero': this.shadowRoot.querySelector('.hero-animatable[name="' + next + '"]')
         };
-    },
-
-    searchMenu: function (event) {
-        this.$.menuSearcher.searchMenu();
     },
 
     _newNavigationChanged: function (newNavigation) {

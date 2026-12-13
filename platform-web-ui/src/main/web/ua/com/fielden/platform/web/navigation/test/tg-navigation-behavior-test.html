@@ -43,7 +43,7 @@
          * Stands for `tg-app-template`: requests for saving are collected in `requests`, where the test completes them.
          */
         Polymer({
-            _template: html`<div id="menuSettingSaver"></div><div id="palette"></div><div id="selectedActions" actions="[[_selectedActions]]"></div>`,
+            _template: html`<div id="menuSettingSaver"></div><div id="palette"></div><div id="selectedActions" actions="[[_selectedActions]]"></div><div class="action"></div><div class="action"></div>`,
 
             is: 'tg-navigation-test-application',
 
@@ -280,6 +280,94 @@
                 fire('action-selected', { action: locate });
                 fire('action-selected', { action: newOrder });
                 assert.deepEqual(application.runs, ['New of New', 'Locate of New,Locate', 'New of New,Locate']);
+            });
+
+            test('the progress of an action is shown while its own element is not visible', function () {
+                create();
+                const [visible, hidden] = application.shadowRoot.querySelectorAll('.action');
+                hidden.hidden = true;
+                const report = (element, active) => element.dispatchEvent(new CustomEvent('tg-action-spinner-changed', { detail: { active }, bubbles: true, composed: true }));
+                report(visible, true);
+                assert.isTrue(application._isEmpty(application._hiddenActions));
+                report(hidden, true);
+                report(hidden, true);
+                report(visible, false);
+                assert.isFalse(application._isEmpty(application._hiddenActions));
+                report(hidden, false);
+                assert.isTrue(application._isEmpty(application._hiddenActions));
+            });
+
+            /** Adds elements that stand for the strip with panels and for the drawer, and returns the calls of their methods. */
+            const addNavigationElements = () => {
+                const calls = [];
+                [['strip', 'tg-navigation'], ['drawer', 'tg-navigation-drawer']].forEach(([name, type]) => {
+                    const element = document.createElement(type);
+                    Object.assign(element, { hideFloatingPanel: () => calls.push(`hide ${name}`), togglePanel: () => calls.push(`toggle ${name}`), showModule: key => calls.push(`show ${key} in ${name}`), showPanel: () => calls.push(`open ${name}`) });
+                    application.shadowRoot.appendChild(element);
+                });
+                return calls;
+            };
+
+            test('swiping to the right opens the drawer, where it is used', function () {
+                create();
+                const calls = addNavigationElements();
+                const swipe = () => [['touchstart', 60], ['touchmove', 90], ['touchmove', 160], ['touchend']].forEach(([type, clientX]) => {
+                    const target = application.shadowRoot.querySelector('.action');
+                    const touches = clientX ? [new Touch({ identifier: 0, target, clientX, clientY: 100 })] : [];
+                    target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true, composed: true }));
+                });
+                for (const [_narrow, classicNavigation, expected] of [[false, false, []], [true, false, ['open drawer']], [true, true, []]]) {
+                    application.setProperties({ _mobile: false, _narrow, navigation: { ...application.navigation, classicNavigation } });
+                    calls.length = 0;
+                    swipe();
+                    assert.deepEqual(calls, expected, `${_narrow} ${classicNavigation}`);
+                }
+            });
+
+            const requestAll = () => {
+                application.fire('tg-palette-requested');
+                fire('panel-toggled');
+                application.fire('tg-module-menu-requested', { module: 'Work' });
+            };
+
+            test('the strip with panels is used where there is enough space, and the drawer on phones and in narrow windows', function () {
+                create();
+                const isShown = () => [application._isStripShown(application._newNavigation, application._usesDrawer), application._isDrawerShown(application._newNavigation, application._usesDrawer)];
+                for (const [_mobile, _narrow, shown] of [[false, false, [true, false]], [false, true, [false, true]], [true, false, [false, true]], [true, true, [false, true]]]) {
+                    application.setProperties({ _mobile, _narrow });
+                    assert.deepEqual(isShown(), shown, `${_mobile} ${_narrow}`);
+                }
+                fire('switched', { classicNavigation: true });
+                for (const _narrow of [false, true]) {
+                    application.setProperties({ _mobile: false, _narrow });
+                    assert.deepEqual(isShown(), [false, false]);
+                }
+            });
+
+            test('requests are for the strip or the drawer, whichever is used', function () {
+                create();
+                application._mobile = false;
+                const calls = addNavigationElements();
+                requestAll();
+                assert.deepEqual(calls.splice(0), ['hide strip', 'toggle strip', 'show Work in strip']);
+                application._narrow = true;
+                calls.length = 0;
+                requestAll();
+                assert.deepEqual(calls, ['hide drawer', 'toggle drawer', 'show Work in drawer']);
+            });
+
+            test('when the drawer and the strip take the place of one another, the former one hides what it has over the page, and the page is resized', async function () {
+                create();
+                application._mobile = false;
+                const calls = addNavigationElements();
+                application.notifyResize = () => calls.push('resize');
+                application._narrow = true;
+                assert.deepEqual(calls.splice(0), ['hide strip']);
+                await new Promise(resolve => setTimeout(resolve, 20));
+                assert.deepEqual(calls.splice(0), ['resize']);
+                application._narrow = false;
+                await new Promise(resolve => setTimeout(resolve, 20));
+                assert.deepEqual(calls, ['hide drawer', 'resize']);
             });
 
             test('the title is that of the current page, or of the item while the page is being changed', function () {

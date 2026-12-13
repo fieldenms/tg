@@ -32,7 +32,7 @@ const template = html`
         </div>
     </div>
     <div class="flex layout vertical">
-        <tg-view-with-menu class="fit" id="view" menu="[[menu]]" menu-item="[[menuItem]]" selected-module="[[selectedModule]]" selected-submodule="{{selectedSubmodule}}" new-navigation="[[newNavigation]]"></tg-view-with-menu>
+        <tg-view-with-menu class="fit" id="view" menu-item="[[menuItem]]" selected-module="[[selectedModule]]" selected-submodule="{{selectedSubmodule}}" new-navigation="[[newNavigation]]" navigation="[[navigation]]" current-path="[[currentPath]]"></tg-view-with-menu>
     </div>`;
 
 template.setAttribute('strip-whitespace', '');
@@ -44,7 +44,6 @@ Polymer({
     is: "tg-app-view",
 
     properties: {
-        menu: Array,
         menuItem: Object,
         selectedModule: String,
         selectedSubmodule: {
@@ -55,6 +54,14 @@ Polymer({
          * Determines whether the new navigation is used rather than the classic one.
          */
         newNavigation: Boolean,
+        /**
+         * The navigation model, see `tg-navigation-model.js`.
+         */
+        navigation: Object,
+        /**
+         * The path of the menu item that is currently open, or `null` if there is none.
+         */
+        currentPath: String,
         autoLoad: {
             type: Boolean,
             value: false,
@@ -135,10 +142,6 @@ Polymer({
 
     getSelectedPageTitle: function () {
         return this.$.view.selectedPageTitle || this.menuItem.key;
-    },
-
-    searchMenu: function () {
-        this.$.view.searchMenu();
     },
 
     openModuleMenu: function () {

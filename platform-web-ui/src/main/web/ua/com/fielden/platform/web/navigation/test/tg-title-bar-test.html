@@ -47,6 +47,28 @@
                 assert.include(titleBar.$.paletteButton.getAttribute('tooltip-text'), `F3 or ${key}`);
             });
 
+            const isShown = element => !!element.offsetParent;
+
+            test('on phones, the title is that of the page, and other buttons are only on Home', function () {
+                titleBar.setProperties({ ideaUri: 'https://ideas.com', mobile: true });
+                const extra = titleBar.shadowRoot.querySelector('.extra');
+                const module = titleBar.$.title.querySelector('.module');
+                assert.deepEqual([module, extra, titleBar.$.paletteButton, titleBar.$.menuButton].map(isShown), [false, false, true, true]);
+                assert.isFalse([titleBar.$.paletteButton, titleBar.$.menuButton].some(button => /F\d/.test(button.getAttribute('tooltip-text'))));
+                titleBar.homeActive = true;
+                assert.isTrue(isShown(extra));
+                assert.isTrue(isShown(titleBar.$.ideaButton));
+                titleBar.setProperties({ homeActive: false, mobile: false });
+                assert.deepEqual([module, extra].map(isShown), [true, true]);
+                assert.include(titleBar.$.menuButton.getAttribute('tooltip-text'), 'F2');
+            });
+
+            test('on phones, a long name of the user leaves space for the title', function () {
+                titleBar.style.width = '360px';
+                titleBar.setProperties({ mobile: true, menuConfig: { userName: 'john.citizen@company.com.au' } });
+                assert.isAbove(titleBar.$.title.offsetWidth, 140);
+            });
+
             test('the title has the module and the page', function () {
                 assert.equal(titleBar.$.title.textContent.trim(), 'Work › Work Orders');
                 assert.isNull(titleBar.$.ideaButton.offsetParent);

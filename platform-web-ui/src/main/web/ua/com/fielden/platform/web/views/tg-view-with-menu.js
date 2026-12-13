@@ -18,7 +18,7 @@ import '/resources/polymer/@polymer/neon-animation/animations/slide-from-bottom-
 import '/resources/polymer/@polymer/neon-animation/animations/slide-up-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/slide-down-animation.js';
 
-import '/resources/components/tg-menu-search-input.js';
+import '/resources/navigation/tg-navigation-lists.js';
 import '/resources/views/tg-menu-item-view.js';
 import '/resources/components/tg-sublistbox.js'
 
@@ -28,7 +28,8 @@ import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js'
 import { TgReflector } from '/app/tg-reflector.js';
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js';
 import {TgBackButtonBehavior} from '/resources/views/tg-back-button-behavior.js';
-import { allDefined, isMobileApp, isIPhoneOs, isTouchEnabled, getParentAnd, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
+import { isFavourite } from '/resources/navigation/tg-navigation-model.js';
+import { allDefined, isMobileApp, isIPhoneOs, isTouchEnabled, getParentAnd, rewriteHistoryEntryUri, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
 
 import { NeonAnimatableBehavior } from '/resources/polymer/@polymer/neon-animation/neon-animatable-behavior.js';
 
@@ -131,10 +132,32 @@ const template = html`
         #paletteButton {
             margin-left: -8px;
         }
-        tg-menu-search-input {
-            margin-right: 8px;
-            --menu-search-icon-color: white;
-            --menu-search-input-color: white;
+        .star {
+            flex: none;
+            box-sizing: content-box;
+            width: 20px;
+            height: 20px;
+            margin-right: 10px;
+            padding: 6px;
+            border-radius: 50%;
+            color: var(--paper-grey-400);
+            visibility: hidden;
+        }
+        .star:hover {
+            color: var(--paper-grey-700);
+            background-color: rgba(0, 0, 0, .06);
+        }
+        paper-item:hover > .star, paper-item[focused] > .star, .star[favourite] {
+            visibility: visible;
+        }
+        .star[favourite] {
+            color: var(--paper-yellow-800);
+        }
+        /* Some phones report that they can hover. */
+        @media (hover: none), (pointer: coarse) {
+            .star {
+                visibility: visible;
+            }
         }
         .truncate {
             white-space: nowrap;
@@ -172,6 +195,7 @@ const template = html`
                             <iron-icon class="menu-icon" icon="[[firstLevelItem.icon]]" has-no-any-icon$="[[!_hasSomeIcon]]" has-no-icon$="[[_calcHasNoIcon(firstLevelItem.icon)]]"></iron-icon>
                             <span class="flex menu-item-title">[[firstLevelItem.key]]</span>
                             <iron-icon class="submenu-trigger-icon" icon="[[_calcExpandCollapseIcon(firstLevelItem.opened)]]" opened$="[[firstLevelItem.opened]]" has-no-any-icon$="[[!_hasSomeMenu]]" hidden$="[[!_isMenuPresent(firstLevelItem.menu)]]"></iron-icon>
+                            <iron-icon class="star" hidden$="[[_isMenuPresent(firstLevelItem.menu)]]" icon="[[_calcStarIcon(firstLevelItem, navigation)]]" favourite$="[[_isFavourite(firstLevelItem, navigation)]]" tooltip-text$="[[_calcStarTooltip(firstLevelItem, navigation)]]" on-tap="_firstLevelStarTapped"></iron-icon>
                         </paper-item>
                         <template is="dom-if" if="[[_isMenuPresent(firstLevelItem.menu)]]">
                             <paper-listbox slot="content" name$="[[_calcItemPath(firstLevelItem)]]" attr-for-selected="name">
@@ -179,6 +203,7 @@ const template = html`
                                     <paper-item class="submenu-item" name$="[[_calcItemPath(firstLevelItem, item)]]" tooltip-text$="[[item.desc]]">
                                         <iron-icon class="menu-icon" icon="[[item.icon]]" has-no-icon$="[[_calcHasNoIcon(item.icon)]]"></iron-icon>
                                         <span class="flex menu-item-title">[[item.key]]</span>
+                                        <iron-icon class="star" icon="[[_calcStarIcon(item, navigation)]]" favourite$="[[_isFavourite(item, navigation)]]" tooltip-text$="[[_calcStarTooltip(item, navigation)]]" on-tap="_starTapped"></iron-icon>
                                     </paper-item>
                                 </template>
                             </paper-listbox>
@@ -193,10 +218,11 @@ const template = html`
             <div id="viewToolBar" class="tool-bar">
                 <div id="viewToolBarContainer" style="display: contents">
                     <paper-icon-button id="menuButton" icon="menu" tooltip-text="Module menu (tap or hit F2 to invoke)." on-tap="_togglePanel"></paper-icon-button>
-                    <paper-icon-button id="paletteButton" hidden$="[[mobile]]" icon="icons:search" tooltip-text="Search menu items and actions (tap or hit F3 to invoke)." on-tap="_paletteTapped"></paper-icon-button>
-                    <tg-menu-search-input id="menuSearcher" hidden$="[[!mobile]]" menu="[[menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
+                    <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_calcPaletteTooltip(mobile)]]" on-tap="_paletteTapped"></paper-icon-button>
                     <div class="flex truncate" tooltip-text$="[[_calcSelectedPageDesc(_selectedPage, saveAsName, saveAsDesc)]]">[[selectedPageTitle]]</div>
                     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
+                    <!-- On phones, the title needs the space, and the palette, when it opens, shows favourites and recent items. -->
+                    <tg-navigation-lists id="lists" hidden$="[[mobile]]" navigation="[[navigation]]" current-path="[[currentPath]]"></tg-navigation-lists>
                     <paper-icon-button id="mainMenu" icon="apps" tooltip-text="Main menu (tap or hit F10 to invoke)." on-tap="_showMenu"></paper-icon-button>
                 </div>
             </div>
@@ -255,7 +281,6 @@ Polymer({
             type: Boolean,
             value: isTouchEnabled()
         },
-        menu: Array,
         menuItem: Object,
         selectedModule: String,
         selectedSubmodule: {
@@ -272,6 +297,16 @@ Polymer({
             value: false,
             reflectToAttribute: true
         },
+
+        /**
+         * The navigation model, see `tg-navigation-model.js`.
+         */
+        navigation: Object,
+
+        /**
+         * The path of the menu item that is currently open, or `null` if there is none.
+         */
+        currentPath: String,
 
         //Private members those starts with underscore
         _selectedPage: {
@@ -415,12 +450,43 @@ Polymer({
         return this._selectedPage;
     },
 
-    searchMenu: function (event) {
-        this.$.menuSearcher.searchMenu();
+    /**
+     * Phones do not have the key.
+     */
+    _calcPaletteTooltip: function (mobile) {
+        return mobile ? 'Search menu items and actions.' : 'Search menu items and actions (tap or hit F3 to invoke).';
     },
 
     _paletteTapped: function () {
         this.fire('tg-palette-requested');
+    },
+
+    _isFavourite: function (item, navigation) {
+        return !!navigation && isFavourite(navigation, item.itemType);
+    },
+
+    _calcStarIcon: function (item, navigation) {
+        return this._isFavourite(item, navigation) ? 'icons:star' : 'icons:star-border';
+    },
+
+    _calcStarTooltip: function (item, navigation) {
+        return this._isFavourite(item, navigation) ? 'Remove from favourites' : 'Add to favourites';
+    },
+
+    _firstLevelStarTapped: function (event) {
+        this._changeFavourite(event, event.model.firstLevelItem);
+    },
+
+    _starTapped: function (event) {
+        this._changeFavourite(event, event.model.item);
+    },
+
+    /**
+     * Requests the change from `TgNavigationBehavior`. The tap goes no further, as the menu would otherwise activate the item.
+     */
+    _changeFavourite: function (event, item) {
+        tearDownEvent(event);
+        this.fire('tg-navigation-favourite-changed', { menuItem: item.itemType, favourite: !this._isFavourite(item, this.navigation) });
     },
 
     _calcExpandCollapseIcon: function (isItemOpened) {
@@ -458,23 +524,19 @@ Polymer({
         if (menuItem.key === decodeURIComponent(this.selectedModule)) {
             const parts = selectedSubmodule.substring(1).split('?');
             const selectedSubmodulePart = parts[0];
-            // `selectedSubmodule` can arrive from an F3 global search transition, or from selecting an item in a panel of the new navigation, that did not carry a `configUuid`.
-            // The latter is recorded in the same way as F3 (see `TgNavigationBehavior._openItem`), and what is said about F3 below applies to it too.
+            // `selectedSubmodule` can arrive from selecting an item in the palette, in a panel, on Home or in a list of favourites, that did not carry a `configUuid`.
             // In this case Entity Centre named configuration for this page must be restored.
-            // See `tg-menu-search-input._menuListClosed`, which fires `tg-menu-search-item-selected`, caught by `tg-app-template._onMenuSearchItemSelected`.
             // In such cases `selectedSubmodule` === '/Work%20Orders', not '/Work%20Orders/8469d323-...'.
             //
-            // The F3-target path is recorded on `tg-app-template`, a single instance reachable from any `tg-view-with-menu` via `getParentAnd`.
-            // `getParentAnd` traverses both `parentElement` and shadow-host links.
-            // A `tg-app-template`-level state is needed because an F3 search can switch modules.
-            // The destination `tg-view-with-menu` is not the one whose subtree hosted the originating event.
+            // The path of the selected item is recorded on `tg-app-template`, see `TgNavigationBehavior._openItem`.
+            // It is a single instance reachable from any `tg-view-with-menu` via `getParentAnd`, which traverses both `parentElement` and shadow-host links.
             //
             // Recovery is gated on the recorded path matching the current full selected path.
             // This gate ensures the recovery does not misfire for other URI-without-UUID sources:
             //   * manual address-bar editing (user removed the UUID on purpose — expected to load default config),
             //   * Back / Forward navigation (user has explicitly chosen that history entry),
             //   * URI updates we initiate ourselves through `_updateURI` (e.g. New / Duplicate Entity Centre actions),
-            //   * an F3 to the page already on screen that leaves a stale recorded path
+            //   * a selection whose transition did not get here, which leaves a stale recorded path
             //       — path-equality fails on the next unrelated URI change, so recovery is correctly skipped and the staleness self-heals here.
             //
             // The path is cleared unconditionally so a later `_updatePage`, e.g. one triggered by a `menuItem` change, cannot re-consume it.
@@ -483,7 +545,7 @@ Polymer({
             if (appTemplate) {
                 appTemplate._pendingMenuSearchPath = null;
             }
-            // `_pendingMenuSearchPath` is the full F3 menu path (e.g. `'Work%20Orders/Work%20Orders'`).
+            // `_pendingMenuSearchPath` is the full menu path (e.g. `'Work%20Orders/Work%20Orders'`).
             // `selectedSubmodulePart` carries only the submodule portion (e.g. `'Work%20Orders'`).
             // Reconstruct the full path here so both sides are comparable.
             const fullSelectedPath = this.selectedModule + '/' + selectedSubmodulePart;

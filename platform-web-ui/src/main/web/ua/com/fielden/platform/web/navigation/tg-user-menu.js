@@ -10,7 +10,10 @@ import '/resources/images/tg-icons.js';
 import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
-import { tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
+import { isMobileApp, offsetWithinWindow, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
+
+/** The width of `.content` in pixels. */
+const WIDTH = 300;
 
 const template = html`
     <style>
@@ -54,6 +57,12 @@ const template = html`
             color: var(--paper-grey-900);
             font-size: 14px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, .28), 0 4px 10px rgba(0, 0, 0, .16);
+        }
+        .user {
+            padding: 8px 16px 10px;
+            border-bottom: 1px solid var(--paper-grey-200);
+            font-weight: 500;
+            overflow-wrap: anywhere;
         }
         .option {
             display: flex;
@@ -118,6 +127,7 @@ const template = html`
     </div>
     <iron-dropdown id="dropdown" horizontal-align="right" vertical-align="top" vertical-offset="36" restore-focus-on-close>
         <div slot="dropdown-content" class="content" role="menu" on-keydown="_keyDown">
+            <div id="user" class="user" hidden$="[[!mobile]]">[[userName]]</div>
             <div id="navigationSwitch" class="option" role="menuitemcheckbox" aria-checked$="[[_calcChecked(classicNavigation)]]" tabindex="0" on-tap="_navigationTapped">
                 <span>New navigation</span>
                 <div class="switch"></div>
@@ -158,6 +168,14 @@ Polymer({
         },
 
         /**
+         * On phones, the name of the user can be shortened in the title bar, and so it is repeated in the menu.
+         */
+        mobile: {
+            type: Boolean,
+            value: isMobileApp
+        },
+
+        /**
          * Determines whether the order of modules can be reset.
          */
         canResetStrip: {
@@ -186,6 +204,7 @@ Polymer({
         if (this._wasOpened) {
             this.$.dropdown.close();
         } else {
+            this.$.dropdown.horizontalOffset = offsetWithinWindow(this, WIDTH);
             this.$.dropdown.open();
         }
         this._wasOpened = false;

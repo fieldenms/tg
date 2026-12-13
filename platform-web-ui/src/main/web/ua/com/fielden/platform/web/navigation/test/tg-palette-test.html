@@ -229,6 +229,97 @@
                 assert.equal(palette.shadowRoot.querySelectorAll('.result').length, 3);
             });
 
+            test('focus is in the search at once, as iOS does not show the keyboard otherwise, and stays there until it returns', async function () {
+                await create();
+                press('Escape');
+                await rendered();
+                const focused = [];
+                [input(), field].forEach(element => element.addEventListener('focus', () => focused.push(element.id)));
+                input().addEventListener('blur', () => focused.push('blur'));
+                palette.open();
+                assert.equal(deepestActiveElement(), input());
+                // Browsers may take focus away from an element that is hidden even for a moment.
+                const styles = [], observer = new MutationObserver(records => styles.push(...records.map(record => record.oldValue)));
+                observer.observe(palette, { attributeFilter: ['style'], attributeOldValue: true });
+                await rendered();
+                observer.disconnect();
+                assert.isAbove(styles.length, 0);
+                assert.isFalse(styles.some(style => style.includes('display: none')));
+                assert.deepEqual(focused, ['input']);
+                assert.equal(deepestActiveElement(), input());
+                // Opening the palette again has no effect.
+                palette.open();
+                press('Escape');
+                await rendered();
+                assert.deepEqual(focused, ['input', 'blur', 'field']);
+            });
+
+            test('focus remains where it has been moved to while the palette was closing', async function () {
+                await create();
+                const other = document.createElement('input');
+                field.parentElement.appendChild(other);
+                press('Escape');
+                other.focus();
+                await rendered();
+                assert.equal(deepestActiveElement(), other);
+            });
+
+            /** Stands for `window.visualViewport`, whose size changes when the keyboard of a phone appears. */
+            class Viewport extends EventTarget {
+                constructor () {
+                    super();
+                    Object.assign(this, { height: 700, offsetTop: 0 });
+                }
+                change (type, values) {
+                    Object.assign(this, values);
+                    this.dispatchEvent(new Event(type));
+                }
+            }
+
+            const createOnPhone = async viewport => {
+                await create();
+                press('Escape');
+                await rendered();
+                palette.setProperties({ mobile: true, _viewport: viewport });
+                palette.open();
+                await rendered();
+            };
+
+            test('on phones, takes the whole screen that is not covered by the keyboard', async function () {
+                const viewport = new Viewport();
+                await createOnPhone(viewport);
+                const place = () => {
+                    const { left, top, width, height } = palette.getBoundingClientRect();
+                    return [left, top, width, height];
+                };
+                const width = document.documentElement.clientWidth;
+                assert.deepEqual(place(), [0, 0, width, 700]);
+                viewport.change('resize', { height: 300 });
+                assert.deepEqual(place(), [0, 0, width, 300]);
+                viewport.change('scroll', { offsetTop: 40 });
+                assert.deepEqual(place(), [0, 40, width, 300]);
+                assert.isAtMost(palette.$.results.getBoundingClientRect().bottom, 340);
+                press('Escape');
+                await rendered();
+                viewport.change('resize', { height: 200 });
+                assert.equal(palette.style.getPropertyValue('--tg-palette-height'), '300px');
+            });
+
+            test('on phones, has a button that closes it, and no hints about keys', async function () {
+                await createOnPhone(new Viewport());
+                assert.isNotNull(palette.$.closeButton.offsetParent);
+                assert.deepEqual($$('.footer'), []);
+                palette.$.closeButton.click();
+                await rendered();
+                assert.isFalse(isOpened());
+                assert.deepEqual(events, []);
+                palette.mobile = false;
+                palette.open();
+                await rendered();
+                assert.isNull(palette.$.closeButton.offsetParent);
+                assert.equal($$('.footer').length, 1);
+            });
+
             test('opens again without the former query', async function () {
                 await create();
                 await type('work');

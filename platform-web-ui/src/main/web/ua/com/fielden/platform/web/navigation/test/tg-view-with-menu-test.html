@@ -1,0 +1,109 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-view-with-menu tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="ViewFixture">
+        <template>
+            <div style="position: relative; width: 900px; height: 600px;"></div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/views/tg-view-with-menu.js';
+        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+
+        const item = (key, itemType, position) => ({ key, desc: `${key} Centre`, itemType, position, menu: [], view: null });
+
+        const module = () => ({
+            key: 'Work', desc: 'Work', position: 0, icon: 'icons:home', detailIcon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [],
+            menu: [item('Work Orders', 'MiWorkOrder', 0), { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0), item('Actions', 'MiAction', 1)] }]
+        });
+
+        suite('module page of the classic navigation', function () {
+
+            let view, events;
+
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 100));
+
+            const menuItem = title => [...view.$.menu.querySelectorAll('paper-item')].find(element => element.querySelector('.menu-item-title').textContent === title);
+            const star = title => menuItem(title).querySelector('.star');
+
+            const create = async properties => {
+                // The element expects its module by the time it is attached.
+                view = document.createElement('tg-view-with-menu');
+                view.classList.add('fit');
+                events = [];
+                ['tg-navigation-favourite-changed', 'tg-palette-requested', 'iron-activate'].forEach(type => view.addEventListener(type, event => events.push([type, event.detail && event.detail.menuItem, event.detail && event.detail.favourite].filter(value => value !== undefined && value !== null).join(' '))));
+                const workModule = module();
+                view.setProperties({ navigation: createNavigation({ menu: [workModule], favourites: ['MiAction'] }, []), menuItem: workModule, selectedModule: 'Work', ...properties });
+                fixture('ViewFixture').appendChild(view);
+                await rendered();
+                view.openModuleMenu();
+                await rendered();
+            };
+
+            test('menu items have stars, and groups do not', async function () {
+                await create();
+                menuItem('Set Up').click();
+                await rendered();
+                assert.isNull(star('Set Up').offsetParent);
+                const stars = ['Work Orders', 'Causes', 'Actions'].map(star);
+                assert.isTrue(stars.every(star => !!star.offsetParent));
+                assert.deepEqual(stars.map(star => star.hasAttribute('favourite')), [false, false, true]);
+                assert.deepEqual(stars.map(star => star.icon), ['icons:star-border', 'icons:star-border', 'icons:star']);
+                // A favourite is marked even if the item is neither focused nor under the pointer.
+                assert.isFalse(menuItem('Actions').hasAttribute('focused'));
+                assert.equal(getComputedStyle(star('Actions')).visibility, 'visible');
+            });
+
+            test('a star changes favourites without activating the item', async function () {
+                await create();
+                star('Work Orders').click();
+                star('Actions').click();
+                await rendered();
+                assert.deepEqual(events, ['tg-navigation-favourite-changed MiWorkOrder true', 'tg-navigation-favourite-changed MiAction false']);
+                assert.isUndefined(view.selectedSubmodule);
+                menuItem('Work Orders').click();
+                assert.include(events, 'iron-activate');
+                assert.equal(view.selectedSubmodule, '/Work%20Orders');
+            });
+
+            test('stars follow the model', async function () {
+                await create();
+                view.navigation = createNavigation({ menu: [module()], favourites: ['MiWorkOrder'] }, []);
+                assert.deepEqual(['Work Orders', 'Actions'].map(title => star(title).hasAttribute('favourite')), [true, false]);
+            });
+
+            test('the toolbar has the palette, and favourites and recent items', async function () {
+                await create({ currentPath: 'Work/Work%20Orders' });
+                view.$.paletteButton.click();
+                assert.deepEqual(events, ['tg-palette-requested']);
+                assert.isNotNull(view.$.lists.offsetParent);
+                assert.strictEqual(view.$.lists.navigation, view.navigation);
+                assert.equal(view.$.lists.currentPath, 'Work/Work%20Orders');
+                assert.include(view.$.paletteButton.getAttribute('tooltip-text'), 'F3');
+            });
+
+            test('on phones, the toolbar has the palette, which shows favourites and recent items too', async function () {
+                await create({ mobile: true });
+                assert.isNotNull(view.$.paletteButton.offsetParent);
+                assert.isNull(view.$.lists.offsetParent);
+                assert.notInclude(view.$.paletteButton.getAttribute('tooltip-text'), 'F3');
+            });
+        });
+    </script>
+</body>
+
+</html>

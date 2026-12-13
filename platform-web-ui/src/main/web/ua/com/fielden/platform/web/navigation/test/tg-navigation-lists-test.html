@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-navigation-lists tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="ListsFixture">
+        <template>
+            <div style="display: flex; justify-content: flex-end; width: 480px;">
+                <tg-navigation-lists></tg-navigation-lists>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-navigation-lists.js';
+        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+
+        const item = (key, itemType, position = 0) => ({ key, desc: `${key} Centre`, itemType, position, menu: [] });
+
+        const module = (key, position, menu) => ({ key, desc: key, position, icon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [], menu });
+
+        const menu = () => ({
+            menu: [
+                module('Work', 0, [item('Work Orders', 'MiWorkOrder'), { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause')] }]),
+                module('Stores', 1, [item('Stock', 'MiStock')])
+            ],
+            favourites: ['MiCause', 'MiStock']
+        });
+
+        suite('favourites and recent items in the classic navigation', function () {
+
+            let lists, events;
+
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 100));
+
+            const panel = () => lists.$.dropdown.querySelector('tg-navigation-panel');
+            const rows = () => [...panel().$.body.querySelectorAll('.row')].filter(row => row.offsetParent);
+
+            /** What the dropdown shows, e.g. `Favourites: Causes (Work › Set Up)`, or `null` if it is closed. */
+            const content = () => !lists.$.dropdown.opened || !panel().offsetParent ? null
+                : `${panel().shadowRoot.querySelector('.module-title').textContent}: ${rows().map(row => `${row.querySelector('.title').textContent} (${row.querySelector('.location').textContent})`).join(', ')}`;
+
+            const tap = async element => {
+                element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+                element.dispatchEvent('ontouchstart' in window ? new TouchEvent('touchstart', { changedTouches: [new Touch({ identifier: 0, target: element })], bubbles: true, composed: true }) : new MouseEvent('mousedown', { bubbles: true, composed: true }));
+                element.click();
+                await rendered();
+            };
+
+            setup(async function () {
+                lists = fixture('ListsFixture').querySelector('tg-navigation-lists');
+                events = [];
+                ['item-selected', 'favourite-changed'].forEach(type => lists.addEventListener(`tg-navigation-${type}`, event => events.push([type, event.detail])));
+                lists.setProperties({ navigation: createNavigation(menu(), ['MiWorkOrder', 'MiCause']), currentPath: 'Work/Work%20Orders' });
+                await rendered();
+            });
+
+            test('each button shows its list with locations, and closes it', async function () {
+                assert.isNull(panel());
+                await tap(lists.$.favouritesButton);
+                assert.equal(content(), 'Favourites: Causes (Work › Set Up), Stock (Stores)');
+                await tap(lists.$.recentButton);
+                assert.equal(content(), 'Recent: Work Orders (Work), Causes (Work › Set Up)');
+                await tap(lists.$.recentButton);
+                assert.isNull(content());
+                await tap(lists.$.recentButton);
+                assert.equal(content(), 'Recent: Work Orders (Work), Causes (Work › Set Up)');
+            });
+
+            test('the keyboard opens a list that was closed by tapping its button', async function () {
+                await tap(lists.$.favouritesButton);
+                await tap(lists.$.favouritesButton);
+                lists.$.favouritesButton.click();
+                await rendered();
+                assert.isNotNull(content());
+            });
+
+            test('a tap outside closes the list', async function () {
+                await tap(lists.$.favouritesButton);
+                await tap(document.body);
+                assert.isNull(content());
+            });
+
+            test('the list is under its button, within the window', async function () {
+                await tap(lists.$.favouritesButton);
+                const { top, right } = panel().getBoundingClientRect(), button = lists.$.favouritesButton.getBoundingClientRect();
+                assert.isAtLeast(top, button.bottom - 4);
+                assert.approximately(right, button.right, 1);
+            });
+
+            test('the list fits into the window if its button is on the left, as on phones', async function () {
+                lists.parentElement.style.justifyContent = 'flex-start';
+                await tap(lists.$.recentButton);
+                const { left, width } = panel().getBoundingClientRect();
+                assert.equal(left, 8);
+                assert.equal(width, 340);
+            });
+
+            test('an item is selected, which closes the list', async function () {
+                await tap(lists.$.favouritesButton);
+                await tap(rows()[1]);
+                assert.equal(events.length, 1);
+                assert.equal(events[0][0], 'item-selected');
+                assert.equal(events[0][1].item.key, 'MiStock');
+                assert.isNull(content());
+            });
+
+            test('a star changes favourites, and the list remains open', async function () {
+                await tap(lists.$.recentButton);
+                await tap(rows()[0].querySelector('.star'));
+                assert.deepEqual(events, [['favourite-changed', { menuItem: 'MiWorkOrder', favourite: true }]]);
+                assert.isNotNull(content());
+            });
+
+            test('marks the current item, and has no button for pinning', async function () {
+                await tap(lists.$.recentButton);
+                assert.deepEqual(rows().map(row => row.classList.contains('current')), [true, false]);
+                assert.isNull(panel().$.modeButton.offsetParent);
+            });
+
+            test('a long list scrolls within the window', async function () {
+                const largeMenu = menu();
+                largeMenu.menu[1].menu = Array.from({ length: 30 }, (_, index) => item(`Stock ${index}`, `MiStock${index}`, index));
+                largeMenu.favourites = largeMenu.menu[1].menu.map(({ itemType }) => itemType);
+                lists.navigation = createNavigation(largeMenu, []);
+                await tap(lists.$.favouritesButton);
+                assert.isAtMost(panel().offsetHeight, 460);
+                assert.isAtMost(panel().getBoundingClientRect().bottom, window.innerHeight);
+                assert.isAbove(panel().$.body.scrollHeight, panel().$.body.clientHeight);
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -125,6 +125,47 @@
                     navigation.currentModule = 'Stores';
                     assert.deepEqual(current(), ['Stores']);
                 });
+
+                /** Where modules fade out, as there are more of them, when the strip is scrolled to `position`. */
+                const fades = async position => {
+                    strip().$.modules.scrollTop = position;
+                    await wait(20);
+                    return ['more-above', 'more-below'].filter(name => strip().$.modules.hasAttribute(name)).join();
+                };
+
+                test('fades out at an edge with more modules beyond it, if there is no space for all of them', async function () {
+                    await create(CLOSED);
+                    assert.equal(await fades(0), '');
+                    navigation.parentElement.style.height = '260px';
+                    assert.equal(await fades(0), 'more-below');
+                    assert.include(getComputedStyle(strip().$.modules).maskImage, 'linear-gradient');
+                    assert.equal(await fades(20), 'more-above,more-below');
+                    assert.equal(await fades(1000), 'more-above');
+                    navigation.parentElement.style.height = '600px';
+                    assert.equal(await fades(0), '');
+                });
+
+                test('fades out once there are more modules than it has space for', async function () {
+                    await create(CLOSED);
+                    const largeMenu = menu();
+                    largeMenu.menu.push(...Array.from({ length: 12 }, (_, index) => module(`Module ${index}`, index + 4, null, [item('Item', `MiItem${index}`, 0)])));
+                    navigation.navigation = createNavigation(largeMenu, []);
+                    assert.equal(await fades(0), 'more-below');
+                });
+
+                test('scrolls to the module of the opened panel only if it is out of sight', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    navigation.parentElement.style.height = '260px';
+                    await wait(20);
+                    strip().$.modules.scrollTop = 2;
+                    strip().revealPinnedModule();
+                    assert.equal(strip().$.modules.scrollTop, 2);
+                    widget('module:Stores').click();
+                    strip().revealPinnedModule();
+                    const { bottom } = widget('module:Stores').getBoundingClientRect();
+                    assert.isAtMost(bottom, strip().$.modules.getBoundingClientRect().bottom);
+                    assert.isAbove(strip().$.modules.scrollTop, 2);
+                });
             });
 
             suite('hover', function () {
@@ -221,6 +262,24 @@
                 });
             });
 
+            suite('tile actions in the panel shown on hover', function () {
+
+                test('end hovering once they have received focus, as they expect', async function () {
+                    const menuWithAction = menu();
+                    menuWithAction.menu[0].actions = [{ key: 'tg-test-master', desc: 'New Work Order', icon: 'icons:add', uiRole: 'ICON', attrs: {}, _showDialog: () => {} }];
+                    await create(CLOSED);
+                    navigation.navigation = createNavigation(menuWithAction, []);
+                    await hover('module:Work');
+                    const button = [...navigation.$.hover.shadowRoot.querySelectorAll('tg-tile-actions')].find(actions => actions.offsetParent).shadowRoot.querySelector('tg-ui-action').$.iActionButton;
+                    let focused = 0;
+                    button.addEventListener('focus', () => focused++);
+                    button.click();
+                    await rendered();
+                    assert.equal(focused, 1);
+                    assert.isNull(hoverTitle());
+                });
+            });
+
             suite('pinned panel', function () {
 
                 test('is opened by a tap, and closed by another one', async function () {
@@ -244,6 +303,14 @@
                     assert.equal(events.filter(([type]) => type === 'resized').length, 1);
                 });
 
+                test('does not resize the page if it shows another module in the same place', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    await hover('module:Stores');
+                    widget('module:Stores').click();
+                    assert.equal(pinnedTitle(), 'Stores');
+                    assert.deepEqual(events, []);
+                });
+
                 test('is not followed by hover until the pointer leaves the module', async function () {
                     await create(CLOSED);
                     await hover('module:Work');
@@ -262,17 +329,19 @@
                 test('is pinned and closed with the button in its header', async function () {
                     await create(CLOSED);
                     await hover('favourites');
+                    assert.isNotNull(navigation.$.hover.$.modeButton.offsetParent);
                     navigation.$.hover.$.modeButton.click();
                     assert.equal(pinnedTitle(), 'Favourites');
+                    assert.isNotNull(navigation.$.pinned.$.modeButton.offsetParent);
                     navigation.$.pinned.$.modeButton.click();
                     assert.isNull(pinnedTitle());
                 });
 
                 test('is shown and hidden with the same view', async function () {
                     await create({ opened: true, view: 'module:Stores' });
-                    navigation.togglePinnedPanel();
+                    navigation.togglePanel();
                     assert.isNull(pinnedTitle());
-                    navigation.togglePinnedPanel();
+                    navigation.togglePanel();
                     assert.equal(pinnedTitle(), 'Stores');
                 });
 
@@ -280,10 +349,10 @@
                     await create({ opened: false, view: 'module:Work' }, 'Work', 'Work/Projects');
                     const page = navigation.parentElement.querySelector('#page');
                     page.focus();
-                    navigation.togglePinnedPanel(true);
+                    navigation.togglePanel(true);
                     await rendered();
                     assert.equal(deepestActiveElement(), rowOf(navigation.$.pinned, 'Projects'));
-                    navigation.togglePinnedPanel(true);
+                    navigation.togglePanel(true);
                     assert.equal(deepestActiveElement(), page);
                 });
 
@@ -315,9 +384,18 @@
                     assert.deepEqual(JSON.parse(localStorage.getItem(PANEL_KEY)), { opened: true, view: 'module:Work' });
                     await create();
                     assert.equal(pinnedTitle(), 'Work');
-                    navigation.togglePinnedPanel();
+                    navigation.togglePanel();
                     await create();
                     assert.isNull(pinnedTitle());
+                });
+
+                test('is as the drawer has left it, if that is provided', async function () {
+                    localStorage.setItem(PANEL_KEY, JSON.stringify({ opened: false, view: 'favourites' }));
+                    navigation = fixture('NavigationFixture').querySelector('tg-navigation');
+                    navigation.setProperties({ panelState: { opened: true, view: 'module:Stores' }, navigation: createNavigation(menu(), []) });
+                    assert.equal(pinnedTitle(), 'Stores');
+                    navigation.panelState = { opened: true, view: 'recent' };
+                    assert.equal(pinnedTitle(), 'Recent');
                 });
 
                 test('is open at first, with the current module or favourites', async function () {

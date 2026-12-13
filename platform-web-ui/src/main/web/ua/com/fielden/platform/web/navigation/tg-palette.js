@@ -2,6 +2,7 @@ import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
 import '/resources/polymer/@polymer/iron-icon/iron-icon.js';
 import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
+import '/resources/polymer/@polymer/paper-icon-button/paper-icon-button.js';
 import '/resources/polymer/@polymer/paper-styles/color.js';
 
 import '/resources/navigation/tg-module-glyph.js';
@@ -10,12 +11,12 @@ import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 import { flush } from '/resources/polymer/@polymer/polymer/lib/utils/flush.js';
 import { IronA11yKeysBehavior } from '/resources/polymer/@polymer/iron-a11y-keys-behavior/iron-a11y-keys-behavior.js';
-import { IronOverlayBehavior } from '/resources/polymer/@polymer/iron-overlay-behavior/iron-overlay-behavior.js';
+import { IronOverlayBehavior, IronOverlayBehaviorImpl } from '/resources/polymer/@polymer/iron-overlay-behavior/iron-overlay-behavior.js';
 
 import { isFavourite } from '/resources/navigation/tg-navigation-model.js';
 import { highlightedParts, resultsFor } from '/resources/navigation/tg-palette-model.js';
 import { hideTooltip } from '/resources/components/tg-tooltip-behavior.js';
-import { tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
+import { deepestActiveElement, isInHierarchy, isMobileApp, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
 
 /**
  * The keys that open and close the palette.
@@ -141,9 +142,29 @@ const template = html`
             font-weight: 500;
             color: var(--paper-grey-800);
         }
+        #closeButton {
+            flex: none;
+            margin-left: -12px;
+        }
+        /* On phones, the palette takes the part of the screen that is not covered by the keyboard, see _fitViewport. */
+        :host([mobile]) {
+            top: var(--tg-palette-top, 0);
+            width: 100%;
+            height: var(--tg-palette-height, 100%);
+            max-height: none;
+            border-radius: 0;
+        }
+        :host([mobile]) #results {
+            overscroll-behavior: contain;
+        }
+        :host([mobile]) .result {
+            min-height: 54px;
+            box-sizing: border-box;
+        }
     </style>
     <div class="search">
-        <iron-icon icon="icons:search"></iron-icon>
+        <iron-icon icon="icons:search" hidden$="[[mobile]]"></iron-icon>
+        <paper-icon-button id="closeButton" icon="icons:arrow-back" aria-label="Close" hidden$="[[!mobile]]" on-tap="close"></paper-icon-button>
         <input id="input" type="text" value="{{_query::input}}" placeholder="Search menu items and actions…" autocomplete="off" spellcheck="false"
                role="combobox" aria-label="Search menu items and actions" aria-autocomplete="list" aria-expanded="true" aria-controls="results" aria-activedescendant$="[[_calcOptionId(_selected)]]">
     </div>
@@ -161,7 +182,7 @@ const template = html`
         </template>
         <div class="empty" hidden$="[[!_emptyText]]">[[_emptyText]]</div>
     </div>
-    <div class="footer">
+    <div class="footer" hidden$="[[mobile]]">
         <span><span class="key">↑↓</span> move</span>
         <span><span class="key">↵</span> open</span>
         <span><span class="key">Esc</span> close</span>
@@ -176,6 +197,7 @@ template.setAttribute('strip-whitespace', '');
  * The palette opens over the page and its dialogs with `open()`, and takes focus.
  * The arrow keys select a result, and Enter or a tap chooses it. Esc, `PALETTE_KEYS`, and a tap outside close the palette.
  * Focus then returns to where it was.
+ * On phones, the palette takes the whole screen above the keyboard, and has a button that closes it.
  *
  * Events, which are handled by `TgNavigationBehavior`, are fired after the palette has closed, so that a dialog of an action does not open under it:
  *
@@ -199,6 +221,20 @@ Polymer({
          * The navigation model, see `tg-navigation-model.js`.
          */
         navigation: Object,
+
+        mobile: {
+            type: Boolean,
+            value: isMobileApp,
+            reflectToAttribute: true
+        },
+
+        /**
+         * The part of the page that is visible, which the keyboard of a phone reduces.
+         */
+        _viewport: {
+            type: Object,
+            value: () => window.visualViewport
+        },
 
         _query: {
             type: String,
@@ -226,18 +262,36 @@ Polymer({
         _emptyText: String
     },
 
-    observers: ['_updateResults(navigation, _query, opened)'],
+    observers: ['_updateResults(navigation, _query, opened)', '_trackViewport(mobile, opened)'],
 
     listeners: {
         'keydown': '_keyDown',
         'iron-overlay-closed': '_closed'
     },
 
+    created: function () {
+        this._fitViewport = this._fitViewport.bind(this);
+    },
+
     ready: function () {
         // Toasts that remain open are overlays on top too, and keys are not for them.
         this.alwaysOnTop = true;
         this.withBackdrop = true;
-        this.restoreFocusOnClose = true;
+    },
+
+    /**
+     * Opens the palette, and moves focus to the search at once.
+     *
+     * Safari on iOS shows the keyboard only if focus moves while a tap is being handled, whereas an overlay appears and receives focus in the next frame.
+     * So the palette is displayed beforehand, and where focus returns to is recorded here rather than by the overlay.
+     */
+    open: function () {
+        if (!this.opened) {
+            this._elementToFocus = deepestActiveElement();
+            IronOverlayBehaviorImpl.open.call(this);
+            this.style.display = '';
+            this.$.input.focus();
+        }
     },
 
     /**
@@ -248,9 +302,31 @@ Polymer({
     },
 
     /**
-     * The position is determined by styles.
+     * The position is determined by styles, so it needs no preparation, during which the palette would be hidden and could lose focus.
      */
     refit: function () {},
+    _preparePositioning: function () {},
+    _finishPositioning: function () {},
+
+    _trackViewport: function (mobile, opened) {
+        if (this._viewport) {
+            const toggleListener = mobile && opened ? 'addEventListener' : 'removeEventListener';
+            this._viewport[toggleListener]('resize', this._fitViewport);
+            this._viewport[toggleListener]('scroll', this._fitViewport);
+            if (mobile && opened) {
+                this._fitViewport();
+            }
+        }
+    },
+
+    /**
+     * The keyboard of a phone covers the bottom of the page without changing its size, and may move the page up.
+     * The palette takes the part that remains visible, so that the search and the results are there.
+     */
+    _fitViewport: function () {
+        this.style.setProperty('--tg-palette-top', `${this._viewport.offsetTop}px`);
+        this.style.setProperty('--tg-palette-height', `${this._viewport.height}px`);
+    },
 
     _updateResults: function (navigation, _query, opened) {
         if (navigation && opened) {
@@ -333,6 +409,17 @@ Polymer({
         this._choose(event.model.result);
     },
 
+    /**
+     * Returns focus to where it was when the palette was opened, unless it has been moved elsewhere meanwhile.
+     */
+    _restoreFocus: function () {
+        const activeElement = deepestActiveElement();
+        if (this._elementToFocus && (!activeElement || activeElement === document.body || isInHierarchy(this, activeElement))) {
+            this._elementToFocus.focus();
+        }
+        this._elementToFocus = null;
+    },
+
     _choose: function (result) {
         if (result) {
             this._chosen = result;
@@ -342,6 +429,7 @@ Polymer({
 
     _closed: function () {
         hideTooltip();
+        this._restoreFocus();
         const result = this._chosen;
         this._chosen = null;
         this._query = '';

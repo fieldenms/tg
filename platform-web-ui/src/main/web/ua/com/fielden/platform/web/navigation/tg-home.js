@@ -202,6 +202,23 @@ const template = html`
         .list .empty {
             box-shadow: none;
         }
+        @media (max-width: 600px) {
+            :host {
+                padding: 16px 12px 24px;
+            }
+            /* The greeting is over the image here. */
+            #image {
+                opacity: .45;
+            }
+        }
+        @media (pointer: coarse) {
+            .star {
+                width: 40px;
+                height: 40px;
+                padding: 11px;
+                margin-right: -6px;
+            }
+        }
         /* Text is on the left, where the colour of the application is made darker for it. */
         :host([with-color]) {
             background: linear-gradient(90deg, rgba(0, 0, 0, .34), rgba(0, 0, 0, .1) 45%, transparent 75%), var(--tg-home-background-color);

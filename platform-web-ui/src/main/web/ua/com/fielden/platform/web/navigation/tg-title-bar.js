@@ -10,7 +10,7 @@ import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
 import { checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
-import { isMacOs } from '/resources/reflection/tg-polymer-utils.js';
+import { isMacOs, isMobileApp } from '/resources/reflection/tg-polymer-utils.js';
 
 const template = html`
     <style>
@@ -36,6 +36,10 @@ const template = html`
         .flex {
             flex: 1;
             min-width: 0;
+        }
+        .extra {
+            display: flex;
+            flex: none;
         }
         paper-icon-button {
             flex: none;
@@ -92,6 +96,28 @@ const template = html`
                 display: none;
             }
         }
+        /* On phones, there is space only for the title of the page, and the name of the user is shortened. */
+        :host([mobile]) {
+            padding: 0 4px;
+        }
+        :host([mobile]) .module, :host([mobile]) .extra {
+            display: none;
+        }
+        :host([mobile]) #paletteButton {
+            flex: none;
+            margin: 0;
+            background: none;
+        }
+        :host([mobile]) #paletteButton > span {
+            display: none;
+        }
+        :host([mobile]) tg-user-menu {
+            max-width: 120px;
+        }
+        /* Other buttons are on Home only, where the title is short, as they are only on the main menu in the classic navigation. */
+        :host([mobile][home-active]) .extra {
+            display: flex;
+        }
         /* The watermark is purely decorative and must never intercept pointer events, see tg-view-with-menu. */
         .watermark {
             pointer-events: none;
@@ -100,17 +126,19 @@ const template = html`
             display: none !important;
         }
     </style>
-    <paper-icon-button id="menuButton" icon="icons:menu" tooltip-text="Show or hide the menu panel (tap or hit F2)." on-tap="_menuTapped"></paper-icon-button>
+    <paper-icon-button id="menuButton" icon="icons:menu" tooltip-text$="[[_calcMenuTooltip(mobile)]]" on-tap="_menuTapped"></paper-icon-button>
     <div id="title" class="flex truncate" tooltip-text$="[[pageDesc]]"><span class="module" hidden$="[[!moduleTitle]]">[[moduleTitle]] › </span><span>[[pageTitle]]</span></div>
     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
-    <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="Search menu items and actions (tap or hit F3 or [[_paletteKey]])." on-tap="_paletteTapped">
+    <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="[[_calcPaletteTooltip(mobile, _paletteKey)]]" on-tap="_paletteTapped">
         <iron-icon icon="icons:search"></iron-icon>
         <span class="flex truncate">Search menu…</span>
         <span class="key">[[_paletteKey]]</span>
     </button>
     <tg-user-menu user-name="[[menuConfig.userName]]" classic-navigation="[[classicNavigation]]" can-reset-strip="[[canResetStrip]]"></tg-user-menu>
-    <paper-icon-button id="ideaButton" hidden$="[[!ideaUri]]" icon="icons:lightbulb-outline" tooltip-text$="[[_calcIdeaTooltip(ideaUri)]]" on-tap="_ideasTapped"></paper-icon-button>
-    <slot name="helpAction"></slot>`;
+    <div class="extra">
+        <paper-icon-button id="ideaButton" hidden$="[[!ideaUri]]" icon="icons:lightbulb-outline" tooltip-text$="[[_calcIdeaTooltip(ideaUri)]]" on-tap="_ideasTapped"></paper-icon-button>
+        <slot name="helpAction"></slot>
+    </div>`;
 
 template.setAttribute('strip-whitespace', '');
 
@@ -152,6 +180,21 @@ Polymer({
         canResetStrip: Boolean,
 
         /**
+         * Determines whether Home is the current page.
+         */
+        homeActive: {
+            type: Boolean,
+            value: false,
+            reflectToAttribute: true
+        },
+
+        mobile: {
+            type: Boolean,
+            value: isMobileApp,
+            reflectToAttribute: true
+        },
+
+        /**
          * The key that opens the palette, see `PALETTE_KEYS` in `tg-palette.js`.
          */
         _paletteKey: {
@@ -163,6 +206,17 @@ Polymer({
     ready: function () {
         this._watermark = window.TG_APP && window.TG_APP.watermark;
         this._watermarkCss = window.TG_APP && window.TG_APP.watermarkStyle;
+    },
+
+    _calcMenuTooltip: function (mobile) {
+        return mobile ? 'Menu' : 'Show or hide the menu panel (tap or hit F2).';
+    },
+
+    /**
+     * Phones do not have the keys.
+     */
+    _calcPaletteTooltip: function (mobile, _paletteKey) {
+        return mobile ? 'Search menu items and actions.' : `Search menu items and actions (tap or hit F3 or ${_paletteKey}).`;
     },
 
     _menuTapped: function () {

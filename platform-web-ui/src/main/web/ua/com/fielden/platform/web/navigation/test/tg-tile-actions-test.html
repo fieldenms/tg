@@ -68,6 +68,28 @@
                 assert.deepEqual(runs, ['Added']);
             });
 
+            test('an action without a dialog reports its spinner, which appears if the action takes a while', async function () {
+                await create();
+                const reports = [];
+                document.addEventListener('tg-action-spinner-changed', event => reports.push(event.detail.active));
+                const [uiAction] = uiActions();
+                const wait = time => new Promise(resolve => setTimeout(resolve, time));
+                uiAction._isSpinnerRequired = true;
+                uiAction.isActionInProgress = true;
+                uiAction.isActionInProgress = false;
+                await wait(800);
+                assert.deepEqual(reports, []);
+                uiAction.isActionInProgress = true;
+                await wait(800);
+                assert.deepEqual(reports, [true]);
+                uiAction.isActionInProgress = false;
+                assert.deepEqual(reports, [true, false]);
+                uiAction._isSpinnerRequired = false;
+                uiAction.isActionInProgress = true;
+                await wait(800);
+                assert.deepEqual(reports, [true, false]);
+            });
+
             test('an action in progress is not run again', async function () {
                 await create({ labelled: true });
                 uiActions()[0].isActionInProgress = true;

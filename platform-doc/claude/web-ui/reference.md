@@ -79,13 +79,15 @@ In client code, `tg-module-glyph` shows the glyph of a module, or its illustrati
 
 ### Navigation
 
-On the desktop, a user has one of two navigations:
+A user has one of two navigations:
 
 - The **new** navigation, which is the default: a strip on the left with Home, Favourites, Recent and the modules, and panels with their items.
-- The **classic** navigation: the tiles, and the drawer of each module.
+  On phones, on tablets in portrait orientation and in narrow windows, the strip and a panel are in a drawer.
+- The **classic** navigation: the tiles, and the drawer of each module, with favourites and recent items in the toolbars.
 
-*New navigation* in the user menu, which opens by tapping the user name in the title bar, switches between them.
-Phones have the classic navigation, without the switch.
+*New navigation* in the user menu, which opens by tapping the user name, switches between them.
+The choice applies to all devices of the user.
+In the classic navigation, the user menu is in the toolbar of the tiles.
 Module pages and `#/Module/Group/Item` URIs are the same in both.
 Page `#/menu` is Home in the new navigation, and the tiles in the classic one.
 It is also the page for links to Entity Masters (`#/master/...` and `#/tiny/...`), which open over it.
@@ -102,8 +104,38 @@ It is also the page for links to Entity Masters (`#/master/...` and `#/tiny/...`
   With a mouse, rows are dragged by the handle on their left, and with a finger or a pen, by any point after a long press.
   This depends on the pointer in use rather than on the device, so a laptop with a touch screen has both.
   Modules are dragged by any point with any pointer.
+- On devices that are used mostly by touch, rows are taller, and stars are visible at all times.
+- If there is no space for all modules on the strip, they scroll, and an edge that has more modules beyond it fades out.
 - The last 10 opened items are kept per user in the local storage of the device, however they were opened.
   Those that the user can no longer access are not shown.
+
+**The drawer** takes the place of the strip and the panels on phones, and in windows up to 900 pixels wide on any device, such as a tablet in portrait orientation or a narrow window on a desktop.
+A strip with a pinned panel would take over a third of such a window.
+The drawer slides in from the left under the title bar:
+
+- The hamburger button opens and closes it.
+  It also closes upon opening Home or an item, starting a tile action, a tap outside, and Back of the browser, which then does not leave the page.
+- With a finger, the drawer is also opened by swiping to the right over the page, and closed by swiping it to the left, where it follows the finger.
+  A swipe is left to what is under the finger if that can use it: a grid that can scroll back, or anything that is dragged.
+  Over a grid that is at its beginning, a swipe has to start in the left third of the window.
+  Phones and tablets use swipes from the very edge of the screen themselves, usually for going back, so a swipe starts a little away from it.
+- Tapping a widget of the strip shows its panel beside the strip, and the drawer remains open.
+  A ring marks the module whose panel is shown, and a bar on the left marks the current module.
+- With a mouse, hovering over a widget shows its panel there too, after the same delay, and it remains once the pointer has left the widget.
+  Only a click makes it the panel that is shown the next time, and that is pinned in a wide window.
+- When the width of the window changes, the drawer and the strip take the place of one another at once.
+  They show the same panel, and a panel that was pinned beside the strip is pinned there again.
+
+**On phones**, the title bar has the title of the page, the palette and the user menu, and on Home also the idea and help buttons.
+Phones have the mobile menu, which is configured separately (`configMobileMainMenu`), and is filtered by the same access tokens as the desktop one.
+The settings of the user are the same for both menus, see *Menu settings of a user*.
+
+**The classic navigation** is the tiles and the drawer of each module, where:
+
+- Two buttons in the toolbars show favourites and recent items with their locations.
+  On phones, these buttons are only in the toolbar of the tiles, as module pages have space only for the title; the palette, when it opens, shows the same items.
+- Items in the drawer of a module have stars.
+- A module without items that are accessible to the user is a read-only tile, whose actions cannot be used.
 
 **Home** is the starting page of the new navigation:
 
@@ -139,30 +171,33 @@ builder.withHomeBackground(Optional.of("/resources/images_menu/Equipment.svg"), 
   Without a colour, the page is light grey and its text is dark.
 
 **The palette** searches the menu items that the user can open, and the tile actions of their modules.
-It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of the title bar, in both navigations.
-Phones have the menu search in its place.
+It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of the title bar or the toolbar, in both navigations.
+On phones, it takes the whole screen above the keyboard, and the button at its top left closes it.
 
 - Without a query, it shows favourites, and then recent items.
 - Menu items are followed by actions.
   In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
   Favourites precede other items that match equally well, and the rest is in the order of titles.
-- `%` stands for any characters, as in the menu search.
+- `%` stands for any characters.
 - An item that is in several places of the menu is listed once, with its first place.
   An action that several modules have is listed once, under the first of them in the order of the user.
   Actions are the same if they have the same element, title and description, so actions that do different things should have different titles or descriptions.
 - A chosen action runs once the palette has closed, in the same way as from a tile.
+  If an action without a dialog takes a while, a line at the bottom of the title bar shows its progress.
+  This is also the case for an action that is started in a panel which then closes.
 
 **Keys:**
 
 | Key | Action |
 |---|---|
-| F2 | Shows or hides the pinned panel, the same as the hamburger button. Focus moves to the panel, where the arrow keys move between rows and Enter opens an item, and returns when the panel is hidden. |
+| F2 | Shows or hides the pinned panel or the drawer, the same as the hamburger button. Focus moves to the panel, where the arrow keys move between rows and Enter opens an item, and returns when the panel is hidden. In the classic navigation, opens the drawer of the module. |
 | F3, Ctrl+K, ⌘K | Opens or closes the palette, in both navigations. |
 | Up, Down, Enter, Esc | In the palette: selects a result, opens it, and closes the palette. |
-| F10 | Opens Home. |
+| F10 | Opens Home, or the tiles in the classic navigation. |
 | Esc | Closes the panel shown on hover. |
 
-- The palette opens from any place, including editors and dialogs, which remain as they are.
+- While focus is in the drawer of a module in the classic navigation, only the arrow keys, Enter and Esc have an effect, as `paper-listbox` uses letters to move between items and lets no key through.
+- The palette opens from any other place, including editors and dialogs, which remain as they are.
   It takes focus, which returns to where it was when the palette closes, and the page and dialogs do not receive keys meanwhile.
 - On macOS, Ctrl+K in a text field deletes the text to the end of the line, and does not open the palette there; ⌘K and F3 do.
 - Applications should not use these keys for shortcuts of their own actions.
@@ -174,7 +209,11 @@ Phones have the menu search in its place.
 | `tg-navigation-model.js` | The navigation model and functions that produce its changed versions. They have no dependencies. |
 | `tg-navigation-behavior.js` | `TgNavigationBehavior` of `tg-app-template`: holds the model, saves the settings, keeps recent items, and determines the current place in the menu. |
 | `tg-navigation.js` | The strip with its two panels: hovering, pinning and focus. |
-| `tg-navigation-strip.js`, `tg-navigation-panel.js` | The strip, and a panel, which is the same element for hovering and pinning. |
+| `tg-navigation-drawer.js` | The drawer with the strip and a panel, which takes the place of `tg-navigation` where there is little space, see `TgNavigationBehavior._usesDrawer`. Both have the same properties, and methods `togglePanel`, `showModule` and `hideFloatingPanel`. |
+| `tg-navigation-strip.js`, `tg-navigation-panel.js` | The strip, and a panel, which is the same element wherever it is: shown on hover, pinned, in the drawer, or in a dropdown of the classic navigation. |
+| `tg-swipe.js` | `addRightSwipeListener`, which recognises the swipe that opens the drawer, and `isForContent`, which tells whether a movement belongs to what is under the finger. |
+| `tg-panel-state-behavior.js` | `TgPanelStateBehavior`: what the panel shows and whether it is pinned, which the strip with panels and the drawer share, and which is kept in the local storage of the device. |
+| `tg-navigation-lists.js` | The buttons with favourites and recent items in the toolbars of the classic navigation. |
 | `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
 | `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. |
 | `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
@@ -185,6 +224,10 @@ Phones have the menu search in its place.
 `tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types, and `classicNavigation`.
 `itemsByTypes(navigation, navigation.favourites)` returns the items to show, and omits those that are not in the menu.
 The model is never changed in place, and reaches elements by binding.
+
+A component that handles horizontal movements of a finger itself, e.g. by panning or dragging, has to declare this with CSS `touch-action`, such as `none` or `pan-y`.
+Otherwise, the same movement to the right also opens the drawer.
+Elements with Polymer's `on-track` have it already, and so do Leaflet maps; charts with the zoom or drag behaviours of d3 need nothing, as d3 does not let such events propagate.
 
 Elements anywhere within `tg-app-template` request changes with events, which bubble to `TgNavigationBehavior`:
 
@@ -203,6 +246,9 @@ Elements anywhere within `tg-app-template` request changes with events, which bu
 
 A change is shown at once and saved with the respective action, see *Menu settings of a user*.
 Changes are saved one after another, and one that cannot be saved is reported and undone, while other changes remain, whether they were made before it or since.
+
+Event `tg-action-spinner-changed` with `active` is fired by `tg-ui-action` when the spinner of an action without a dialog appears and disappears.
+`TgNavigationBehavior` shows the progress line for those actions whose elements are not visible.
 
 ### Menu settings of a user
 
@@ -230,6 +276,7 @@ Modules, groups and items are in the default order, which is the order of the cl
 - `collapsed` of each group.
 - `favourites` of `Menu`: the item types of favourites in their order, limited to the items of this menu.
   The mobile menu usually has fewer items, and an item that is no longer accessible is left out until it is accessible again.
+  Reordering favourites on a phone therefore rearranges those that the phone has, while the others stay in their places.
 - `classicNavigation` of `Menu`.
 
 **Saving.** Clients save each change with an action entity, as any other entity is saved (`POST /entity/<type>/new`).
@@ -253,6 +300,8 @@ A request needs neither a preceding retrieval nor a context: a `SavingInfoHolder
 As for any other action, a failure is an unsuccessful result with status 200, e.g. an attempt to use an item that is not accessible.
 
 A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
+The order of modules, groups and items is therefore shared by the desktop and the mobile menus for as long as their modules and groups have the same titles.
+A module with another title in the mobile menu has an order of its own.
 An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 
 **Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:

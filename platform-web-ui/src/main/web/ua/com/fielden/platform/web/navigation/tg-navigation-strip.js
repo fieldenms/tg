@@ -82,8 +82,23 @@ const template = html`
             overflow-x: hidden;
             overflow-y: auto;
             scrollbar-width: none;
+            overscroll-behavior: contain;
+            touch-action: pan-y pinch-zoom; /* a swipe is for the drawer */
             /* Leaves space for the ring around the first module. */
             padding: 2px 0 8px;
+            --fade-above: 0px;
+            --fade-below: 0px;
+        }
+        /* There is no scrollbar, so an edge that has more modules beyond it fades out. */
+        #modules[more-above], #modules[more-below] {
+            -webkit-mask-image: linear-gradient(transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+            mask-image: linear-gradient(transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+        }
+        #modules[more-above] {
+            --fade-above: 48px;
+        }
+        #modules[more-below] {
+            --fade-below: 48px;
         }
         #modules::-webkit-scrollbar {
             display: none;
@@ -119,8 +134,8 @@ const template = html`
         </div>
     </template>
     <div class="separator"></div>
-    <div id="modules">
-        <template is="dom-repeat" items="[[_modules]]" as="module">
+    <div id="modules" on-scroll="_updateFades">
+        <template is="dom-repeat" items="[[_modules]]" as="module" on-dom-change="_updateFades">
             <div class="widget module" role="button" tabindex="0" aria-label$="[[module.key]]" view$="[[_calcView(module)]]" reorder-scope="modules" reorder-index$="[[index]]" draggable="true" dragged$="[[_isDraggedRow('modules', index, _draggedRow)]]"
                  current$="[[_isEqual(currentModule, module.key)]]" pinned$="[[_isPinned(module, pinnedView)]]" hovered$="[[_isPinned(module, hoveredView)]]" on-tap="_moduleTapped" on-pointerenter="_entered" on-pointerleave="_left">
                 <tg-module-glyph glyph="[[module.glyph]]" icon="[[module.icon]]" bg-color="[[module.bgColor]]" caption-bg-color="[[module.captionBgColor]]"></tg-module-glyph>
@@ -134,6 +149,7 @@ template.setAttribute('strip-whitespace', '');
  * The strip on the left of the application: Home, Favourites, Recent, and the modules that have items for the user.
  *
  * Modules can be reordered by dragging. As they have no drag handles, a module can be dragged by any point of it with any pointer.
+ * They scroll under the widgets above them if there is no space for all of them.
  *
  * Events, which are handled by `tg-navigation`:
  *
@@ -173,7 +189,7 @@ Polymer({
         },
 
         /**
-         * The view of the pinned panel, or `null` if it is closed.
+         * The view of the panel that the user has opened, i.e., the pinned panel or the one in the drawer, or `null` if there is none.
          */
         pinnedView: String,
 
@@ -198,6 +214,34 @@ Polymer({
 
     ready: function () {
         this.addEventListener('keydown', this._keyDown.bind(this));
+        this._sizeObserver = new ResizeObserver(() => this._updateFades());
+    },
+
+    attached: function () {
+        this._sizeObserver.observe(this.$.modules);
+    },
+
+    detached: function () {
+        this._sizeObserver.disconnect();
+    },
+
+    /**
+     * Scrolls modules so that the one with `pinnedView` is in the middle, unless it is within sight already.
+     */
+    revealPinnedModule: function () {
+        const module = this.$.modules.querySelector('[pinned]');
+        if (module) {
+            const { top, bottom } = this.$.modules.getBoundingClientRect(), rect = module.getBoundingClientRect();
+            if (rect.top < top || rect.bottom > bottom) {
+                module.scrollIntoView({ block: 'center' });
+            }
+        }
+    },
+
+    _updateFades: function () {
+        const { scrollTop, clientHeight, scrollHeight } = this.$.modules;
+        this.$.modules.toggleAttribute('more-above', scrollTop > 2);
+        this.$.modules.toggleAttribute('more-below', scrollTop + clientHeight < scrollHeight - 2);
     },
 
     _navigationChanged: function (navigation) {

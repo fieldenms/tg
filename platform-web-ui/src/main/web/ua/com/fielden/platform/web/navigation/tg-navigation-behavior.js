@@ -1,6 +1,7 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
 import { areModulesReordered, createNavigation, locate, parseRecent, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem } from '/resources/navigation/tg-navigation-model.js';
+import { addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
 import { isMobileApp, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
@@ -22,7 +23,7 @@ const RECENT_ITEMS = 'recentMenuItems';
  * |---|---|---|
  * | `tg-navigation-item-selected` | `item` of the model | Opens the item with the centre configuration that was last loaded for it. |
  * | `tg-navigation-home-tapped` | | Opens Home. |
- * | `tg-navigation-panel-toggled` | | Shows or hides the pinned panel. |
+ * | `tg-navigation-panel-toggled` | | Shows or hides the pinned panel, or the drawer where it is used. |
  * | `tg-navigation-favourite-changed` | `menuItem`, `favourite` | Adds the item of type `menuItem` to favourites, or removes it. |
  * | `tg-navigation-favourites-reordered` | `menuItems` | Reorders favourites. |
  * | `tg-navigation-order-changed` | `module`, `group`, `entryKeys` | Reorders modules (without `module`), the entries of a module, or the items of a group. |
@@ -31,13 +32,14 @@ const RECENT_ITEMS = 'recentMenuItems';
  * | `tg-navigation-switched` | `classicNavigation` | Chooses the classic or the new navigation. |
  * | `tg-navigation-action-selected` | `action`, an entity of type `Action` | Runs a tile action. |
  * | `tg-palette-requested` | | Opens the palette. |
+ * | `tg-action-spinner-changed` | `active` | Shows the progress of an action without a dialog, if the element of the action is not visible itself. |
  *
  * A change is shown at once, and saved by one of the actions described in *Menu settings of a user* of `platform-doc/claude/web-ui/reference.md`.
  * If it cannot be saved, the error is reported, and the change is undone, see `_changeNavigation`.
  * Recently opened items are kept in the local storage of the device.
  *
  * The new navigation is used unless the user has chosen the classic one, see `_newNavigation`.
- * It is not available on phones.
+ * It has a strip with panels beside the page, or a drawer over the page where there is little space, see `_usesDrawer`.
  */
 export const TgNavigationBehavior = {
 
@@ -51,6 +53,34 @@ export const TgNavigationBehavior = {
             type: Boolean,
             computed: '_calcNewNavigation(navigation)'
         },
+
+        _mobile: {
+            type: Boolean,
+            value: isMobileApp
+        },
+
+        /**
+         * Determines whether the window is narrow, as on a tablet in portrait orientation.
+         */
+        _narrow: {
+            type: Boolean,
+            value: false
+        },
+
+        /**
+         * Determines whether the new navigation has a drawer (`tg-navigation-drawer`) rather than a strip with panels beside the page (`tg-navigation`).
+         * Phones always have it, as in landscape orientation they are wide but low.
+         */
+        _usesDrawer: {
+            type: Boolean,
+            computed: '_calcUsesDrawer(_mobile, _narrow)',
+            observer: '_usesDrawerChanged'
+        },
+
+        /**
+         * The state of the panel, which the drawer and the strip with panels share, see `TgPanelStateBehavior`.
+         */
+        _panelState: Object,
 
         /**
          * The place in the menu that is currently open: `module` and `item`, both of which may be missing.
@@ -66,6 +96,14 @@ export const TgNavigationBehavior = {
          * An action is added once, and remains, as it is bound to its dialog for as long as that is open.
          */
         _selectedActions: {
+            type: Array,
+            value: () => []
+        },
+
+        /**
+         * The elements of actions without dialogs that are in progress and not visible themselves.
+         */
+        _hiddenActions: {
             type: Array,
             value: () => []
         },
@@ -95,7 +133,8 @@ export const TgNavigationBehavior = {
         'tg-palette-requested': '_openPalette',
         'tg-navigation-resized': '_navigationResized',
         'tg-module-menu-requested': '_pinModule',
-        'tg-page-title-changed': '_pageTitleChanged'
+        'tg-page-title-changed': '_pageTitleChanged',
+        'tg-action-spinner-changed': '_actionSpinnerChanged'
     },
 
     created: function () {
@@ -103,6 +142,7 @@ export const TgNavigationBehavior = {
         // The model as the server has it, and the changes that are yet to be saved, see `_changeNavigation`.
         this._savedNavigation = null;
         this._unsavedChanges = [];
+        addRightSwipeListener(this, () => this._isDrawerShown(this._newNavigation, this._usesDrawer), () => this._navigationElement().showPanel());
     },
 
     // The model
@@ -115,7 +155,33 @@ export const TgNavigationBehavior = {
     },
 
     _calcNewNavigation: function (navigation) {
-        return !!navigation && !navigation.classicNavigation && !isMobileApp();
+        return !!navigation && !navigation.classicNavigation;
+    },
+
+    _calcUsesDrawer: function (_mobile, _narrow) {
+        return _mobile || _narrow;
+    },
+
+    _isStripShown: function (_newNavigation, _usesDrawer) {
+        return _newNavigation && !_usesDrawer;
+    },
+
+    _isDrawerShown: function (_newNavigation, _usesDrawer) {
+        return _newNavigation && _usesDrawer;
+    },
+
+    /**
+     * Once the drawer and the strip take the place of one another, what the former one has shown over the page would remain, and the page has another width.
+     */
+    _usesDrawerChanged: function (_usesDrawer, previously) {
+        if (previously === undefined) {
+            return;
+        }
+        const formerElement = this._navigationElementFor(previously);
+        if (formerElement) {
+            formerElement.hideFloatingPanel();
+        }
+        this.async(() => this.notifyResize(), 1);
     },
 
     _calcCurrentPlace: function (navigation, path) {
@@ -191,16 +257,33 @@ export const TgNavigationBehavior = {
     // Moving around
 
     /**
-     * Returns the element with the strip and the panels, which exists only in the new navigation.
+     * Returns the element with the strip and the panels, or the drawer with them, whichever is used.
+     * It exists only once the new navigation has been used.
      */
     _navigationElement: function () {
-        return this.shadowRoot.querySelector('tg-navigation');
+        return this._navigationElementFor(this._usesDrawer);
     },
 
+    _navigationElementFor: function (_usesDrawer) {
+        return this.shadowRoot.querySelector(_usesDrawer ? 'tg-navigation-drawer' : 'tg-navigation');
+    },
+
+    /**
+     * Opens a menu item that has been selected in a panel, on Home, in the palette, or in a list of the classic navigation, unless it is the current one.
+     *
+     * The menu path of the item is recorded in `_pendingMenuSearchPath`, and `tg-view-with-menu._updatePage` reaches it via `getParentAnd`.
+     * It uses the recorded path to verify that the URI change it is currently processing corresponds to this selection.
+     * Only after that verification does it restore the centre configuration that was last loaded for the item.
+     * Other transitions, such as Back and Forward, or a tile of the classic navigation, leave the configuration to the URI.
+     *
+     * A path that is left over, because the URI change did not reach `_updatePage`, cannot be wrongly consumed by an unrelated later change.
+     * The path comparison in `_updatePage` simply does not match then, and the staleness self-heals on the next `_updatePage`.
+     *
+     * The path is held here, i.e., on the single `tg-app-template` instance, rather than on a `tg-view-with-menu` instance, as the item can belong to another module than the current page.
+     */
     _openItem: function (event) {
         const path = event.detail.item.path;
         if (path !== this._calcCurrentPath(this._currentPlace)) {
-            // Restores the configuration that was last loaded, the same as for the menu search, see `_onMenuSearchItemSelected`.
             this._pendingMenuSearchPath = path;
             this._showView({ detail: path });
         }
@@ -209,7 +292,7 @@ export const TgNavigationBehavior = {
     _openPalette: function () {
         const navigationElement = this._navigationElement();
         if (navigationElement) {
-            navigationElement.hideHoverPanel();
+            navigationElement.hideFloatingPanel();
         }
         this.$.palette.open();
     },
@@ -222,14 +305,28 @@ export const TgNavigationBehavior = {
         this.$.selectedActions.run(action);
     },
 
+    /**
+     * An action without a dialog has a spinner, which appears if the action takes a while.
+     * It cannot be seen if the action was chosen in the palette, or in a panel that has closed since, and the application shows the progress instead.
+     */
+    _actionSpinnerChanged: function (event) {
+        const action = event.composedPath()[0];
+        const others = this._hiddenActions.filter(other => other !== action);
+        this._hiddenActions = event.detail.active && !action.offsetParent ? [...others, action] : others;
+    },
+
+    _isEmpty: function (list) {
+        return list.length === 0;
+    },
+
     _togglePanel: function () {
-        this._navigationElement().togglePinnedPanel();
+        this._navigationElement().togglePanel();
     },
 
     _pinModule: function (event) {
         const navigationElement = this._navigationElement();
         if (navigationElement) {
-            navigationElement.pinModule(event.detail.module);
+            navigationElement.showModule(event.detail.module);
         }
     },
 
