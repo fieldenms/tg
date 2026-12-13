@@ -151,6 +151,8 @@
 
             test('a widget shows its panel in the drawer, which remains open, as does the position of the strip', async function () {
                 await createOpened();
+                // There is something to scroll whatever the height of the window.
+                Object.assign(drawer.style, { bottom: 'auto', height: '500px' });
                 assert.equal(title(), 'Favourites');
                 const modules = drawer.$.strip.$.modules;
                 modules.scrollTop = 120;

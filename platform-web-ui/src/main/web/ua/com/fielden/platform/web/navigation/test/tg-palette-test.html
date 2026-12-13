@@ -234,6 +234,8 @@
                 press('Escape');
                 await rendered();
                 const focused = [];
+                // Browsers do not fire events of focus in a window that is not active.
+                const assertFocused = expected => assert.deepEqual(focused, document.hasFocus() ? expected : []);
                 [input(), field].forEach(element => element.addEventListener('focus', () => focused.push(element.id)));
                 input().addEventListener('blur', () => focused.push('blur'));
                 palette.open();
@@ -245,13 +247,14 @@
                 observer.disconnect();
                 assert.isAbove(styles.length, 0);
                 assert.isFalse(styles.some(style => style.includes('display: none')));
-                assert.deepEqual(focused, ['input']);
+                assertFocused(['input']);
                 assert.equal(deepestActiveElement(), input());
                 // Opening the palette again has no effect.
                 palette.open();
                 press('Escape');
                 await rendered();
-                assert.deepEqual(focused, ['input', 'blur', 'field']);
+                assertFocused(['input', 'blur', 'field']);
+                assert.equal(deepestActiveElement(), field);
             });
 
             test('focus remains where it has been moved to while the palette was closing', async function () {

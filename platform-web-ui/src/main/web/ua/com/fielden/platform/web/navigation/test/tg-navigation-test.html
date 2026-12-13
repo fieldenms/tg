@@ -367,7 +367,8 @@
                     button.addEventListener('focus', () => focused++);
                     button.click();
                     await rendered();
-                    assert.equal(focused, 1);
+                    // Browsers do not fire events of focus in a window that is not active.
+                    assert.equal(focused, document.hasFocus() ? 1 : 0);
                     assert.isNull(hoverTitle());
                 });
             });
