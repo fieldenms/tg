@@ -164,14 +164,14 @@ const template = html`
     </style>
     <div class="search">
         <iron-icon icon="icons:search" hidden$="[[mobile]]"></iron-icon>
-        <paper-icon-button id="closeButton" icon="icons:arrow-back" aria-label="Close" hidden$="[[!mobile]]" on-tap="close"></paper-icon-button>
+        <paper-icon-button id="closeButton" icon="icons:arrow-back" aria-label="Close" hidden$="[[!mobile]]" on-tap="close" on-mousedown="_closePressed"></paper-icon-button>
         <input id="input" type="text" value="{{_query::input}}" placeholder="Search menu items and actions…" autocomplete="off" spellcheck="false"
                role="combobox" aria-label="Search menu items and actions" aria-autocomplete="list" aria-expanded="true" aria-controls="results" aria-activedescendant$="[[_calcOptionId(_selected)]]">
     </div>
     <div id="results" role="listbox" aria-label="Results">
         <template id="resultList" is="dom-repeat" items="[[_results]]" as="result">
             <div class="section" role="presentation" hidden$="[[!_startsSection(result, index, _results)]]">[[result.section]]</div>
-            <div class="result" id$="[[_calcOptionId(index)]]" role="option" aria-selected$="[[_calcSelected(index, _selected)]]" tooltip-text$="[[result.desc]]" on-tap="_resultTapped" on-pointermove="_pointerMoved">
+            <div class="result" id$="[[_calcOptionId(index)]]" role="option" aria-selected$="[[_calcSelected(index, _selected)]]" tooltip-text$="[[result.desc]]" on-tap="_resultTapped" on-mousedown="_resultPressed" on-pointermove="_pointerMoved">
                 <tg-module-glyph glyph="[[result.module.glyph]]" icon="[[result.module.icon]]" bg-color="[[result.module.bgColor]]" caption-bg-color="[[result.module.captionBgColor]]"></tg-module-glyph>
                 <div class="label">
                     <div class="title"><template is="dom-repeat" items="[[_calcParts(result.title, _shownQuery)]]"><span class$="[[_calcPartClass(item)]]">[[item.part]]</span></template></div>
@@ -265,6 +265,7 @@ Polymer({
     observers: ['_updateResults(navigation, _query, opened)', '_trackViewport(mobile, opened)'],
 
     listeners: {
+        'pointerdown': '_pointerDown',
         'keydown': '_keyDown',
         'iron-overlay-closed': '_closed'
     },
@@ -409,6 +410,31 @@ Polymer({
         this._choose(event.model.result);
     },
 
+    _pointerDown: function (event) {
+        this._isTouched = event.pointerType !== 'mouse';
+    },
+
+    /**
+     * A touch counts as a tap once it has ended.
+     * However, while the search has focus, iOS reports the end of a touch of anything else only with the next touch.
+     * It fires the mouse events of a tap in time, and `mousedown` even if the keyboard disappears, unlike `click`.
+     * So `mousedown` after a touch closes the palette too, and the tap that is reported later finds it closed.
+     */
+    _closePressed: function () {
+        if (this._isTouched) {
+            this.close();
+        }
+    },
+
+    /**
+     * See `_closePressed`.
+     */
+    _resultPressed: function (event) {
+        if (this._isTouched) {
+            this._choose(event.model.result);
+        }
+    },
+
     /**
      * Returns focus to where it was when the palette was opened, unless it has been moved elsewhere meanwhile.
      */
@@ -421,7 +447,7 @@ Polymer({
     },
 
     _choose: function (result) {
-        if (result) {
+        if (result && this.opened) {
             this._chosen = result;
             this.close();
         }

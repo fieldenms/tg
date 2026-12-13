@@ -320,6 +320,52 @@
                 assert.equal($$('.footer').length, 1);
             });
 
+            /** Fires the events of a pointer that is pressed, where those of a touch are in the order in which iOS reports them. */
+            const pressPointer = (element, pointerType) => {
+                element.dispatchEvent(new PointerEvent('pointerdown', { pointerType, bubbles: true, composed: true }));
+                if (pointerType === 'touch') {
+                    fireTouch(element, 'touchstart');
+                }
+                element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+            };
+
+            const fireTouch = (element, type) => {
+                const touches = [new Touch({ identifier: 1, target: element, clientX: 10, clientY: 10 })];
+                element.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : touches, changedTouches: touches, bubbles: true, composed: true, cancelable: true }));
+            };
+
+            test('a touch closes the palette even if its end is not reported until the next one, as on iOS', async function () {
+                await createOnPhone(new Viewport());
+                const { closeButton } = palette.$;
+                pressPointer(closeButton, 'touch');
+                await rendered();
+                assert.isFalse(isOpened());
+                assert.equal(deepestActiveElement(), field);
+                fireTouch(closeButton, 'touchend');
+                palette.open();
+                await type('new work');
+                const result = $$('.result')[0];
+                pressPointer(result, 'touch');
+                await rendered();
+                const expected = ['action New Work Order, opened: false, focus: field'];
+                assert.deepEqual(events, expected);
+                // The late tap has no effect, neither at once nor when the palette is closed the next time.
+                fireTouch(result, 'touchend');
+                palette.open();
+                await rendered();
+                palette.close();
+                await rendered();
+                assert.deepEqual(events, expected);
+            });
+
+            test('a mouse does not close the palette as soon as its button is pressed, but with a click', async function () {
+                await createOnPhone(new Viewport());
+                pressPointer(palette.$.closeButton, 'mouse');
+                pressPointer($$('.result')[0], 'mouse');
+                await rendered();
+                assert.isTrue(isOpened());
+            });
+
             test('opens again without the former query', async function () {
                 await create();
                 await type('work');
