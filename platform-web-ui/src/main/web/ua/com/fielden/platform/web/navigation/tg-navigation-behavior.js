@@ -1,6 +1,6 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
-import { areModulesReordered, createNavigation, locate, parseRecent, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem } from '/resources/navigation/tg-navigation-model.js';
+import { areModulesReordered, createNavigation, locate, parseRecent, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem } from '/resources/navigation/tg-navigation-model.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
 import { isMobileApp, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
@@ -33,7 +33,7 @@ const RECENT_ITEMS = 'recentMenuItems';
  * | `tg-palette-requested` | | Opens the palette. |
  *
  * A change is shown at once, and saved by one of the actions described in *Menu settings of a user* of `platform-doc/claude/web-ui/reference.md`.
- * If it cannot be saved, the error is reported, and the change is undone.
+ * If it cannot be saved, the error is reported, and the change is undone, see `_changeNavigation`.
  * Recently opened items are kept in the local storage of the device.
  *
  * The new navigation is used unless the user has chosen the classic one, see `_newNavigation`.
@@ -47,11 +47,9 @@ export const TgNavigationBehavior = {
          */
         navigation: Object,
 
-        _classicNavigation: Boolean,
-
         _newNavigation: {
             type: Boolean,
-            computed: '_calcNewNavigation(navigation, _classicNavigation)'
+            computed: '_calcNewNavigation(navigation)'
         },
 
         /**
@@ -102,19 +100,22 @@ export const TgNavigationBehavior = {
 
     created: function () {
         this._settingsSaved = Promise.resolve();
+        // The model as the server has it, and the changes that are yet to be saved, see `_changeNavigation`.
+        this._savedNavigation = null;
+        this._unsavedChanges = [];
     },
 
     // The model
 
     _menuLoaded: function (menuConfig) {
         if (menuConfig) {
-            this._classicNavigation = !!menuConfig.classicNavigation;
-            this.navigation = createNavigation(menuConfig, parseRecent(localStorage.getItem(localStorageKey(RECENT_ITEMS))));
+            this._savedNavigation = createNavigation(menuConfig, parseRecent(localStorage.getItem(localStorageKey(RECENT_ITEMS))));
+            this.navigation = this._savedNavigation;
         }
     },
 
-    _calcNewNavigation: function (navigation, _classicNavigation) {
-        return !!navigation && !_classicNavigation && !isMobileApp();
+    _calcNewNavigation: function (navigation) {
+        return !!navigation && !navigation.classicNavigation && !isMobileApp();
     },
 
     _calcCurrentPlace: function (navigation, path) {
@@ -129,7 +130,10 @@ export const TgNavigationBehavior = {
         if (item && item.key && item.key !== this.navigation.recent[0]) {
             const key = localStorageKey(RECENT_ITEMS);
             // The application may be open in several tabs, and so the saved items are read anew.
-            this.navigation = withRecentItem(this.navigation, parseRecent(localStorage.getItem(key)), item.key);
+            const recent = parseRecent(localStorage.getItem(key));
+            // Recent items are not saved on the server, so undoing other changes should not affect them.
+            this._savedNavigation = withRecentItem(this._savedNavigation, recent, item.key);
+            this.navigation = withRecentItem(this.navigation, recent, item.key);
             localStorage.setItem(key, JSON.stringify(this.navigation.recent));
         }
     },
@@ -237,48 +241,51 @@ export const TgNavigationBehavior = {
 
     _changeFavourite: function (event) {
         const { menuItem, favourite } = event.detail;
-        this._changeNavigation(withFavourite(this.navigation, menuItem, favourite), 'MenuFavouriteAction', { menuItem, favourite });
+        this._changeNavigation(navigation => withFavourite(navigation, menuItem, favourite), 'MenuFavouriteAction', { menuItem, favourite });
     },
 
     _reorderFavourites: function (event) {
         const { menuItems } = event.detail;
-        this._changeNavigation(withFavourites(this.navigation, menuItems), 'MenuFavouritesOrderAction', { menuItems });
+        this._changeNavigation(navigation => withFavourites(navigation, menuItems), 'MenuFavouritesOrderAction', { menuItems });
     },
 
     _changeOrder: function (event) {
         const { module, group, entryKeys } = event.detail;
-        this._changeNavigation(withOrder(this.navigation, module, group, entryKeys), 'MenuOrderSaveAction', { module, group, entryKeys });
+        this._changeNavigation(navigation => withOrder(navigation, module, group, entryKeys), 'MenuOrderSaveAction', { module, group, entryKeys });
     },
 
     _resetOrder: function (event) {
         const { module } = event.detail;
-        this._changeNavigation(withDefaultOrder(this.navigation, module), 'MenuOrderSaveAction', { module, entryKeys: [] });
+        this._changeNavigation(navigation => withDefaultOrder(navigation, module), 'MenuOrderSaveAction', { module, entryKeys: [] });
     },
 
     _collapseGroup: function (event) {
         const { module, group, collapsed } = event.detail;
-        this._changeNavigation(withGroupCollapsed(this.navigation, module, group, collapsed), 'MenuGroupCollapseAction', { module, group, collapsed });
+        this._changeNavigation(navigation => withGroupCollapsed(navigation, module, group, collapsed), 'MenuGroupCollapseAction', { module, group, collapsed });
     },
 
     _switchNavigation: function (event) {
         const { classicNavigation } = event.detail;
-        this._classicNavigation = classicNavigation;
+        this._changeNavigation(navigation => withClassicNavigation(navigation, classicNavigation), 'MenuNavigationAction', { classicNavigation });
         this.async(() => this.notifyResize(), 1);
-        this._saveSetting('MenuNavigationAction', { classicNavigation }).catch(() => this._classicNavigation = !classicNavigation);
     },
 
     /**
-     * Shows `navigation`, and saves the change with the action.
-     * If this fails, the previous model is restored, unless there have been other changes since.
+     * Shows the model that results from `change`, a function from a model to the changed one, and saves the change with the action.
+     *
+     * If this fails, the model returns to what the server has, followed by the other changes that are yet to be saved.
+     * Both are known here, as changes are saved in the order they were made, which the retained functions are applied in.
+     * This is preferred to loading the settings again, which is not possible without a connection, one of the reasons for a failure.
      */
-    _changeNavigation: function (navigation, actionType, values) {
-        const previousNavigation = this.navigation;
-        this.navigation = navigation;
-        this._saveSetting(actionType, values).catch(() => {
-            if (this.navigation === navigation) {
-                this.navigation = previousNavigation;
-            }
-        });
+    _changeNavigation: function (change, actionType, values) {
+        this._unsavedChanges.push(change);
+        this.navigation = change(this.navigation);
+        this._saveSetting(actionType, values).then(
+            () => this._savedNavigation = this._unsavedChanges.shift()(this._savedNavigation),
+            () => {
+                this._unsavedChanges.shift();
+                this.navigation = this._unsavedChanges.reduce((navigation, change) => change(navigation), this._savedNavigation);
+            });
     },
 
     /**

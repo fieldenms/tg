@@ -71,7 +71,7 @@ const template = html`
             module-title="[[_calcModuleTitle(_currentPlace)]]"
             page-title="[[_calcPageTitle(_currentPlace, _pages)]]"
             page-desc="[[_calcPageDesc(_currentPlace, _pages)]]"
-            classic-navigation="[[_classicNavigation]]"
+            classic-navigation="[[navigation.classicNavigation]]"
             can-reset-strip="[[_areModulesReordered(navigation)]]">
             <paper-icon-button slot="helpAction" icon="icons:help-outline" tabindex="1"
                 on-tg-long-tap="_longHelpTapHandler"
@@ -86,7 +86,7 @@ const template = html`
         </template>
         <div class="relative flex">
             <neon-animated-pages id="pages" class="fit" attr-for-selected="name" on-neon-animation-finish="_animationFinished" animate-initial-selection>
-                <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]" new-navigation="[[_newNavigation]]" classic-navigation="[[_classicNavigation]]"
+                <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]" new-navigation="[[_newNavigation]]" classic-navigation="[[navigation.classicNavigation]]"
                     navigation="[[navigation]]" home-active="[[_calcHomeActive(_newNavigation, menuConfig, _route.path)]]" opened-item="[[_calcOpenedItem(_currentPlace)]]">
                     <paper-icon-button id="helpAction" slot="helpAction" icon="icons:help-outline" tabindex="1"
                         on-tg-long-tap="_longHelpTapHandler"

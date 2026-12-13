@@ -180,7 +180,7 @@ Phones have the menu search in its place.
 | `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |
 | `tg-module-glyph.js`, `tg-tile-actions.js` | The glyph, and the tile actions of a module. With attribute `plain`, actions take the current colour rather than the icon style that is declared for the tile, and with `labelled`, they are shown with their titles. Method `run(action)` runs an action from code. |
 
-`tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types.
+`tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types, and `classicNavigation`.
 `itemsByTypes(navigation, navigation.favourites)` returns the items to show, and omits those that are not in the menu.
 The model is never changed in place, and reaches elements by binding.
 
@@ -200,7 +200,7 @@ Elements anywhere within `tg-app-template` request changes with events, which bu
 | `tg-palette-requested` | |
 
 A change is shown at once and saved with the respective action, see *Menu settings of a user*.
-Changes are saved one after another, and one that cannot be saved is reported and undone.
+Changes are saved one after another, and one that cannot be saved is reported and undone, while other changes remain, whether they were made before it or since.
 
 ### Menu settings of a user
 

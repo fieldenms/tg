@@ -169,14 +169,61 @@
                 assert.isTrue(application._newNavigation);
             });
 
-            test('a later change is not lost when an earlier one is undone', async function () {
+            /** Responds to the request at `index`, with an error if `message` is specified. */
+            const respond = async (index, message) => {
+                application.requests[index].respond(message ? { ex: {}, message } : {});
+                await settled();
+            };
+
+            /** Describes the settings of the model, e.g. `MiStock | collapsed | classic`. */
+            const settings = () => {
+                const { favourites, modules, classicNavigation } = application.navigation;
+                return [favourites.join(), ...modules.some(module => module.entries.some(entry => entry.collapsed)) ? ['collapsed'] : [], ...classicNavigation ? ['classic'] : []].join(' | ');
+            };
+
+            test('a refused change is undone although there have been other changes since, and they remain', async function () {
                 create();
                 fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
                 fire('group-collapsed', { module: 'Work', group: 'Set Up', collapsed: true });
+                fire('favourite-changed', { menuItem: 'MiWorkOrder', favourite: true });
                 await settled();
-                application.requests[0].respond({ ex: {}, message: 'No access.' });
+                assert.equal(settings(), 'MiStock,MiCause,MiWorkOrder | collapsed');
+                await respond(0, 'No access.');
+                assert.equal(settings(), 'MiStock,MiWorkOrder | collapsed');
+                await respond(1);
+                await respond(2, 'No access either.');
+                assert.equal(settings(), 'MiStock | collapsed');
+            });
+
+            test('a change that was saved before a refused one, and while it was shown, remains', async function () {
+                create();
+                fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                fire('favourite-changed', { menuItem: 'MiWorkOrder', favourite: true });
                 await settled();
-                assert.isTrue(application.navigation.modules[0].entries[1].collapsed);
+                await respond(0);
+                await respond(1, 'No access.');
+                assert.equal(settings(), 'MiStock,MiCause');
+            });
+
+            test('refused switches of the navigation return to the one that is saved', async function () {
+                create('/menu', menu(true));
+                fire('switched', { classicNavigation: false });
+                fire('switched', { classicNavigation: true });
+                await settled();
+                await respond(0, 'No connection.');
+                await respond(1, 'No connection.');
+                assert.equal(settings(), 'MiStock | classic');
+            });
+
+            test('an item opened meanwhile remains among recent ones when a change is undone', async function () {
+                create();
+                fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                application.set('_route.path', '/Stores/Stock');
+                application.set('_route.path', '/menu');
+                await settled();
+                await respond(0, 'No access.');
+                assert.equal(settings(), 'MiStock');
+                assert.deepEqual(recent(), ['MiStock']);
             });
 
             test('an item that is opened becomes the latest of recent ones, on this device', function () {

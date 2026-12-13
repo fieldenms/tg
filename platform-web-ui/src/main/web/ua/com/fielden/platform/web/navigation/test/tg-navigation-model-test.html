@@ -15,7 +15,7 @@
 
         import {
             areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moduleOf, moved, parseRecent, titlesOf,
-            withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem
+            withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem
         } from '/resources/navigation/tg-navigation-model.js';
 
         /** An item of the menu, in the form of entity `ModuleMenuItem`. */
@@ -221,6 +221,14 @@
 
             test('favourites are reordered', function () {
                 assert.deepEqual(withFavourites(navigation(), ['MiTerms', 'MiWorkOrder']).favourites, ['MiTerms', 'MiWorkOrder']);
+            });
+
+            test('the new navigation is the default, and the classic one can be chosen', function () {
+                assert.isFalse(navigation().classicNavigation);
+                assert.isTrue(createNavigation({ ...menu(), classicNavigation: true }, []).classicNavigation);
+                const original = navigation();
+                assert.isTrue(withClassicNavigation(original, true).classicNavigation);
+                assert.isFalse(original.classicNavigation);
             });
 
             test('an opened item becomes the latest of recent ones, where it is only once', function () {

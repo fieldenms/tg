@@ -17,6 +17,7 @@
  * - `items`: a map from types to items.
  * - `favourites`: the types of favourite items, in the order of the user.
  * - `recent`: the types of recently opened items, the latest first.
+ * - `classicNavigation`: whether the user has chosen the classic navigation rather than the new one.
  */
 
 /**
@@ -108,7 +109,7 @@ export const createNavigation = function (menu, recent) {
                 });
         }
     });
-    return { modules, items, favourites: [...menu.favourites || []], recent: [...recent] };
+    return { modules, items, favourites: [...menu.favourites || []], recent: [...recent], classicNavigation: !!menu.classicNavigation };
 };
 
 /**
@@ -234,6 +235,8 @@ export const withFavourite = function (navigation, type, favourite) {
 };
 
 export const withFavourites = (navigation, types) => ({ ...navigation, favourites: [...types] });
+
+export const withClassicNavigation = (navigation, classicNavigation) => ({ ...navigation, classicNavigation });
 
 /**
  * Returns a model where the item of `type` is the latest of `recent` items, of which only those that are in the menu are kept.
