@@ -3,8 +3,6 @@ package ua.com.fielden.platform.reflection.asm.impl;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.criteria.generator.impl.ConcurrentGenerationTestUtils.performConcurrentTypeGenerationTest;
 import static ua.com.fielden.platform.reflection.asm.api.NewProperty.create;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getCachedClass;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 import static ua.com.fielden.platform.utils.CollectionUtil.listOf;
 
 import java.util.ArrayList;
@@ -39,7 +37,7 @@ public class TypeMakerConcurrentGenerationTest {
     public void concurrent_type_generation_resulting_in_the_same_type_is_supported() throws InterruptedException {
         performConcurrentTypeGenerationTest((index, phaser) -> new Worker("Worker with phaser %s".formatted(index), phaser));
         
-        final var genTypeOpt = getCachedClass(Entity.class.getName() + "WithPredefinedName");
+        final var genTypeOpt = DynamicEntityClassLoader.getDefault().findDefinedClass(Entity.class.getName() + "WithPredefinedName");
         assertTrue(genTypeOpt.isPresent());
 
         final var genEntity = entityFactory.newEntity((Class<AbstractEntity>) genTypeOpt.get());
@@ -63,7 +61,7 @@ public class TypeMakerConcurrentGenerationTest {
 
         @Override
         public void doGenTypeWork() throws Exception {
-            startModification(Entity.class)
+            DynamicEntityClassLoader.getDefault().startModification(Entity.class)
                 .addProperties(create("newTestProp", List.class, "Gen Prop", "Generated Propery", new IsPropertyAnnotation(String.class, "--stub-link-property--").newInstance())) // error 'There is no field delegate$qudc9a0 defined on class...' manifests only for Collection-typed NewProperty properties
                 .modifyTypeName(Entity.class.getName() + "WithPredefinedName") // we generate same types with exactly the same name on different threads
                 .endModification();

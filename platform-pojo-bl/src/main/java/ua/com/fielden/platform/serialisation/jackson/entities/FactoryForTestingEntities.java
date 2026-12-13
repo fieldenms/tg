@@ -5,6 +5,7 @@ import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.proxy.EntityProxyContainer;
+import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
 import ua.com.fielden.platform.types.Colour;
 import ua.com.fielden.platform.types.Hyperlink;
 import ua.com.fielden.platform.types.Money;
@@ -20,7 +21,6 @@ import static org.junit.Assert.assertTrue;
 import static ua.com.fielden.platform.entity.AbstractEntity.DESC;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.error.Result.*;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
 import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
 
@@ -302,14 +302,14 @@ public class FactoryForTestingEntities {
     }
 
     public T2<AbstractEntity<?>, Class<AbstractEntity<?>>> createUninstrumentedGeneratedEntity(final boolean proxiedType, final Class entityType) {
-        final Class<AbstractEntity<?>> entityTypeGenerated = startModification(entityType)
+        final Class<AbstractEntity<?>> entityTypeGenerated = DynamicEntityClassLoader.getDefault().startModification(entityType)
             .modifyTypeName(nextTypeName(entityType.getName()))
             .endModification();
         return T2.t2(createUninstrumentedPersistedEntity(proxiedType ? (Class<AbstractEntity<?>>) EntityProxyContainer.proxy(entityTypeGenerated, "prop") : entityTypeGenerated, 1L, "key", "description"), entityTypeGenerated);
     }
 
     public T2<AbstractEntity<?>, Class<AbstractEntity<?>>> createInstrumentedGeneratedEntity(final boolean proxiedType, final Class entityType) {
-        final Class<AbstractEntity<?>> entityTypeGenerated = startModification(entityType)
+        final Class<AbstractEntity<?>> entityTypeGenerated = DynamicEntityClassLoader.getDefault().startModification(entityType)
             .modifyTypeName(nextTypeName(entityType.getName()))
             .endModification();
         return T2.t2(createPersistedEntity(proxiedType ? (Class<AbstractEntity<?>>) EntityProxyContainer.proxy(entityTypeGenerated, "prop") : entityTypeGenerated, 1L, "key", "description"), entityTypeGenerated);

@@ -2,7 +2,6 @@ package fielden.stresstests;
 
 import static java.util.stream.Collectors.toList;
 import static org.apache.logging.log4j.LogManager.getLogger;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -48,7 +47,7 @@ public class GetOriginalTypeStressTest {
         LOGGER.info("Starting the load test...");
         final Supplier<Class<? extends AbstractEntity<String>>> fun = () -> {
             try {
-                return startModification(Entity.class)
+                return DynamicEntityClassLoader.getDefault().startModification(Entity.class)
                         .modifyTypeName(DynamicTypeNamingService.nextTypeName(Entity.class.getName())).endModification();
             } catch (final Exception e) {
                 e.printStackTrace();

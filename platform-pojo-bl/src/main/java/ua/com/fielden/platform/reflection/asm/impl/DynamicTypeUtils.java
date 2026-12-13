@@ -1,8 +1,5 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
-import jakarta.annotation.Nullable;
-import net.bytebuddy.dynamic.loading.ByteArrayClassLoader;
-import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.Generated;
 import ua.com.fielden.platform.reflection.PropertyTypeDeterminator;
@@ -11,7 +8,6 @@ import ua.com.fielden.platform.reflection.asm.exceptions.DynamicEntityClassLoade
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
-import java.util.Map;
 
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.stripIfNeeded;
 import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.GET_ORIG_TYPE_METHOD_NAME;
@@ -76,28 +72,20 @@ public class DynamicTypeUtils {
     }
 
     /// Returns the original type for the specified type (the type from which it was generated).
+    /// A generated type reports its original type with a method named [TypeMaker#GET_ORIG_TYPE_METHOD_NAME].
     /// A non-structural enhancement of a type, such as a proxy or an instrumented type, has the original type of the type it enhances (see [PropertyTypeDeterminator#stripIfNeeded(Class)]).
     /// So, the original type of a proxy is the same canonical type, whether the proxy enhances that canonical type or a type generated from it.
-    /// If the specified type is neither a generated type nor a non-structural enhancement, returns the type itself.
+    /// If the specified type is neither a non-structural enhancement nor a type with that method, returns the type itself.
     ///
     @SuppressWarnings("unchecked")
     public static <T extends AbstractEntity<?>> Class<T> getOriginalType(final Class<?> type) {
         return (Class<T>) ORIGINAL_TYPE.get(type);
     }
 
-    /// Creates a new class loader with an optional parent loader.
-    ///
-    /// The created class loader will be an unsealed instance of [InjectionClassLoader], which allows ByteBuddy to inject
-    /// classes into it directly, without having to create a separate child loader.
-    ///
-    public static InjectionClassLoader newInjectionClassLoader(final @Nullable ClassLoader parent) {
-        return new ByteArrayClassLoader(parent, false, Map.of());
-    }
-
     /// The original types of generated types.
     ///
     /// The original type of a non-structural enhancement is that of the type it enhances.
-    /// If a given type is neither generated nor a non-structural enhancement, the computation returns the type itself.
+    /// If a given type is neither a non-structural enhancement nor a type with a method named [TypeMaker#GET_ORIG_TYPE_METHOD_NAME], the computation returns the type itself.
     ///
     private static final ClassValue<Class<?>> ORIGINAL_TYPE = new ClassValue<>() {
         @Override
@@ -110,13 +98,8 @@ public class DynamicTypeUtils {
             final Method getOrigType;
             try {
                 getOrigType = type.getMethod(GET_ORIG_TYPE_METHOD_NAME);
-            } catch (final NoSuchMethodException ex) {
-                if (type.getClassLoader() instanceof DynamicEntityClassLoader) {
-                    throw new DynamicEntityClassLoaderException("Generated type [%s] does not have required method [%s].".formatted(type.getName(), GET_ORIG_TYPE_METHOD_NAME));
-                }
-                else {
-                    return type;
-                }
+            } catch (final NoSuchMethodException _) {
+                return type;
             }
             try {
                 return (Class<?>) getOrigType.invoke(null);

@@ -1,42 +1,5 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static java.util.stream.Collectors.toCollection;
-import static ua.com.fielden.platform.cypher.Checksum.sha256;
-import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
-import static ua.com.fielden.platform.reflection.ClassesRetriever.maybeLoadClassWith;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
-import static ua.com.fielden.platform.types.tuples.T2.t2;
-import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
-
-import java.lang.annotation.Annotation;
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.Type;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.Ownership;
 import net.bytebuddy.description.modifier.ParameterManifestation;
@@ -48,14 +11,13 @@ import net.bytebuddy.dynamic.TargetType;
 import net.bytebuddy.dynamic.loading.InjectionClassLoader;
 import net.bytebuddy.dynamic.scaffold.MethodGraph;
 import net.bytebuddy.dynamic.scaffold.subclass.ConstructorStrategy;
-import net.bytebuddy.implementation.FieldAccessor;
-import net.bytebuddy.implementation.FixedValue;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.implementation.MethodDelegation;
-import net.bytebuddy.implementation.SuperMethodCall;
+import net.bytebuddy.implementation.*;
 import net.bytebuddy.implementation.bind.annotation.Argument;
 import net.bytebuddy.implementation.bind.annotation.This;
 import net.bytebuddy.pool.TypePool;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.entity.Accessor;
 import ua.com.fielden.platform.entity.Mutator;
 import ua.com.fielden.platform.entity.annotation.Generated;
@@ -69,10 +31,28 @@ import ua.com.fielden.platform.reflection.asm.exceptions.CollectionalPropertyIni
 import ua.com.fielden.platform.reflection.asm.exceptions.TypeMakerException;
 import ua.com.fielden.platform.types.tuples.T2;
 
+import java.lang.annotation.*;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Type;
+import java.util.*;
+import java.util.Map.Entry;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.stream.Collectors.toCollection;
+import static ua.com.fielden.platform.cypher.Checksum.sha256;
+import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
+import static ua.com.fielden.platform.types.tuples.T2.t2;
+import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
+
 /**
  * This class provides an API for modifying types at runtime by means of bytecode manipulation.
  * <p>
- * To use this API start with {@link #startModification(Class)}, then perform any other modifications, and end with
+ * To use this API start with {@link DynamicEntityClassLoader#startModification(Class)}, then perform any other modifications, and end with
  * {@link #endModification()} which loads the modified type and returns the corresponding {@link Class}.
  * <p>
  * <i>Notes on implicit modifications performed by the API:</i>
@@ -112,7 +92,7 @@ public class TypeMaker<T> {
     private static final String CONSTRUCTOR_FIELD_PREFIX = "constructorInterceptor$";
     private static final String COLLECTIONAL_SETTER_FIELD_PREFIX = "collectionalSetterInterceptor$";
 
-    private final InjectionClassLoader cl;
+    private final DynamicEntityClassLoader cl;
     private final Class<T> origType;
     private DynamicType.Builder<T> builder;
     private String modifiedName;
@@ -135,7 +115,7 @@ public class TypeMaker<T> {
      */
     private final Map<String, T2<NewProperty<?>, Type>> addedProperties = new LinkedHashMap<>();
 
-    protected TypeMaker(final InjectionClassLoader loader, final Class<T> origType) {
+    protected TypeMaker(final DynamicEntityClassLoader loader, final Class<T> origType) {
         requireNotNullArgument(loader, "loader");
         requireNotNullArgument(origType, "origType");
         this.cl = loader;
@@ -499,7 +479,7 @@ public class TypeMaker<T> {
         addedProperties.values().forEach(propAndType -> addSetter(propAndType._1.getName(), propAndType._2, propAndType._1.isCollectional(), modifiedName));
 
         // it is possible that this transformation already exists, and so we should simply return an existing class
-        final var maybeClass = maybeLoadClassWith(modifiedName, cl);
+        final var maybeClass = cl.findDefinedClass(modifiedName);
         if (maybeClass.isPresent()) {
             return (Class<? extends T>) maybeClass.get();
         }
@@ -511,7 +491,7 @@ public class TypeMaker<T> {
                     .getLoaded();
         } catch (final Exception ex) {
             // even in case of an exception, let's try to locate the class with name modifiedName again just in case it was already created concurrently
-            final var maybeClassAgain = maybeLoadClassWith(modifiedName, cl);
+            final var maybeClassAgain = cl.findDefinedClass(modifiedName);
             if (maybeClassAgain.isPresent()) {
                 logger.warn(WRN_UNSUCCESSFUL_GENERATION_BUT_ALREADY_PRESENT.formatted(modifiedName), ex);
                 return (Class<? extends T>) maybeClassAgain.get();

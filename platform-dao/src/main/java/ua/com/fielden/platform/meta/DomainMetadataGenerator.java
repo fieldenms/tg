@@ -746,7 +746,7 @@ final class DomainMetadataGenerator {
 
     private static Class<? extends AbstractEntity<?>> getRootType(final Calculated atCalculated) {
         try {
-            return (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.loadType(atCalculated.rootTypeName());
+            return (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.getDefault().loadClass(atCalculated.rootTypeName());
         } catch(final Exception ex) {
             throw new DomainMetadataGenerationException(ERR_COULD_NOT_LOAD_TYPE.formatted(atCalculated.rootTypeName()), ex);
         }

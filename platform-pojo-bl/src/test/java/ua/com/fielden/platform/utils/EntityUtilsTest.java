@@ -20,6 +20,7 @@ import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
 import ua.com.fielden.platform.keygen.KeyNumber;
 import ua.com.fielden.platform.reflection.AnnotationReflector;
 import ua.com.fielden.platform.reflection.asm.api.NewProperty;
+import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.security.user.*;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
@@ -45,7 +46,6 @@ import static java.util.stream.Collectors.toList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.*;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
 import static ua.com.fielden.platform.utils.CollectionUtil.listOf;
 import static ua.com.fielden.platform.utils.EntityUtils.*;
@@ -836,9 +836,9 @@ public class EntityUtilsTest {
         final NewProperty<Integer> total_count_prop = new NewProperty<>("total_count_", Integer.class, "Count", "The number of matching values.", totalCountCalculation);
 
         var count = 1;
-        var newType = startModification(baseType).addProperties(total_count_prop).endModification();
+        var newType = DynamicEntityClassLoader.getDefault().startModification(baseType).addProperties(total_count_prop).endModification();
         while (count < maxNestedLevels) {
-            newType = startModification(newType).addProperties(total_count_prop).endModification();
+            newType = DynamicEntityClassLoader.getDefault().startModification(newType).addProperties(total_count_prop).endModification();
             count++;
         }
         return newType;
