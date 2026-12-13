@@ -6,6 +6,8 @@ import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.security.user.UserAndRoleAssociation;
+import ua.com.fielden.platform.security.user.UserRole;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 
 import java.util.List;
@@ -14,6 +16,14 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import static java.util.stream.Collectors.toUnmodifiableSet;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
+import static ua.com.fielden.platform.entity.ActivatableAbstractEntity.ACTIVE;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.from;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.orderBy;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
+import static ua.com.fielden.platform.security.user.UserAndRoleAssociation.USER;
+import static ua.com.fielden.platform.security.user.UserAndRoleAssociation.USER_ROLE;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
 
@@ -25,6 +35,8 @@ import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
 /// entries that were not there when the user chose the order go last, and those that are no longer there or accessible are not in the menu.
 ///
 /// Favourites are those of the user that are in the menu for the device profile, see [Menu#getFavourites()].
+///
+/// The menu also has the name of the user and the active roles of the user, see [Menu#getRoles()], which are shown to the user.
 ///
 public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
 
@@ -54,9 +66,24 @@ public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
     @Override
     protected Menu provideDefaultValues(final Menu entity) {
         final var user = userProvider.getUser();
-        final var menu = accessibleMenuProvider.menuFor(deviceProvider.isMobile() ? MOBILE : DESKTOP).setUserName(user.getKey());
+        final var menu = accessibleMenuProvider.menuFor(deviceProvider.isMobile() ? MOBILE : DESKTOP)
+                .setUserName(user.getKey())
+                .setRoles(findActiveRoles(user));
         applySettings(menu, user);
         return menu.copyTo(entity);
+    }
+
+    private List<String> findActiveRoles(final User user) {
+        final var query = select(UserRole.class).where()
+                .prop(ACTIVE).eq().val(true).and()
+                .exists(select(UserAndRoleAssociation.class).where()
+                                .prop(USER).eq().val(user).and()
+                                .prop(USER_ROLE).eq().extProp(ID)
+                                .model())
+                .model();
+        return co(UserRole.class).getAllEntities(from(query).with(orderBy().prop(KEY).asc().model()).model()).stream()
+                .map(UserRole::getKey)
+                .toList();
     }
 
     private void applySettings(final Menu menu, final User user) {

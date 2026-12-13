@@ -47,6 +47,12 @@ public class Menu extends AbstractEntity<String> {
     @Title("User name")
     private String userName;
 
+    /// The titles of the active roles of the current user, in the alphabetical order.
+    ///
+    @IsProperty(String.class)
+    @Title(value = "Roles", desc = "The active roles of the current user.")
+    private final List<String> roles = new ArrayList<>();
+
     /// The favourite items of the current user in their order, each identified by [ModuleMenuItem#getItemType()].
     /// All of them are in this menu.
     ///
@@ -77,6 +83,17 @@ public class Menu extends AbstractEntity<String> {
 
     public List<String> getFavourites() {
         return unmodifiableList(favourites);
+    }
+
+    @Observable
+    public Menu setRoles(final List<String> roles) {
+        this.roles.clear();
+        this.roles.addAll(roles);
+        return this;
+    }
+
+    public List<String> getRoles() {
+        return unmodifiableList(roles);
     }
 
     @Observable

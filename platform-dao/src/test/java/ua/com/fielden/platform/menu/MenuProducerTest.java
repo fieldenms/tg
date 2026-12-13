@@ -51,7 +51,8 @@ public class MenuProducerTest extends AbstractDaoTestCase {
             USER_OF_ASSETS_AND_WORK = "USER_OF_ASSETS_AND_WORK",
             USER_WITH_ALL_ITEMS = "USER_WITH_ALL_ITEMS",
             USER_WITHOUT_ROLES = "USER_WITHOUT_ROLES",
-            USER_WITH_INACTIVE_ROLE = "USER_WITH_INACTIVE_ROLE";
+            USER_WITH_INACTIVE_ROLE = "USER_WITH_INACTIVE_ROLE",
+            USER_WITH_SEVERAL_ROLES = "USER_WITH_SEVERAL_ROLES";
 
     private static final String NO_ACCESSIBLE_ITEMS = "Assets[], Work[]";
 
@@ -132,6 +133,13 @@ public class MenuProducerTest extends AbstractDaoTestCase {
     @Test
     public void menu_carries_the_name_of_the_current_user() {
         assertThat(produceMenuFor(USER_OF_ASSETS).getUserName()).isEqualTo(USER_OF_ASSETS);
+    }
+
+    @Test
+    public void menu_carries_the_active_roles_of_the_current_user_in_the_alphabetical_order() {
+        assertThat(produceMenuFor(USER_OF_ASSETS).getRoles()).containsExactly("ASSETS");
+        assertThat(produceMenuFor(USER_WITH_SEVERAL_ROLES).getRoles()).containsExactly("ALL", "ASSETS", "WORK");
+        assertThat(produceMenuFor(USER_WITH_INACTIVE_ROLE).getRoles()).isEmpty();
     }
 
     ////////////////////////////////// Settings of the user //////////////////////////////////
@@ -247,6 +255,8 @@ public class MenuProducerTest extends AbstractDaoTestCase {
         createUser(USER_OF_ASSETS_AND_WORK, assets, work);
         createUser(USER_WITHOUT_ROLES);
         createUser(USER_WITH_INACTIVE_ROLE, inactive);
+        // Neither the order in which roles were created, nor the order in which they were assigned, is the alphabetical one.
+        createUser(USER_WITH_SEVERAL_ROLES, work, inactive, assets, all);
         save(co$(UserRole.class).findByKey(inactive.getKey()).setActive(false));
     }
 
