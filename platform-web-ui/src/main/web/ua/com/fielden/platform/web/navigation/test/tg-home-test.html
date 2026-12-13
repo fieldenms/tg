@@ -323,6 +323,13 @@
                     assert.deepEqual(events, [], 'the item is not opened');
                 });
 
+                test('are refreshed for all cards with a button next to the title of favourites', async function () {
+                    await create();
+                    const title = $('#reloadButton').previousElementSibling, button = $('#reloadButton').getBoundingClientRect();
+                    assert.equal(title.textContent, 'Favourites');
+                    assert.approximately(button.left, title.getBoundingClientRect().right, 5);
+                });
+
                 test('can be computed again for one card or for all of them', async function () {
                     await create();
                     for (const type of ['MiOrder', 'MiCause', 'MiWorkOrder']) {
@@ -388,6 +395,8 @@
                         parent.appendChild(home);
                         assert.equal(tickers.size, 0);
                         home.remove();
+                        // Loading, which is scheduled for the next rendering, would otherwise run during the next test.
+                        home.active = false;
                     });
                 });
 
@@ -423,8 +432,8 @@
                     await create();
                     await respond('MiOrder', values([]));
                     const tooltip = () => inCard('Orders', '.age').getAttribute('tooltip-text');
-                    const computed = tooltip();
-                    assert.match(computed, /^Computed at .*\d:\d\d.*\.$/);
+                    const refreshed = tooltip();
+                    assert.match(refreshed, /^Last refreshed at .*\d:\d\d.*\.$/);
                     assert.isFalse(isShown(inCard('Orders', '.age iron-icon')));
 
                     inCard('Orders', '#refreshButton').click();
@@ -437,7 +446,7 @@
                     assert.equal(contentOf('Orders'), '[1,234: records]');
                     assert.equal(ageIn('Orders'), 'just now');
                     assert.isTrue(isShown(inCard('Orders', '.age iron-icon')));
-                    assert.equal(tooltip(), `The summaries could not be computed again.<br>${computed}`);
+                    assert.equal(tooltip(), `The summaries could not be refreshed.<br>${refreshed}`);
                 });
 
                 test('that are out of date are computed again upon returning to the browser tab', async function () {

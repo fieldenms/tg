@@ -127,7 +127,7 @@ builder.withHomeBackground(Optional.of("/resources/images_menu/Equipment.svg"), 
   | `background-position:center 40%` | Shows another part of an image that is cropped. |
   | `top:16px;background-position:top` | Starts the image 16 pixels below the title bar, without cutting its upper edge off. |
   | `top:16px;height:204px;background-position:right;background-size:contain` | Shows the whole image between the title bar and the cards. |
-  | `right:60px` | Moves the image to the left of the button that computes the summaries again. |
+  | `right:24px` | Moves the image to the left, to be aligned with the cards. |
 
 - The image is a web resource, whose path starts with `/resources/`.
   Vulcanisation adds its checksum to `checksums.json`, without which a service worker does not provide the image in deployment mode, so applications need to be vulcanised after a change of the image.
@@ -321,7 +321,7 @@ Errors are reported as by other resources, with an unsuccessful result and an er
   Otherwise, they are refreshed upon returning to Home.
   Events are handled after their `minDelay` and `delay`, and not sooner than the minimum interval of the centre (`.withMinAutoRefreshInterval(...)`) after the values were last computed, or 2 minutes if the centre has none.
   Values that exceeded the time limit are not refreshed in this way.
-- The user can compute the summaries of a card, or of all cards, again at any time.
+- The user can refresh a card, or all cards with the button next to *Favourites*, at any time.
 - The card shows when its values were computed: *just now*, or the number of minutes, hours or days ago, with the time in the tooltip.
 - Values remain on the card while they are being computed again, with *updating…* in place of their age.
   They also remain, with an icon next to their age, if that fails or exceeds the time limit.

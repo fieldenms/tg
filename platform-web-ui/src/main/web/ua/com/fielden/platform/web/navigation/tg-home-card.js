@@ -204,11 +204,11 @@ const template = html`
                 <div class="title truncate">[[item.title]]</div>
                 <div class="location truncate">[[item.location]]</div>
             </div>
-            <paper-icon-button id="refreshButton" hidden$="[[!_canReload(item, state)]]" icon="icons:refresh" tooltip-text="Compute the summaries again" on-tap="_reloadTapped"></paper-icon-button>
+            <paper-icon-button id="refreshButton" hidden$="[[!_canReload(item, state)]]" icon="icons:refresh" tooltip-text="Refresh this favourite" on-tap="_reloadTapped"></paper-icon-button>
             <iron-icon class="star" icon="icons:star" tooltip-text="Remove from favourites" on-tap="_starTapped"></iron-icon>
         </div>
         <div class="content">
-            <paper-spinner active="[[_isWaiting(state)]]" hidden$="[[!_isWaiting(state)]]" alt="Computing the summaries"></paper-spinner>
+            <paper-spinner active="[[_isWaiting(state)]]" hidden$="[[!_isWaiting(state)]]" alt="Loading the summaries"></paper-spinner>
             <div class="values" hidden$="[[!_main]]">
                 <div tooltip-text$="[[_calcTooltip(_main.desc)]]">
                     <div class="main-value truncate" long$="[[_isLong(_main)]]">[[_main.value]]</div>
@@ -362,7 +362,7 @@ Polymer({
      * The time is that of the user, also if the application works in the time zone of the server.
      */
     _calcAgeTooltip: function (state) {
-        return !hasValues(state) ? '' : `${state.isFailed ? 'The summaries could not be computed again.<br>' : ''}Computed at ${moment(state.time).tz(moment.tz.guess(true)).format('L LT')}.`;
+        return !hasValues(state) ? '' : `${state.isFailed ? 'The summaries could not be refreshed.<br>' : ''}Last refreshed at ${moment(state.time).tz(moment.tz.guess(true)).format('L LT')}.`;
     },
 
     _canReload: function (item, state) {
