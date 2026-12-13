@@ -218,7 +218,7 @@ const template = html`
             <div id="viewToolBar" class="tool-bar">
                 <div id="viewToolBarContainer" style="display: contents">
                     <paper-icon-button id="menuButton" icon="menu" tooltip-text="Module menu (tap or hit F2 to invoke)." on-tap="_togglePanel"></paper-icon-button>
-                    <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_calcPaletteTooltip(mobile)]]" on-tap="_paletteTapped"></paper-icon-button>
+                    <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_calcPaletteTooltip(mobile)]]" on-click="_paletteTapped"></paper-icon-button>
                     <div class="flex truncate" tooltip-text$="[[_calcSelectedPageDesc(_selectedPage, saveAsName, saveAsDesc)]]">[[selectedPageTitle]]</div>
                     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
                     <!-- On phones, the title needs the space, and the palette, when it opens, shows favourites and recent items. -->

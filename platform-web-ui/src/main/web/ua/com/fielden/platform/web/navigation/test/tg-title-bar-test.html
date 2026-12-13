@@ -41,6 +41,14 @@
                 assert.deepEqual(events, ['tg-palette-requested', 'tg-navigation-panel-toggled']);
             });
 
+            /** Opening the palette at the end of a touch, which is when `tap` is fired, does not show the keyboard on iOS. */
+            test('the search opens the palette upon a click rather than a tap', function () {
+                titleBar.$.paletteButton.dispatchEvent(new CustomEvent('tap', { bubbles: true, composed: true }));
+                assert.deepEqual(events, []);
+                titleBar.$.paletteButton.click();
+                assert.deepEqual(events, ['tg-palette-requested']);
+            });
+
             test('the search names the key of the platform', function () {
                 const key = isMacOs() ? '⌘K' : 'Ctrl+K';
                 assert.equal(titleBar.$.paletteButton.querySelector('.key').textContent, key);

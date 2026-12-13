@@ -283,8 +283,9 @@ Polymer({
     /**
      * Opens the palette, and moves focus to the search at once.
      *
-     * Safari on iOS shows the keyboard only if focus moves while a tap is being handled, whereas an overlay appears and receives focus in the next frame.
+     * iOS shows the keyboard only if focus moves while a `click` is being handled, whereas an overlay appears and receives focus in the next frame.
      * So the palette is displayed beforehand, and where focus returns to is recorded here rather than by the overlay.
+     * For the same reason, buttons that open the palette should listen to `click` rather than to `tap` of Polymer, which is fired at the end of a touch.
      */
     open: function () {
         if (!this.opened) {

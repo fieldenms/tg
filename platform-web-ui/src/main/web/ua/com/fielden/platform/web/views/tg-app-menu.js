@@ -110,7 +110,7 @@ const template = html`
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
 
     <div id="toolbar" class="tool-bar">
-        <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_paletteTooltip]]" on-tap="_paletteTapped"></paper-icon-button>
+        <paper-icon-button id="paletteButton" icon="icons:search" tooltip-text$="[[_paletteTooltip]]" on-click="_paletteTapped"></paper-icon-button>
         <div id="watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
         <div id="logoutContainer" class="layout horizontal center">
             <tg-navigation-lists navigation="[[navigation]]"></tg-navigation-lists>

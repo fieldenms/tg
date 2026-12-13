@@ -209,6 +209,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 - While focus is in the drawer of a module in the classic navigation, only the arrow keys, Enter and Esc have an effect, as `paper-listbox` uses letters to move between items and lets no key through.
 - The palette opens from any other place, including editors and dialogs, which remain as they are.
   It takes focus, which returns to where it was when the palette closes, and the page and dialogs do not receive keys meanwhile.
+  On iOS, the keyboard appears only if the palette is opened while a `click` is being handled, so a button that requests it with `tg-palette-requested` should use `on-click` rather than `on-tap`.
 - On macOS, Ctrl+K in a text field deletes the text to the end of the line, and does not open the palette there; ⌘K and F3 do.
 - Applications should not use these keys for shortcuts of their own actions.
 

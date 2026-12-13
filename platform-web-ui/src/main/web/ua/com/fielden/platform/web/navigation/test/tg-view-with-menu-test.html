@@ -88,6 +88,9 @@
 
             test('the toolbar has the palette, and favourites and recent items', async function () {
                 await create({ currentPath: 'Work/Work%20Orders' });
+                // See `tg-palette.open`.
+                view.$.paletteButton.dispatchEvent(new CustomEvent('tap', { bubbles: true, composed: true }));
+                assert.deepEqual(events, []);
                 view.$.paletteButton.click();
                 assert.deepEqual(events, ['tg-palette-requested']);
                 assert.isNotNull(view.$.lists.offsetParent);

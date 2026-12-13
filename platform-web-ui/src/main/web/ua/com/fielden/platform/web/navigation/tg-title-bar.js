@@ -140,7 +140,7 @@ const template = html`
     <paper-icon-button id="backButton" hidden$="[[!_hasBackButton(ios, homeActive)]]" icon="icons:arrow-back" aria-label="Back" tooltip-text="Back" on-tap="_backTapped"></paper-icon-button>
     <div id="title" class="flex truncate" tooltip-text$="[[pageDesc]]"><span class="module" hidden$="[[!moduleTitle]]">[[moduleTitle]] › </span><span>[[pageTitle]]</span></div>
     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
-    <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="[[_calcPaletteTooltip(mobile, _paletteKey)]]" on-tap="_paletteTapped">
+    <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="[[_calcPaletteTooltip(mobile, _paletteKey)]]" on-click="_paletteTapped">
         <iron-icon icon="icons:search"></iron-icon>
         <span class="flex truncate">Search menu…</span>
         <span class="key">[[_paletteKey]]</span>

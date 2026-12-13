@@ -110,6 +110,9 @@
             test('the search of the classic navigation opens the palette', async function () {
                 await create(false);
                 assert.isTrue(isShown(appMenu.$.paletteButton));
+                // See `tg-palette.open`.
+                appMenu.$.paletteButton.dispatchEvent(new CustomEvent('tap', { bubbles: true, composed: true }));
+                assert.deepEqual(events, []);
                 appMenu.$.paletteButton.click();
                 assert.deepEqual(events, ['palette']);
             });
