@@ -73,7 +73,7 @@
                 events = [];
                 runs.length = 0;
                 ['item-selected', 'home-tapped', 'favourite-changed'].forEach(type => container.addEventListener(`tg-navigation-${type}`, () => events.push(type)));
-                drawer.setProperties({ currentModule, currentPath, navigation: createNavigation(menu(), []) });
+                drawer.setProperties({ onRight: false, currentModule, currentPath, navigation: createNavigation(menu(), []) });
                 await slid();
             };
 
@@ -99,6 +99,8 @@
                 assert.isTrue(isShown());
                 assert.equal(drawer.$.drawer.getBoundingClientRect().left, 0);
                 tap(hamburger);
+                // Until the next touch, the drawer tells that it is this tap that has closed it.
+                assert.isFalse(drawer.closedByTap);
                 await slid();
                 assert.isFalse(isShown());
                 tap(hamburger);
@@ -115,11 +117,31 @@
                 await slid();
                 assert.isTrue(isShown());
                 tap(document.body);
+                assert.isTrue(drawer.closedByTap);
                 await slid();
                 assert.isFalse(isShown());
+                window.dispatchEvent(new PointerEvent('pointerdown'));
+                assert.isFalse(drawer.closedByTap);
                 tap(hamburger);
                 await slid();
                 assert.isTrue(isShown());
+            });
+
+            test('on iPhones, is at the right edge of the screen, and so is the strip', async function () {
+                await create();
+                drawer.onRight = true;
+                drawer.showPanel();
+                await slid();
+                const rect = element => element.getBoundingClientRect(), { left, right } = rect(drawer.$.drawer);
+                assert.equal(right, rect(drawer).right);
+                assert.isAbove(left, 0);
+                assert.equal(rect(drawer.$.strip).right, right);
+                assert.equal(rect(drawer.$.panel).left, left);
+                assert.equal(rect(drawer.$.panel).right, rect(drawer.$.strip).left);
+                // The bar of the current widget is at the edge too.
+                const bar = getComputedStyle(widget('Home'), '::before');
+                assert.equal(bar.right, '-10px');
+                assert.equal(getComputedStyle(drawer.$.strip).borderRightWidth, '0px');
             });
 
             test('leaves the title bar, which has the hamburger, uncovered', async function () {
@@ -457,6 +479,41 @@
                 };
 
                 const left = () => Math.round(drawer.$.drawer.getBoundingClientRect().left);
+
+                test('a swipe that starts at the edge of the screen is for the system, which goes forward, or back if the drawer is on the right', async function () {
+                    await open();
+                    for (const [onRight, edge, inwards] of [[false, window.innerWidth, -1], [true, 0, 1]]) {
+                        drawer.onRight = onRight;
+                        await slid();
+                        const start = left();
+                        fire('touchstart', [[edge + inwards * 30, 100]]);
+                        fire('touchmove', [[edge + inwards * 130, 101]]);
+                        assert.equal(left(), start);
+                        fire('touchend', [[edge + inwards * 130, 101]]);
+                        fire('touchstart', [[edge + inwards * 31, 100]]);
+                        fire('touchmove', [[edge + inwards * 131, 101]]);
+                        assert.equal(left(), start + inwards * 100);
+                        fire('touchcancel', []);
+                        await slid();
+                    }
+                });
+
+                test('on iPhones, the drawer follows the finger to the right, and closes there', async function () {
+                    await open();
+                    drawer.onRight = true;
+                    await slid();
+                    const start = left(), third = Math.ceil(drawer.$.drawer.offsetWidth / 3);
+                    fire('touchstart', [[200, 100]]);
+                    fire('touchmove', [[240, 101]]);
+                    assert.equal(left(), start + 40);
+                    fire('touchmove', [[180, 101]]);
+                    assert.equal(left(), start);
+                    fire('touchcancel', []);
+                    assert.isTrue(await swipe(third + 1));
+                    assert.isTrue(await swipe(-third + 1));
+                    assert.equal(left(), start);
+                    assert.isFalse(await swipe(-third - 1));
+                });
 
                 test('the drawer follows the finger to the left, and not to the right', async function () {
                     await open();

@@ -4,7 +4,7 @@ import { areModulesReordered, createNavigation, locate, parseRecent, withClassic
 import { addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
-import { isMobileApp, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
+import { isIos, isMobileApp, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
 
 const ACTION_PACKAGE = 'ua.com.fielden.platform.menu';
 
@@ -24,6 +24,7 @@ const RECENT_ITEMS = 'recentMenuItems';
  * | `tg-navigation-item-selected` | `item` of the model | Opens the item with the centre configuration that was last loaded for it. |
  * | `tg-navigation-home-tapped` | | Opens Home. |
  * | `tg-navigation-panel-toggled` | | Shows or hides the pinned panel, or the drawer where it is used. |
+ * | `tg-navigation-back-tapped` | | Goes back, or only closes the drawer if it is opened. |
  * | `tg-navigation-favourite-changed` | `menuItem`, `favourite` | Adds the item of type `menuItem` to favourites, or removes it. |
  * | `tg-navigation-favourites-reordered` | `menuItems` | Reorders favourites. |
  * | `tg-navigation-order-changed` | `module`, `group`, `entryKeys` | Reorders modules (without `module`), the entries of a module, or the items of a group. |
@@ -57,6 +58,14 @@ export const TgNavigationBehavior = {
         _mobile: {
             type: Boolean,
             value: isMobileApp
+        },
+
+        /**
+         * Determines whether a swipe to the right goes back, and so should not open the drawer.
+         */
+        _ios: {
+            type: Boolean,
+            value: isIos
         },
 
         /**
@@ -131,6 +140,7 @@ export const TgNavigationBehavior = {
         'tg-navigation-switched': '_switchNavigation',
         'tg-navigation-action-selected': '_runTileAction',
         'tg-palette-requested': '_openPalette',
+        'tg-navigation-back-tapped': '_goBack',
         'tg-navigation-resized': '_navigationResized',
         'tg-module-menu-requested': '_pinModule',
         'tg-page-title-changed': '_pageTitleChanged',
@@ -142,7 +152,7 @@ export const TgNavigationBehavior = {
         // The model as the server has it, and the changes that are yet to be saved, see `_changeNavigation`.
         this._savedNavigation = null;
         this._unsavedChanges = [];
-        addRightSwipeListener(this, () => this._isDrawerShown(this._newNavigation, this._usesDrawer), () => this._navigationElement().showPanel());
+        addRightSwipeListener(this, () => !this._ios && this._isDrawerShown(this._newNavigation, this._usesDrawer), () => this._navigationElement().showPanel());
     },
 
     // The model
@@ -329,6 +339,17 @@ export const TgNavigationBehavior = {
 
     _isEmpty: function (list) {
         return list.length === 0;
+    },
+
+    /**
+     * Goes back, which closes dialogs, see `_routeChanged` of `tg-app-template`.
+     * The drawer is closed by the tap itself, before this method is called.
+     */
+    _goBack: function () {
+        const navigationElement = this._navigationElement();
+        if (!navigationElement || !navigationElement.closedByTap) {
+            history.back();
+        }
     },
 
     _togglePanel: function () {

@@ -62,6 +62,16 @@ const template = html`
             border-radius: 0 4px 4px 0;
             background-color: var(--paper-light-blue-700);
         }
+        /* The strip is at the right edge of the screen. */
+        :host([on-right]) {
+            border-right: none;
+            border-left: 1px solid var(--paper-grey-300);
+        }
+        :host([on-right]) .widget[current]::before {
+            left: auto;
+            right: -10px;
+            border-radius: 4px 0 0 4px;
+        }
         .widget:focus-visible {
             box-shadow: 0 0 0 2px var(--paper-light-blue-200);
         }
@@ -146,7 +156,7 @@ const template = html`
 template.setAttribute('strip-whitespace', '');
 
 /**
- * The strip on the left of the application: Home, Favourites, Recent, and the modules that have items for the user.
+ * The strip on the left of the application, or at the right edge of the screen with attribute `on-right`: Home, Favourites, Recent, and the modules that have items for the user.
  *
  * Modules can be reordered by dragging. As they have no drag handles, a module can be dragged by any point of it with any pointer.
  * They scroll under the widgets above them if there is no space for all of them.

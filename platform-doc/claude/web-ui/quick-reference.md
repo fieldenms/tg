@@ -115,7 +115,8 @@ A module without a glyph is shown with its illustration, and so is one with an u
 See *Module icons and glyphs* in `reference.md`.
 
 **New and classic navigation:** the new navigation (a strip of modules with hover and pinned panels, and Home with summaries of favourite centres) is the default, and *New navigation* in the user menu switches to the classic tiles and module drawer on all devices of the user.
-On phones, and in windows up to 900 pixels wide, the strip and a panel are in a drawer, which the hamburger button or a swipe to the right opens.
+On phones, and in windows up to 900 pixels wide, the strip and a panel are in a drawer, which the hamburger button or a swipe from the left side opens.
+On iPhones, the hamburger button and the drawer are on the right, with a Back button on the left; on iPhones and iPads, swipes go back and forward, and do not open the drawer.
 The classic navigation has buttons for favourites and recent items in the toolbars, and stars in the module drawer.
 `IWebUiBuilder.withHomeBackground(image, colour, cssImage)` gives Home an image behind the greeting and a page colour, and CSS adjusts the placement of the image (see *Navigation* in `reference.md`).
 

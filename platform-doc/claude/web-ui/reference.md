@@ -111,14 +111,14 @@ It is also the page for links to Entity Masters (`#/master/...` and `#/tiny/...`
 
 **The drawer** takes the place of the strip and the panels on phones, and in windows up to 900 pixels wide on any device, such as a tablet in portrait orientation or a narrow window on a desktop.
 A strip with a pinned panel would take over a third of such a window.
-The drawer slides in from the left under the title bar:
+The drawer slides in from the left under the title bar, or from the right on iPhones:
 
 - The hamburger button opens and closes it.
   It also closes upon opening Home or an item, starting a tile action, a tap outside, and Back of the browser, which then does not leave the page.
-- With a finger, the drawer is also opened by swiping to the right over the page, and closed by swiping it to the left, where it follows the finger.
+- With a finger, the drawer is closed by swiping it away, where it follows the finger.
+  A swipe that starts at the very edge of the screen is left to the system, which goes back or forward.
+- Except on iPhones and iPads, it is also opened by swiping to the right from the left side of the page, where a swipe starts within 100 pixels of the edge.
   A swipe is left to what is under the finger if that can use it: a grid that can scroll back, or anything that is dragged.
-  Over a grid that is at its beginning, a swipe has to start in the left third of the window.
-  Phones and tablets use swipes from the very edge of the screen themselves, usually for going back, so a swipe starts a little away from it.
 - Tapping a widget of the strip shows its panel beside the strip, and the drawer remains open.
   A ring marks the module whose panel is shown, and a bar on the left marks the current module.
 - With a mouse, hovering over a widget shows its panel there too, after the same delay, and it remains once the pointer has left the widget.
@@ -126,6 +126,15 @@ The drawer slides in from the left under the title bar:
 - When the width of the window changes, the drawer and the strip take the place of one another.
   The strip and the pinned panel slide away to the left, or back, and the page moves along with them.
   They show the same panel, and a panel that was pinned beside the strip is pinned there again.
+
+**On iPhones and iPads**, a swipe from the left edge goes back, and one from the right edge goes forward, so nothing else is assigned to these movements:
+
+- Pages have a Back button in the title bar, as an application on the home screen has no buttons of the browser.
+  While the drawer is opened, Back only closes it.
+- On iPhones, Back is on the left, and the hamburger button, the drawer and its strip are on the right, as in the classic navigation and in dialogs with a menu (see `isMenuOnRight`).
+  The drawer is therefore closed by swiping to the right, the same direction as that of Back.
+  The user menu is on Home only, which leaves space for the title.
+- On iPads, the drawer is on the left, where the strip is in landscape orientation, and Back is next to the hamburger button.
 
 **On phones**, the title bar has the title of the page, the palette and the user menu, and on Home also the idea and help buttons.
 Phones have the mobile menu, which is configured separately (`configMobileMainMenu`), and is filtered by the same access tokens as the desktop one.
@@ -212,7 +221,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | `tg-navigation.js` | The strip with its two panels: hovering, pinning and focus. |
 | `tg-navigation-drawer.js` | The drawer with the strip and a panel, which takes the place of `tg-navigation` where there is little space, see `TgNavigationBehavior._usesDrawer`. Both have the same properties, and methods `togglePanel`, `showModule` and `hideFloatingPanel`. |
 | `tg-navigation-strip.js`, `tg-navigation-panel.js` | The strip, and a panel, which is the same element wherever it is: shown on hover, pinned, in the drawer, or in a dropdown of the classic navigation. |
-| `tg-swipe.js` | `addRightSwipeListener`, which recognises the swipe that opens the drawer, and `isForContent`, which tells whether a movement belongs to what is under the finger. |
+| `tg-swipe.js` | `addRightSwipeListener`, which recognises the swipe from the left side that opens the drawer, and `isForContent`, which tells whether a movement belongs to what is under the finger. |
 | `tg-panel-state-behavior.js` | `TgPanelStateBehavior`: what the panel shows and whether it is pinned, which the strip with panels and the drawer share, and which is kept in the local storage of the device. |
 | `tg-navigation-lists.js` | The buttons with favourites and recent items in the toolbars of the classic navigation. |
 | `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
@@ -235,7 +244,7 @@ Elements anywhere within `tg-app-template` request changes with events, which bu
 | Event | Detail |
 |---|---|
 | `tg-navigation-item-selected` | `item`, an item of the model, to be opened with the centre configuration that was last loaded for it |
-| `tg-navigation-home-tapped`, `tg-navigation-panel-toggled` | |
+| `tg-navigation-home-tapped`, `tg-navigation-panel-toggled`, `tg-navigation-back-tapped` | |
 | `tg-navigation-favourite-changed` | `menuItem`, `favourite` |
 | `tg-navigation-favourites-reordered` | `menuItems` |
 | `tg-navigation-order-changed` | `module`, `group`, `entryKeys`; without `module`, the order of modules |

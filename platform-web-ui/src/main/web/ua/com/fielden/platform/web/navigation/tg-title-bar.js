@@ -10,7 +10,7 @@ import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
 import { checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
-import { isMacOs, isMobileApp } from '/resources/reflection/tg-polymer-utils.js';
+import { isIos, isMacOs, isMenuOnRight, isMobileApp } from '/resources/reflection/tg-polymer-utils.js';
 
 const template = html`
     <style>
@@ -118,6 +118,16 @@ const template = html`
         :host([mobile][home-active]) .extra {
             display: flex;
         }
+        /* The same places as in dialogs: Back is on the left, and the menu on the right, see 'isMenuOnRight'. The name of the user is on Home only, which leaves space for the title. */
+        :host([menu-on-right]) #menuButton {
+            order: 1;
+        }
+        :host([menu-on-right]:not([home-active])) tg-user-menu {
+            display: none;
+        }
+        :host([menu-on-right][home-active]) #title {
+            padding-left: 12px;
+        }
         /* The watermark is purely decorative and must never intercept pointer events, see tg-view-with-menu. */
         .watermark {
             pointer-events: none;
@@ -127,6 +137,7 @@ const template = html`
         }
     </style>
     <paper-icon-button id="menuButton" icon="icons:menu" tooltip-text$="[[_calcMenuTooltip(mobile)]]" on-tap="_menuTapped"></paper-icon-button>
+    <paper-icon-button id="backButton" hidden$="[[!_hasBackButton(ios, homeActive)]]" icon="icons:arrow-back" aria-label="Back" tooltip-text="Back" on-tap="_backTapped"></paper-icon-button>
     <div id="title" class="flex truncate" tooltip-text$="[[pageDesc]]"><span class="module" hidden$="[[!moduleTitle]]">[[moduleTitle]] › </span><span>[[pageTitle]]</span></div>
     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
     <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="[[_calcPaletteTooltip(mobile, _paletteKey)]]" on-tap="_paletteTapped">
@@ -148,6 +159,7 @@ template.setAttribute('strip-whitespace', '');
  * Events, which are handled by `TgNavigationBehavior`:
  *
  * - `tg-navigation-panel-toggled`: the hamburger button has been tapped.
+ * - `tg-navigation-back-tapped`: the Back button has been tapped.
  * - `tg-palette-requested`: the search has been tapped.
  */
 Polymer({
@@ -195,6 +207,20 @@ Polymer({
         },
 
         /**
+         * On iPhones and iPads, pages have a Back button, as an application on the home screen has no buttons of the browser.
+         */
+        ios: {
+            type: Boolean,
+            value: isIos
+        },
+
+        menuOnRight: {
+            type: Boolean,
+            value: isMenuOnRight,
+            reflectToAttribute: true
+        },
+
+        /**
          * The key that opens the palette, see `PALETTE_KEYS` in `tg-palette.js`.
          */
         _paletteKey: {
@@ -206,6 +232,10 @@ Polymer({
     ready: function () {
         this._watermark = window.TG_APP && window.TG_APP.watermark;
         this._watermarkCss = window.TG_APP && window.TG_APP.watermarkStyle;
+    },
+
+    _hasBackButton: function (ios, homeActive) {
+        return ios && !homeActive;
     },
 
     _calcMenuTooltip: function (mobile) {
@@ -221,6 +251,10 @@ Polymer({
 
     _menuTapped: function () {
         this.fire('tg-navigation-panel-toggled');
+    },
+
+    _backTapped: function () {
+        this.fire('tg-navigation-back-tapped');
     },
 
     _paletteTapped: function () {

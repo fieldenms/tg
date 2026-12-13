@@ -316,11 +316,30 @@
                     const touches = clientX ? [new Touch({ identifier: 0, target, clientX, clientY: 100 })] : [];
                     target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true, composed: true }));
                 });
-                for (const [_narrow, classicNavigation, expected] of [[false, false, []], [true, false, ['open drawer']], [true, true, []]]) {
-                    application.setProperties({ _mobile: false, _narrow, navigation: { ...application.navigation, classicNavigation } });
+                for (const [_narrow, classicNavigation, expected, _ios = false] of [[false, false, []], [true, false, ['open drawer']], [true, true, []], [true, false, [], true]]) {
+                    application.setProperties({ _mobile: false, _ios, _narrow, navigation: { ...application.navigation, classicNavigation } });
                     calls.length = 0;
                     swipe();
-                    assert.deepEqual(calls, expected, `${_narrow} ${classicNavigation}`);
+                    assert.deepEqual(calls, expected, `${_narrow} ${classicNavigation} ${_ios}`);
+                }
+            });
+
+            test('Back goes back, unless the same tap has closed the drawer', function () {
+                create();
+                application.setProperties({ _mobile: true });
+                let times = 0;
+                history.back = () => times++;
+                try {
+                    application.fire('tg-navigation-back-tapped');
+                    assert.equal(times, 1);
+                    addNavigationElements();
+                    application.fire('tg-navigation-back-tapped');
+                    assert.equal(times, 2);
+                    application._navigationElement().closedByTap = true;
+                    application.fire('tg-navigation-back-tapped');
+                    assert.equal(times, 2);
+                } finally {
+                    delete history.back;
                 }
             });
 

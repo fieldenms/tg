@@ -431,6 +431,17 @@ export const isIPadOs = function () {
 };
 
 /**
+ * Determines whether the client is running on an iPhone or an iPad, where a swipe from the left edge of the screen goes back, and one from the right edge goes forward.
+ */
+export const isIos = () => isIPhoneOs() || isIPadOs();
+
+/**
+ * Determines whether the menu is on the right, which leaves the left side for going back, as is customary on iPhones.
+ * Module pages of the classic navigation and dialogs with a menu are laid out in the same way there.
+ */
+export const isMenuOnRight = () => isMobileApp() && isIPhoneOs();
+
+/**
  * Determines whether the browser runs on macOS, or on iPadOS, which identifies itself as macOS and has the same keys.
  */
 export const isMacOs = function () {

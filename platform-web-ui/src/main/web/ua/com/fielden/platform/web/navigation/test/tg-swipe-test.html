@@ -31,7 +31,7 @@
 
     <script type="module">
 
-        import { SWIPE_DISTANCE, addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
+        import { SWIPE_AREA, SWIPE_DISTANCE, addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
 
         suite('swipe to the right', function () {
 
@@ -95,15 +95,17 @@
                 assert.equal(move(at('text'), RIGHT), 0);
             });
 
-            test('over a grid scrolls it back, unless the grid is at its beginning and the swipe starts on the left', function () {
-                assert.equal(move(at('row'), RIGHT, 20), 1);
-                assert.equal(move(at('row'), RIGHT, window.innerWidth / 3 + 1), 0);
-                at('grid').scrollLeft = 30;
-                assert.equal(move(at('row'), RIGHT, 20), 0);
+            test('starts on the left side', function () {
+                ['text', 'row', 'list', 'button', 'pannable'].forEach(id => {
+                    assert.equal(move(at(id), RIGHT, SWIPE_AREA), 1, id);
+                    assert.equal(move(at(id), RIGHT, SWIPE_AREA + 1), 0, id);
+                });
             });
 
-            test('can start anywhere over what scrolls only vertically, and over buttons', function () {
-                ['list', 'button', 'pannable'].forEach(id => assert.equal(move(at(id), RIGHT, window.innerWidth / 2), 1, id));
+            test('over a grid scrolls it back, unless the grid is at its beginning', function () {
+                assert.equal(move(at('row'), RIGHT), 1);
+                at('grid').scrollLeft = 30;
+                assert.equal(move(at('row'), RIGHT), 0);
             });
 
             test('is left to what handles horizontal movements itself', function () {

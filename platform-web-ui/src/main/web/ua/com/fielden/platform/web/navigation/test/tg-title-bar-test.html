@@ -31,8 +31,8 @@
             setup(function () {
                 titleBar = fixture('TitleBarFixture');
                 events = [];
-                ['tg-navigation-panel-toggled', 'tg-palette-requested'].forEach(type => titleBar.addEventListener(type, () => events.push(type)));
-                titleBar.setProperties({ menuConfig: { userName: 'SU' }, moduleTitle: 'Work', pageTitle: 'Work Orders', ideaUri: '' });
+                ['tg-navigation-panel-toggled', 'tg-navigation-back-tapped', 'tg-palette-requested'].forEach(type => titleBar.addEventListener(type, () => events.push(type)));
+                titleBar.setProperties({ ios: false, menuOnRight: false, menuConfig: { userName: 'SU' }, moduleTitle: 'Work', pageTitle: 'Work Orders', ideaUri: '' });
             });
 
             test('the search opens the palette, and the hamburger toggles the panel', function () {
@@ -67,6 +67,38 @@
                 titleBar.style.width = '360px';
                 titleBar.setProperties({ mobile: true, menuConfig: { userName: 'john.citizen@company.com.au' } });
                 assert.isAbove(titleBar.$.title.offsetWidth, 140);
+            });
+
+            /** The ids of the visible elements of the bar from left to right. */
+            const layout = () => [...titleBar.shadowRoot.children].filter(isShown)
+                .sort((first, second) => first.getBoundingClientRect().left - second.getBoundingClientRect().left)
+                .map(element => element.id || element.className || element.localName);
+
+            test('on iPhones, Back is on the left and the menu on the right, and the user is only on Home, which has no Back', function () {
+                titleBar.style.width = '375px';
+                titleBar.setProperties({ ideaUri: 'https://ideas.com', mobile: true, ios: true, menuOnRight: true });
+                assert.deepEqual(layout(), ['backButton', 'title', 'paletteButton', 'menuButton']);
+                assert.isAbove(titleBar.$.title.offsetWidth, 200);
+                titleBar.homeActive = true;
+                assert.deepEqual(layout(), ['title', 'paletteButton', 'tg-user-menu', 'extra', 'menuButton']);
+                assert.isAtMost(titleBar.$.menuButton.getBoundingClientRect().right, titleBar.getBoundingClientRect().right);
+            });
+
+            test('on iPads, Back is next to the menu button, which remains where it is', function () {
+                const left = () => titleBar.$.menuButton.getBoundingClientRect().left;
+                const expected = left();
+                assert.deepEqual(layout().slice(0, 2), ['menuButton', 'title']);
+                titleBar.ios = true;
+                assert.deepEqual(layout().slice(0, 3), ['menuButton', 'backButton', 'title']);
+                assert.equal(left(), expected);
+                titleBar.homeActive = true;
+                assert.deepEqual(layout().slice(0, 2), ['menuButton', 'title']);
+            });
+
+            test('Back is reported', function () {
+                titleBar.ios = true;
+                titleBar.$.backButton.click();
+                assert.deepEqual(events, ['tg-navigation-back-tapped']);
             });
 
             test('the title has the module and the page', function () {
