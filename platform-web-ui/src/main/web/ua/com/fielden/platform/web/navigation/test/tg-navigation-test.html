@@ -71,6 +71,9 @@
             const enter = (element, pointerType = 'mouse') => element.dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
             const leave = (element, pointerType = 'mouse') => element.dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
 
+            /** Reports that the pointer of the specified type is used over `element`. */
+            const use = (pointerType, element, type = 'pointerdown') => element.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true, composed: true }));
+
             const press = (key, target = document.body) => {
                 const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true });
                 target.dispatchEvent(event);
@@ -562,8 +565,89 @@
                     assert.isNotNull(pinned().$.body.querySelector('[draggable="true"]'));
                 });
 
+                const draggablesOf = title => {
+                    const row = rowOf(pinned(), title), entry = row.closest('.entry');
+                    return { row: (row.classList.contains('nested') ? row : entry).draggable, handle: row.querySelector('.handle').draggable };
+                };
+
+                const BY_ROW = { row: true, handle: false }, BY_HANDLE = { row: false, handle: true };
+
+                test('rows are dragged by the handle with a mouse, and by any point with a finger or a pen, whichever is in use', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const hint = () => pinned().shadowRoot.querySelector('.footer').textContent;
+                    // Before any of them is used, it is the primary one of the device.
+                    assert.deepEqual(draggablesOf('Causes'), window.matchMedia('(pointer: coarse)').matches ? BY_ROW : BY_HANDLE);
+                    for (const [pointerType, type, expected] of [['mouse', 'pointermove', BY_HANDLE], ['touch', 'pointerdown', BY_ROW], ['mouse', 'pointermove', BY_HANDLE], ['pen', 'pointerdown', BY_ROW], ['mouse', 'pointerdown', BY_HANDLE]]) {
+                        use(pointerType, rowOf(pinned(), 'Causes'), type);
+                        assert.deepEqual(draggablesOf('Causes'), expected, pointerType);
+                        assert.deepEqual(draggablesOf('Set Up'), expected, pointerType);
+                        assert.include(hint(), expected === BY_ROW ? 'Long-press to reorder' : 'Drag to reorder');
+                    }
+                });
+
+                test('stars are visible at all times with touch, where nothing can be hovered over', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const starVisibility = () => getComputedStyle(rowOf(pinned(), 'Work Orders').querySelector('.star')).visibility;
+                    use('mouse', rowOf(pinned(), 'Causes'));
+                    assert.equal(starVisibility(), 'hidden');
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    assert.equal(starVisibility(), 'visible');
+                });
+
+                test('the height of a row does not depend on the pointer in use, as rows should not move under a finger', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('mouse', rowOf(pinned(), 'Causes'));
+                    const heights = () => rows(pinned()).map(row => row.offsetHeight);
+                    const before = heights();
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    assert.deepEqual(heights(), before);
+                });
+
+                test('by touch is completed even if the browser does not report the drop, as Safari on iPhones', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false]], true);
+                    const expected = ['order-changed', { module: 'Work', group: 'Set Up', entryKeys: ['MiAction', 'MiCause'] }];
+                    assert.deepEqual(events, [expected]);
+                    // With a drop, the order is saved only once.
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false]]);
+                    assert.deepEqual(events, [expected, expected]);
+                });
+
+                test('by touch is cancelled if it ends outside of the list', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false], [() => navigation.parentElement.querySelector('#page'), true]], true);
+                    assert.deepEqual(events, []);
+                    assert.deepEqual(texts(pinned()), ['Work Orders', 'Set Up', '- Causes', '- Actions', 'Projects']);
+                });
+
+                test('by touch does not change the order if the row has returned to its place', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false], [() => rowOf(pinned(), 'Actions'), true]], true);
+                    assert.deepEqual(events, []);
+                });
+
+                test('the image is centred on the touch point in a drag by touch, and has the size of the row otherwise', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const imageWidth = pointerType => {
+                        const row = rowOf(pinned(), 'Projects');
+                        use(pointerType, row);
+                        const source = draggable(row), dataTransfer = new DataTransfer(), { left, top } = source.getBoundingClientRect();
+                        source.dispatchEvent(new DragEvent('dragstart', { bubbles: true, composed: true, dataTransfer, clientX: left + 1, clientY: top + 1 }));
+                        const width = pinned().shadowRoot.querySelector('.drag-image').offsetWidth;
+                        fireDrag('dragend', source, true, dataTransfer);
+                        return width;
+                    };
+                    const rowWidth = rowOf(pinned(), 'Projects').offsetWidth;
+                    assert.equal(imageWidth('mouse'), rowWidth);
+                    assert.isAbove(imageWidth('touch'), 1.9 * rowWidth);
+                });
+
                 test('shows the new order while dragging, and restores the order if there is no drop', async function () {
                     await create({ opened: true, view: 'module:Work' });
+                    use('mouse', rowOf(pinned(), 'Projects'));
                     const shown = [];
                     await drag(rowOf(pinned(), 'Projects'), [[() => rowOf(pinned(), 'Work Orders'), true], [() => {
                         shown.push(...texts(pinned()));

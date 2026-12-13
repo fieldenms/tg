@@ -99,7 +99,9 @@ It is also the page for links to Entity Masters (`#/master/...` and `#/tiny/...`
 - The pinned panel follows the current item to its module, unless it shows Favourites or Recent.
   Whether it is open, and what it shows, is kept in the local storage of the device.
 - Modules are reordered on the strip, groups and top-level items within a panel, items within their group, and favourites within their panel.
-  With a mouse, rows are dragged by the handle on their left, and modules by any point; on devices with a touch screen, rows are dragged by any point after a long press.
+  With a mouse, rows are dragged by the handle on their left, and with a finger or a pen, by any point after a long press.
+  This depends on the pointer in use rather than on the device, so a laptop with a touch screen has both.
+  Modules are dragged by any point with any pointer.
 - The last 10 opened items are kept per user in the local storage of the device, however they were opened.
   Those that the user can no longer access are not shown.
 

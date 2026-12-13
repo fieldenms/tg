@@ -197,6 +197,7 @@ const template = html`
         .row:hover > .handle {
             visibility: visible;
         }
+        /* With touch, rows are dragged by any point. */
         :host([touch]) .handle, .fixed .handle {
             visibility: hidden !important;
         }
@@ -316,9 +317,9 @@ const template = html`
     </div>
     <div id="body" on-keydown="_keyDown">
         <template is="dom-repeat" items="[[_rows]]" as="entry" index-as="entryIndex">
-            <div class="entry" reorder-scope="entries" reorder-index$="[[entryIndex]]" draggable$="[[_calcEntryDraggable(_reorderable, _touchEnabled)]]" dragged$="[[_isDraggedRow('entries', entryIndex, _draggedRow)]]">
+            <div class="entry" reorder-scope="entries" reorder-index$="[[entryIndex]]" draggable$="[[_calcEntryDraggable(_reorderable, _touchInUse)]]" dragged$="[[_isDraggedRow('entries', entryIndex, _draggedRow)]]">
                 <div class$="[[_calcRowClass(entry, currentPath, _reorderable)]]" tabindex="0" role="button" aria-expanded$="[[_calcExpanded(entry)]]" tooltip-text$="[[entry.desc]]" on-tap="_entryTapped">
-                    <iron-icon class="handle" icon="tg-icons:dragVertical" draggable$="[[_calcEntryHandleDraggable(_reorderable, _touchEnabled)]]" on-tap="_ignoreTap"></iron-icon>
+                    <iron-icon class="handle" icon="tg-icons:dragVertical" draggable$="[[_calcEntryHandleDraggable(_reorderable, _touchInUse)]]" on-tap="_ignoreTap"></iron-icon>
                     <iron-icon class="chevron" hidden$="[[!entry.isGroup]]" icon="icons:expand-more" collapsed$="[[entry.collapsed]]"></iron-icon>
                     <iron-icon class="icon" hidden$="[[!_hasIcons(_rows, _located)]]" icon$="[[entry.icon]]"></iron-icon>
                     <span class="dot" hidden$="[[!_located]]" style$="[[_calcDotStyle(entry)]]"></span>
@@ -331,8 +332,8 @@ const template = html`
                 </div>
                 <div hidden$="[[_areItemsHidden(entry)]]">
                     <template is="dom-repeat" items="[[entry.items]]" index-as="itemIndex">
-                        <div class$="[[_calcItemRowClass(item, currentPath)]]" reorder-scope$="[[_calcGroupScope(entry)]]" reorder-index$="[[itemIndex]]" draggable$="[[_calcRowDraggable(_touchEnabled)]]" dragged$="[[_isDraggedItem(entry, itemIndex, _draggedRow)]]" tabindex="0" role="button" tooltip-text$="[[item.desc]]" on-tap="_itemTapped">
-                            <iron-icon class="handle" icon="tg-icons:dragVertical" draggable$="[[_calcHandleDraggable(_touchEnabled)]]" on-tap="_ignoreTap"></iron-icon>
+                        <div class$="[[_calcItemRowClass(item, currentPath)]]" reorder-scope$="[[_calcGroupScope(entry)]]" reorder-index$="[[itemIndex]]" draggable$="[[_calcRowDraggable(_touchInUse)]]" dragged$="[[_isDraggedItem(entry, itemIndex, _draggedRow)]]" tabindex="0" role="button" tooltip-text$="[[item.desc]]" on-tap="_itemTapped">
+                            <iron-icon class="handle" icon="tg-icons:dragVertical" draggable$="[[_calcHandleDraggable(_touchInUse)]]" on-tap="_ignoreTap"></iron-icon>
                             <iron-icon class="icon" hidden$="[[!_hasIcons(entry.items)]]" icon$="[[item.icon]]"></iron-icon>
                             <span class="label"><span class="title">[[item.title]]</span></span>
                             <iron-icon class="star" icon$="[[_calcStarIcon(item, navigation)]]" favourite$="[[_isFavourite(item, navigation)]]" tooltip-text$="[[_calcStarTooltip(item, navigation)]]" on-tap="_itemStarTapped"></iron-icon>
@@ -345,7 +346,7 @@ const template = html`
     </div>
     <div class="footer">
         <span>[[_calcSummary(view, _module, _rows)]]</span>
-        <span hidden$="[[!_calcHint(_reorderable, _canReset, _rows, _touchEnabled)]]">[[_calcHint(_reorderable, _canReset, _rows, _touchEnabled)]]</span>
+        <span hidden$="[[!_calcHint(_reorderable, _canReset, _rows, _touchInUse)]]">[[_calcHint(_reorderable, _canReset, _rows, _touchInUse)]]</span>
         <span id="resetButton" class="reset" role="button" hidden$="[[!_canReset]]" on-tap="_resetTapped">Reset order</span>
     </div>`;
 
@@ -432,10 +433,6 @@ Polymer({
     },
 
     observers: ['_contentChanged(navigation, view)'],
-
-    ready: function () {
-        this.toggleAttribute('touch', this._touchEnabled);
-    },
 
     /**
      * Moves focus to the row of the current item, or to the first row.
@@ -551,9 +548,9 @@ Polymer({
             : 'Last 10 · this device only';
     },
 
-    _calcHint: function (_reorderable, _canReset, _rows, _touchEnabled) {
+    _calcHint: function (_reorderable, _canReset, _rows, _touchInUse) {
         const hasSeveral = !!_rows && (_rows.length > 1 || _rows.some(entry => entry.isGroup && entry.items.length > 1));
-        return _reorderable && hasSeveral && !_canReset ? (_touchEnabled ? 'Long-press to reorder' : 'Drag to reorder') : '';
+        return _reorderable && hasSeveral && !_canReset ? (_touchInUse ? 'Long-press to reorder' : 'Drag to reorder') : '';
     },
 
     // Interaction
@@ -631,12 +628,12 @@ Polymer({
         return this.$.body;
     },
 
-    _calcEntryDraggable: function (_reorderable, _touchEnabled) {
-        return _reorderable ? this._calcRowDraggable(_touchEnabled) : 'false';
+    _calcEntryDraggable: function (_reorderable, _touchInUse) {
+        return _reorderable ? this._calcRowDraggable(_touchInUse) : 'false';
     },
 
-    _calcEntryHandleDraggable: function (_reorderable, _touchEnabled) {
-        return _reorderable ? this._calcHandleDraggable(_touchEnabled) : 'false';
+    _calcEntryHandleDraggable: function (_reorderable, _touchInUse) {
+        return _reorderable ? this._calcHandleDraggable(_touchInUse) : 'false';
     },
 
     _calcGroupScope: function (entry) {

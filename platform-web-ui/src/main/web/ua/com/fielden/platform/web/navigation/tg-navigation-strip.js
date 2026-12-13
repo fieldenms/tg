@@ -133,7 +133,7 @@ template.setAttribute('strip-whitespace', '');
 /**
  * The strip on the left of the application: Home, Favourites, Recent, and the modules that have items for the user.
  *
- * Modules can be reordered by dragging. As they have no drag handles, a module can be dragged by any point of it on all devices.
+ * Modules can be reordered by dragging. As they have no drag handles, a module can be dragged by any point of it with any pointer.
  *
  * Events, which are handled by `tg-navigation`:
  *
