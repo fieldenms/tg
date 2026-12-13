@@ -152,8 +152,9 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
 
     /**
      * Holds the map between embedded entity centres' menu item types and [entity centre, entity master] pair.
+     * It is calculated upon first use, see {@link #getEmbeddedCentres()}.
      */
-    private Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> embeddedCentreMap;
+    private volatile Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> embeddedCentreMap;
 
     /**
      * Creates abstract {@link IWebUiConfig}.
@@ -613,23 +614,34 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
      */
     @Override
     public Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> getEmbeddedCentres() {
-        if (embeddedCentreMap == null) {
-            final String log = "    Calculating embedded centres...";
-            logger.info(log);
-            embeddedCentreMap = new ConcurrentHashMap<>();
-            for (final EntityMaster<? extends AbstractEntity<?>> master: getMasters().values()) {
-                final Optional<EntityCentre<?>> embeddedCentreOpt = master.getEmbeddedCentre();
-                if (embeddedCentreOpt.isPresent()) {
-                    final Class<? extends MiWithConfigurationSupport<?>> miType = embeddedCentreOpt.get().getMenuItemType();
-                    if (embeddedCentreMap.containsKey(miType)) {
-                        throw new EntityCentreConfigurationException(format("Centre [%s] has been added as embedded for both [%s] and [%s] masters.", miType.getSimpleName(), embeddedCentreMap.get(miType)._2.getEntityType().getSimpleName(), master.getEntityType().getSimpleName()));
-                    }
-                    embeddedCentreMap.put(miType, t2(embeddedCentreOpt.get(), master));
-                }
-            }
-            logger.info(format(log + "done [%s]", embeddedCentreMap.size()));
+        final var existingMap = embeddedCentreMap;
+        if (existingMap != null) {
+            return existingMap;
         }
-        return embeddedCentreMap;
+        // Several requests can be the first to need the map, e.g., those for the summaries of Home cards.
+        // Therefore, the map is made available to other threads only once it is complete.
+        // Threads that get here at the same time calculate equal maps.
+        final var newMap = calculateEmbeddedCentres();
+        embeddedCentreMap = newMap;
+        return newMap;
+    }
+
+    private Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> calculateEmbeddedCentres() {
+        final String log = "    Calculating embedded centres...";
+        logger.info(log);
+        final Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> map = new ConcurrentHashMap<>();
+        for (final EntityMaster<? extends AbstractEntity<?>> master: getMasters().values()) {
+            final Optional<EntityCentre<?>> embeddedCentreOpt = master.getEmbeddedCentre();
+            if (embeddedCentreOpt.isPresent()) {
+                final Class<? extends MiWithConfigurationSupport<?>> miType = embeddedCentreOpt.get().getMenuItemType();
+                if (map.containsKey(miType)) {
+                    throw new EntityCentreConfigurationException(format("Centre [%s] has been added as embedded for both [%s] and [%s] masters.", miType.getSimpleName(), map.get(miType)._2.getEntityType().getSimpleName(), master.getEntityType().getSimpleName()));
+                }
+                map.put(miType, t2(embeddedCentreOpt.get(), master));
+            }
+        }
+        logger.info(format(log + "done [%s]", map.size()));
+        return map;
     }
 
     private static Result validateIdeaUri(final String webAddress) {
