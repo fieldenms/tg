@@ -114,13 +114,14 @@ The platform icon set `tg-glyphs` has `cube`, `wrench`, `warehouse`, `checklist-
 A module without a glyph is shown with its illustration, and so is one with an unknown glyph, which is reported with a warning in the browser console.
 See *Module icons and glyphs* in `reference.md`.
 
-**New and classic navigation:** the new navigation (a strip of modules with hover and pinned panels) is the default on the desktop, and *New navigation* in the user menu switches to the classic tiles and module drawer.
+**New and classic navigation:** the new navigation (a strip of modules with hover and pinned panels, and Home with summaries of favourite centres) is the default on the desktop, and *New navigation* in the user menu switches to the classic tiles and module drawer.
 Phones have the classic navigation only.
+`IWebUiBuilder.withHomeBackground(image, colour, cssImage)` gives Home an image behind the greeting and a page colour, and CSS adjusts the placement of the image (see *Navigation* in `reference.md`).
 
 | Key | New navigation | Classic navigation |
 |---|---|---|
 | F2 | Shows or hides the pinned panel | Opens the module drawer |
-| F3 | Menu search | Menu search |
+| F3, Ctrl+K, ⌘K | Palette: search of menu items and tile actions | The same |
 | F10 | Home | Main menu |
 | Esc | Closes the panel shown on hover | Closes the module drawer |
 

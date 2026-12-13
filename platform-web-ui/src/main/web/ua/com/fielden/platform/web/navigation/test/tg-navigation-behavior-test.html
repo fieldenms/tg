@@ -43,7 +43,7 @@
          * Stands for `tg-app-template`: requests for saving are collected in `requests`, where the test completes them.
          */
         Polymer({
-            _template: html`<div id="menuSettingSaver"></div>`,
+            _template: html`<div id="menuSettingSaver"></div><div id="palette"></div><div id="selectedActions" actions="[[_selectedActions]]"></div>`,
 
             is: 'tg-navigation-test-application',
 
@@ -57,6 +57,9 @@
             ready: function () {
                 this.requests = [];
                 this.errors = [];
+                this.runs = [];
+                this.$.palette.open = () => this.runs.push('palette');
+                this.$.selectedActions.run = action => this.runs.push(`${action.desc} of ${this.$.selectedActions.actions.map(({ desc }) => desc).join()}`);
                 this.toaster = { openToastForErrorResult: result => this.errors.push(result.message) };
                 this.$.menuSettingSaver.generateRequest = () => {
                     const { url, body } = this.$.menuSettingSaver;
@@ -205,6 +208,31 @@
                 fire('item-selected', { item: application.navigation.items.get('MiCause') });
                 assert.equal(application._route.path, '/Work/Set%20Up/Causes');
                 assert.equal(application._pendingMenuSearchPath, 'Work/Set%20Up/Causes');
+            });
+
+            test('the type of the item that is open is known', function () {
+                create('/Work/Set%20Up/Causes');
+                const openedItem = () => application._calcOpenedItem(application._currentPlace);
+                assert.equal(openedItem(), 'MiCause');
+                application.set('_route.path', '/Work/_');
+                assert.isNull(openedItem());
+            });
+
+            test('the palette is opened in both navigations', function () {
+                [false, true].forEach(classicNavigation => {
+                    create('/menu', menu(classicNavigation));
+                    application.fire('tg-palette-requested');
+                    assert.deepEqual(application.runs, ['palette']);
+                });
+            });
+
+            test('a tile action is run with its own element, which is retained', function () {
+                create();
+                const [newOrder, locate] = [{ desc: 'New' }, { desc: 'Locate' }];
+                fire('action-selected', { action: newOrder });
+                fire('action-selected', { action: locate });
+                fire('action-selected', { action: newOrder });
+                assert.deepEqual(application.runs, ['New of New', 'Locate of New,Locate', 'New of New,Locate']);
             });
 
             test('the title is that of the current page, or of the item while the page is being changed', function () {

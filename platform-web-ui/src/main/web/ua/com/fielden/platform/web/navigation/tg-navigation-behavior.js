@@ -29,6 +29,8 @@ const RECENT_ITEMS = 'recentMenuItems';
  * | `tg-navigation-order-reset` | `module` | Restores the default order of a module, or of modules (without `module`). |
  * | `tg-navigation-group-collapsed` | `module`, `group`, `collapsed` | Collapses or expands a group. |
  * | `tg-navigation-switched` | `classicNavigation` | Chooses the classic or the new navigation. |
+ * | `tg-navigation-action-selected` | `action`, an entity of type `Action` | Runs a tile action. |
+ * | `tg-palette-requested` | | Opens the palette. |
  *
  * A change is shown at once, and saved by one of the actions described in *Menu settings of a user* of `platform-doc/claude/web-ui/reference.md`.
  * If it cannot be saved, the error is reported, and the change is undone.
@@ -62,6 +64,15 @@ export const TgNavigationBehavior = {
         },
 
         /**
+         * The tile actions that have been run with event `tg-navigation-action-selected`, as `tg-tile-actions` expects them.
+         * An action is added once, and remains, as it is bound to its dialog for as long as that is open.
+         */
+        _selectedActions: {
+            type: Array,
+            value: () => []
+        },
+
+        /**
          * The titles of the pages that are selected in modules, by the keys of modules, as they were reported by `tg-view-with-menu`.
          */
         _pages: {
@@ -82,6 +93,8 @@ export const TgNavigationBehavior = {
         'tg-navigation-order-reset': '_resetOrder',
         'tg-navigation-group-collapsed': '_collapseGroup',
         'tg-navigation-switched': '_switchNavigation',
+        'tg-navigation-action-selected': '_runTileAction',
+        'tg-palette-requested': '_openPalette',
         'tg-navigation-resized': '_navigationResized',
         'tg-module-menu-requested': '_pinModule',
         'tg-page-title-changed': '_pageTitleChanged'
@@ -160,6 +173,13 @@ export const TgNavigationBehavior = {
         return _currentPlace && _currentPlace.item ? _currentPlace.item.path : null;
     },
 
+    /**
+     * The type of the menu item that is currently open.
+     */
+    _calcOpenedItem: function (_currentPlace) {
+        return _currentPlace && _currentPlace.item ? _currentPlace.item.key : null;
+    },
+
     _areModulesReordered: function (navigation) {
         return !!navigation && areModulesReordered(navigation);
     },
@@ -180,6 +200,22 @@ export const TgNavigationBehavior = {
             this._pendingMenuSearchPath = path;
             this._showView({ detail: path });
         }
+    },
+
+    _openPalette: function () {
+        const navigationElement = this._navigationElement();
+        if (navigationElement) {
+            navigationElement.hideHoverPanel();
+        }
+        this.$.palette.open();
+    },
+
+    _runTileAction: function (event) {
+        const { action } = event.detail;
+        if (!this._selectedActions.includes(action)) {
+            this.push('_selectedActions', action);
+        }
+        this.$.selectedActions.run(action);
     },
 
     _togglePanel: function () {

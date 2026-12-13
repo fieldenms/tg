@@ -84,7 +84,8 @@ Polymer({
             }]
         };
         this.sharedElements = {};
-        if (prev === "menu") {
+        // The main menu has a tile that this page grows from, unless Home is shown in place of tiles, see `tg-app-menu`.
+        if (prev === "menu" && !this.newNavigation) {
             this.animationConfig['entry'].push({
                 name: 'hero-animation',
                 id: 'hero',
@@ -112,7 +113,7 @@ Polymer({
             }]
         };
         this.sharedElements = {};
-        if (next === "menu") {
+        if (next === "menu" && !this.newNavigation) {
             this.animationConfig['exit'].push({
                 name: 'hero-animation',
                 id: 'hero',

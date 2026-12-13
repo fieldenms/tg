@@ -14,7 +14,7 @@
     <script type="module">
 
         import {
-            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moved, parseRecent,
+            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moduleOf, moved, parseRecent, titlesOf,
             withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem
         } from '/resources/navigation/tg-navigation-model.js';
 
@@ -66,6 +66,20 @@
                 assert.equal(orders.location, 'Purchasing');
             });
 
+            test('items tell whether they open an Entity Centre', function () {
+                const withViews = menu();
+                withViews.menu[2].menu[0].view = { viewType: 'centre' };
+                withViews.menu[2].menu[1].view = { viewType: 'master' };
+                const items = createNavigation(withViews, []).modules.find(module => module.key === 'Work').entries;
+                assert.deepEqual(items.map(item => item.isCentre), [true, false]);
+            });
+
+            test('the module of an item is found, including one in a group', function () {
+                const model = navigation();
+                assert.equal(moduleOf(model, model.items.get('MiTerms')).key, 'Purchasing');
+                assert.equal(moduleOf(model, model.items.get('MiWorkOrder')).key, 'Work');
+            });
+
             test('items in groups are counted among the items of a module', function () {
                 assert.deepEqual(keys(itemsOf(find(navigation(), 'Purchasing'))), ['MiSupplier', 'MiTerms', 'MiOrder']);
             });
@@ -88,6 +102,12 @@
         });
 
         suite('navigation model: current place', function () {
+
+            test('titles in a path are decoded, without parameters, and a malformed part is left as it is', function () {
+                assert.deepEqual(titlesOf('/Set%20Up/Suppliers%20%26%20Contacts?key=a/b'), ['Set Up', 'Suppliers & Contacts']);
+                assert.deepEqual(titlesOf('/50%/Orders'), ['50%', 'Orders']);
+                assert.deepEqual(titlesOf(undefined), []);
+            });
 
             const placeOf = path => {
                 const { module, item } = locate(navigation(), path);

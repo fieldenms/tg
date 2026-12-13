@@ -118,6 +118,9 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     private String panelColor = "";
     private String watermark = "";
     private String watermarkStyle = "";
+    private String homeBackgroundImage = "";
+    private String homeBackgroundColor = "";
+    private String homeBackgroundImageStyle = "";
     private WebUiBuilder webUiBuilder;
     private Injector injector;
 
@@ -742,6 +745,21 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     }
 
     @Override
+    public String homeBackgroundImage() {
+        return homeBackgroundImage;
+    }
+
+    @Override
+    public String homeBackgroundColor() {
+        return homeBackgroundColor;
+    }
+
+    @Override
+    public String homeBackgroundImageStyle() {
+        return homeBackgroundImageStyle;
+    }
+
+    @Override
     public AbstractWebUiConfig setMinDesktopWidth(final int width) {
         this.minDesktopWidth = width;
         return this;
@@ -790,6 +808,24 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
 
     public AbstractWebUiConfig setWatermarkStyle(final String watermarkStyle) {
         this.watermarkStyle = watermarkStyle;
+        return this;
+    }
+
+    @Override
+    public AbstractWebUiConfig setHomeBackgroundImage(final String image) {
+        this.homeBackgroundImage = image;
+        return this;
+    }
+
+    @Override
+    public AbstractWebUiConfig setHomeBackgroundColor(final String color) {
+        this.homeBackgroundColor = color;
+        return this;
+    }
+
+    @Override
+    public AbstractWebUiConfig setHomeBackgroundImageStyle(final String imageStyle) {
+        this.homeBackgroundImageStyle = imageStyle;
         return this;
     }
 

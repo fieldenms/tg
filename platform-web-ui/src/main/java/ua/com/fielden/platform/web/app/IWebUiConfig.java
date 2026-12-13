@@ -210,6 +210,18 @@ public interface IWebUiConfig extends IMenuRetriever {
     ///
     IWebUiConfig setWatermarkStyle(final String watermarkStyle);
 
+    /// Sets the path of the background image of Home (see [IWebUiBuilder#withHomeBackground(Optional, Optional, Optional)]).
+    ///
+    IWebUiConfig setHomeBackgroundImage(final String image);
+
+    /// Sets the background colour of Home (see [IWebUiBuilder#withHomeBackground(Optional, Optional, Optional)]).
+    ///
+    IWebUiConfig setHomeBackgroundColor(final String color);
+
+    /// Sets the style of the background image of Home (see [IWebUiBuilder#withHomeBackground(Optional, Optional, Optional)]).
+    ///
+    IWebUiConfig setHomeBackgroundImageStyle(final String imageStyle);
+
     /// Indicates whether the server and client applications operate in independent time zones.
     ///
     /// The only difference is handling of `now`, which is calculated in the real user time zone
@@ -285,6 +297,18 @@ public interface IWebUiConfig extends IMenuRetriever {
     /// Returns the style of the watermark text.
     ///
     String watermarkStyle();
+
+    /// Returns the path of the background image of Home, which is empty if there is none.
+    ///
+    String homeBackgroundImage();
+
+    /// Returns the background colour of Home, which is empty if there is none.
+    ///
+    String homeBackgroundColor();
+
+    /// Returns the style of the background image of Home, which is empty if there is none.
+    ///
+    String homeBackgroundImageStyle();
 
     /// Returns the set of site URLs that users may visit without confirmation.
     ///

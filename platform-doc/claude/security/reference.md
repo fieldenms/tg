@@ -224,7 +224,7 @@ Both filters match titles, ignoring case:
 - Every other character matches itself.
 
 `filterRegExp` in `tg-highlighter.js` converts the text of a filter to a regular expression, which both selects the tokens and highlights the matched parts of their titles.
-The menu search and the editors have a syntax of their own, see `searchRegExp` in the same file.
+The palette, the menu search and the editors have a syntax of their own, see `searchRegExp` in the same file.
 
 ### Ticking
 

@@ -1,0 +1,527 @@
+import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
+
+import '/resources/polymer/@polymer/iron-ajax/iron-ajax.js';
+import '/resources/polymer/@polymer/iron-icon/iron-icon.js';
+import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
+import '/resources/polymer/@polymer/paper-icon-button/paper-icon-button.js';
+import '/resources/polymer/@polymer/paper-styles/color.js';
+
+import '/resources/navigation/tg-home-card.js';
+import '/resources/navigation/tg-module-glyph.js';
+import '/resources/navigation/tg-tile-actions.js';
+
+import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
+import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
+import { afterNextRender } from '/resources/polymer/@polymer/polymer/lib/utils/render-status.js';
+
+import { TgReflector } from '/app/tg-reflector.js';
+import { TgSerialiser } from '/resources/serialisation/tg-serialiser.js';
+import { HomeSummaries } from '/resources/navigation/tg-home-summaries.js';
+import { isFavourite, itemsByTypes, moduleOf } from '/resources/navigation/tg-navigation-model.js';
+import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
+import { tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
+
+const template = html`
+    <style>
+        :host {
+            display: block;
+            position: relative;
+            isolation: isolate; /* keeps the image between the background of the page and its content */
+            box-sizing: border-box;
+            overflow: auto;
+            padding: 24px 24px 32px;
+            background-color: var(--paper-grey-100);
+            color: var(--paper-grey-900);
+            font-size: 14px;
+        }
+        :host([hidden]), [hidden] {
+            display: none !important;
+        }
+        #image {
+            position: absolute;
+            z-index: -1;
+            top: 0;
+            right: 0;
+            width: min(60%, 620px);
+            height: 230px;
+            background: center / cover no-repeat;
+            pointer-events: none;
+            -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%), linear-gradient(#000 60%, transparent);
+            -webkit-mask-composite: source-in;
+            mask-image: linear-gradient(90deg, transparent, #000 35%), linear-gradient(#000 60%, transparent);
+            mask-composite: intersect;
+        }
+        :host([with-image]) #header {
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            min-height: 140px;
+        }
+        #greeting {
+            margin: 0;
+            font-size: 26px;
+            font-weight: 400;
+            line-height: 1.3;
+        }
+        .roles {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .role {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 16px;
+            color: white;
+            background-color: var(--paper-light-blue-700);
+        }
+        .section-title {
+            display: flex;
+            align-items: center;
+            height: 40px;
+            margin: 16px 0 0;
+            font-size: 16px;
+            font-weight: 500;
+        }
+        .note {
+            margin-left: 6px;
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--paper-grey-600);
+        }
+        #reloadButton {
+            width: 34px;
+            height: 34px;
+            padding: 7px;
+            margin-left: auto;
+            color: var(--paper-grey-700);
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 12px;
+        }
+        .lists {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+            align-items: start;
+            column-gap: 20px;
+        }
+        .list {
+            display: flex;
+            flex-direction: column;
+            border-radius: 4px;
+            background-color: white;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, .16), 0 1px 2px rgba(0, 0, 0, .12);
+        }
+        .row {
+            display: flex;
+            align-items: center;
+            box-sizing: border-box;
+            min-height: 48px;
+            padding: 6px 10px 6px 14px;
+            cursor: pointer;
+            outline: none;
+        }
+        .row:hover, .row:focus-visible {
+            background-color: rgba(0, 0, 0, .04);
+        }
+        .row:focus-visible {
+            box-shadow: inset 0 0 0 2px var(--paper-light-blue-200);
+        }
+        .row + .row {
+            border-top: 1px solid var(--paper-grey-200);
+        }
+        /* The lines between modules are the gaps, as modules are placed in the order of the user with styles. */
+        #actions .list {
+            gap: 1px;
+            overflow: hidden;
+            background-color: var(--paper-grey-200);
+        }
+        tg-module-glyph {
+            margin-right: 12px;
+            --tg-module-glyph-size: 28px;
+            --tg-module-glyph-radius: 7px;
+        }
+        .label {
+            flex: 1;
+            min-width: 0;
+            line-height: 1.3;
+        }
+        .label > div {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .location {
+            font-size: 12px;
+            color: var(--paper-grey-600);
+        }
+        .star {
+            flex: none;
+            box-sizing: border-box;
+            width: 28px;
+            height: 28px;
+            padding: 5px;
+            border-radius: 50%;
+            color: var(--paper-grey-400);
+        }
+        .star:hover {
+            background-color: rgba(0, 0, 0, .06);
+        }
+        .star[favourite] {
+            color: var(--paper-yellow-800);
+        }
+        .module-actions {
+            display: flex;
+            align-items: center;
+            padding: 10px 14px;
+            background-color: white;
+        }
+        .module-actions tg-tile-actions {
+            flex: 1;
+            min-width: 0;
+        }
+        .empty {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 16px;
+            border-radius: 4px;
+            background-color: white;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, .16), 0 1px 2px rgba(0, 0, 0, .12);
+            color: var(--paper-grey-700);
+        }
+        .empty iron-icon {
+            flex: none;
+            color: var(--paper-yellow-800);
+        }
+        .list .empty {
+            box-shadow: none;
+        }
+        /* Text is on the left, where the colour of the application is made darker for it. */
+        :host([with-color]) {
+            background: linear-gradient(90deg, rgba(0, 0, 0, .34), rgba(0, 0, 0, .1) 45%, transparent 75%), var(--tg-home-background-color);
+        }
+        :host([with-color]) #greeting, :host([with-color]) .section-title, :host([with-color]) #reloadButton {
+            color: white;
+        }
+        :host([with-color]) .note {
+            color: rgba(255, 255, 255, .85);
+        }
+        :host([with-color]) .role {
+            color: var(--paper-light-blue-900);
+            background-color: rgba(255, 255, 255, .92);
+        }
+    </style>
+    <iron-ajax id="summaryRetriever" headers="[[_headers]]" method="GET" handle-as="json" reject-with-request></iron-ajax>
+    <div id="image"></div>
+    <div id="header">
+        <h1 id="greeting">[[_greeting]], [[userName]]</h1>
+        <div class="roles" hidden$="[[_isEmpty(roles)]]">
+            <template is="dom-repeat" items="[[roles]]" as="role">
+                <span class="role">[[role]]</span>
+            </template>
+        </div>
+    </div>
+
+    <h2 class="section-title">
+        <span>Favourites</span>
+        <paper-icon-button id="reloadButton" hidden$="[[!_hasCentres(_favourites)]]" icon="icons:refresh" tooltip-text="Compute all summaries again.<br>They are computed for the configurations that were last loaded on this device." on-tap="_reloadTapped"></paper-icon-button>
+    </h2>
+    <div class="cards">
+        <template id="cards" is="dom-repeat" items="[[_favourites]]">
+            <tg-home-card item="[[item]]" module="[[_moduleOf(item, navigation)]]" state="[[_stateOf(item, _states)]]"></tg-home-card>
+        </template>
+    </div>
+    <div id="noFavourites" class="empty" hidden$="[[!_isEmpty(_favourites)]]">
+        <iron-icon icon="icons:star-border"></iron-icon>
+        <span>Tap the star on the right of a menu item, in the panel of its module or among recent items, to keep the item here.</span>
+    </div>
+
+    <div class="lists">
+        <section id="recent">
+            <h2 class="section-title"><span>Recent</span><span class="note">this device</span></h2>
+            <div class="list">
+                <template is="dom-repeat" items="[[_recent]]">
+                    <div class="row" role="link" tabindex="0" tooltip-text$="[[item.desc]]" on-tap="_recentTapped" on-keydown="_rowKeyDown">
+                        <tg-module-glyph glyph="[[_glyphOf(item, 'glyph', navigation)]]" icon="[[_glyphOf(item, 'icon', navigation)]]" bg-color="[[_glyphOf(item, 'bgColor', navigation)]]" caption-bg-color="[[item.captionBgColor]]"></tg-module-glyph>
+                        <div class="label">
+                            <div class="title">[[item.title]]</div>
+                            <div class="location">[[item.location]]</div>
+                        </div>
+                        <iron-icon class="star" icon="[[_calcStarIcon(item, navigation)]]" favourite$="[[_isFavourite(item, navigation)]]" tooltip-text$="[[_calcStarTooltip(item, navigation)]]" on-tap="_starTapped"></iron-icon>
+                    </div>
+                </template>
+                <div class="empty" hidden$="[[!_isEmpty(_recent)]]">Menu items that you open on this device appear here.</div>
+            </div>
+        </section>
+        <section id="actions" hidden$="[[_isEmpty(_actionModules)]]">
+            <h2 class="section-title"><span>Actions</span></h2>
+            <div class="list">
+                <template is="dom-repeat" items="[[_actionModules]]" as="module">
+                    <div class="module-actions" style$="[[_calcModuleStyle(module, navigation)]]">
+                        <tg-module-glyph glyph="[[module.glyph]]" icon="[[module.icon]]" bg-color="[[module.bgColor]]" caption-bg-color="[[module.captionBgColor]]" tooltip-text$="[[module.key]]"></tg-module-glyph>
+                        <tg-tile-actions plain labelled actions="[[module.source.actions]]"></tg-tile-actions>
+                    </div>
+                </template>
+            </div>
+        </section>
+    </div>`;
+
+template.setAttribute('strip-whitespace', '');
+
+/**
+ * Returns the greeting for `hour` of the day.
+ */
+export const greetingFor = hour => hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+/**
+ * Home, the starting page of the new navigation: a greeting with the roles of the user, favourites as cards with the summaries of their centres, recent items, and the tile actions of the modules that have items for the user.
+ *
+ * Summaries are requested once Home has been rendered, see `HomeSummaries`.
+ * When the user leaves Home, requests in progress are aborted, and the remaining ones are abandoned.
+ * The values are kept for a short while, so returning to Home does not compute them again, except for an item that has been opened meanwhile, as its criteria may have changed.
+ *
+ * Events, which are handled by `TgNavigationBehavior`:
+ *
+ * - `tg-navigation-item-selected`: `item` has been selected.
+ * - `tg-navigation-favourite-changed`: the item of type `menuItem` is to be a favourite or not, depending on `favourite`.
+ */
+Polymer({
+    _template: template,
+
+    is: 'tg-home',
+
+    properties: {
+        /**
+         * The navigation model, see `tg-navigation-model.js`.
+         */
+        navigation: {
+            type: Object,
+            observer: '_navigationChanged'
+        },
+
+        userName: String,
+
+        /**
+         * The titles of the user's roles.
+         */
+        roles: Array,
+
+        /**
+         * Determines whether Home is the current page.
+         */
+        active: {
+            type: Boolean,
+            value: false,
+            observer: '_activeChanged'
+        },
+
+        /**
+         * The type of the menu item that is currently open, or `null` if there is none.
+         */
+        openedItem: {
+            type: String,
+            value: null,
+            observer: '_openedItemChanged'
+        },
+
+        _greeting: String,
+
+        _favourites: Array,
+
+        _recent: Array,
+
+        /**
+         * The modules that have tile actions.
+         * Their order does not change, as actions should not be reassigned (see `tg-tile-actions`), and they are placed in the order of the user with styles.
+         */
+        _actionModules: Array,
+
+        /**
+         * The states of the summaries by the types of menu items, as returned by `HomeSummaries.stateOf`.
+         */
+        _states: {
+            type: Object,
+            value: () => ({})
+        },
+
+        /**
+         * Additional headers of requests, see `_requestHeaders`.
+         */
+        _headers: {
+            type: String,
+            value: _requestHeaders
+        }
+    },
+
+    observers: ['_summariesNeeded(active, _favourites)'],
+
+    listeners: {
+        'tg-home-card-reload-requested': '_cardReloadRequested'
+    },
+
+    created: function () {
+        this._reflector = new TgReflector();
+        this._serialiser = new TgSerialiser();
+        this._summaries = new HomeSummaries({
+            request: type => this._requestValues(type),
+            changed: type => this._states = { ...this._states, [type]: this._summaries.stateOf(type) }
+        });
+    },
+
+    ready: function () {
+        this._showBackground(window.TG_APP || {});
+    },
+
+    detached: function () {
+        this._summaries.abandon();
+    },
+
+    _navigationChanged: function (navigation) {
+        if (navigation) {
+            this._favourites = itemsByTypes(navigation, navigation.favourites);
+            this._recent = itemsByTypes(navigation, navigation.recent);
+            this._actionModules = this._actionModules || navigation.modules.filter(module => module.source.actions.length > 0);
+        }
+    },
+
+    _activeChanged: function (active) {
+        if (active) {
+            this._greeting = greetingFor(new Date().getHours());
+        }
+    },
+
+    // Summaries
+
+    _summariesNeeded: function (active, _favourites) {
+        if (!active) {
+            this._summaries.abandon();
+        } else if (_favourites) {
+            afterNextRender(this, () => {
+                if (this.active) {
+                    this._summaries.load(this._centreTypes());
+                }
+            });
+        }
+    },
+
+    /**
+     * The types of the favourites that have summaries: those that open an Entity Centre.
+     */
+    _centreTypes: function () {
+        return this._favourites.filter(item => item.isCentre).map(item => item.key);
+    },
+
+    _openedItemChanged: function (openedItem) {
+        if (openedItem) {
+            this._summaries.forget(openedItem);
+        }
+    },
+
+    /**
+     * Requests the values for the card of the menu item of `type`, as `HomeSummaries` expects.
+     * Failures are shown on cards rather than reported with toasts, as several requests could fail for the same reason.
+     */
+    _requestValues: function (type) {
+        const retriever = this.$.summaryRetriever;
+        retriever.url = `/menu_item_summary/${type}`;
+        const request = retriever.generateRequest();
+        return {
+            completes: request.completes.then(({ response }) => {
+                const result = this._serialiser.deserialise(response);
+                // There is no result if the response is something else, e.g. the login page.
+                if (!result || this._reflector.isError(result)) {
+                    throw new Error(`The values for [${type}] could not be obtained.`);
+                }
+                return result.instance;
+            }),
+            abort: () => request.abort()
+        };
+    },
+
+    _stateOf: function (item, _states) {
+        return _states[item.key] || null;
+    },
+
+    _reloadTapped: function () {
+        this._summaries.reload(this._centreTypes());
+    },
+
+    _cardReloadRequested: function (event) {
+        this._summaries.reload([event.detail.menuItem]);
+    },
+
+    // Content
+
+    /**
+     * Shows the background that the application has for Home, if any (see `IWebUiBuilder.withHomeBackground`).
+     */
+    _showBackground: function ({ homeBackgroundImage, homeBackgroundColor, homeBackgroundImageStyle }) {
+        if (homeBackgroundImage) {
+            this.setAttribute('with-image', '');
+            // The image is assigned last, as the style may have `background`, which resets it.
+            this.$.image.style.cssText = homeBackgroundImageStyle;
+            this.$.image.style.backgroundImage = `url("${homeBackgroundImage}")`;
+        }
+        if (homeBackgroundColor) {
+            this.setAttribute('with-color', '');
+            this.style.setProperty('--tg-home-background-color', homeBackgroundColor);
+        }
+    },
+
+    _isEmpty: function (list) {
+        return !list || list.length === 0;
+    },
+
+    _hasCentres: function (_favourites) {
+        return !!_favourites && _favourites.some(item => item.isCentre);
+    },
+
+    _moduleOf: function (item, navigation) {
+        return moduleOf(navigation, item);
+    },
+
+    _glyphOf: function (item, property, navigation) {
+        return moduleOf(navigation, item)[property];
+    },
+
+    _calcModuleStyle: function (module, navigation) {
+        return `order: ${navigation.modules.findIndex(other => other.key === module.key)};`;
+    },
+
+    _isFavourite: function (item, navigation) {
+        return isFavourite(navigation, item.key);
+    },
+
+    _calcStarIcon: function (item, navigation) {
+        return this._isFavourite(item, navigation) ? 'icons:star' : 'icons:star-border';
+    },
+
+    _calcStarTooltip: function (item, navigation) {
+        return this._isFavourite(item, navigation) ? 'Remove from favourites' : 'Add to favourites';
+    },
+
+    // Interaction
+
+    _recentTapped: function (event) {
+        this.fire('tg-navigation-item-selected', { item: event.model.item });
+    },
+
+    _starTapped: function (event) {
+        tearDownEvent(event);
+        const item = event.model.item;
+        this.fire('tg-navigation-favourite-changed', { menuItem: item.key, favourite: !isFavourite(this.navigation, item.key) });
+    },
+
+    _rowKeyDown: function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.currentTarget.click();
+            tearDownEvent(event);
+        }
+    }
+});

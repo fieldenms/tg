@@ -422,11 +422,18 @@ export const isIPadOs = function () {
 };
 
 /**
+ * Determines whether the browser runs on macOS, or on iPadOS, which identifies itself as macOS and has the same keys.
+ */
+export const isMacOs = function () {
+    return window.navigator.platform === 'MacIntel';
+};
+
+/**
  * Determines whether the browser is Safari running on macOS.
  */
 export const isMacSafari = function () {
     const ua = window.navigator.userAgent;
-    const isMac = window.navigator.platform === 'MacIntel';
+    const isMac = isMacOs();
     const isSafari = /Safari/.test(ua) && !/(Chrome|CriOS|Chromium|Edg)/.test(ua);
     return isMac && isSafari;
 };

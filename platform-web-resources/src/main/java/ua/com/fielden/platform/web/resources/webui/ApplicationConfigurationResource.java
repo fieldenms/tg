@@ -117,6 +117,9 @@ public class ApplicationConfigurationResource extends AbstractWebResource {
         configs.put("panelColor", webUiConfig.mainPanelColor());
         configs.put("watermark", webUiConfig.watermark());
         configs.put("watermarkStyle", webUiConfig.watermarkStyle());
+        configs.put("homeBackgroundImage", webUiConfig.homeBackgroundImage());
+        configs.put("homeBackgroundColor", webUiConfig.homeBackgroundColor());
+        configs.put("homeBackgroundImageStyle", webUiConfig.homeBackgroundImageStyle());
         configs.putAll(userPreferencesProvider.getPreferencesFor(user));
         return configs;
     }

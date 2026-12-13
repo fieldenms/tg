@@ -36,6 +36,18 @@
                 reflector = document.querySelector('#reflector');
             });
             
+            test('tg_valueToString converts a value without an entity type in the same way as a property of that type', function () {
+                const money = amount => ({ amount, currency: 'AUD', taxPercent: null });
+                assert.strictEqual(reflector.tg_valueToString(1234567, 'Integer', null), '1,234,567');
+                assert.strictEqual(reflector.tg_valueToString(1234.5, 'BigDecimal', null), '1,234.50');
+                assert.strictEqual(reflector.tg_valueToString(1234.5678, 'BigDecimal', 3), '1,234.568');
+                assert.strictEqual(reflector.tg_valueToString(1234.5678, 'BigDecimal', 0), '1,235');
+                assert.strictEqual(reflector.tg_valueToString(money(-1234.5), 'Money', null), `-$${CURRENCY_SYMBOL_SPACE}1,234.50`);
+                assert.strictEqual(reflector.tg_valueToString(money(0.12345), 'Money', 4), `$${CURRENCY_SYMBOL_SPACE}0.1235`);
+                assert.strictEqual(reflector.tg_valueToString(1700000000000, 'Date', null), _millisDateRepresentation(1700000000000, null, null));
+                ['Integer', 'BigDecimal', 'Money', 'Date'].forEach(type => assert.strictEqual(reflector.tg_valueToString(null, type, null), '', type));
+            });
+
             test('Entity.toString: key converts (empty)', function (done) {
                 const entity = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgEntityStringKey');
                 entity.key = null;

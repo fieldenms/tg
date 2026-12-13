@@ -4,13 +4,13 @@ import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
 import '/resources/polymer/@polymer/paper-icon-button/paper-icon-button.js';
 import '/resources/polymer/@polymer/paper-styles/color.js';
 
-import '/resources/components/tg-menu-search-input.js';
 import '/resources/navigation/tg-user-menu.js';
 
 import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
 import { checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
+import { isMacOs } from '/resources/reflection/tg-polymer-utils.js';
 
 const template = html`
     <style>
@@ -47,11 +47,50 @@ const template = html`
             font-size: 15px;
             opacity: .72;
         }
-        tg-menu-search-input {
-            flex: none;
+        #paletteButton {
+            flex: 0 1 280px;
+            min-width: 40px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 32px;
             margin: 0 8px;
-            --menu-search-icon-color: white;
-            --menu-search-input-color: white;
+            padding: 0 8px 0 10px;
+            border: none;
+            border-radius: 16px;
+            outline: none;
+            font: inherit;
+            font-size: 14px;
+            color: inherit;
+            background-color: rgba(255, 255, 255, .16);
+            cursor: pointer;
+        }
+        #paletteButton:hover, #paletteButton:focus-visible {
+            background-color: rgba(255, 255, 255, .26);
+        }
+        #paletteButton iron-icon {
+            flex: none;
+            width: 20px;
+            height: 20px;
+        }
+        #paletteButton .flex {
+            text-align: left;
+        }
+        .key {
+            flex: none;
+            padding: 0 5px;
+            border: 1px solid rgba(255, 255, 255, .55);
+            border-radius: 4px;
+            font-size: 11px;
+            line-height: 16px;
+        }
+        @media (max-width: 1100px) {
+            #paletteButton {
+                flex: none;
+            }
+            #paletteButton > span {
+                display: none;
+            }
         }
         /* The watermark is purely decorative and must never intercept pointer events, see tg-view-with-menu. */
         .watermark {
@@ -64,7 +103,11 @@ const template = html`
     <paper-icon-button id="menuButton" icon="icons:menu" tooltip-text="Show or hide the menu panel (tap or hit F2)." on-tap="_menuTapped"></paper-icon-button>
     <div id="title" class="flex truncate" tooltip-text$="[[pageDesc]]"><span class="module" hidden$="[[!moduleTitle]]">[[moduleTitle]] › </span><span>[[pageTitle]]</span></div>
     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
-    <tg-menu-search-input id="menuSearcher" menu="[[menuConfig.menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
+    <button id="paletteButton" type="button" aria-label="Search menu items and actions" tooltip-text$="Search menu items and actions (tap or hit F3 or [[_paletteKey]])." on-tap="_paletteTapped">
+        <iron-icon icon="icons:search"></iron-icon>
+        <span class="flex truncate">Search menu…</span>
+        <span class="key">[[_paletteKey]]</span>
+    </button>
     <tg-user-menu user-name="[[menuConfig.userName]]" classic-navigation="[[classicNavigation]]" can-reset-strip="[[canResetStrip]]"></tg-user-menu>
     <paper-icon-button id="ideaButton" hidden$="[[!ideaUri]]" icon="icons:lightbulb-outline" tooltip-text$="[[_calcIdeaTooltip(ideaUri)]]" on-tap="_ideasTapped"></paper-icon-button>
     <slot name="helpAction"></slot>`;
@@ -74,7 +117,10 @@ template.setAttribute('strip-whitespace', '');
 /**
  * The title bar of the application in the new navigation, where it is the same bar for all pages.
  *
- * Event `tg-navigation-panel-toggled`, which is handled by `TgNavigationBehavior`, is fired when the hamburger button has been tapped.
+ * Events, which are handled by `TgNavigationBehavior`:
+ *
+ * - `tg-navigation-panel-toggled`: the hamburger button has been tapped.
+ * - `tg-palette-requested`: the search has been tapped.
  */
 Polymer({
     _template: template,
@@ -103,7 +149,15 @@ Polymer({
 
         classicNavigation: Boolean,
 
-        canResetStrip: Boolean
+        canResetStrip: Boolean,
+
+        /**
+         * The key that opens the palette, see `PALETTE_KEYS` in `tg-palette.js`.
+         */
+        _paletteKey: {
+            type: String,
+            value: () => isMacOs() ? '⌘K' : 'Ctrl+K'
+        }
     },
 
     ready: function () {
@@ -111,12 +165,12 @@ Polymer({
         this._watermarkCss = window.TG_APP && window.TG_APP.watermarkStyle;
     },
 
-    searchMenu: function () {
-        this.$.menuSearcher.searchMenu();
-    },
-
     _menuTapped: function () {
         this.fire('tg-navigation-panel-toggled');
+    },
+
+    _paletteTapped: function () {
+        this.fire('tg-palette-requested');
     },
 
     _calcIdeaTooltip: function (ideaUri) {

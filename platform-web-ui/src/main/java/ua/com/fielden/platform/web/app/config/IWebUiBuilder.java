@@ -24,6 +24,24 @@ public interface IWebUiBuilder {
     ///
     IWebUiBuilder withTopPanelStyle(final Optional<String> backgroundColour, final Optional<String> watermark, final Optional<String> cssWatermark);
 
+    /// Specifies the background of Home, the starting page of the new navigation.
+    ///
+    /// The image is shown behind the greeting, at the top right corner of the page, where it fades out towards the left and the bottom.
+    /// It covers its area and is centred there, so its edges may be cut off, which `cssImage` can adjust.
+    ///
+    /// Applications need to be vulcanised after a change of the image, which provides it with a checksum.
+    /// In deployment mode, clients can load only resources that have one.
+    ///
+    /// @param image    a path of the image among web resources, which starts with `/resources/`, e.g. `/resources/images/home.svg`.
+    /// @param colour   an HTML colour for the whole page, e.g. `#366A8D`.
+    ///                 Text on it is white, so the colour should be dark enough.
+    ///                 If empty, the page is light grey and its text is dark.
+    /// @param cssImage CSS to adjust the area of the image and the position of the image in it.
+    ///                 E.g., `top:16px;background-position:top` starts the image 16 pixels below the top of the page, without cutting its upper edge off.
+    /// @throws WebUiBuilderException if `image` is not a path of a web resource.
+    ///
+    IWebUiBuilder withHomeBackground(final Optional<String> image, final Optional<String> colour, final Optional<String> cssImage);
+
     /// Sets the minimal desktop width.
     ///
     IWebUiBuilder setMinDesktopWidth(int width);

@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-title-bar tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="TitleBarFixture">
+        <template>
+            <tg-title-bar></tg-title-bar>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-title-bar.js';
+        import { isMacOs } from '/resources/reflection/tg-polymer-utils.js';
+
+        suite('title bar', function () {
+
+            let titleBar, events;
+
+            setup(function () {
+                titleBar = fixture('TitleBarFixture');
+                events = [];
+                ['tg-navigation-panel-toggled', 'tg-palette-requested'].forEach(type => titleBar.addEventListener(type, () => events.push(type)));
+                titleBar.setProperties({ menuConfig: { userName: 'SU' }, moduleTitle: 'Work', pageTitle: 'Work Orders', ideaUri: '' });
+            });
+
+            test('the search opens the palette, and the hamburger toggles the panel', function () {
+                titleBar.$.paletteButton.click();
+                titleBar.$.menuButton.click();
+                assert.deepEqual(events, ['tg-palette-requested', 'tg-navigation-panel-toggled']);
+            });
+
+            test('the search names the key of the platform', function () {
+                const key = isMacOs() ? '⌘K' : 'Ctrl+K';
+                assert.equal(titleBar.$.paletteButton.querySelector('.key').textContent, key);
+                assert.include(titleBar.$.paletteButton.getAttribute('tooltip-text'), `F3 or ${key}`);
+            });
+
+            test('the title has the module and the page', function () {
+                assert.equal(titleBar.$.title.textContent.trim(), 'Work › Work Orders');
+                assert.isNull(titleBar.$.ideaButton.offsetParent);
+            });
+        });
+    </script>
+</body>
+
+</html>

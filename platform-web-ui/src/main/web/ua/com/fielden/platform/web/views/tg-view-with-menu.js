@@ -128,6 +128,9 @@ const template = html`
         #drawerPanel:not([narrow]) #menuButton {
             display: none;
         }
+        #paletteButton {
+            margin-left: -8px;
+        }
         tg-menu-search-input {
             margin-right: 8px;
             --menu-search-icon-color: white;
@@ -190,7 +193,8 @@ const template = html`
             <div id="viewToolBar" class="tool-bar">
                 <div id="viewToolBarContainer" style="display: contents">
                     <paper-icon-button id="menuButton" icon="menu" tooltip-text="Module menu (tap or hit F2 to invoke)." on-tap="_togglePanel"></paper-icon-button>
-                    <tg-menu-search-input id="menuSearcher" menu="[[menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
+                    <paper-icon-button id="paletteButton" hidden$="[[mobile]]" icon="icons:search" tooltip-text="Search menu items and actions (tap or hit F3 to invoke)." on-tap="_paletteTapped"></paper-icon-button>
+                    <tg-menu-search-input id="menuSearcher" hidden$="[[!mobile]]" menu="[[menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
                     <div class="flex truncate" tooltip-text$="[[_calcSelectedPageDesc(_selectedPage, saveAsName, saveAsDesc)]]">[[selectedPageTitle]]</div>
                     <div class="flex truncate watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
                     <paper-icon-button id="mainMenu" icon="apps" tooltip-text="Main menu (tap or hit F10 to invoke)." on-tap="_showMenu"></paper-icon-button>
@@ -413,6 +417,10 @@ Polymer({
 
     searchMenu: function (event) {
         this.$.menuSearcher.searchMenu();
+    },
+
+    _paletteTapped: function () {
+        this.fire('tg-palette-requested');
     },
 
     _calcExpandCollapseIcon: function (isItemOpened) {

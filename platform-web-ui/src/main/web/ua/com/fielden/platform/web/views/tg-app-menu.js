@@ -15,10 +15,13 @@ import '/resources/polymer/@polymer/neon-animation/animations/hero-animation.js'
 import '/resources/polymer/@polymer/neon-animation/animations/cascaded-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/transform-animation.js';
 import '/resources/polymer/@polymer/neon-animation/animations/slide-from-top-animation.js';
+import '/resources/polymer/@polymer/neon-animation/animations/fade-in-animation.js';
+import '/resources/polymer/@polymer/neon-animation/animations/fade-out-animation.js';
 
 import '/resources/layout/tg-tile-layout.js';
 import '/resources/components/tg-menu-search-input.js';
 import '/resources/images/tg-icons.js';
+import '/resources/navigation/tg-home.js';
 import '/resources/navigation/tg-tile-actions.js';
 import '/resources/navigation/tg-user-menu.js';
 
@@ -96,18 +99,19 @@ const template = html`
         #watermark {
             pointer-events: none;
         }
-        /* In the new navigation, the application has one title bar for all pages, see tg-title-bar. */
-        :host([new-navigation]) #toolbar {
-            display: none;
+        #paletteButton {
+            margin-left: -8px;
         }
-        :host([new-navigation]) .items {
-            top: 0;
+        /* In the new navigation, the application has one title bar for all pages, see tg-title-bar, and Home takes the place of tiles. */
+        :host([new-navigation]) #toolbar, :host([new-navigation]) .items {
+            display: none;
         }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
 
     <div id="toolbar" class="tool-bar">
-        <tg-menu-search-input id="menuSearcher" menu="[[menuConfig.menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
+        <tg-menu-search-input id="menuSearcher" hidden$="[[!_mobile]]" menu="[[menuConfig.menu]]" tooltip="Application-wide menu search (tap or hit F3 to invoke)."></tg-menu-search-input>
+        <paper-icon-button id="paletteButton" hidden$="[[_mobile]]" icon="icons:search" tooltip-text="Search menu items and actions (tap or hit F3 to invoke)." on-tap="_paletteTapped"></paper-icon-button>
         <div id="watermark" hidden$="[[!_watermark]]" style$="[[_watermarkCss]]">[[_watermark]]</div>
         <div id="logoutContainer" class="layout horizontal center">
             <span class="truncate" hidden$="[[!_mobile]]" style="font-size:1rem; padding-right:8px; text-align: right;">[[menuConfig.userName]]</span>
@@ -119,6 +123,11 @@ const template = html`
             <paper-icon-button id="logoutButton" icon="tg-icons:logout" tooltip-text="Logout" on-tap="_logout"></paper-icon-button>
         </div>
     </div>
+
+    <!-- Once created, Home is hidden rather than removed, as a template whose condition is no longer met does not pass changes of properties on, and Home has to know that it is not active. -->
+    <template is="dom-if" if="[[_homeCreated]]">
+        <tg-home class="fit" hidden$="[[!newNavigation]]" navigation="[[navigation]]" user-name="[[menuConfig.userName]]" roles="[[menuConfig.roles]]" active="[[homeActive]]" opened-item="[[openedItem]]"></tg-home>
+    </template>
 
     <div class="items">
         <tg-tile-layout class="fit" when-desktop="[[menuConfig.whenDesktop]]" when-tablet="[[menuConfig.whenTablet]]" when-mobile="[[menuConfig.whenMobile]]" min-cell-height="[[menuConfig.minCellHeight]]" min-cell-width="[[menuConfig.minCellWidth]]">
@@ -175,9 +184,32 @@ Polymer({
         newNavigation: {
             type: Boolean,
             value: false,
-            reflectToAttribute: true
+            reflectToAttribute: true,
+            observer: '_newNavigationChanged'
+        },
+        /**
+         * Home is created when the new navigation is used for the first time.
+         */
+        _homeCreated: {
+            type: Boolean,
+            value: false
         },
         classicNavigation: Boolean,
+        /**
+         * The navigation model, see `tg-navigation-model.js`.
+         */
+        navigation: Object,
+        /**
+         * Determines whether Home is the current page of the application.
+         */
+        homeActive: {
+            type: Boolean,
+            value: false
+        },
+        /**
+         * The type of the menu item that is currently open, or `null` if there is none.
+         */
+        openedItem: String,
         /**
          * Phones have one navigation, so there is no user menu to choose it in.
          */
@@ -212,7 +244,15 @@ Polymer({
      */
     configureEntryAnimation: function (prev) {
         var nodeList;
-        if (prev) {
+        // Home has no tiles that the previous page could shrink to.
+        if (this.newNavigation) {
+            this.animationConfig['entry'] = [
+                {
+                    name: 'fade-in-animation',
+                    node: this
+                }];
+            this.sharedElements = {};
+        } else if (prev) {
             this.animationConfig['entry'] = [
                 {
                     name: 'hero-animation',
@@ -250,6 +290,15 @@ Polymer({
      * Is called before moving out of the page that implements this behavior. Next - the name of next selected page.
      */
     configureExitAnimation: function (next) {
+        if (this.newNavigation) {
+            this.animationConfig['exit'] = [
+                {
+                    name: 'fade-out-animation',
+                    node: this
+                }];
+            this.sharedElements = {};
+            return;
+        }
         this.animationConfig['exit'] = [
             {
                 name: 'hero-animation',
@@ -263,6 +312,14 @@ Polymer({
 
     searchMenu: function (event) {
         this.$.menuSearcher.searchMenu();
+    },
+
+    _newNavigationChanged: function (newNavigation) {
+        this._homeCreated = this._homeCreated || newNavigation;
+    },
+
+    _paletteTapped: function () {
+        this.fire('tg-palette-requested');
     },
 
     _itemSelected: function (e, detail) {

@@ -1,0 +1,246 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-palette tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="PaletteFixture">
+        <template>
+            <div>
+                <input id="field">
+                <tg-palette></tg-palette>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-palette.js';
+        import '/resources/polymer/@polymer/iron-dropdown/iron-dropdown.js';
+        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { deepestActiveElement } from '/resources/reflection/tg-polymer-utils.js';
+
+        const item = (key, itemType) => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [] });
+
+        const action = { key: 'tg-New-master', desc: 'New Work Order', longDesc: 'Add a work order', componentUri: '/master_ui/New', icon: 'icons:add' };
+
+        const module = (key, position, menu, actions) => ({ key, desc: key, position, icon: 'icons:home', glyph: 'tg-glyphs:wrench', bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions, menu });
+
+        const menu = () => ({
+            menu: [
+                module('Work', 0, [item('Work Orders', 'MiWorkOrder'), { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause')] }], [action]),
+                module('Stores', 1, [item('Stock', 'MiStock'), ...Array.from({ length: 30 }, (_, index) => item(`Store ${index + 10}`, `MiStore${index + 10}`))], [])
+            ],
+            favourites: ['MiCause', 'MiWorkOrder']
+        });
+
+        suite('palette', function () {
+
+            let palette, field, events;
+
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 80));
+
+            const $$ = selector => [...palette.shadowRoot.querySelectorAll(selector)].filter(element => element.offsetParent);
+            const input = () => palette.$.input;
+            const isOpened = () => palette.offsetWidth > 0;
+
+            /** The visible sections and titles in their order, e.g. `Favourites: Causes, Work Orders`, where the selected one is in brackets. */
+            const content = () => $$('.section, .result').map(element => element.classList.contains('section') ? `${element.textContent}:`
+                : element.getAttribute('aria-selected') === 'true' ? `[${element.querySelector('.title').textContent}]` : element.querySelector('.title').textContent).join(' ');
+
+            const selected = () => palette.shadowRoot.querySelector('.result[aria-selected="true"]');
+
+            const press = (key, init) => {
+                const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true, ...init });
+                input().dispatchEvent(event);
+                return event;
+            };
+
+            const type = async text => {
+                input().value = text;
+                input().dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+                await rendered();
+            };
+
+            const create = async (recent = ['MiStock', 'MiCause'], menuConfig = menu()) => {
+                const container = fixture('PaletteFixture');
+                palette = container.querySelector('tg-palette');
+                field = container.querySelector('#field');
+                palette.navigation = createNavigation(menuConfig, recent);
+                events = [];
+                container.addEventListener('tg-navigation-item-selected', event => events.push(`item ${event.detail.item.key}, opened: ${isOpened()}, focus: ${deepestActiveElement().id}`));
+                container.addEventListener('tg-navigation-action-selected', event => events.push(`action ${event.detail.action.desc}, opened: ${isOpened()}, focus: ${deepestActiveElement().id}`));
+                container.addEventListener('keydown', event => events.push(`keydown ${event.key}`));
+                field.focus();
+                palette.open();
+                await rendered();
+            };
+
+            teardown(async function () {
+                if (palette.opened) {
+                    palette.close();
+                    await rendered();
+                }
+            });
+
+            test('opens with focus in the search, and shows favourites and recent items', async function () {
+                await create();
+                assert.equal(deepestActiveElement(), input());
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent: Stock');
+                assert.deepEqual($$('.location').map(element => element.textContent), ['Work › Set Up', 'Work', 'Stores']);
+                assert.equal($$('tg-module-glyph')[0].glyph, 'tg-glyphs:wrench');
+                assert.deepEqual($$('.mark').map(mark => mark.icon), ['icons:star', 'icons:star', '']);
+            });
+
+            test('explains itself if there is nothing to show', async function () {
+                await create([], { ...menu(), favourites: [] });
+                assert.equal($$('.empty')[0].textContent, 'Type to search the menu items and actions that are available to you.');
+                await type('nothing');
+                assert.equal($$('.empty')[0].textContent, 'No menu items or actions match.');
+                press('Enter');
+                press('ArrowDown');
+                await rendered();
+                assert.isTrue(isOpened());
+                await type('cause');
+                assert.deepEqual($$('.empty'), []);
+            });
+
+            test('shows matching menu items and actions, with what is matched highlighted', async function () {
+                await create();
+                await type('work');
+                assert.equal(content(), 'Menu items: [Work Orders] Causes Actions: New Work Order');
+                assert.deepEqual($$('.matched').map(element => element.parentElement.className), ['title', 'location', 'location', 'title', 'location']);
+                assert.deepEqual([...new Set($$('.matched').map(element => element.textContent))], ['Work']);
+                assert.equal($$('.mark').at(-1).icon, 'icons:add');
+            });
+
+            test('the arrow keys select a result, going around at the ends, and scroll to it', async function () {
+                await create();
+                press('ArrowDown');
+                assert.equal(selected().querySelector('.title').textContent, 'Work Orders');
+                assert.equal(input().getAttribute('aria-activedescendant'), selected().id);
+                press('ArrowUp');
+                press('ArrowUp');
+                assert.equal(selected().querySelector('.title').textContent, 'Stock');
+                press('ArrowDown');
+                assert.equal(selected().querySelector('.title').textContent, 'Causes');
+
+                press('ArrowDown');
+                await type('store');
+                assert.equal(selected().querySelector('.title').textContent, 'Store 10');
+                press('ArrowUp');
+                const { bottom } = selected().getBoundingClientRect();
+                assert.isBelow(bottom, palette.$.results.getBoundingClientRect().bottom + 1);
+                assert.isAbove(palette.$.results.scrollTop, 0);
+                await type('stor');
+                assert.equal(palette.$.results.scrollTop, 0);
+            });
+
+            test('Enter opens the selected item once the palette has closed, and focus is back', async function () {
+                await create();
+                press('ArrowDown');
+                assert.isTrue(press('Enter').defaultPrevented);
+                assert.deepEqual(events, []);
+                await rendered();
+                assert.deepEqual(events, ['item MiWorkOrder, opened: false, focus: field']);
+            });
+
+            test('a tap runs an action once the palette has closed, and focus is back', async function () {
+                await create();
+                await type('new work');
+                $$('.result')[0].click();
+                await rendered();
+                assert.deepEqual(events, ['action New Work Order, opened: false, focus: field']);
+            });
+
+            test('the result under a moving pointer is selected', async function () {
+                await create();
+                $$('.result')[2].dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+                assert.equal(selected().querySelector('.title').textContent, 'Stock');
+            });
+
+            [['Escape', {}], ['F3', {}], ['k', { ctrlKey: true }], ['k', { metaKey: true }]].forEach(([key, init]) => {
+                test(`${Object.keys(init).join('')} ${key} closes the palette without opening anything`, async function () {
+                    await create();
+                    press(key, init);
+                    await rendered();
+                    assert.isFalse(isOpened());
+                    assert.equal(deepestActiveElement(), field);
+                    assert.deepEqual(events, []);
+                });
+            });
+
+            test('Esc closes the palette rather than an overlay that is already on top, such as a toast', async function () {
+                const toast = document.createElement('iron-dropdown');
+                toast.alwaysOnTop = true;
+                document.body.appendChild(toast);
+                toast.open();
+                await rendered();
+                await create();
+                press('Escape');
+                await rendered();
+                assert.isFalse(isOpened());
+                assert.isTrue(toast.opened);
+                toast.remove();
+            });
+
+            test('a tap outside closes the palette without opening anything', async function () {
+                await create();
+                document.querySelector('iron-overlay-backdrop').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+                await rendered();
+                assert.isFalse(isOpened());
+                assert.deepEqual(events, []);
+            });
+
+            test('keys do not reach the page, and those without a meaning are left to the search', async function () {
+                await create();
+                assert.isFalse(press('k').defaultPrevented);
+                assert.isFalse(press('F10').defaultPrevented);
+                assert.deepEqual(events, []);
+                assert.isTrue(isOpened());
+            });
+
+            test('what has been chosen is not opened again when the palette is closed the next time', async function () {
+                await create();
+                press('Enter');
+                await rendered();
+                palette.open();
+                await rendered();
+                press('Escape');
+                await rendered();
+                assert.deepEqual(events, ['item MiCause, opened: false, focus: field']);
+            });
+
+            test('results are not updated while the palette is closed', async function () {
+                await create();
+                press('Escape');
+                await rendered();
+                palette.navigation = createNavigation(menu(), []);
+                await rendered();
+                assert.equal(palette.shadowRoot.querySelectorAll('.result').length, 3);
+            });
+
+            test('opens again without the former query', async function () {
+                await create();
+                await type('work');
+                press('Escape');
+                await rendered();
+                palette.open();
+                await rendered();
+                assert.equal(input().value, '');
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent: Stock');
+            });
+        });
+    </script>
+</body>
+
+</html>

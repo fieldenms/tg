@@ -11,8 +11,8 @@
  *   Each has `key` (the title that identifies it), `desc`, `icon`, `glyph`, `bgColor`, `captionBgColor`, `defaultIndex`, `entries`, and `source`, which is the respective `ModuleMenu` entity.
  * - `entries` of a module: groups and items, in the order of the user.
  *   A group has `key` (the title that identifies it), `title`, `desc`, `icon`, `isGroup`, `collapsed`, `defaultIndex` and `items`.
- *   An item has `key` (the type that identifies it, such as `MiWorkOrder`), `title`, `desc`, `icon`, `path`, `location`, `defaultIndex`, and `module` and `captionBgColor` of its module.
- *   `path` is the URI-encoded path of the item, as in `#/Module/Group/Item`, and `location` is the place of the item in the menu, as in `Module › Group`.
+ *   An item has `key` (the type that identifies it, such as `MiWorkOrder`), `title`, `desc`, `icon`, `path`, `location`, `isCentre`, `defaultIndex`, and `module` and `captionBgColor` of its module.
+ *   `path` is the URI-encoded path of the item, as in `#/Module/Group/Item`, `location` is the place of the item in the menu, as in `Module › Group`, and `isCentre` tells whether the item opens an Entity Centre.
  * - `items`: a map from types to items.
  * - `favourites`: the types of favourite items, in the order of the user.
  * - `recent`: the types of recently opened items, the latest first.
@@ -55,6 +55,7 @@ const createItem = (entity, module, group) => ({
     icon: entity.icon,
     path: group ? pathOf(module.key, group.key, entity.key) : pathOf(module.key, entity.key),
     location: group ? `${module.key} › ${group.key}` : module.key,
+    isCentre: !!entity.view && entity.view.viewType === 'centre',
     module: module.key,
     captionBgColor: module.captionBgColor
 });
@@ -113,7 +114,17 @@ export const createNavigation = function (menu, recent) {
  */
 export const itemsByTypes = (navigation, types) => types.map(type => navigation.items.get(type)).filter(item => item);
 
+/**
+ * Returns the module that `item` belongs to.
+ */
+export const moduleOf = (navigation, item) => navigation.modules.find(module => module.key === item.module);
+
 export const isFavourite = (navigation, type) => navigation.favourites.includes(type);
+
+/**
+ * Returns the titles that make up `path` of a URI, the first of which is the title of a module, unless the path leads outside of modules, as `/menu` does.
+ */
+export const titlesOf = path => (path || '').split('?')[0].split('/').filter(part => part !== '').map(decoded);
 
 /**
  * Returns the place in the menu that `path` of a URI leads to: `module`, and `item` if the path goes as far as a menu item.
@@ -122,7 +133,7 @@ export const isFavourite = (navigation, type) => navigation.favourites.includes(
  * An item can be followed by the identifier of a centre configuration and by parameters, as in `/Module/Group/Item/8469d323?criterion=value`.
  */
 export const locate = function (navigation, path) {
-    const titles = (path || '').split('?')[0].split('/').filter(part => part !== '').map(decoded);
+    const titles = titlesOf(path);
     const module = navigation.modules.find(module => module.key === titles[0]);
     if (!module) {
         return {};

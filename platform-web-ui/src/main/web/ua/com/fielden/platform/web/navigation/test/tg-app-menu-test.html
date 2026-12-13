@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-app-menu tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="AppMenuFixture">
+        <template>
+            <tg-app-menu style="position: relative; width: 900px; height: 600px;" app-title="Test Application"></tg-app-menu>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/views/tg-app-menu.js';
+        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+
+        const module = key => ({
+            key, desc: key, position: 0, icon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [],
+            menu: [{ key: 'Orders', desc: 'Orders', itemType: `Mi${key}`, position: 0, menu: [] }]
+        });
+
+        const LAYOUT = '[[[]], [[]]]';
+
+        const menu = () => ({
+            userName: 'Sue', roles: ['SUPERVISOR'], menu: [module('Work'), module('Stores')], favourites: ['MiWork'],
+            whenDesktop: LAYOUT, whenTablet: LAYOUT, whenMobile: LAYOUT, minCellHeight: '100px', minCellWidth: '100px'
+        });
+
+        suite('main menu', function () {
+
+            let appMenu, events;
+
+            const isShown = element => !!element && !!element.offsetParent;
+            const home = () => appMenu.shadowRoot.querySelector('tg-home');
+            const tiles = () => appMenu.shadowRoot.querySelector('.items');
+            const animationsOf = type => appMenu.animationConfig[type].map(({ name }) => name);
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 100));
+
+            const create = async newNavigation => {
+                appMenu = fixture('AppMenuFixture');
+                events = [];
+                appMenu.addEventListener('tg-palette-requested', () => events.push('palette'));
+                appMenu.setProperties({ menuConfig: menu(), navigation: createNavigation(menu(), []), newNavigation });
+                await rendered();
+            };
+
+            test('is Home in the new navigation', async function () {
+                await create(true);
+                assert.isTrue(isShown(home()));
+                assert.isFalse(isShown(tiles()));
+                assert.isFalse(isShown(appMenu.$.toolbar));
+                assert.equal(home().userName, 'Sue');
+                assert.deepEqual(home().roles, ['SUPERVISOR']);
+                assert.equal(home().shadowRoot.querySelectorAll('tg-home-card').length, 1);
+                assert.equal(appMenu.getSelectedPageTitle(), 'Test Application');
+            });
+
+            test('is tiles in the classic navigation, without creating Home', async function () {
+                await create(false);
+                assert.isNull(home());
+                assert.isTrue(isShown(tiles()));
+                assert.isTrue(isShown(appMenu.$.toolbar));
+            });
+
+            test('changes when the navigation is switched', async function () {
+                await create(true);
+                appMenu.homeActive = true;
+                assert.isTrue(home().active);
+                appMenu.setProperties({ newNavigation: false, homeActive: false });
+                await rendered();
+                assert.isFalse(isShown(home()));
+                assert.isFalse(home().active);
+                assert.isTrue(isShown(tiles()));
+            });
+
+            test('Home fades in and out, while a tile turns into its module and back', async function () {
+                await create(true);
+                appMenu.configureEntryAnimation('Work');
+                assert.deepEqual(animationsOf('entry'), ['fade-in-animation']);
+                assert.deepEqual(appMenu.sharedElements, {});
+                appMenu.configureExitAnimation('Stores');
+                assert.deepEqual(animationsOf('exit'), ['fade-out-animation']);
+                assert.deepEqual(appMenu.sharedElements, {});
+
+                await create(false);
+                appMenu.configureEntryAnimation('Work');
+                assert.deepEqual(animationsOf('entry'), ['hero-animation']);
+                assert.equal(appMenu.sharedElements.hero.getAttribute('name'), 'Work');
+                appMenu.configureExitAnimation('Stores');
+                assert.deepEqual(animationsOf('exit'), ['hero-animation']);
+                assert.equal(appMenu.sharedElements.hero.getAttribute('name'), 'Stores');
+            });
+
+            test('the search of the classic navigation opens the palette', async function () {
+                await create(false);
+                assert.isFalse(isShown(appMenu.$.menuSearcher));
+                assert.isTrue(isShown(appMenu.$.paletteButton));
+                appMenu.$.paletteButton.click();
+                assert.deepEqual(events, ['palette']);
+            });
+        });
+    </script>
+</body>
+
+</html>

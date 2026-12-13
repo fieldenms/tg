@@ -82,12 +82,13 @@ In client code, `tg-module-glyph` shows the glyph of a module, or its illustrati
 On the desktop, a user has one of two navigations:
 
 - The **new** navigation, which is the default: a strip on the left with Home, Favourites, Recent and the modules, and panels with their items.
-  Home is the page with tiles at `#/menu`.
 - The **classic** navigation: the tiles, and the drawer of each module.
 
 *New navigation* in the user menu, which opens by tapping the user name in the title bar, switches between them.
 Phones have the classic navigation, without the switch.
 Module pages and `#/Module/Group/Item` URIs are the same in both.
+Page `#/menu` is Home in the new navigation, and the tiles in the classic one.
+It is also the page for links to Entity Masters (`#/master/...` and `#/tiny/...`), which open over it.
 
 **Behaviour of the new navigation:**
 
@@ -102,12 +103,67 @@ Module pages and `#/Module/Group/Item` URIs are the same in both.
 - The last 10 opened items are kept per user in the local storage of the device, however they were opened.
   Those that the user can no longer access are not shown.
 
+**Home** is the starting page of the new navigation:
+
+- A greeting, with the active roles of the user (`Menu.roles`).
+- Favourites as cards in the order of the user, each with the mark of its module, its title and location, and the summaries of its centre, see *Home cards*.
+  A card opens its item with the configuration that was last loaded, as panels do.
+- Recent items with their locations.
+- The tile actions of the modules that have items for the user, grouped by module.
+
+An application can give Home a background with `IWebUiBuilder.withHomeBackground(image, colour, cssImage)`, where all are optional:
+
+```java
+builder.withHomeBackground(Optional.of("/resources/images_menu/Equipment.svg"), Optional.of("#4485B1"), Optional.of("top:16px;background-position:top"));
+```
+
+- The image is shown behind the greeting, at the top right corner of the page, and fades out towards the left and the bottom.
+  It covers an area of up to 620 by 230 pixels and is centred there, so an image with other proportions is cropped.
+- `cssImage` adjusts the area of the image, and the position and the size of the image in it.
+  The area is an absolutely positioned element with the image as its `background`, so these are the properties to use:
+
+  | CSS | Effect |
+  |---|---|
+  | `background-position:center 40%` | Shows another part of an image that is cropped. |
+  | `top:16px;background-position:top` | Starts the image 16 pixels below the title bar, without cutting its upper edge off. |
+  | `top:16px;height:204px;background-position:right;background-size:contain` | Shows the whole image between the title bar and the cards. |
+  | `right:60px` | Moves the image to the left of the button that computes the summaries again. |
+
+- The image is a web resource, whose path starts with `/resources/`.
+  Vulcanisation adds its checksum to `checksums.json`, without which a service worker does not provide the image in deployment mode, so applications need to be vulcanised after a change of the image.
+  The colour and the CSS come with `/app/configuration`, so a restart of the server is enough after a change of them.
+  Any other image, e.g. one that `IUserPreferencesProvider` returns as `homeBackgroundImage` for some users, has to be among `externalResources` of `VulcanizingUtility.vulcanize`.
+- The colour fills the whole page, and text on it becomes white, so it should be dark enough, e.g. `captionBgColor` of a module.
+  Without a colour, the page is light grey and its text is dark.
+
+**The palette** searches the menu items that the user can open, and the tile actions of their modules.
+It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of the title bar, in both navigations.
+Phones have the menu search in its place.
+
+- Without a query, it shows favourites, and then recent items.
+- Menu items are followed by actions.
+  In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
+  Favourites precede other items that match equally well, and the rest is in the order of titles.
+- `%` stands for any characters, as in the menu search.
+- An item that is in several places of the menu is listed once, with its first place.
+  An action that several modules have is listed once, under the first of them in the order of the user.
+  Actions are the same if they have the same element, title and description, so actions that do different things should have different titles or descriptions.
+- A chosen action runs once the palette has closed, in the same way as from a tile.
+
+**Keys:**
+
 | Key | Action |
 |---|---|
 | F2 | Shows or hides the pinned panel, the same as the hamburger button. Focus moves to the panel, where the arrow keys move between rows and Enter opens an item, and returns when the panel is hidden. |
-| F3 | Opens the menu search. |
+| F3, Ctrl+K, ⌘K | Opens or closes the palette, in both navigations. |
+| Up, Down, Enter, Esc | In the palette: selects a result, opens it, and closes the palette. |
 | F10 | Opens Home. |
 | Esc | Closes the panel shown on hover. |
+
+- The palette opens from any place, including editors and dialogs, which remain as they are.
+  It takes focus, which returns to where it was when the palette closes, and the page and dialogs do not receive keys meanwhile.
+- On macOS, Ctrl+K in a text field deletes the text to the end of the line, and does not open the palette there; ⌘K and F3 do.
+- Applications should not use these keys for shortcuts of their own actions.
 
 **Client components** (`/resources/navigation/`):
 
@@ -119,7 +175,10 @@ Module pages and `#/Module/Group/Item` URIs are the same in both.
 | `tg-navigation-strip.js`, `tg-navigation-panel.js` | The strip, and a panel, which is the same element for hovering and pinning. |
 | `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
 | `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. |
-| `tg-module-glyph.js`, `tg-tile-actions.js` | The glyph, and the tile actions of a module. With attribute `plain`, actions take the current colour rather than the icon style that is declared for the tile. |
+| `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
+| `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. |
+| `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |
+| `tg-module-glyph.js`, `tg-tile-actions.js` | The glyph, and the tile actions of a module. With attribute `plain`, actions take the current colour rather than the icon style that is declared for the tile, and with `labelled`, they are shown with their titles. Method `run(action)` runs an action from code. |
 
 `tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types.
 `itemsByTypes(navigation, navigation.favourites)` returns the items to show, and omits those that are not in the menu.
@@ -137,6 +196,8 @@ Elements anywhere within `tg-app-template` request changes with events, which bu
 | `tg-navigation-order-reset` | `module`; without it, the default order of modules is restored |
 | `tg-navigation-group-collapsed` | `module`, `group`, `collapsed` |
 | `tg-navigation-switched` | `classicNavigation` |
+| `tg-navigation-action-selected` | `action`, a tile action (`ModuleMenu.actions`) to be run |
+| `tg-palette-requested` | |
 
 A change is shown at once and saved with the respective action, see *Menu settings of a user*.
 Changes are saved one after another, and one that cannot be saved is reported and undone.
@@ -248,6 +309,21 @@ The instance of a successful result is a map:
 | `TIME_LIMIT_EXCEEDED` | The queries did not complete in time. |
 
 Errors are reported as by other resources, with an unsuccessful result and an error status: 404 if there is no such item in the main menu, and 500 for an unexpected failure.
+
+**On the client**, `tg-home` requests the values of the cards for items that open a centre:
+
+- Requests are sent once Home has been rendered, two at a time, in the order of cards.
+  They are aborted when the user leaves Home.
+- Values are kept for a minute, so returning to Home does not compute them again.
+  The exception is an item that has been opened meanwhile, as its criteria or configuration may have changed.
+- The user can compute the summaries of a card, or of all cards, again at any time.
+- A value is formatted with `tg_valueToString` of the reflector, which is the conversion that the summary row uses, for a type and a scale rather than for a property of an entity type.
+- The first summary is the main value of the card.
+  The title of the configuration is shown unless it is the default one.
+
+In place of values, a card shows a short note with `noValuesMessage` as its tooltip.
+Where the time limit was exceeded, and where a request has failed, the note has *Try again*; failures are not reported with toasts.
+A card without a centre has neither values nor a note.
 
 ## Entity Centre
 

@@ -1,0 +1,430 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-home tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="HomeFixture">
+        <template>
+            <tg-home style="width: 900px; height: 600px;"></tg-home>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-home.js';
+        import { greetingFor } from '/resources/navigation/tg-home.js';
+        import { createNavigation, withFavourite, withOrder } from '/resources/navigation/tg-navigation-model.js';
+
+        const item = (key, itemType, viewType = 'centre') => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [], view: { viewType } });
+
+        const action = desc => ({ key: 'tg-Some-master', desc, longDesc: `${desc}.`, icon: 'icons:add', componentUri: '/master_ui/Some', uiRole: 'ICON', attrs: {} });
+
+        const module = (key, position, menu, actions) => ({ key, desc: key, position, icon: 'icons:home', glyph: 'tg-glyphs:wrench', bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions, menu });
+
+        const menu = () => ({
+            menu: [
+                module('Work', 0, [
+                    item('Work Orders', 'MiWorkOrder'),
+                    { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause')] },
+                    item('Board', 'WorkBoard', 'master')
+                ], [action('New Work Order'), action('New Cause')]),
+                module('Purchasing', 1, [item('Orders', 'MiOrder')], []),
+                module('Stores', 2, [item('Stock', 'MiStock')], [action('Issue Stock')])
+            ],
+            favourites: ['MiOrder', 'WorkBoard', 'MiCause', 'MiRevoked', 'MiWorkOrder']
+        });
+
+        suite('Home', function () {
+
+            let home, requests, events;
+
+            const $ = selector => home.shadowRoot.querySelector(selector);
+            const $$ = selector => [...home.shadowRoot.querySelectorAll(selector)];
+            const isShown = element => !!element.offsetParent;
+
+            const cards = () => $$('tg-home-card');
+            const cardOf = title => cards().find(card => card.item.title === title);
+            const inCard = (title, selector) => cardOf(title).shadowRoot.querySelector(selector);
+
+            /** Describes what a card shows below its title, e.g. `[5: Cost Sum | 2: Average] Mine`. */
+            const contentOf = title => {
+                const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+                const root = cardOf(title).shadowRoot;
+                const shown = [];
+                const isContentShown = selector => isShown(root.querySelector(selector));
+                if (isContentShown('paper-spinner')) {
+                    shown.push('loading');
+                }
+                if (isContentShown('.values')) {
+                    const others = [...root.querySelectorAll('.other')].filter(isShown).map(other => `${text(other.querySelector('.other-value'))}: ${text(other.firstElementChild)}`);
+                    shown.push(`[${[`${text(root.querySelector('.main-value'))}: ${text(root.querySelector('.main-label'))}`, ...others].join(' | ')}]`);
+                }
+                if (isContentShown('.note')) {
+                    shown.push(text(root.querySelector('.note > span')) + (isContentShown('#retryButton') ? ' Try again' : ''));
+                }
+                if (isContentShown('.configuration')) {
+                    shown.push(text(root.querySelector('.configuration')));
+                }
+                return shown.join(' ');
+            };
+
+            /** Requests are sent after Home has been rendered. */
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 80));
+
+            const requested = () => requests.map(({ type, isAborted }) => isAborted ? `${type} aborted` : type).join();
+
+            const respond = async (type, instance) => {
+                requests.findLast(request => request.type === type).resolve({ response: instance.ex ? instance : { instance } });
+                await rendered();
+            };
+
+            const values = (summaries, others) => ({ itemType: 'MiOrder', configTitle: null, count: 1234, summaries, ...others });
+
+            const noValues = (noValuesReason, noValuesMessage) => ({ itemType: 'MiOrder', configTitle: null, noValuesReason, noValuesMessage });
+
+            const summary = (columnTitle, title, value, others) => ({ alias: 'alias', columnTitle, title, desc: null, value, type: 'Integer', precision: null, scale: null, ...others });
+
+            const press = (key, target) => {
+                const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true });
+                target.dispatchEvent(event);
+                return event;
+            };
+
+            const create = async ({ active = true, recent = [], menuConfig = menu() } = {}) => {
+                home = fixture('HomeFixture');
+                requests = [];
+                events = [];
+                home._serialiser = { deserialise: response => response };
+                home._reflector = { isError: result => !!result.ex };
+                const retriever = home.$.summaryRetriever;
+                retriever.generateRequest = () => {
+                    const request = { type: retriever.url.match(/^\/menu_item_summary\/(\w+)$/)[1], isAborted: false };
+                    requests.push(request);
+                    return {
+                        completes: new Promise((resolve, reject) => Object.assign(request, { resolve, reject })),
+                        abort: () => {
+                            request.isAborted = true;
+                            request.reject({ error: new Error('Request aborted.') });
+                        }
+                    };
+                };
+                ['tg-navigation-item-selected', 'tg-navigation-favourite-changed'].forEach(type => home.addEventListener(type, event => events.push([type.substring('tg-navigation-'.length), event.detail.item ? event.detail.item.key : event.detail])));
+                home.setProperties({ userName: 'Sue', roles: ['PURCHASING OFFICER', 'SUPERVISOR'], navigation: createNavigation(menuConfig, recent), active });
+                await rendered();
+            };
+
+            suite('greeting', function () {
+
+                test('depends on the time of the day', function () {
+                    assert.deepEqual([0, 11, 12, 17, 18, 23].map(greetingFor), ['Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
+                });
+
+                test('has the name of the user and the roles', async function () {
+                    await create();
+                    assert.equal($('#greeting').textContent, `${greetingFor(new Date().getHours())}, Sue`);
+                    assert.deepEqual($$('.role').map(role => role.textContent), ['PURCHASING OFFICER', 'SUPERVISOR']);
+                });
+            });
+
+            suite('background', function () {
+
+                const withBackground = async (homeBackgroundImage, homeBackgroundColor, homeBackgroundImageStyle) => {
+                    const configuration = window.TG_APP;
+                    window.TG_APP = { ...configuration, homeBackgroundImage, homeBackgroundColor, homeBackgroundImageStyle };
+                    try {
+                        await create();
+                    } finally {
+                        window.TG_APP = configuration;
+                    }
+                };
+
+                /** What the page shows: its image, its colour, and the colour of its text. */
+                const background = () => [getComputedStyle($('#image')).backgroundImage, getComputedStyle(home).backgroundColor, getComputedStyle($('#greeting')).color];
+
+                const IMAGE = '/resources/images/svg/fleet.svg', SHOWN_IMAGE = `url("${window.location.origin}${IMAGE}")`;
+
+                test('is light grey by default', async function () {
+                    await create();
+                    assert.deepEqual(background(), ['none', 'rgb(245, 245, 245)', 'rgb(33, 33, 33)']);
+                });
+
+                test('has the image and the colour of the application, with light text', async function () {
+                    await withBackground(IMAGE, '#102030');
+                    assert.deepEqual(background(), [SHOWN_IMAGE, 'rgb(16, 32, 48)', 'rgb(255, 255, 255)']);
+                });
+
+                test('has only the image or only the colour', async function () {
+                    await withBackground(IMAGE, '');
+                    assert.deepEqual(background(), [SHOWN_IMAGE, 'rgb(245, 245, 245)', 'rgb(33, 33, 33)']);
+                    await withBackground('', '#102030');
+                    assert.deepEqual(background(), ['none', 'rgb(16, 32, 48)', 'rgb(255, 255, 255)']);
+                });
+
+                test('has the image at the top right corner, behind the content, which starts lower', async function () {
+                    await create();
+                    const top = $('#greeting').getBoundingClientRect().top;
+                    await withBackground(IMAGE, '#102030');
+                    const image = $('#image').getBoundingClientRect(), page = home.getBoundingClientRect();
+                    assert.deepEqual([image.top, image.right], [page.top, page.left + home.clientWidth]);
+                    assert.isAbove($('#greeting').getBoundingClientRect().top, top);
+                    const card = cards().map(card => card.getBoundingClientRect()).find(card => card.right > image.left && card.top < image.bottom);
+                    // The image ignores pointer events, so it would not be found otherwise.
+                    $('#image').style.pointerEvents = 'auto';
+                    const found = home.shadowRoot.elementsFromPoint(Math.max(card.left, image.left) + 5, card.top + 5).map(element => element.id || element.localName);
+                    assert.deepEqual(found.filter(name => ['tg-home-card', 'image', 'tg-home'].includes(name)), ['tg-home-card', 'image', 'tg-home']);
+                });
+
+                test('has the image adjusted with the style of the application', async function () {
+                    const placement = () => [$('#image').offsetTop, getComputedStyle($('#image')).backgroundPosition, getComputedStyle($('#image')).backgroundSize];
+                    await withBackground(IMAGE, '', '');
+                    assert.deepEqual(placement(), [0, '50% 50%', 'cover']);
+                    await withBackground(IMAGE, '', 'top:16px;background-position:top');
+                    assert.deepEqual(placement(), [16, '50% 0%', 'cover']);
+                    await withBackground(IMAGE, '', 'background:right / contain no-repeat');
+                    assert.deepEqual(placement(), [0, '100% 50%', 'contain']);
+                    assert.equal(background()[0], SHOWN_IMAGE);
+                });
+            });
+
+            suite('favourites', function () {
+
+                test('are shown as cards in the order of the user, each with the mark of its module, its title and its location', async function () {
+                    await create();
+                    assert.deepEqual(cards().map(card => ['.title', '.location'].map(selector => card.shadowRoot.querySelector(selector).textContent).join(' @ ')),
+                        ['Orders @ Purchasing', 'Board @ Work', 'Causes @ Work › Set Up', 'Work Orders @ Work']);
+                    const glyph = inCard('Orders', 'tg-module-glyph');
+                    assert.equal(glyph.glyph, 'tg-glyphs:wrench');
+                    assert.equal(getComputedStyle(glyph).backgroundColor, 'rgb(10, 20, 30)');
+                    assert.isFalse(isShown($('#noFavourites')));
+                });
+
+                test('are explained if there are none', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: [] } });
+                    assert.isTrue(isShown($('#noFavourites')));
+                    assert.deepEqual(cards(), []);
+                    assert.isFalse(isShown($('#reloadButton')));
+                });
+
+                test('a tap or Enter on a card opens its item', async function () {
+                    await create();
+                    inCard('Causes', '#card').click();
+                    assert.isTrue(press('Enter', inCard('Board', '#card')).defaultPrevented);
+                    assert.deepEqual(events, [['item-selected', 'MiCause'], ['item-selected', 'WorkBoard']]);
+                });
+
+                test('a star removes the item from favourites and does not open it', async function () {
+                    await create();
+                    inCard('Causes', '.star').click();
+                    assert.deepEqual(events, [['favourite-changed', { menuItem: 'MiCause', favourite: false }]]);
+                });
+            });
+
+            suite('summaries', function () {
+
+                test('are requested two at a time, only for items with a centre, and once Home is shown', async function () {
+                    await create({ active: false });
+                    assert.equal(requested(), '');
+                    home.active = true;
+                    assert.equal(requested(), '', 'nothing is requested before rendering');
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause');
+                    assert.deepEqual(['Orders', 'Board', 'Causes', 'Work Orders'].map(contentOf), ['loading', '', 'loading', 'loading']);
+
+                    await respond('MiCause', values([]));
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder');
+                });
+
+                test('are shown with their labels, formatted as in the summary row', async function () {
+                    await create();
+                    await respond('MiOrder', values([
+                        summary(null, 'Count', 1234),
+                        summary('Cost', 'Sum', { amount: 1234567.891, currency: 'AUD', taxPercent: null }, { type: 'Money', desc: 'Totals <b>.' }),
+                        summary('Hours', 'Average', 2.5, { type: 'BigDecimal', scale: 1 }),
+                        summary('Rate', 'Sum', null, { type: 'BigDecimal' })
+                    ], { configTitle: 'Mine' }));
+                    assert.isFalse(inCard('Orders', '.main-value').hasAttribute('long'));
+                    assert.equal(contentOf('Orders'), '[1,234: Count | $ 1,234,567.89: Cost Sum | 2.5: Hours Average | —: Rate Sum] Mine');
+                    const tooltips = [...cardOf('Orders').shadowRoot.querySelectorAll('.other')].map(other => other.getAttribute('tooltip-text'));
+                    // Tooltips are rendered as HTML.
+                    assert.deepEqual(tooltips, ['Totals &lt;b&gt;.', '', '']);
+                });
+
+                test('a long value is shown in a smaller font', async function () {
+                    await create();
+                    await respond('MiOrder', values([summary('Cost', 'Sum', 123456789012)]));
+                    assert.isTrue(inCard('Orders', '.main-value').hasAttribute('long'));
+                });
+
+                test('are replaced with the number of records for a centre without them', async function () {
+                    await create();
+                    await respond('MiOrder', values([]));
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                });
+
+                test('are replaced with a note if there are no values', async function () {
+                    const notes = {
+                        INVALID_CRITERIA: 'Selection criteria need attention.',
+                        TIME_LIMIT_EXCEEDED: 'The summaries take too long. Try again',
+                        ACCESS_DENIED: 'You have no access to the summaries.',
+                        GENERATED_DATA: 'The summaries are available upon running the view.',
+                        NO_CENTRE: ''
+                    };
+                    for (const [reason, note] of Object.entries(notes)) {
+                        await create();
+                        await respond('MiOrder', noValues(reason, 'Required <i>criterion</i>'));
+                        assert.equal(contentOf('Orders'), note);
+                        if (note) {
+                            assert.equal(inCard('Orders', '.note').getAttribute('tooltip-text'), 'Required &lt;i&gt;criterion&lt;/i&gt;');
+                        }
+                    }
+                });
+
+                test('are replaced with a note if they could not be obtained', async function () {
+                    await create();
+                    await respond('MiOrder', { ex: {}, message: 'Failed.' });
+                    requests.find(({ type }) => type === 'MiCause').reject({ error: new Error('Service unavailable.') });
+                    await rendered();
+                    assert.equal(contentOf('Orders'), 'The summaries could not be obtained. Try again');
+                    assert.equal(contentOf('Causes'), 'The summaries could not be obtained. Try again');
+                });
+
+                test('a note gives way to values', async function () {
+                    await create();
+                    await respond('MiOrder', noValues('TIME_LIMIT_EXCEEDED', 'Too long.'));
+                    inCard('Orders', '#retryButton').click();
+                    assert.equal(contentOf('Orders'), 'loading');
+                    await respond('MiCause', values([]));
+                    await respond('MiWorkOrder', values([]));
+                    await respond('MiOrder', values([]));
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiOrder');
+                    assert.deepEqual(events, [], 'the item is not opened');
+                });
+
+                test('can be computed again for one card or for all of them', async function () {
+                    await create();
+                    for (const type of ['MiOrder', 'MiCause', 'MiWorkOrder']) {
+                        await respond(type, values([]));
+                    }
+                    assert.isFalse(isShown(inCard('Board', '#refreshButton')));
+                    press('Enter', inCard('Causes', '#refreshButton'));
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause');
+                    assert.deepEqual(events, [], 'the item is not opened');
+                    assert.isFalse(isShown(inCard('Causes', '#refreshButton')), 'the values are being computed');
+                    await respond('MiCause', values([]));
+
+                    $('#reloadButton').click();
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause,MiOrder,MiCause');
+                    await respond('MiOrder', values([]));
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause,MiOrder,MiCause,MiWorkOrder');
+                });
+
+                test('are abandoned when Home is left, and those that are known are kept', async function () {
+                    await create();
+                    await respond('MiOrder', values([]));
+                    home.active = false;
+                    assert.equal(requested(), 'MiOrder,MiCause aborted,MiWorkOrder aborted');
+                    home.active = true;
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause aborted,MiWorkOrder aborted,MiCause,MiWorkOrder');
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                });
+
+                test('are not requested if Home is left before it has been rendered', async function () {
+                    await create({ active: false });
+                    home.active = true;
+                    home.active = false;
+                    await rendered();
+                    assert.equal(requested(), '');
+                });
+
+                test('are computed again for an item that has been opened', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: ['MiOrder', 'MiCause'] } });
+                    await respond('MiOrder', values([]));
+                    await respond('MiCause', values([]));
+                    home.setProperties({ active: false, openedItem: 'MiCause' });
+                    home.setProperties({ active: true, openedItem: null });
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause,MiCause');
+                });
+
+                test('are requested for an item that becomes a favourite', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: ['MiOrder'] } });
+                    await respond('MiOrder', values([]));
+                    home.navigation = withFavourite(home.navigation, 'MiStock', true);
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiStock');
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                });
+            });
+
+            suite('recent items', function () {
+
+                const rows = () => $$('#recent .row');
+
+                test('are shown with their locations, the latest first', async function () {
+                    await create({ recent: ['MiStock', 'MiRevoked', 'MiCause'] });
+                    assert.deepEqual(rows().map(row => ['.title', '.location'].map(selector => row.querySelector(selector).textContent).join(' @ ')), ['Stock @ Stores', 'Causes @ Work › Set Up']);
+                    assert.isFalse(isShown($('#recent .empty')));
+                });
+
+                test('are explained if there are none', async function () {
+                    await create();
+                    assert.isTrue(isShown($('#recent .empty')));
+                });
+
+                test('are opened with a tap or Enter, and their stars change favourites', async function () {
+                    await create({ recent: ['MiStock', 'MiCause'] });
+                    rows()[0].click();
+                    press('Enter', rows()[1]);
+                    rows().forEach(row => row.querySelector('.star').click());
+                    assert.deepEqual(events, [['item-selected', 'MiStock'], ['item-selected', 'MiCause'],
+                        ['favourite-changed', { menuItem: 'MiStock', favourite: true }], ['favourite-changed', { menuItem: 'MiCause', favourite: false }]]);
+                    assert.deepEqual(rows().map(row => row.querySelector('.star').icon), ['icons:star-border', 'icons:star']);
+                });
+            });
+
+            suite('actions', function () {
+
+                /** The modules from top to bottom, each with the titles of its actions. */
+                const groups = () => $$('.module-actions').sort((group1, group2) => group1.getBoundingClientRect().top - group2.getBoundingClientRect().top)
+                    .map(group => `${group.querySelector('tg-module-glyph').getAttribute('tooltip-text')}: ${[...group.querySelector('tg-tile-actions').shadowRoot.querySelectorAll('.title')].filter(isShown).map(title => title.textContent).join(', ')}`);
+
+                test('are grouped by module, without modules that have none', async function () {
+                    await create();
+                    assert.deepEqual(groups(), ['Work: New Work Order, New Cause', 'Stores: Issue Stock']);
+                });
+
+                test('follow the order of modules, and remain bound to the same elements', async function () {
+                    await create();
+                    const elements = $$('tg-tile-actions');
+                    const assigned = elements.map(element => element.actions);
+                    home.navigation = withOrder(home.navigation, null, null, ['Stores', 'Purchasing', 'Work']);
+                    await rendered();
+                    assert.deepEqual(groups(), ['Stores: Issue Stock', 'Work: New Work Order, New Cause']);
+                    assert.deepEqual($$('tg-tile-actions').map(element => element.actions), assigned);
+                });
+
+                test('are not mentioned if there are none', async function () {
+                    const menuConfig = menu();
+                    menuConfig.menu.forEach(module => module.actions = []);
+                    await create({ menuConfig });
+                    assert.isFalse(isShown($('#actions')));
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>

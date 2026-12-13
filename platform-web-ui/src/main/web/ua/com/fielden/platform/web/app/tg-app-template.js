@@ -19,6 +19,8 @@ import '/resources/actions/tg-ui-action.js';
 import '/resources/components/tg-message-panel.js';
 import '/resources/components/tg-global-error-handler.js';
 import '/resources/navigation/tg-navigation.js';
+import '/resources/navigation/tg-palette.js';
+import '/resources/navigation/tg-tile-actions.js';
 import '/resources/navigation/tg-title-bar.js';
 import { showStickyMessage, dismissStickyMessage } from '/resources/components/tg-sticky-toast.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
@@ -35,8 +37,10 @@ import { TgLongTapHandlerBehaviour } from '/resources/components/tg-long-tap-han
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js'
 import { TgTooltipBehavior } from '/resources/components/tg-tooltip-behavior.js';
 import { TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
+import { titlesOf } from '/resources/navigation/tg-navigation-model.js';
+import { PALETTE_KEYS } from '/resources/navigation/tg-palette.js';
 import { InsertionPointManager } from '/resources/centre/tg-insertion-point-manager.js';
-import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
+import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, isMacOs, isMobileApp, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
 import { isExternalURL, processURL, checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
 
 import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
@@ -82,7 +86,8 @@ const template = html`
         </template>
         <div class="relative flex">
             <neon-animated-pages id="pages" class="fit" attr-for-selected="name" on-neon-animation-finish="_animationFinished" animate-initial-selection>
-                <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]" new-navigation="[[_newNavigation]]" classic-navigation="[[_classicNavigation]]">
+                <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]" new-navigation="[[_newNavigation]]" classic-navigation="[[_classicNavigation]]"
+                    navigation="[[navigation]]" home-active="[[_calcHomeActive(_newNavigation, menuConfig, _route.path)]]" opened-item="[[_calcOpenedItem(_currentPlace)]]">
                     <paper-icon-button id="helpAction" slot="helpAction" icon="icons:help-outline" tabindex="1"
                         on-tg-long-tap="_longHelpTapHandler"
                         on-tg-short-tap="_shortHelpTapHandler"
@@ -95,6 +100,8 @@ const template = html`
             </neon-animated-pages>
         </div>
     </div>
+    <tg-palette id="palette" navigation="[[navigation]]"></tg-palette>
+    <tg-tile-actions id="selectedActions" hidden actions="[[_selectedActions]]"></tg-tile-actions>
     <tg-entity-master
         id="masterDom"
         entity-type="[[entityType]]"
@@ -140,6 +147,17 @@ function findModule (moduleName, menuConfig) {
         }
     }
     return "menu";
+}
+
+/**
+ * Determines whether a key has a meaning for the text field that has focus.
+ * On macOS, Ctrl+K deletes the text from the caret to the end of the line, while Cmd+K, which opens the palette there, has no such meaning.
+ *
+ * @param {KeyboardEvent} event
+ */
+function isEditingText (event) {
+    const element = deepestActiveElement();
+    return isMacOs() && event.ctrlKey && !!element && (element.matches('input, textarea') || element.isContentEditable);
 }
 
 /**
@@ -233,7 +251,7 @@ Polymer({
     behaviors: [TgEntityMasterBehavior, TgLongTapHandlerBehaviour, TgViewWithHelpBehavior, IronA11yKeysBehavior, TgTooltipBehavior, TgFocusRestorationBehavior, IronResizableBehavior, TgNavigationBehavior],
     
     keyBindings: {
-        'f3': '_searchMenu',
+        [PALETTE_KEYS]: '_searchMenu',
         'f2': '_openModuleMenu',
         'f10': '_showMainMenu'
     },
@@ -264,11 +282,18 @@ Polymer({
         this._pendingMenuSearchPath = event.detail;
     },
 
+    /**
+     * Opens the palette, or the menu search of the selected page on phones.
+     */
     _searchMenu: function (event) {
-        if (this._newNavigation) {
-            this.persistActiveElement();
-            this.shadowRoot.querySelector('tg-title-bar').searchMenu();
-            tearDownEvent(event);
+        if (isEditingText(event.detail.keyboardEvent)) {
+            return;
+        }
+        if (!isMobileApp()) {
+            if (this.navigation) {
+                this._openPalette();
+                tearDownEvent(event);
+            }
             return;
         }
         // Wrap the selected page title in quotes in the query selector,
@@ -641,6 +666,13 @@ Polymer({
                 delete this.selectAfterRender;
             });
         }
+    },
+
+    /**
+     * Determines whether Home is the current page, which it also is for links to Entity Masters.
+     */
+    _calcHomeActive: function (_newNavigation, menuConfig, path) {
+        return !!_newNavigation && !!menuConfig && findModule(titlesOf(path)[0], menuConfig) === 'menu';
     },
 
     /// Perform transition to a path (new or the same).

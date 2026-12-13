@@ -193,7 +193,8 @@ public class WebUiConfig extends AbstractWebUiConfig {
         final IWebUiBuilder builder = configApp();
         builder.setTimeFormat("HH:mm")
                .setTimeWithMillisFormat("HH:mm:ss.SSS")
-               .withTopPanelStyle(ofNullable(envTopPanelColour), ofNullable(envWatermarkText), ofNullable(envWatermarkCss));
+               .withTopPanelStyle(ofNullable(envTopPanelColour), ofNullable(envWatermarkText), ofNullable(envWatermarkCss))
+               .withHomeBackground(Optional.of("/resources/images/svg/fleet.svg"), Optional.of("#2C89A0"), Optional.of("background-position:center 45%"));
 
         // Add entity centres
         MoreDataForDeleteEntityWebUiConfig.register(injector(), configApp());
