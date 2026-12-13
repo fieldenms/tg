@@ -33,8 +33,9 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static java.util.stream.Collectors.toCollection;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.getCachedClass;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.modifiedClass;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeUtils.newInjectionClassLoader;
+import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
 import static ua.com.fielden.platform.test_utils.TestUtils.awaitCollection;
 
 /**
@@ -83,7 +84,8 @@ public class DynamicEntityTypeGenerationTest {
     @Test
     public void a_type_generated_with_a_given_class_loader_is_unloaded_once_it_is_unreachable() throws Exception {
         // The type is referenced only weakly, as a local variable would keep it reachable until the test returns.
-        final var type = new WeakReference<Class<?>>(startModification(DEFAULT_ORIG_TYPE, Optional.of(newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader())))
+        final var type = new WeakReference<Class<?>>(startModification(DEFAULT_ORIG_TYPE, Optional.of(
+                new DynamicEntityClassLoader(DEFAULT_ORIG_TYPE.getClassLoader())))
                 .endModification());
         awaitCollection(type);
     }
@@ -91,7 +93,8 @@ public class DynamicEntityTypeGenerationTest {
     @Test
     public void a_type_generated_with_a_given_class_loader_and_used_through_caches_of_entity_types_is_unloaded_once_it_is_unreachable() throws Exception {
         // The type is referenced only weakly, as a local variable would keep it reachable until the test returns.
-        final var type = new WeakReference<Class<?>>(useThroughCaches(startModification(DEFAULT_ORIG_TYPE, Optional.of(newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader())))
+        final var type = new WeakReference<Class<?>>(useThroughCaches(startModification(DEFAULT_ORIG_TYPE, Optional.of(
+                new DynamicEntityClassLoader(DEFAULT_ORIG_TYPE.getClassLoader())))
                                                                           .addProperties(NewProperty.create(NEW_PROP, String.class, "New Prop", "Desc"))
                                                                           .endModification()));
         awaitCollection(type);
@@ -99,14 +102,25 @@ public class DynamicEntityTypeGenerationTest {
 
     @Test
     public void a_type_generated_with_a_given_class_loader_is_loaded_by_that_class_loader() {
-        final var classLoader = newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader());
+        final var classLoader = new DynamicEntityClassLoader(DEFAULT_ORIG_TYPE.getClassLoader());
         final var type = startModification(DEFAULT_ORIG_TYPE, Optional.of(classLoader)).endModification();
         assertSame(classLoader, type.getClassLoader());
     }
 
     @Test
+    public void a_named_type_generated_with_a_given_class_loader_is_defined_by_it_even_if_its_parent_class_loader_has_defined_a_type_with_that_name() {
+        final var name = nextTypeName(DEFAULT_ORIG_TYPE.getName());
+        final Class<?> typeInParent = modifiedClass(name, DEFAULT_ORIG_TYPE, typeMaker -> typeMaker);
+        assertEquals(Optional.of(typeInParent), getCachedClass(name));
+
+        final var classLoader = new DynamicEntityClassLoader(typeInParent.getClassLoader());
+        final Class<?> type = modifiedClass(name, DEFAULT_ORIG_TYPE, Optional.of(classLoader), typeMaker -> typeMaker);
+        assertSame(classLoader, type.getClassLoader());
+    }
+
+    @Test
     public void a_type_cannot_be_generated_with_a_sealed_class_loader() {
-        final var classLoader = newInjectionClassLoader(DEFAULT_ORIG_TYPE.getClassLoader());
+        final var classLoader = new DynamicEntityClassLoader(DEFAULT_ORIG_TYPE.getClassLoader());
         assertTrue("The class loader should not have been sealed yet.", classLoader.seal());
         final var typeMaker = startModification(DEFAULT_ORIG_TYPE, Optional.of(classLoader));
         assertThrows(IllegalStateException.class, typeMaker::endModification);
@@ -172,14 +186,14 @@ public class DynamicEntityTypeGenerationTest {
     public void startModification_method_must_be_used_as_the_API_entry_point() {
         assertThrows("An exception should have been thrown due to omitted startModification call.",
                 TypeMakerException.class, () -> {
-                    new TypeMaker<>(newInjectionClassLoader(Entity.class.getClassLoader()), Entity.class)
+                    new TypeMaker<>(new DynamicEntityClassLoader(Entity.class.getClassLoader()), Entity.class)
                             .addProperties(NewProperty.create("newTestProp", String.class, "Title", "Desc"))
                             .endModification();
                 });
 
         assertThrows("An exception should have been thrown due to omitted startModification call.",
                 TypeMakerException.class, () -> {
-                    new TypeMaker<>(newInjectionClassLoader(Entity.class.getClassLoader()), Entity.class)
+                    new TypeMaker<>(new DynamicEntityClassLoader(Entity.class.getClassLoader()), Entity.class)
                             .endModification();
                 });
     }

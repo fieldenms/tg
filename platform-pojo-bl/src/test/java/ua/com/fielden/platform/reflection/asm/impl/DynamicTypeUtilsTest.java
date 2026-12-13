@@ -1,16 +1,19 @@
 package ua.com.fielden.platform.reflection.asm.impl;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 
 import java.lang.reflect.Field;
 import java.util.List;
 
+import net.bytebuddy.ByteBuddy;
 import org.junit.Test;
 
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.asm.api.NewProperty;
 import ua.com.fielden.platform.reflection.asm.impl.entities.EntityBeingEnhanced;
+import ua.com.fielden.platform.test_entities.Entity;
 
 /**
  * A test case for verifying assumptions about {@link DynamicEntityClassLoader}.
@@ -50,6 +53,14 @@ public class DynamicTypeUtilsTest {
         assertEquals("Incorrect order of properties.", np2.getName(), sorted.get(n - 2));
         assertEquals("Incorrect order of properties.", np12.getName(), sorted.get(n - 3));
         assertEquals("Incorrect order of properties.", np11.getName(), sorted.get(n - 4));
+    }
+
+    @Test
+    public void a_type_without_the_original_type_method_is_its_own_original_type_even_if_DynamicEntityClassLoader_defined_it() throws Exception {
+        final var classLoader = new DynamicEntityClassLoader(Entity.class.getClassLoader());
+        final var name = Entity.class.getName() + "_without_original_type_method";
+        final Class<?> type = classLoader.defineClass(name, new ByteBuddy().subclass(Entity.class).name(name).make().getBytes());
+        assertSame(type, DynamicTypeUtils.getOriginalType(type));
     }
 
 }
