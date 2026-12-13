@@ -2,7 +2,6 @@ package ua.com.fielden.platform.reflection.asm.impl;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -28,19 +27,19 @@ public class DynamicTypeUtilsTest {
         // add a new property
         final var np11 = NewProperty.create("newTestProperty11", String.class, "title", "desc");
         final var np12 = NewProperty.create("newTestProperty12", String.class, "title", "desc");
-        final Class<?> newType1 = startModification(EntityBeingEnhanced.class)
+        final Class<?> newType1 = DynamicEntityClassLoader.getDefault().startModification(EntityBeingEnhanced.class)
                 .addProperties(np11, np12)
                 .endModification();
 
         // add a new property
         final var np2 = NewProperty.create("newTestProperty2", Double.class, "title", "desc");
-        final Class<?> newType2 = startModification(newType1)
+        final Class<?> newType2 = DynamicEntityClassLoader.getDefault().startModification(newType1)
                 .addProperties(np2)
                 .endModification();
 
         // modify an existing property to ensure that order is enforced for modified properties too
         final var np3 = NewProperty.create("prop1", List.class, "title", "desc");
-        final Class<?> newType3 = startModification(newType2)
+        final Class<?> newType3 = DynamicEntityClassLoader.getDefault().startModification(newType2)
                 .modifyProperties(np3)
                 .endModification();
 

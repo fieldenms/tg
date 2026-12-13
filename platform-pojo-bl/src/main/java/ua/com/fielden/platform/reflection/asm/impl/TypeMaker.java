@@ -52,7 +52,7 @@ import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
 /**
  * This class provides an API for modifying types at runtime by means of bytecode manipulation.
  * <p>
- * To use this API start with {@link #startModification(Class)}, then perform any other modifications, and end with
+ * To use this API start with {@link DynamicEntityClassLoader#startModification(Class)}, then perform any other modifications, and end with
  * {@link #endModification()} which loads the modified type and returns the corresponding {@link Class}.
  * <p>
  * <i>Notes on implicit modifications performed by the API:</i>

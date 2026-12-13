@@ -8,7 +8,6 @@ import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toCollection;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.isGenerated;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.modifiedClass;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.generateTypeName;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.types.tuples.T3.t3;
@@ -398,9 +397,9 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
                         try {
                             // generate & load new type enhanced by calculated properties
                             if (calcOrCustomPropsOnlyInRoot) {
-                                realParentEnhanced = modifiedClass(predefinedRootTypeName, realParentToBeEnhanced, typeMaker -> typeMaker.addProperties(createNewProperties.get()));
+                                realParentEnhanced = DynamicEntityClassLoader.getDefault().modifiedClass(predefinedRootTypeName, realParentToBeEnhanced, typeMaker -> typeMaker.addProperties(createNewProperties.get()));
                             } else {
-                                realParentEnhanced = modifiedClass(realParentToBeEnhanced, typeMaker -> typeMaker.addProperties(createNewProperties.get()));
+                                realParentEnhanced = DynamicEntityClassLoader.getDefault().modifiedClass(realParentToBeEnhanced, typeMaker -> typeMaker.addProperties(createNewProperties.get()));
                             }
                         } catch (final Exception ex) {
                             final var typeGenEx = new DomainTreeException(ERR_TYPE_COULD_NOT_BE_GENERATED.formatted(realParentToBeEnhanced.getSimpleName()), ex);
@@ -420,7 +419,7 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
                 if (originalRoot != enhancedRoot) { // calculated properties exist -- root type should be enhanced
                     final Class<?> rootWithPredefinedName;
                     try {
-                        rootWithPredefinedName = modifiedClass(predefinedRootTypeName, enhancedRoot, identity());
+                        rootWithPredefinedName = DynamicEntityClassLoader.getDefault().modifiedClass(predefinedRootTypeName, enhancedRoot, identity());
                     } catch (final Exception ex) {
                         final var typeGenEx = new DomainTreeException(ERR_COULD_NOT_MODIFY_ROOT_TYPE_NAME.formatted(enhancedRoot.getSimpleName(), predefinedRootTypeName), ex);
                         LOGGER.error(typeGenEx);
@@ -456,7 +455,7 @@ public final class DomainTreeEnhancer extends AbstractDomainTree implements IDom
             final NewProperty<?> propertyToBeModified = !isCollectional
                                                         ? NewProperty.fromField(field).changeType(enhancedType)
                                                         : NewProperty.fromField(field).setTypeArguments(enhancedType);
-            final Class<?> nextEnhancedType = modifiedClass(typeToAdapt, typeMaker -> typeMaker.modifyProperties(propertyToBeModified));
+            final Class<?> nextEnhancedType = DynamicEntityClassLoader.getDefault().modifiedClass(typeToAdapt, typeMaker -> typeMaker.modifyProperties(propertyToBeModified));
             final String nextProp = PropertyTypeDeterminator.isDotExpression(path) ? PropertyTypeDeterminator.penultAndLast(path).getKey() : "";
             return propagateEnhancedTypeToRoot(nextEnhancedType, root, nextProp);
         } catch (final Exception ex) {

@@ -3,7 +3,6 @@ package ua.com.fielden.platform.reflection;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 
 import org.junit.Test;
 
@@ -44,7 +43,7 @@ public class PropertyTypeDeterminatorCheckingEnhancementsTest {
     
     public PropertyTypeDeterminatorCheckingEnhancementsTest() throws ClassNotFoundException {
         entityType = TgOwnerEntity.class;
-        final Class<? extends AbstractEntity<?>> tmp = startModification(entityType).endModification();
+        final Class<? extends AbstractEntity<?>> tmp = DynamicEntityClassLoader.getDefault().startModification(entityType).endModification();
         entityTypeGenerated = (Class<AbstractEntity<?>>) tmp;
     }
 
@@ -266,9 +265,9 @@ public class PropertyTypeDeterminatorCheckingEnhancementsTest {
         final NewProperty pd1 = new NewProperty(NEW_PROPERTY, Money.class, NEW_PROPERTY_TITLE, NEW_PROPERTY_DESC, calculated);
         final NewProperty pd2 = new NewProperty(NEW_PROPERTY + 1, Money.class, NEW_PROPERTY_TITLE, NEW_PROPERTY_DESC, calculated);
         // first enhancement
-        final Class<? extends AbstractEntity<?>> oneTimeEnhancedType = (Class<? extends AbstractEntity<?>>) startModification(EntityBeingEnhanced.class).addProperties(pd1).endModification();
+        final Class<? extends AbstractEntity<?>> oneTimeEnhancedType = (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.getDefault().startModification(EntityBeingEnhanced.class).addProperties(pd1).endModification();
         // second enhancement
-        final Class<? extends AbstractEntity<?>> twoTimesEnhancedType = (Class<? extends AbstractEntity<?>>) startModification(oneTimeEnhancedType).addProperties(pd2).endModification();
+        final Class<? extends AbstractEntity<?>> twoTimesEnhancedType = (Class<? extends AbstractEntity<?>>) DynamicEntityClassLoader.getDefault().startModification(oneTimeEnhancedType).addProperties(pd2).endModification();
 
         // both enhanced types should have EntityBeingEnhanced as their base type
         assertEquals(EntityBeingEnhanced.class, PropertyTypeDeterminator.baseEntityType(oneTimeEnhancedType));

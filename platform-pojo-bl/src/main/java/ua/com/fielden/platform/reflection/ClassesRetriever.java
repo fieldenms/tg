@@ -123,7 +123,7 @@ public class ClassesRetriever {
     ///
     public static Class<?> findClass(final String className) {
         try {
-            return DynamicEntityClassLoader.loadType(className);
+            return DynamicEntityClassLoader.getDefault().loadClass(className);
         } catch (final ClassNotFoundException ex) {
             try {
                 return URL_CLASS_LOADER.loadClass(className);
@@ -141,7 +141,7 @@ public class ClassesRetriever {
     ///
     public static Optional<Class<?>> maybeFindClass(final String className) {
         try {
-            return Optional.of(DynamicEntityClassLoader.loadType(className));
+            return Optional.of(DynamicEntityClassLoader.getDefault().loadClass(className));
         } catch (final ClassNotFoundException $1) {
             try {
                 return Optional.of(URL_CLASS_LOADER.loadClass(className));
