@@ -262,6 +262,98 @@
                 });
             });
 
+            suite('replaced with the drawer', function () {
+
+                const isDisplayed = () => getComputedStyle(navigation).display !== 'none';
+                const left = () => navigation.getBoundingClientRect().left;
+                const pageLeft = () => navigation.parentElement.querySelector('#page').getBoundingClientRect().left;
+                const resizes = () => events.filter(([type]) => type === 'resized').length;
+
+                /** Replaces the element with the drawer or returns it, and stops or starts displaying it, as the application does. */
+                const setReplaced = replaced => {
+                    if (replaced) {
+                        navigation.setReplaced(true);
+                        navigation.style.display = 'none';
+                    } else {
+                        navigation.style.display = '';
+                        navigation.setReplaced(false);
+                    }
+                };
+
+                let origin, width;
+
+                setup(async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    origin = left();
+                    width = navigation.offsetWidth;
+                });
+
+                /** Checks that the element is on its way, and that the page is right next to it. */
+                const assertSliding = () => {
+                    assert.isTrue(isDisplayed());
+                    assert.isBelow(left(), origin);
+                    assert.isAbove(left(), origin - width);
+                    assert.approximately(pageLeft(), left() + width, 1);
+                };
+
+                test('slides away together with the page, and is no longer displayed then', async function () {
+                    setReplaced(true);
+                    assert.equal(left(), origin);
+                    await wait(80);
+                    assertSliding();
+                    assert.equal(resizes(), 0);
+                    await wait(200);
+                    assert.isFalse(isDisplayed());
+                    assert.equal(pageLeft(), origin);
+                    assert.equal(resizes(), 1);
+                });
+
+                test('slides back together with the page', async function () {
+                    setReplaced(true);
+                    await wait(280);
+                    events.length = 0;
+                    setReplaced(false);
+                    assert.equal(left(), origin - width);
+                    await wait(80);
+                    assertSliding();
+                    assert.equal(resizes(), 0);
+                    await wait(200);
+                    assert.equal(left(), origin);
+                    assert.equal(pageLeft(), origin + width);
+                    assert.equal(resizes(), 1);
+                });
+
+                test('slides in if it has not been displayed before', async function () {
+                    setReplaced(false);
+                    assert.equal(left(), origin - width);
+                    await wait(80);
+                    assertSliding();
+                });
+
+                test('returns from where it is if it has not slid away completely', async function () {
+                    setReplaced(true);
+                    await wait(80);
+                    const reached = left();
+                    setReplaced(false);
+                    assert.approximately(left(), reached, 1);
+                    await wait(80);
+                    assert.isAbove(left(), reached);
+                    await wait(200);
+                    assert.equal(left(), origin);
+                });
+
+                test('appears and disappears at once otherwise, e.g. when the classic navigation is chosen', async function () {
+                    setReplaced(true);
+                    await wait(280);
+                    setReplaced(false);
+                    await wait(280);
+                    navigation.style.display = 'none';
+                    assert.isFalse(isDisplayed());
+                    navigation.style.display = '';
+                    assert.equal(left(), origin);
+                });
+            });
+
             suite('tile actions in the panel shown on hover', function () {
 
                 test('end hovering once they have received focus, as they expect', async function () {

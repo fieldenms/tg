@@ -28,6 +28,18 @@ const template = html`
         :host([hidden]) {
             display: none !important;
         }
+        /* The application stops displaying this element as soon as it is replaced, which 'allow-discrete' delays until it has slid away.
+           Browsers that do not support this hide it at once. */
+        :host([replaced]) {
+            margin-left: var(--tg-navigation-margin);
+            transition: margin-left .2s ease, display .2s allow-discrete;
+        }
+        :host([returning]) {
+            animation: return .2s ease;
+        }
+        @keyframes return {
+            from { margin-left: var(--tg-navigation-margin); }
+        }
         #pinnedContainer {
             width: 0;
             overflow: hidden;
@@ -92,6 +104,8 @@ const isPointWithin = function (element, x, y) {
  *
  * The state of the pinned panel, and how it follows the current item, are described in `TgPanelStateBehavior`.
  *
+ * Where there is little space, the drawer takes the place of this element, see `setReplaced`.
+ *
  * Event `tg-navigation-resized` is fired when the place left for the page has changed.
  */
 Polymer({
@@ -126,7 +140,9 @@ Polymer({
         'tg-navigation-panel-mode-tapped': '_modeTapped',
         'tg-navigation-panel-drag-ended': '_dragEnded',
         'dragstart': '_dragStarted',
-        'dragend': '_dragFinished'
+        'dragend': '_dragFinished',
+        'transitionend': '_slidAway',
+        'animationend': '_returned'
     },
 
     created: function () {
@@ -171,6 +187,33 @@ Polymer({
     showModule: function (key) {
         this.hideFloatingPanel();
         this._setPinned({ opened: true, view: moduleView(key) });
+    },
+
+    /**
+     * Slides this element away to the left when the drawer takes its place, and back when the drawer is no longer used.
+     * The page moves along with it.
+     *
+     * The element should be displayed when this method is called, as its width is measured.
+     */
+    setReplaced: function (replaced) {
+        // An element that has not slid away completely returns from where it is.
+        const margin = !replaced && this.hasAttribute('replaced') ? getComputedStyle(this).marginLeft : `${-this.offsetWidth}px`;
+        this.style.setProperty('--tg-navigation-margin', margin);
+        this.toggleAttribute('replaced', replaced);
+        this.toggleAttribute('returning', !replaced);
+    },
+
+    _slidAway: function (event) {
+        if (event.target === this && event.propertyName === 'margin-left') {
+            this.fire('tg-navigation-resized');
+        }
+    },
+
+    _returned: function (event) {
+        if (event.target === this) {
+            this.removeAttribute('returning');
+            this.fire('tg-navigation-resized');
+        }
     },
 
     hideFloatingPanel: function () {

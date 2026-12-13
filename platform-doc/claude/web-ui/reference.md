@@ -123,7 +123,8 @@ The drawer slides in from the left under the title bar:
   A ring marks the module whose panel is shown, and a bar on the left marks the current module.
 - With a mouse, hovering over a widget shows its panel there too, after the same delay, and it remains once the pointer has left the widget.
   Only a click makes it the panel that is shown the next time, and that is pinned in a wide window.
-- When the width of the window changes, the drawer and the strip take the place of one another at once.
+- When the width of the window changes, the drawer and the strip take the place of one another.
+  The strip and the pinned panel slide away to the left, or back, and the page moves along with them.
   They show the same panel, and a panel that was pinned beside the strip is pinned there again.
 
 **On phones**, the title bar has the title of the page, the palette and the user menu, and on Home also the idea and help buttons.

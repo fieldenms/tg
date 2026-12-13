@@ -302,7 +302,7 @@
                 const calls = [];
                 [['strip', 'tg-navigation'], ['drawer', 'tg-navigation-drawer']].forEach(([name, type]) => {
                     const element = document.createElement(type);
-                    Object.assign(element, { hideFloatingPanel: () => calls.push(`hide ${name}`), togglePanel: () => calls.push(`toggle ${name}`), showModule: key => calls.push(`show ${key} in ${name}`), showPanel: () => calls.push(`open ${name}`) });
+                    Object.assign(element, { hideFloatingPanel: () => calls.push(`hide ${name}`), togglePanel: () => calls.push(`toggle ${name}`), showModule: key => calls.push(`show ${key} in ${name}`), showPanel: () => calls.push(`open ${name}`), setReplaced: replaced => calls.push(`${replaced ? 'replace' : 'return'} ${name}`) });
                     application.shadowRoot.appendChild(element);
                 });
                 return calls;
@@ -362,12 +362,15 @@
                 const calls = addNavigationElements();
                 application.notifyResize = () => calls.push('resize');
                 application._narrow = true;
-                assert.deepEqual(calls.splice(0), ['hide strip']);
+                // This is before the template stops displaying the strip.
+                assert.deepEqual(calls.splice(0), ['hide strip', 'replace strip']);
                 await new Promise(resolve => setTimeout(resolve, 20));
                 assert.deepEqual(calls.splice(0), ['resize']);
                 application._narrow = false;
+                // The template is yet to display the strip.
+                assert.deepEqual(calls, ['hide drawer']);
                 await new Promise(resolve => setTimeout(resolve, 20));
-                assert.deepEqual(calls, ['hide drawer', 'resize']);
+                assert.deepEqual(calls, ['hide drawer', 'return strip', 'resize']);
             });
 
             test('the title is that of the current page, or of the item while the page is being changed', function () {

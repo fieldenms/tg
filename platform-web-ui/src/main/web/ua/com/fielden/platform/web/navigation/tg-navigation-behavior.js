@@ -181,6 +181,18 @@ export const TgNavigationBehavior = {
         if (formerElement) {
             formerElement.hideFloatingPanel();
         }
+        const slideStrip = () => {
+            const elementWithStrip = this._navigationElementFor(false);
+            if (elementWithStrip) {
+                elementWithStrip.setReplaced(_usesDrawer);
+            }
+        };
+        if (_usesDrawer) {
+            slideStrip();
+        } else {
+            // The template displays the strip, or creates it, right after this method.
+            this.async(slideStrip);
+        }
         this.async(() => this.notifyResize(), 1);
     },
 
