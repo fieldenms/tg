@@ -23,6 +23,8 @@
 
         import '/resources/views/tg-view-with-menu.js';
         import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
+        import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
         const item = (key, itemType, position) => ({ key, desc: `${key} Centre`, itemType, position, menu: [], view: null });
 
@@ -126,6 +128,185 @@
                 assert.isNotNull(view.$.paletteButton.offsetParent);
                 assert.isNull(view.$.lists.offsetParent);
                 assert.notInclude(view.$.paletteButton.getAttribute('tooltip-text'), 'F3');
+            });
+        });
+
+        /**
+         * Stands for an Entity Centre, which takes a while to load its configuration. Its runs are in `runs`: `true` for those as a centre that is run automatically.
+         */
+        Polymer({
+            _template: html`<div id="egi"></div><div id="selection_criteria"></div>`,
+
+            is: 'tg-test-centre',
+
+            created: function () {
+                Object.assign(this, { runs: [], loads: 0, _criteriaLoaded: false, _selectedView: 0, preferredView: 1, _actionInProgress: false });
+            },
+
+            ready: function () {
+                this.$.egi.isEditing = () => !!this.isEditing;
+            },
+
+            retrieve: function () {
+                return new Promise(resolve => setTimeout(() => {
+                    this.loads++;
+                    this._criteriaLoaded = true;
+                    this.configUuid = this.configUuid || 'uuid1';
+                    this.fire('tg-config-uuid-changed', this.configUuid);
+                    this.postRetrieved(null, null, {});
+                    resolve();
+                }, 50));
+            },
+
+            run: function (isAutoRunning) {
+                this.runs.push(isAutoRunning);
+            },
+
+            _setQueryParams: function () {},
+
+            focusView: function () {}
+        });
+
+        suite('running of centres upon opening', function () {
+
+            let view, application;
+
+            const opened = () => new Promise(resolve => setTimeout(resolve, 900));
+
+            const centreItem = (key, position, attrs) => ({ ...item(key, `Mi${key}`, position), view: { viewType: 'centre', htmlImport: '/resources/navigation/tg-record-mark.js', elementName: 'tg-test-centre', attrs: { ...attrs } } });
+
+            const pageOf = page => view.shadowRoot.querySelector(`tg-menu-item-view[page-name="${page}"]`);
+            const centreOf = page => pageOf(page).shadowRoot.querySelector('#elementToLoad').loadedElement;
+
+            /** Opens a page in the way `TgNavigationBehavior` does, and runs its centre if `run`. */
+            const open = async (page, run) => {
+                application._pendingMenuSearchPath = `Work/${page}`;
+                application._pendingRunPath = run ? `Work/${page}` : null;
+                view.setProperties({ selectedModule: 'Work', selectedSubmodule: `/${page}` });
+                await opened();
+            };
+
+            const goHome = () => view.setProperties({ selectedModule: 'menu', selectedSubmodule: '' });
+
+            const create = async (page, run, attrs) => {
+                // The element is found by its name, and so the actual one is not needed.
+                application = document.createElement('tg-app-template');
+                view = document.createElement('tg-view-with-menu');
+                view.classList.add('fit');
+                // The address is that of this test.
+                view._updateURI = () => {};
+                const menuItem = { ...module(), menu: [centreItem('Orders', 0, attrs), centreItem('Causes', 1, attrs)] };
+                view.setProperties({ newNavigation: true, navigation: createNavigation({ menu: [menuItem], favourites: [] }, []), menuItem });
+                application.appendChild(view);
+                fixture('ViewFixture').appendChild(application);
+                // The application creates the pages of all modules, and then opens one.
+                goHome();
+                await opened();
+                await open(page, run);
+            };
+
+            test('a centre is run and shows its results upon the first visit to its module, if this is requested', async function () {
+                await create('Orders', true);
+                assert.deepEqual(centreOf('Orders').runs, [false]);
+                assert.equal(centreOf('Orders')._selectedView, 1);
+                assert.isNull(application._pendingRunPath);
+            });
+
+            test('a centre shows its criteria, and is not run, if this is not requested', async function () {
+                await create('Orders', false);
+                assert.deepEqual(centreOf('Orders').runs, []);
+                assert.equal(centreOf('Orders')._selectedView, 0);
+            });
+
+            test('a centre of the same module is run upon the first visit, and only this one', async function () {
+                await create('Orders', false);
+                goHome();
+                await open('Causes', true);
+                assert.deepEqual(centreOf('Causes').runs, [false]);
+                assert.deepEqual(centreOf('Orders').runs, []);
+                goHome();
+                await open('Orders', false);
+                assert.deepEqual(centreOf('Orders').runs, []);
+            });
+
+            test('a centre that has been opened before is run each time this is requested, without being loaded again', async function () {
+                await create('Orders', true);
+                const centre = centreOf('Orders');
+                goHome();
+                await open('Orders', true);
+                assert.deepEqual(centre.runs, [false, false]);
+                goHome();
+                await open('Orders', false);
+                assert.deepEqual(centre.runs, [false, false]);
+                // The user has returned to the criteria.
+                centre._selectedView = 0;
+                goHome();
+                await open('Orders', true);
+                assert.deepEqual(centre.runs, [false, false, false]);
+                assert.equal(centre._selectedView, 1);
+                assert.equal(centre.loads, 1);
+                assert.strictEqual(centreOf('Orders'), centre);
+            });
+
+            test('a centre remains as it is while it is running, or if there are unsaved changes in its grid', async function () {
+                await create('Orders', false);
+                const centre = centreOf('Orders');
+                for (const property of ['isEditing', '_actionInProgress']) {
+                    centre[property] = true;
+                    goHome();
+                    await open('Orders', true);
+                    assert.deepEqual(centre.runs, [], property);
+                    assert.equal(centre._selectedView, 0);
+                    centre[property] = false;
+                }
+            });
+
+            test('a centre is run once after another configuration has been loaded', async function () {
+                await create('Orders', false);
+                const centre = centreOf('Orders');
+                // The user has chosen another configuration, which failed to load.
+                centre._criteriaLoaded = false;
+                goHome();
+                await open('Orders', true);
+                assert.deepEqual([centre.loads, centre.runs], [2, [false]]);
+                centre._criteriaLoaded = false;
+                goHome();
+                await open('Orders', false);
+                assert.deepEqual([centre.loads, centre.runs], [3, [false]]);
+            });
+
+            test('a centre that is run automatically is run as such, and only once', async function () {
+                await create('Orders', false, { autoRun: true });
+                assert.deepEqual(centreOf('Orders').runs, [true]);
+                goHome();
+                await open('Causes', true);
+                assert.deepEqual(centreOf('Causes').runs, [true]);
+                goHome();
+                await open('Orders', true);
+                assert.deepEqual(centreOf('Orders').runs, [true, true]);
+            });
+
+            test('a centre that is run automatically is not run as such for a link with criteria, whose values would be cleared', async function () {
+                await create('Orders', false);
+                assert.equal(pageOf('Causes').wasLoaded(), false);
+                pageOf('Causes').menuItem.view.attrs.autoRun = true;
+                view.selectedSubmodule = '/Causes?active=true';
+                await opened();
+                assert.deepEqual(centreOf('Causes').runs, [false]);
+                assert.isNull(centreOf('Causes').queryPart);
+            });
+
+            test('a request to run a centre applies only to the page that it was made for', async function () {
+                await create('Orders', false);
+                goHome();
+                application._pendingRunPath = 'Work/Orders';
+                view.setProperties({ selectedModule: 'Work', selectedSubmodule: '/Causes' });
+                await opened();
+                assert.isNull(application._pendingRunPath);
+                goHome();
+                view.setProperties({ selectedModule: 'Work', selectedSubmodule: '/Orders' });
+                await opened();
+                assert.deepEqual([centreOf('Orders').runs, centreOf('Causes').runs], [[], []]);
             });
         });
     </script>

@@ -152,7 +152,7 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 
 - A greeting, with the active roles of the user (`Menu.roles`).
 - Favourites as cards in the order of the user, each with the mark of its module, its title and location, and the summaries of its centre, see *Home cards*.
-  A card opens its item with the configuration that was last loaded, as panels do.
+  A card opens its item with the configuration that was last loaded, as panels do, and runs the centre if it shows values, see *Home cards*.
 - Recent menu items with their locations, and recent records.
 - The tile actions of the modules that have items for the user, grouped by module.
 
@@ -262,7 +262,7 @@ Elements anywhere within `tg-app-template` request changes with events, which bu
 
 | Event | Detail |
 |---|---|
-| `tg-navigation-item-selected` | `item`, an item of the model, to be opened with the centre configuration that was last loaded for it |
+| `tg-navigation-item-selected` | `item`, an item of the model, to be opened with the centre configuration that was last loaded for it, and `run`, which is `true` if its centre should also be run |
 | `tg-navigation-record-selected` | `record` of the model, to be opened in a dialog over the current page |
 | `tg-navigation-records-needed` | none; recent records have become visible, and their details are needed |
 | `tg-navigation-home-tapped`, `tg-navigation-panel-toggled`, `tg-navigation-back-tapped` | |
@@ -480,6 +480,19 @@ Errors are reported as by other resources, with an unsuccessful result and an er
 - A value is formatted with `tg_valueToString` of the reflector, which is the conversion that the summary row uses, for a type and a scale rather than for a property of an entity type.
 - The first summary is the main value of the card.
   The title of the configuration is shown unless it is the default one.
+
+**Opening.** A card opens its centre in the same way as panels, recent items and the palette do.
+If the centre is not open yet, its configuration is loaded, and is then run if it is set to run automatically.
+If it is open, it is shown as the user left it.
+
+In addition, a card that shows values runs the centre, so that the user sees the records behind the values:
+
+- The centre is run even if its configuration is not set to run automatically; that setting is not changed.
+- A centre that is open already is run again, so that its results correspond to the card, unless it is being run, or there are unsaved changes in its grid.
+- Values that could not be refreshed within the time budget are an exception: the card only opens the centre, as running it is likely to take long too.
+
+A card without values only opens the centre, as running it could fail (`INVALID_CRITERIA`), replace generated data (`GENERATED_DATA`), or take too long (`TIME_BUDGET_EXCEEDED`).
+This is also the case while the values are being computed for the first time, and if they could not be obtained.
 
 If there are no values to show, a card has a short note with `noValuesMessage` as its tooltip.
 Where the time budget was exceeded, and where a request has failed, the note has *Try again*; failures are not reported with toasts.

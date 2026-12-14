@@ -241,6 +241,29 @@
                     assert.deepEqual(events, [['item-selected', 'MiCause'], ['item-selected', 'WorkBoard']]);
                 });
 
+                test('a card requests to run its centre only if it shows values, which have not taken too long', async function () {
+                    await create();
+                    const runs = [];
+                    home.addEventListener('tg-navigation-item-selected', event => runs.push(event.detail.run));
+                    const tap = () => inCard('Orders', '#card').click();
+                    tap();
+                    await respond('MiOrder', values([]));
+                    tap();
+                    const states = home._states, withState = state => {
+                        home._states = { ...states, MiOrder: state };
+                        tap();
+                    };
+                    const shown = { values: values([]), time: Date.now() };
+                    withState({ ...shown, isLoading: true });
+                    withState({ ...shown, isFailed: true });
+                    withState({ ...shown, isFailed: true, isTimedOut: true });
+                    withState({ isFailed: true });
+                    withState({ values: noValues('INVALID_CRITERIA', ''), time: Date.now() });
+                    assert.deepEqual(runs, [false, true, true, true, false, false, false]);
+                    inCard('Board', '#card').click();
+                    assert.isFalse(runs.pop());
+                });
+
                 test('a star removes the item from favourites and does not open it', async function () {
                     await create();
                     inCard('Causes', '.star').click();

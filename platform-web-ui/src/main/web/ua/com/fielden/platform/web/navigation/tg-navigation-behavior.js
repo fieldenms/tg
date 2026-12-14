@@ -32,7 +32,7 @@ const typesOfRecentRecords = () => window.TG_APP && window.TG_APP.typesIncludedI
  *
  * | Event | Detail | Effect |
  * |---|---|---|
- * | `tg-navigation-item-selected` | `item` of the model | Opens the item with the centre configuration that was last loaded for it. |
+ * | `tg-navigation-item-selected` | `item` of the model, and `run` | Opens the item with the centre configuration that was last loaded for it, and runs the centre if `run`. |
  * | `tg-navigation-record-selected` | `record` of the model | Opens the record in a dialog over the current page. |
  * | `tg-navigation-records-needed` | | Obtains the details of recent records, unless they are up to date. |
  * | `tg-navigation-home-tapped` | | Opens Home. |
@@ -434,12 +434,15 @@ export const TgNavigationBehavior = {
      * A path that is left over, because the URI change did not reach `_updatePage`, cannot be wrongly consumed by an unrelated later change.
      * The path comparison in `_updatePage` simply does not match then, and the staleness self-heals on the next `_updatePage`.
      *
+     * If the centre of the item should also be run (`run`), the path is recorded in `_pendingRunPath` too, and is used in the same way.
+     *
      * The path is held here, i.e., on the single `tg-app-template` instance, rather than on a `tg-view-with-menu` instance, as the item can belong to another module than the current page.
      */
     _openItem: function (event) {
         const path = event.detail.item.path;
         if (path !== this._calcCurrentPath(this._currentPlace)) {
             this._pendingMenuSearchPath = path;
+            this._pendingRunPath = event.detail.run ? path : null;
             this._showView({ detail: path });
         }
     },

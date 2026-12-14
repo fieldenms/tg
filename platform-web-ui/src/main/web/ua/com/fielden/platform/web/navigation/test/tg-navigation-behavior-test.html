@@ -496,6 +496,16 @@
                 assert.equal(application._pendingMenuSearchPath, 'Work/Set%20Up/Causes');
             });
 
+            test('the centre of an item is to be run only if this is requested with the item', function () {
+                create();
+                fire('item-selected', { item: application.navigation.items.get('MiCause'), run: true });
+                assert.equal(application._route.path, '/Work/Set%20Up/Causes');
+                assert.equal(application._pendingRunPath, 'Work/Set%20Up/Causes');
+                fire('item-selected', { item: application.navigation.items.get('MiStock') });
+                assert.equal(application._route.path, '/Stores/Stock');
+                assert.isNull(application._pendingRunPath);
+            });
+
             test('the type of the item that is open is known', function () {
                 create('/Work/Set%20Up/Causes');
                 const openedItem = () => application._calcOpenedItem(application._currentPlace);

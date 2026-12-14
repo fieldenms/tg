@@ -263,7 +263,7 @@ const LONG_VALUE_LENGTH = 12;
  *
  * Events, which are handled by `TgNavigationBehavior`:
  *
- * - `tg-navigation-item-selected`: `item` has been selected.
+ * - `tg-navigation-item-selected`: `item` has been selected, and its centre should be run if the card shows values (`run`).
  * - `tg-navigation-favourite-changed`: the item of type `menuItem` is no longer to be a favourite.
  *
  * Events with `menuItem` for `tg-home`:
@@ -380,8 +380,12 @@ Polymer({
         return desc ? escapeHtmlText(desc) : '';
     },
 
+    /**
+     * The records behind the values are shown right away, for which the centre needs to be run.
+     * Without values, running it could fail or replace generated data, and if they have taken too long to compute, so would the records.
+     */
     _cardTapped: function () {
-        this.fire('tg-navigation-item-selected', { item: this.item });
+        this.fire('tg-navigation-item-selected', { item: this.item, run: hasValues(this.state) && !this.state.isTimedOut });
     },
 
     _starTapped: function (event) {

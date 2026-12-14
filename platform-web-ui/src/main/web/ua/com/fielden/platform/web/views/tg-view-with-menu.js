@@ -561,34 +561,43 @@ Polymer({
             // The path is cleared unconditionally so a later `_updatePage`, e.g. one triggered by a `menuItem` change, cannot re-consume it.
             const appTemplate = getParentAnd(this, el => el.matches('tg-app-template'));
             const pendingMenuSearchPath = appTemplate && appTemplate._pendingMenuSearchPath;
+            const pendingRunPath = appTemplate && appTemplate._pendingRunPath;
             if (appTemplate) {
                 appTemplate._pendingMenuSearchPath = null;
+                appTemplate._pendingRunPath = null;
             }
             // `_pendingMenuSearchPath` is the full menu path (e.g. `'Work%20Orders/Work%20Orders'`).
             // `selectedSubmodulePart` carries only the submodule portion (e.g. `'Work%20Orders'`).
             // Reconstruct the full path here so both sides are comparable.
             const fullSelectedPath = this.selectedModule + '/' + selectedSubmodulePart;
             const uuid = this._centreConfigInfo()?.[selectedSubmodulePart]?.configUuid;
+            // Whether to run the centre of the page, which is also passed on from the URI change below.
+            const run = this._runSelectedPage || pendingRunPath === fullSelectedPath;
+            this._runSelectedPage = false;
             // To narrow down the possible impact, don't adjust in the case where `?...` part is present.
             if (!parts[1] && uuid && !selectedSubmodulePart.includes('/' + uuid) && pendingMenuSearchPath === fullSelectedPath) {
                 // Manually rewrite history not to contain link without UUID, but only resultant link with UUID.
                 this._updateURI({ detail: { newConfigUuid: uuid, configUuid: '' } });
                 // Do the actual adjustment.
+                this._runSelectedPage = run;
                 this._updateSelectedModuleWith(selectedSubmodulePart);
             } else {
                 this._selectMenu(selectedSubmodulePart);
-                this._selectPage(selectedSubmodulePart, parts[1]);
+                this._selectPage(selectedSubmodulePart, parts[1], run);
             }
         }
     },
 
-    _selectPage: function (pagePath, paramsStr) {
+    /**
+     * Selects a page, and runs its centre if `run`.
+     */
+    _selectPage: function (pagePath, paramsStr, run) {
         const menuPath = findNestedMenuItem(pagePath, this.menuItem);
         if (menuPath.menuItem && !this._isMenuPresent(menuPath.menuItem.menu)) {
             this.set("_selectedPage", menuPath.path);
             const currMenuItemView = this.shadowRoot.querySelector(`tg-menu-item-view[page-name="${this._selectedPage}"]`); // find active tg-menu-item-view
             if (currMenuItemView && currMenuItemView.menuItem.view && currMenuItemView._isCentre(currMenuItemView.menuItem)) { // if it is present and contains centre
-                currMenuItemView._retrieveCentreWithParams(paramsStr, menuPath.unknownSubpath); // initiate retrieval
+                currMenuItemView._retrieveCentreWithParams(paramsStr, menuPath.unknownSubpath, run); // initiate retrieval
             }
         }
     },
