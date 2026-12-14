@@ -541,6 +541,130 @@
                 });
             });
 
+            suite('lists and actions', function () {
+
+                /** The width of Home without its padding, where the lists are. */
+                const setWidth = async width => {
+                    home.style.boxSizing = 'content-box';
+                    home.style.width = `${width}px`;
+                    await rendered();
+                };
+
+                /** Describes the places of the sections, e.g. `recent 1.1, records 1.2, actions 2.1`: the column, and the place in that column. */
+                const places = () => {
+                    const sections = $$('.lists > section').filter(isShown).map(section => [section.id, section.getBoundingClientRect()]);
+                    const lefts = [...new Set(sections.map(([, { left }]) => Math.round(left)))].sort((left1, left2) => left1 - left2);
+                    return sections.map(([id, { left, top }]) => {
+                        const above = sections.filter(([, other]) => Math.round(other.left) === Math.round(left) && other.top < top);
+                        return `${id} ${lefts.indexOf(Math.round(left)) + 1}.${above.length + 1}`;
+                    }).join(', ');
+                };
+
+                const placesIn = async width => {
+                    await setWidth(width);
+                    return places();
+                };
+
+                const top = id => $(`#${id}`).getBoundingClientRect().top;
+
+                test('are in a column each if there is enough space, then records go below menu items, and finally everything is in one column', async function () {
+                    await create({ recent: ['MiOrder'] });
+                    assert.equal(await placesIn(1180), 'recent 1.1, records 2.1, actions 3.1');
+                    assert.equal(await placesIn(1179), 'recent 1.1, records 1.2, actions 2.1');
+                    assert.equal(await placesIn(780), 'recent 1.1, records 1.2, actions 2.1');
+                    assert.equal(await placesIn(779), 'recent 1.1, records 1.2, actions 1.3');
+                    assert.equal(await placesIn(300), 'recent 1.1, records 1.2, actions 1.3');
+                });
+
+                test('take the whole width if there are no records or actions', async function () {
+                    await create({ recent: ['MiOrder'] });
+                    const isWhole = () => Math.abs($$('.lists > section').filter(isShown).pop().getBoundingClientRect().right - $('.lists').getBoundingClientRect().right) < 1;
+                    home.navigation = createNavigation(menu(), ['MiOrder'], [], false);
+                    for (const width of [1600, 1180, 780]) {
+                        assert.equal(await placesIn(width), 'recent 1.1, actions 2.1');
+                        assert.isTrue(isWhole());
+                    }
+                    await create({ recent: ['MiOrder'], menuConfig: { ...menu(), menu: menu().menu.map(module => ({ ...module, actions: [] })) } });
+                    for (const width of [1600, 1180, 780]) {
+                        assert.equal(await placesIn(width), 'recent 1.1, records 2.1');
+                        assert.isTrue(isWhole());
+                    }
+                });
+
+                test('have no gap between menu items and records if actions are higher than both', async function () {
+                    await create({ recent: ['MiOrder'] });
+                    await setWidth(800);
+                    const distance = () => top('records') - $('#recent').getBoundingClientRect().bottom;
+                    const before = distance();
+                    $('#actions .list').style.height = '1500px';
+                    assert.equal(distance(), before);
+                });
+
+                suite('in one column', function () {
+
+                    const RECORDS = Array.from({ length: 7 }, (_, index) => ({ type: 'Order', id: index + 1 }));
+
+                    const withSevenRecords = (numberOfRecords = 7) => {
+                        const records = RECORDS.slice(0, numberOfRecords);
+                        home.navigation = withRecordDetails({ ...home.navigation, records }, new Map(records.map(({ type, id }) => [`${type}/${id}`, { title: `WO${id}`, desc: '', location: 'Work Order' }])), null);
+                    };
+
+                    const shownRows = () => $$('#records .row').filter(isShown).length;
+                    const expander = id => $(`#${id} .expander`);
+
+                    const createWithRecords = async (width, numberOfRecords) => {
+                        await create();
+                        withSevenRecords(numberOfRecords);
+                        await setWidth(width);
+                    };
+
+                    test('the first five rows are shown until the user asks for all', async function () {
+                        await createWithRecords(500);
+                        assert.equal(shownRows(), 5);
+                        assert.isTrue(isShown(expander('records')));
+                        assert.equal(expander('records').textContent, 'Show all');
+                        assert.equal(expander('records').getAttribute('aria-expanded'), 'false');
+
+                        expander('records').click();
+                        assert.equal(shownRows(), 7);
+                        assert.equal(expander('records').textContent, 'Show fewer');
+                        assert.equal(expander('records').getAttribute('aria-expanded'), 'true');
+
+                        press('Enter', expander('records'));
+                        assert.equal(shownRows(), 5);
+                    });
+
+                    test('menu items and records are expanded separately', async function () {
+                        const items = Array.from({ length: 6 }, (_, index) => `MiItem${index}`);
+                        const menuConfig = menu();
+                        menuConfig.menu[0].menu.push(...items.map((itemType, index) => ({ ...menuConfig.menu[0].menu[0], key: itemType, itemType, position: 10 + index })));
+                        await create({ recent: items, menuConfig });
+                        withSevenRecords();
+                        await setWidth(500);
+                        const shownItems = () => $$('#recent .row').filter(isShown).length;
+                        assert.deepEqual([shownItems(), shownRows()], [5, 5]);
+                        expander('recent').click();
+                        assert.deepEqual([shownItems(), shownRows()], [6, 5]);
+                        expander('recent').click();
+                        expander('records').click();
+                        assert.deepEqual([shownItems(), shownRows()], [5, 7]);
+                    });
+
+                    test('nothing is to be expanded if there are up to five rows', async function () {
+                        await createWithRecords(500, 5);
+                        assert.equal(shownRows(), 5);
+                        assert.isFalse(isShown(expander('records')));
+                        assert.isFalse(isShown(expander('recent')));
+                    });
+
+                    test('all rows are shown if there are more columns', async function () {
+                        await createWithRecords(780);
+                        assert.equal(shownRows(), 7);
+                        assert.isFalse(isShown(expander('records')));
+                    });
+                });
+            });
+
             suite('recent records', function () {
 
                 const rows = () => $$('#records .row');

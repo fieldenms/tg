@@ -156,6 +156,13 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 - Recent menu items with their locations, and recent records.
 - The tile actions of the modules that have items for the user, grouped by module.
 
+Recent menu items, recent records and actions are arranged by the width of Home, and so a pinned panel matters as much as the window:
+
+- A column each from 1180 pixels, without the padding of Home.
+- Two columns from 780 pixels: records go below menu items, and actions remain at the top on the right, where new users can find them.
+- Otherwise, one column with actions at the end.
+  Menu items and records are limited to the first five each, with *Show all* for the others, which lasts until the application is loaded again.
+
 An application can give Home a background with `IWebUiBuilder.withHomeBackground(image, colour, cssImage)`, where all are optional:
 
 ```java

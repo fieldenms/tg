@@ -106,11 +106,46 @@ const template = html`
             grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
             gap: 12px;
         }
+        /* The lists are arranged by the width of Home, which depends on the window and on whether a panel is pinned. */
+        #listArea {
+            container-type: inline-size;
+        }
         .lists {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+            grid-template-columns: minmax(0, 1fr);
             align-items: start;
             column-gap: 20px;
+        }
+        /* Two columns: actions remain visible on the right, however long the lists on the left are. The last row takes the rest of their height. */
+        @container (min-width: 780px) {
+            .lists {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-rows: auto 1fr;
+            }
+            #actions {
+                grid-column: 2;
+                grid-row: 1 / span 2;
+            }
+        }
+        /* A column per list. */
+        @container (min-width: 1180px) {
+            .lists {
+                grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+                grid-template-rows: none;
+            }
+            #actions {
+                grid-column: auto;
+                grid-row: auto;
+            }
+        }
+        /* One column: only the first rows are shown until the user asks for all of them, as actions follow the lists. */
+        @container (max-width: 779.98px) {
+            .list:not([expanded]) .row[extra] {
+                display: none;
+            }
+            .list .expander {
+                display: flex;
+            }
         }
         .list {
             display: flex;
@@ -165,6 +200,22 @@ const template = html`
         }
         .row[refused] > * {
             opacity: .55;
+        }
+        .expander {
+            display: none;
+            align-items: center;
+            min-height: 44px;
+            padding: 0 14px;
+            border-top: 1px solid var(--paper-grey-200);
+            color: var(--paper-light-blue-700);
+            cursor: pointer;
+            outline: none;
+        }
+        .expander:hover, .expander:focus-visible {
+            background-color: rgba(0, 0, 0, .04);
+        }
+        .expander:focus-visible {
+            box-shadow: inset 0 0 0 2px var(--paper-light-blue-200);
         }
         .retry {
             margin-left: -6px;
@@ -295,12 +346,12 @@ const template = html`
         <span>Tap the star on the right of a menu item, in the panel of its module or among recent items, to keep the item here.</span>
     </div>
 
-    <div class="lists">
+    <div id="listArea"><div class="lists">
         <section id="recent">
             <h2 class="section-title"><span>[[_calcRecentTitle(_recordsIncluded)]]</span><span class="note">this device</span></h2>
-            <div class="list">
+            <div class="list" expanded$="[[_allItemsShown]]">
                 <template is="dom-repeat" items="[[_recent]]">
-                    <div class="row" role="link" tabindex="0" tooltip-text$="[[item.desc]]" on-tap="_recentTapped" on-keydown="_rowKeyDown">
+                    <div class="row" extra$="[[_isExtra(index)]]" role="link" tabindex="0" tooltip-text$="[[item.desc]]" on-tap="_recentTapped" on-keydown="_rowKeyDown">
                         <tg-module-glyph glyph="[[_glyphOf(item, 'glyph', navigation)]]" icon="[[_glyphOf(item, 'icon', navigation)]]" bg-color="[[_glyphOf(item, 'bgColor', navigation)]]" caption-bg-color="[[item.captionBgColor]]"></tg-module-glyph>
                         <div class="label">
                             <div class="title">[[item.title]]</div>
@@ -309,14 +360,15 @@ const template = html`
                         <iron-icon class="star" icon="[[_calcStarIcon(item, navigation)]]" favourite$="[[_isFavourite(item, navigation)]]" tooltip-text$="[[_calcStarTooltip(item, navigation)]]" on-tap="_starTapped"></iron-icon>
                     </div>
                 </template>
+                <div class="expander" hidden$="[[!_hasExtra(_recent)]]" role="button" tabindex="0" aria-expanded$="[[_calcExpanded(_allItemsShown)]]" on-tap="_toggleItems" on-keydown="_rowKeyDown">[[_calcExpanderText(_allItemsShown)]]</div>
                 <div class="empty" hidden$="[[!_isEmpty(_recent)]]">Menu items that you open on this device appear here.</div>
             </div>
         </section>
         <section id="records" hidden$="[[!_recordsIncluded]]">
             <h2 class="section-title"><span>Recent records</span><span class="note">this device</span></h2>
-            <div class="list">
+            <div class="list" expanded$="[[_allRecordsShown]]">
                 <template is="dom-repeat" items="[[_records]]" as="record">
-                    <div class="row" role="link" tabindex="0" refused$="[[record.isRefused]]" tooltip-text$="[[_calcRecordTooltip(record)]]" on-tap="_recordTapped" on-keydown="_rowKeyDown">
+                    <div class="row" extra$="[[_isExtra(index)]]" role="link" tabindex="0" refused$="[[record.isRefused]]" tooltip-text$="[[_calcRecordTooltip(record)]]" on-tap="_recordTapped" on-keydown="_rowKeyDown">
                         <tg-record-mark entity-title="[[record.location]]"></tg-record-mark>
                         <div class="label">
                             <div class="title"><span class="key">[[record.title]]</span> <span class="desc">[[record.desc]]</span></div>
@@ -327,6 +379,7 @@ const template = html`
                         </div>
                     </div>
                 </template>
+                <div class="expander" hidden$="[[!_hasExtra(_records)]]" role="button" tabindex="0" aria-expanded$="[[_calcExpanded(_allRecordsShown)]]" on-tap="_toggleRecords" on-keydown="_rowKeyDown">[[_calcExpanderText(_allRecordsShown)]]</div>
                 <div class="empty" hidden$="[[!_recordsNote]]"><span>[[_recordsNote]]</span><span class="retry" role="button" hidden$="[[!_recordsFailed]]" on-tap="_requestRecords">Try again</span></div>
             </div>
         </section>
@@ -341,9 +394,15 @@ const template = html`
                 </template>
             </div>
         </section>
-    </div>`;
+    </div></div>`;
 
 template.setAttribute('strip-whitespace', '');
+
+/**
+ * The number of rows of a list that are always shown.
+ * The others are hidden until the user asks for them, where the lists and actions are in one column.
+ */
+const MAX_INITIAL_ROWS = 5;
 
 /**
  * Returns the greeting for `hour` of the day.
@@ -434,6 +493,19 @@ Polymer({
         _recent: Array,
 
         /**
+         * Determine whether the user has asked for all recent menu items and records, which matters only in one column.
+         */
+        _allItemsShown: {
+            type: Boolean,
+            value: false
+        },
+
+        _allRecordsShown: {
+            type: Boolean,
+            value: false
+        },
+
+        /**
          * The modules that have tile actions.
          * Their order does not change, as actions should not be reassigned (see `tg-tile-actions`), and they are placed in the order of the user with styles.
          */
@@ -499,6 +571,30 @@ Polymer({
 
     _recordsChanged: function (navigation, active, _tabVisible) {
         this._recordsShown(navigation, active && _tabVisible);
+    },
+
+    _toggleItems: function () {
+        this._allItemsShown = !this._allItemsShown;
+    },
+
+    _toggleRecords: function () {
+        this._allRecordsShown = !this._allRecordsShown;
+    },
+
+    _isExtra: function (index) {
+        return index >= MAX_INITIAL_ROWS;
+    },
+
+    _hasExtra: function (rows) {
+        return !!rows && rows.length > MAX_INITIAL_ROWS;
+    },
+
+    _calcExpanded: function (allShown) {
+        return String(allShown);
+    },
+
+    _calcExpanderText: function (allShown) {
+        return allShown ? 'Show fewer' : 'Show all';
     },
 
     _calcRecentTitle: function (_recordsIncluded) {
