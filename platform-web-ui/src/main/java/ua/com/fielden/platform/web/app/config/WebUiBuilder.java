@@ -14,10 +14,12 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import static org.apache.logging.log4j.LogManager.getLogger;
+import static ua.com.fielden.platform.utils.EntityUtils.isPersistentEntityType;
 
 /// Implementation of the [IWebUiBuilder].
 ///
@@ -34,7 +36,8 @@ public class WebUiBuilder implements IWebUiBuilder {
                 An attempt is made to obtain open-master action configuration for entity [%s], but none is found. \
                 Please register a corresponding action configuration by using WebUiBuilder.registerOpenMasterAction.""",
             ERR_INVALID_ARGUMENTS_TO_REGISTER_OPEN_MASTER_ACTIONS = "None of the arguments to register open master actions can be null.",
-            ERR_INVALID_HOME_BACKGROUND_IMAGE = "The background image of Home [%s] must be a path of a web resource, which starts with [%s].";
+            ERR_INVALID_HOME_BACKGROUND_IMAGE = "The background image of Home [%s] must be a path of a web resource, which starts with [%s].",
+            ERR_RECENT_RECORDS_NOT_PERSISTENT = "Only persistent entities can be recent records, and [%s] is not persistent.";
 
     private static final String WEB_RESOURCES_PATH = "/resources/";
 
@@ -61,6 +64,10 @@ public class WebUiBuilder implements IWebUiBuilder {
     /// Holds the map between custom view name and custom view instance.
     ///
     private final Map<String, AbstractCustomView> viewMap = new LinkedHashMap<>();
+
+    /// Entity types that the application includes into recent records.
+    ///
+    private final Set<Class<? extends AbstractEntity<?>>> includedIntoRecentRecords = ConcurrentHashMap.newKeySet();
 
     /// Creates new instance of [WebUiBuilder] for the specified [IWebUiConfig] instance.
     ///
@@ -242,6 +249,21 @@ public class WebUiBuilder implements IWebUiBuilder {
         this.webUiConfig.setHomeBackgroundColor(colour.orElse(""));
         this.webUiConfig.setHomeBackgroundImageStyle(cssImage.orElse(""));
         return this;
+    }
+
+    @Override
+    public IWebUiBuilder includeIntoRecentRecords(final Set<Class<? extends AbstractEntity<?>>> entityTypes) {
+        entityTypes.stream().filter(type -> !isPersistentEntityType(type)).findFirst().ifPresent(type -> {
+            throw new WebUiBuilderException(ERR_RECENT_RECORDS_NOT_PERSISTENT.formatted(type.getName()));
+        });
+        includedIntoRecentRecords.addAll(entityTypes);
+        return this;
+    }
+
+    /// See [IWebUiConfig#typesIncludedIntoRecentRecords()].
+    ///
+    public Set<Class<? extends AbstractEntity<?>>> typesIncludedIntoRecentRecords() {
+        return Set.copyOf(includedIntoRecentRecords);
     }
 
 }

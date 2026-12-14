@@ -310,6 +310,10 @@ public interface IWebUiConfig extends IMenuRetriever {
     ///
     String homeBackgroundImageStyle();
 
+    /// Returns the entity types that the application includes into recent records, see [IWebUiBuilder#includeIntoRecentRecords(Set)].
+    ///
+    Set<Class<? extends AbstractEntity<?>>> typesIncludedIntoRecentRecords();
+
     /// Returns the set of site URLs that users may visit without confirmation.
     ///
     Set<String> siteAllowList();

@@ -164,6 +164,7 @@ public abstract class AbstractWebUiResources extends Application {
         router.attach("/validation/{entityType}", new EntityValidationResourceFactory(webUiConfig, injector));
         router.attach("/master_ui/Test_TgPersistentEntityWithProperties", new MasterTestsComponentResourceFactory(injector));
         router.attach("/master_ui/{entityType}", new MasterComponentResourceFactory(webResourceLoader, restUtil, deviceProvider, dates));
+        router.attach(RecentRecordsResourceFactory.BINDING_PATH, new RecentRecordsResourceFactory(webUiConfig, injector));
     }
 
     private void attachCustomViewResources(final Router router, final IWebUiConfig webUiConfig, final RestServerUtil restUtil) {

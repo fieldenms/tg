@@ -69,6 +69,11 @@ public class BasicWebServerIocModule extends CompanionIocModule {
     ///
     public static final String HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS = "home.summaries.queryTimeBudgetInSeconds";
 
+    /// The name of an optional application property with the time, in seconds, that a request for recent records may spend on database queries.
+    /// All queries of a request share this budget, see [QueryTimeBudget].
+    ///
+    public static final String RECENT_RECORDS_QUERY_TIME_BUDGET_IN_SECONDS = "recent.records.queryTimeBudgetInSeconds";
+
     private static final int DEFAULT_QUERY_TIME_BUDGET_IN_SECONDS = 10;
     private static final String ERR_NON_POSITIVE_QUERY_TIME_BUDGET = "Application property [%s] should be a positive number of seconds, but was [%s].";
 
@@ -131,12 +136,9 @@ public class BasicWebServerIocModule extends CompanionIocModule {
         }
         bindConstant().annotatedWith(Names.named(maxQueryDepthKey)).to(insufficientMaxQueryDepth ? DEFAULT_MAX_QUERY_DEPTH : maxQueryDepth);
         bindConstant().annotatedWith(Names.named("web.api.maxPageCapacity")).to(Integer.parseInt(props.getProperty("web.api.maxPageCapacity", String.valueOf(DEFAULT_MAX_PAGE_CAPACITY))));
-        // Home
-        final int homeSummariesQueryTimeBudgetInSeconds = Integer.parseInt(props.getProperty(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS, String.valueOf(DEFAULT_QUERY_TIME_BUDGET_IN_SECONDS)));
-        if (homeSummariesQueryTimeBudgetInSeconds <= 0) {
-            throw new ApplicationConfigurationException(ERR_NON_POSITIVE_QUERY_TIME_BUDGET.formatted(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS, homeSummariesQueryTimeBudgetInSeconds));
-        }
-        bindConstant().annotatedWith(Names.named(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS)).to(homeSummariesQueryTimeBudgetInSeconds);
+        // Home and recent records
+        bindQueryTimeBudget(HOME_SUMMARIES_QUERY_TIME_BUDGET_IN_SECONDS);
+        bindQueryTimeBudget(RECENT_RECORDS_QUERY_TIME_BUDGET_IN_SECONDS);
         // user management
         bindConstant().annotatedWith(Names.named("users.selfEdit")).to(props.getProperty("users.selfEdit", "true"));
         // authentication parameters
@@ -181,6 +183,16 @@ public class BasicWebServerIocModule extends CompanionIocModule {
         requestStaticInjection(MultiInheritanceEntityVerificationService.class);
         requestStaticInjection(DependentCalcPropsVerificationService.class);
         requestStaticInjection(EntityQueryCriteriaUtils.class);
+    }
+
+    /// Binds a budget for the time of database queries to the value of application property `name`, if it is specified, or to the default one otherwise.
+    ///
+    private void bindQueryTimeBudget(final String name) {
+        final int seconds = Integer.parseInt(props.getProperty(name, String.valueOf(DEFAULT_QUERY_TIME_BUDGET_IN_SECONDS)));
+        if (seconds <= 0) {
+            throw new ApplicationConfigurationException(ERR_NON_POSITIVE_QUERY_TIME_BUDGET.formatted(name, seconds));
+        }
+        bindConstant().annotatedWith(Names.named(name)).to(seconds);
     }
 
     public Properties getProps() {

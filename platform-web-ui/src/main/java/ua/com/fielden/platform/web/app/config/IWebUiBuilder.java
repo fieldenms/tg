@@ -10,6 +10,7 @@ import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /// A contract for building a Web UI configuration.
@@ -41,6 +42,22 @@ public interface IWebUiBuilder {
     /// @throws WebUiBuilderException if `image` is not a path of a web resource.
     ///
     IWebUiBuilder withHomeBackground(final Optional<String> image, final Optional<String> colour, final Optional<String> cssImage);
+
+    /// Includes entities of the specified types into recent records, which are the persisted entities that a user has opened last.
+    /// Only entities of included types are recorded, and *Recent* has no records if an application includes no types.
+    ///
+    /// Recent records are meant for returning to one's work, and there are only a few places for them.
+    /// So, include types whose entities are of interest by themselves, such as work orders, rather than table codes or the details of one-to-many associations.
+    ///
+    /// The types need to be persistent and have masters, either simple or compound.
+    /// An inclusion applies only to the specified types, and not to their subtypes.
+    /// Clients receive the types with the application configuration, and so upon loading the application.
+    ///
+    /// This method can be called several times, e.g., next to the registration of masters.
+    ///
+    /// @throws WebUiBuilderException if any of the types is not persistent
+    ///
+    IWebUiBuilder includeIntoRecentRecords(final Set<Class<? extends AbstractEntity<?>>> entityTypes);
 
     /// Sets the minimal desktop width.
     ///

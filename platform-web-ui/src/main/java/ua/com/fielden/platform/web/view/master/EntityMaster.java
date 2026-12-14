@@ -108,6 +108,12 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
         return entityType;
     }
 
+    /// Returns the type of the entity producer, which is empty if the master uses the default one.
+    ///
+    public Optional<Class<? extends IEntityProducer<T>>> maybeEntityProducerType() {
+        return Optional.ofNullable(entityProducerType);
+    }
+
     /// Creates an entity producer instance.
     ///
     public IEntityProducer<T> createEntityProducer() {

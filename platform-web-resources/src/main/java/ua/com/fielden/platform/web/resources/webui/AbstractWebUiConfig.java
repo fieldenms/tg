@@ -760,6 +760,11 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     }
 
     @Override
+    public Set<Class<? extends AbstractEntity<?>>> typesIncludedIntoRecentRecords() {
+        return webUiBuilder.typesIncludedIntoRecentRecords();
+    }
+
+    @Override
     public AbstractWebUiConfig setMinDesktopWidth(final int width) {
         this.minDesktopWidth = width;
         return this;

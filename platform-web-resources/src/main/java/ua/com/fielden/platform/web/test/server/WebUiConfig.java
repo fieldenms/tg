@@ -17,11 +17,13 @@ import ua.com.fielden.platform.entity.query.model.ConditionModel;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.reflection.TitlesDescsGetter;
 import ua.com.fielden.platform.sample.domain.*;
+import ua.com.fielden.platform.sample.domain.compound.TgCompoundEntity;
 import ua.com.fielden.platform.sample.domain.compound.TgCompoundEntityLocator;
 import ua.com.fielden.platform.sample.domain.ui_actions.MakeCompletedAction;
 import ua.com.fielden.platform.sample.domain.ui_actions.producers.MakeCompletedActionProducer;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.security.user.UserRole;
 import ua.com.fielden.platform.serialisation.jackson.entities.EntityWithInteger;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.ui.menu.sample.*;
@@ -81,6 +83,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Function;
 
 import static java.lang.String.format;
@@ -194,7 +197,8 @@ public class WebUiConfig extends AbstractWebUiConfig {
         builder.setTimeFormat("HH:mm")
                .setTimeWithMillisFormat("HH:mm:ss.SSS")
                .withTopPanelStyle(ofNullable(envTopPanelColour), ofNullable(envWatermarkText), ofNullable(envWatermarkCss))
-               .withHomeBackground(Optional.of("/resources/images/svg/fleet.svg"), Optional.of("#2C89A0"), Optional.of("background-position:center 45%"));
+               .withHomeBackground(Optional.of("/resources/images/svg/fleet.svg"), Optional.of("#2C89A0"), Optional.of("background-position:center 45%"))
+               .includeIntoRecentRecords(Set.of(TgPersistentEntityWithProperties.class, TgCompoundEntity.class, User.class, UserRole.class));
 
         // Add entity centres
         MoreDataForDeleteEntityWebUiConfig.register(injector(), configApp());

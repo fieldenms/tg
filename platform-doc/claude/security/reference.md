@@ -129,6 +129,23 @@ For compound masters specifically, the application owes the platform two layers 
 
 All declared tokens must also be wired into release SQL with the appropriate role associations.
 
+### Recent records
+
+`RecentRecordsResource` provides the keys and descriptions of the records that a user opened last, for any ids that a client sends of the types that the application includes into recent records (see *Recent records* in `web-ui/reference.md`).
+It leaves a record out, without an error, unless the user could open its master, which is the one that link `#/master/<type>/<id>` opens:
+
+| What | How opening the master checks it | How the resource does |
+|---|---|---|
+| Token of a simple master | `TokenUtils.authoriseOpening` in the producer of `EntityEditAction` | The same, once per entity type |
+| Token of a compound master | `@Authorise` on `provideDefaultValues` of the producer of the opener | The token of that annotation, once per entity type; without the annotation, records are provided to everyone, as the master opens for everyone |
+| Data filter (`IFilter`) | `EntityRestorationUtils.findByIdWithFiltering` | The query for the keys and descriptions is filterable |
+| Further restrictions in the producers of the opener and of the entity | While the master is being opened | Not checked |
+
+Hence, the key and the description of a record can be provided to a user whom only the code of a producer does not let open it.
+Restrict access to such entities with `IFilter` if their keys and descriptions are confidential.
+
+`CanRead` of the entity type does not matter here, as it does not for masters.
+
 ## Main Menu Item Access
 
 Access to the items of the main menu is granted per role, by a security token per menu item.

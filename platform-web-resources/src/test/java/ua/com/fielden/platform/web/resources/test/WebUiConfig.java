@@ -8,9 +8,12 @@ import ua.com.fielden.platform.sample.domain.TgEntityWithPropertyDependency;
 import ua.com.fielden.platform.sample.domain.TgGeneratedEntity;
 import ua.com.fielden.platform.sample.domain.TgGeneratedEntityGenerator;
 import ua.com.fielden.platform.sample.domain.TgVehicle;
+import ua.com.fielden.platform.sample.domain.TgVehicleMake;
 import ua.com.fielden.platform.sample.domain.TgVehicleModel;
 import ua.com.fielden.platform.security.AuditModuleToken;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.security.user.UserAndRoleAssociation;
+import ua.com.fielden.platform.security.user.UserRole;
 import ua.com.fielden.platform.ui.menu.sample.MiTgEntityWithPropertyDependency;
 import ua.com.fielden.platform.ui.menu.sample.MiTgGeneratedEntity;
 import ua.com.fielden.platform.web.app.config.IWebUiBuilder;
@@ -19,11 +22,14 @@ import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.interfaces.IRenderable;
 import ua.com.fielden.platform.web.resources.webui.AbstractWebUiConfig;
 import ua.com.fielden.platform.web.resources.webui.UserRoleWebUiConfig;
+import ua.com.fielden.platform.web.resources.webui.UserWebUiConfig;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action1;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action2;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3Producer;
 import ua.com.fielden.platform.web.resources.webui.test_entities.MiTgVehicle;
+import ua.com.fielden.platform.web.resources.webui.test_entities.OpenTgVehicleMakeMasterAction;
+import ua.com.fielden.platform.web.resources.webui.test_entities.OpenTgVehicleMakeMasterActionProducer;
 import ua.com.fielden.platform.web.test.eventsources.TgPersistentEntityWithPropertiesEventSrouce;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 import ua.com.fielden.platform.web.view.master.api.actions.MasterActions;
@@ -31,6 +37,7 @@ import ua.com.fielden.platform.web.view.master.api.impl.SimpleMasterBuilder;
 
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 import static ua.com.fielden.platform.web.centre.api.actions.impl.EntityActionBuilder.action;
 import static ua.com.fielden.platform.web.centre.api.context.impl.EntityCentreContextSelector.context;
@@ -40,6 +47,7 @@ import static ua.com.fielden.platform.web.layout.api.impl.LayoutBuilder.cell;
 import static ua.com.fielden.platform.web.layout.api.impl.LayoutComposer.mkActionLayoutForMaster;
 import static ua.com.fielden.platform.web.layout.api.impl.LayoutComposer.mkGridForCentre;
 import static ua.com.fielden.platform.web.view.master.EntityMaster.noUiFunctionalMaster;
+import static ua.com.fielden.platform.web.view.master.api.compound.Compound.openEdit;
 
 /// Web UI configuration for web resource tests.
 ///
@@ -96,7 +104,17 @@ class WebUiConfig extends AbstractWebUiConfig {
         final var vehicleModelMaster = builder.register(createEmptyMaster(TgVehicleModel.class));
 
         // A standalone centre of the platform, for tests of Entity Centre configurations.
-        final var userRoleCentre = builder.register(UserRoleWebUiConfig.register(injector(), builder).centre);
+        final var userRoleConfig = UserRoleWebUiConfig.register(injector(), builder);
+        final var userRoleCentre = builder.register(userRoleConfig.centre);
+
+        // Masters for tests of recent records: a simple one, a compound one, and a compound one that is not guarded by a token.
+        builder.register(userRoleConfig.master);
+        UserWebUiConfig.register(injector(), builder);
+        builder.register(noUiFunctionalMaster(OpenTgVehicleMakeMasterAction.class, OpenTgVehicleMakeMasterActionProducer.class, injector()));
+        builder.registerOpenMasterAction(TgVehicleMake.class, openEdit(OpenTgVehicleMakeMasterAction.class, "Make", null));
+        // Vehicles have no master, and there is no token to open the one for their models.
+        builder.includeIntoRecentRecords(Set.of(UserRole.class, User.class, UserAndRoleAssociation.class, TgVehicleMake.class))
+               .includeIntoRecentRecords(Set.of(TgVehicle.class, TgVehicleModel.class));
 
         // Standalone centres, for tests of the Home cards of menu items.
         final var vehicleCentre = builder.register(createVehicleCentre());

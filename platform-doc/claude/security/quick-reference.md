@@ -65,6 +65,8 @@ A compound master is **not** fully secured by the open token alone — each comp
 
 Which name to declare for a given entity is a Web UI / entity-model decision — see *Master Kinds and Open Tokens* in `web-ui/quick-reference.md`.
 
+The same tokens, together with `IFilter`, decide whether a user receives the keys and descriptions of recently opened records (`RecentRecordsResource`), see *Recent records* in `reference.md`.
+
 ## Compound master menu item access
 
 Each compound-master menu item is its own action entity (`<Entity>Master_Open<M>_MenuItem`, extending `AbstractFunctionalEntityForCompoundMenuItem`) with its own DAO.
