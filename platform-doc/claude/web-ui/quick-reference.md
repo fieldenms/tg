@@ -118,16 +118,18 @@ See *Module icons and glyphs* in `reference.md`.
 On phones, and in windows up to 900 pixels wide, the strip and a panel are in a drawer, which the hamburger button or a swipe from the left side opens.
 On iPhones, the hamburger button and the drawer are on the right, with a Back button on the left; on iPhones and iPads, swipes go back and forward, and do not open the drawer.
 The classic navigation has buttons for favourites and recent items in the toolbars, and stars in the module drawer.
+Recent also has the last 10 records that the user opened, such as a particular work order, of the persistent types that the application includes with `IWebUiBuilder.includeIntoRecentRecords(entityTypes)` (see *Recent records* in `reference.md`).
+If it includes none, Recent has only menu items.
 `IWebUiBuilder.withHomeBackground(image, colour, cssImage)` gives Home an image behind the greeting and a page colour, and CSS adjusts the placement of the image (see *Navigation* in `reference.md`).
 
 | Key | New navigation | Classic navigation |
 |---|---|---|
 | F2 | Shows or hides the pinned panel, or the drawer | Opens the module drawer |
-| F3, Ctrl+K, ⌘K | Palette: search of menu items and tile actions | The same |
+| F3, Ctrl+K, ⌘K | Palette: search of menu items, tile actions and recent records | The same |
 | F10 | Home | Main menu |
 | Esc | Closes the panel shown on hover | Closes the module drawer |
 
-Client code gets the menu, favourites and recent items from `tg-app-template.navigation`, and changes them by firing `tg-navigation-…` events, see *Navigation* in `reference.md`.
+Client code gets the menu, favourites, and recent items and records from `tg-app-template.navigation`, and changes them by firing `tg-navigation-…` events, see *Navigation* in `reference.md`.
 
 ## Topic-Specific Gotcha
 

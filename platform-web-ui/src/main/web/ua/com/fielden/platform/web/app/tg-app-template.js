@@ -85,6 +85,7 @@ const template = html`
     <tg-message-panel></tg-message-panel>
     <iron-ajax id="entityReconstructor" headers="[[_headers]]" method="GET" handle-as="json" reject-with-request></iron-ajax>
     <iron-ajax id="menuSettingSaver" headers="[[_headers]]" method="POST" handle-as="json" reject-with-request></iron-ajax>
+    <iron-ajax id="recordRetriever" url="/recent_records" headers="[[_headers]]" method="POST" content-type="application/json" handle-as="json" reject-with-request></iron-ajax>
     <!-- A strip with a pinned panel would take over a third of a window of this width. -->
     <iron-media-query query="(max-width: 900px)" query-matches="{{_narrow}}"></iron-media-query>
     <template is="dom-if" if="[[_newNavigation]]">

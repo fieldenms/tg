@@ -17,6 +17,12 @@
  * - `items`: a map from types to items.
  * - `favourites`: the types of favourite items, in the order of the user.
  * - `recent`: the types of recently opened items, the latest first.
+ * - `records`: recently opened records, i.e., persisted entities that have been shown in dialogs, the latest first.
+ *   Each has `type`, the full name of its entity type, `id`, and `time`, when it was opened or saved last, in milliseconds, which is missing if it was recorded without it.
+ *   A record also has `isRefused` if it could not be opened the last time, as the server has refused that.
+ * - `recordsIncluded`: whether the application includes any entity types into recent records. If not, there are no records, and nothing that is shown should refer to them.
+ * - `recordDetails`: what is shown for recent records, see `recordsOf`.
+ * - `recordsState`: `LOADING` or `FAILED` if the details of recent records are being requested, or could not be, and `null` otherwise.
  * - `classicNavigation`: whether the user has chosen the classic navigation rather than the new one.
  */
 
@@ -24,6 +30,16 @@
  * The number of recently opened items that are kept.
  */
 export const MAX_RECENT_ITEMS = 10;
+
+/**
+ * The number of recently opened records that are kept, in addition to items.
+ */
+export const MAX_RECENT_RECORDS = 10;
+
+/**
+ * The values of `recordsState`.
+ */
+export const LOADING = 'loading', FAILED = 'failed';
 
 const byPosition = (entity1, entity2) => entity1.position - entity2.position;
 
@@ -90,9 +106,9 @@ const createModule = entity => ({
 export const itemsOf = module => module.entries.flatMap(entry => entry.isGroup ? entry.items : [entry]);
 
 /**
- * Creates a model from `menu`, an entity of type `Menu`, and `recent`, the types of recently opened items.
+ * Creates a model from `menu`, an entity of type `Menu`, `recent`, the types of recently opened items, and recently opened `records`, which are disregarded unless `recordsIncluded`.
  */
-export const createNavigation = function (menu, recent) {
+export const createNavigation = function (menu, recent, records = [], recordsIncluded = true) {
     const modules = inUserOrder(menu.menu, entity => hasItems(entity) ? createModule(entity) : null).filter(module => module.source);
     const items = new Map();
     // An item can be in several places of the menu, and the first one in the default order represents it.
@@ -109,7 +125,17 @@ export const createNavigation = function (menu, recent) {
                 });
         }
     });
-    return { modules, items, favourites: [...menu.favourites || []], recent: [...recent], classicNavigation: !!menu.classicNavigation };
+    return {
+        modules,
+        items,
+        favourites: [...menu.favourites || []],
+        recent: [...recent],
+        records: recordsIncluded ? [...records] : [],
+        recordsIncluded,
+        recordDetails: new Map(),
+        recordsState: null,
+        classicNavigation: !!menu.classicNavigation
+    };
 };
 
 /**
@@ -246,15 +272,80 @@ export const withRecentItem = (navigation, recent, type) => ({
     recent: [type, ...recent.filter(other => other !== type && navigation.items.has(other))].slice(0, MAX_RECENT_ITEMS)
 });
 
+const isSameRecord = (record1, record2) => record1.type === record2.type && record1.id === record2.id;
+
 /**
- * Parses the value that holds the types of recently opened items in the local storage.
- * A value that is missing or is not a list of types, e.g. because it has been edited, stands for no items.
+ * Returns a string that identifies `record` among records of all types.
  */
-export const parseRecent = function (value) {
+export const keyOfRecord = ({ type, id }) => `${type}/${id}`;
+
+/**
+ * Returns a model where `record` is the latest of recent `records`.
+ */
+export const withRecentRecord = (navigation, records, record) => ({
+    ...navigation,
+    records: [record, ...records.filter(other => !isSameRecord(other, record))].slice(0, MAX_RECENT_RECORDS)
+});
+
+/**
+ * Returns a model with recent `records`, except for those that are among `dropped`.
+ */
+export const withoutRecentRecords = (navigation, records, dropped) => ({
+    ...navigation,
+    records: records.filter(record => !dropped.some(other => isSameRecord(record, other)))
+});
+
+/**
+ * Returns a model where `record` is marked as refused, if it is one of recent `records`.
+ * It retains its place, and loses the mark once it is opened, see `withRecentRecord`.
+ */
+export const withRefusedRecord = (navigation, records, record) => ({
+    ...navigation,
+    records: records.map(other => isSameRecord(other, record) ? { ...other, isRefused: true } : other)
+});
+
+/**
+ * Returns a model with `details` of recent records, and the state of obtaining them.
+ *
+ * @param details - a map from the keys of records, as returned by `keyOfRecord`, to objects with `title`, `desc` and `location`
+ */
+export const withRecordDetails = (navigation, details, state) => ({ ...navigation, recordDetails: new Map(details), recordsState: state });
+
+/**
+ * Returns recent records as they are to be shown, without those that have no details yet.
+ * As for menu items, each has `title`, `desc` and `location`: the key of the entity, its description, and the title of its type.
+ */
+export const recordsOf = navigation => navigation.records
+    .filter(record => navigation.recordDetails.has(keyOfRecord(record)))
+    .map(record => ({ ...record, ...navigation.recordDetails.get(keyOfRecord(record)) }));
+
+/**
+ * Returns the text to show in addition to recent records, or in place of them, which is empty if there is nothing to tell.
+ */
+export const noteOnRecords = navigation => navigation.records.length === 0 ? 'Records that you open on this device appear here.'
+    : navigation.recordsState === FAILED ? 'Recent records could not be loaded.'
+    : navigation.recordsState === LOADING && recordsOf(navigation).length === 0 ? 'Loading…'
+    : '';
+
+/**
+ * Parses a list in the local storage, of which only the elements that satisfy `isValid` are returned.
+ * A value that is missing or is not a list, e.g. because it has been edited, stands for an empty one.
+ */
+const parseList = function (value, isValid) {
     try {
-        const types = JSON.parse(value);
-        return Array.isArray(types) ? types.filter(type => typeof type === 'string') : [];
+        return JSON.parse(value).filter(isValid);
     } catch (e) {
         return [];
     }
 };
+
+/**
+ * Parses the value that holds the types of recently opened items in the local storage.
+ */
+export const parseRecent = value => parseList(value, type => typeof type === 'string');
+
+/**
+ * Parses the value that holds recently opened records in the local storage.
+ */
+export const parseRecentRecords = value => parseList(value, record => !!record && typeof record.type === 'string' && Number.isSafeInteger(record.id))
+    .map(({ type, id, time, isRefused }) => ({ type, id, ...Number.isSafeInteger(time) && { time }, ...isRefused === true && { isRefused } }));

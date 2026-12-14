@@ -26,7 +26,7 @@
 
         import '/resources/navigation/tg-palette.js';
         import '/resources/polymer/@polymer/iron-dropdown/iron-dropdown.js';
-        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { FAILED, LOADING, createNavigation, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
         import { deepestActiveElement } from '/resources/reflection/tg-polymer-utils.js';
 
         const item = (key, itemType) => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [] });
@@ -43,9 +43,15 @@
             favourites: ['MiCause', 'MiWorkOrder']
         });
 
+        /** Adds recent records to a model: `Order 1` and `Vehicle 2` have details, the former has been refused, and `Order 3` has no details. */
+        const withRecords = (navigation, state = null) => withRecordDetails(
+            withRefusedRecord(navigation, [{ type: 'Order', id: 1 }, { type: 'Vehicle', id: 2 }, { type: 'Order', id: 3 }], { type: 'Order', id: 1 }),
+            new Map([['Order/1', { title: 'WO1', desc: 'Fix <b>hose</b>', location: 'Work Order' }], ['Vehicle/2', { title: 'CAR2', desc: '', location: 'Vehicle' }]]),
+            state);
+
         suite('palette', function () {
 
-            let palette, field, events;
+            let palette, field, events, numberNeeded;
 
             const rendered = () => new Promise(resolve => setTimeout(resolve, 80));
 
@@ -77,8 +83,11 @@
                 field = container.querySelector('#field');
                 palette.navigation = createNavigation(menuConfig, recent);
                 events = [];
+                numberNeeded = 0;
                 container.addEventListener('tg-navigation-item-selected', event => events.push(`item ${event.detail.item.key}, opened: ${isOpened()}, focus: ${deepestActiveElement().id}`));
                 container.addEventListener('tg-navigation-action-selected', event => events.push(`action ${event.detail.action.desc}, opened: ${isOpened()}, focus: ${deepestActiveElement().id}`));
+                container.addEventListener('tg-navigation-record-selected', event => events.push(`record ${event.detail.record.id}, opened: ${isOpened()}, focus: ${deepestActiveElement().id}`));
+                container.addEventListener('tg-navigation-records-needed', () => numberNeeded++);
                 container.addEventListener('keydown', event => events.push(`keydown ${event.key}`));
                 field.focus();
                 palette.open();
@@ -95,17 +104,127 @@
             test('opens with focus in the search, and shows favourites and recent items', async function () {
                 await create();
                 assert.equal(deepestActiveElement(), input());
-                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent: Stock');
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock');
                 assert.deepEqual($$('.location').map(element => element.textContent), ['Work › Set Up', 'Work', 'Stores']);
                 assert.equal($$('tg-module-glyph')[0].glyph, 'tg-glyphs:wrench');
                 assert.deepEqual($$('.mark').map(mark => mark.icon), ['icons:star', 'icons:star', '']);
+            });
+
+            const noteOnRecords = () => $$('#recordsNote').map(element => element.innerText.replace(/\s+/g, ' ').trim()).join();
+
+            test('shows recent records with their marks, and what is matched in them highlighted', async function () {
+                await create();
+                palette.navigation = withRecords(palette.navigation);
+                await rendered();
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock Recent records: WO1Fix <b>hose</b> CAR2');
+                const [order, vehicle] = $$('.result').slice(-2);
+                assert.equal(order.querySelector('.location').innerText, 'Work Order · not accessible');
+                assert.equal(vehicle.querySelector('.location').innerText, 'Vehicle');
+                assert.deepEqual([order, vehicle].map(result => result.hasAttribute('refused')), [true, false]);
+                assert.equal(order.getAttribute('tooltip-text'), 'WO1: Fix &lt;b&gt;hose&lt;/b&gt;<br><br>This record was not accessible when it was last opened.');
+                assert.deepEqual($$('tg-record-mark').map(mark => mark.entityTitle), ['Work Order', 'Vehicle']);
+                assert.equal($$('tg-module-glyph').length, 3);
+
+                await type('hose');
+                assert.equal(content(), 'Recent records: [WO1Fix <b>hose</b>]');
+                assert.deepEqual($$('.matched').map(element => element.textContent), ['hose']);
+                await type('causes');
+                assert.equal($$('tg-module-glyph').length, 1);
+                assert.deepEqual($$('tg-record-mark'), []);
+            });
+
+            test('shows when records were opened, and nothing of the kind for menu items', async function () {
+                await create();
+                palette.navigation = withRecords(palette.navigation);
+                palette.navigation = { ...palette.navigation, records: palette.navigation.records.map(record => ({ ...record, time: Date.now() - 3 * 60 * 1000 - 1000 })) };
+                await rendered();
+                assert.deepEqual($$('.time').map(element => element.textContent), ['', '', '', '', '3 min ago']);
+                const [result] = $$('.result').slice(-1);
+                assert.isAbove(result.querySelector('.time').getBoundingClientRect().left, result.querySelector('.location').getBoundingClientRect().right - 1);
+            });
+
+            test('mentions recent records only if the application includes any types', async function () {
+                const purposes = () => [input().placeholder, input().getAttribute('aria-label'), palette.getAttribute('aria-label')];
+                await create();
+                assert.deepEqual(purposes(), ['Search menu, actions, recent records…', 'Search menu items, actions and recent records', 'Search menu items, actions and recent records']);
+                await type('unknown');
+                assert.equal($$('#results > .empty').map(element => element.textContent).join(), 'No menu items, actions or recent records match.');
+                const needed = numberNeeded;
+
+                palette.navigation = createNavigation(menu(), ['MiStock'], [], false);
+                await rendered();
+                assert.deepEqual(purposes(), ['Search menu items and actions…', 'Search menu items and actions', 'Search menu items and actions']);
+                assert.equal($$('#results > .empty').map(element => element.textContent).join(), 'No menu items or actions match.');
+                await type('');
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent: Stock');
+                assert.equal(numberNeeded, needed);
+            });
+
+            test('opens a record once the palette has closed, and focus is back', async function () {
+                await create();
+                palette.navigation = withRecords(palette.navigation);
+                await type('car2');
+                press('Enter');
+                await rendered();
+                assert.deepEqual(events, ['record 2, opened: false, focus: field']);
+            });
+
+            test('needs the details of recent records each time it opens', async function () {
+                await create();
+                assert.equal(numberNeeded, 1);
+                await type('work');
+                assert.equal(numberNeeded, 1);
+                press('Escape');
+                await rendered();
+                palette.navigation = withRecords(palette.navigation);
+                assert.equal(numberNeeded, 1);
+                palette.open();
+                await rendered();
+                assert.equal(numberNeeded, 2);
+            });
+
+            test('keeps the selection when recent records arrive', async function () {
+                await create();
+                press('ArrowDown');
+                palette.navigation = withRecords(palette.navigation);
+                await rendered();
+                assert.equal(selected().querySelector('.title').textContent, 'Work Orders');
+                press('ArrowDown');
+                press('ArrowDown');
+                assert.equal(selected().querySelector('.key').textContent, 'WO1');
+                palette.navigation = withRecordDetails({ ...palette.navigation, records: [...palette.navigation.records].reverse() }, palette.navigation.recordDetails, null);
+                await rendered();
+                assert.equal(selected().querySelector('.key').textContent, 'WO1');
+                assert.equal(selected(), $$('.result').at(-1));
+                palette.navigation = { ...palette.navigation, records: [] };
+                await rendered();
+                assert.equal(selected().querySelector('.title').textContent, 'Causes');
+            });
+
+            test('tells that recent records are being loaded, or could not be, but not that there are none', async function () {
+                await create();
+                assert.equal(noteOnRecords(), '');
+                const withState = state => withRecordDetails({ ...palette.navigation, records: [{ type: 'Order', id: 1 }] }, new Map(), state);
+                palette.navigation = withState(LOADING);
+                await rendered();
+                assert.equal(noteOnRecords().toLowerCase(), 'recent records loading…');
+                palette.navigation = withState(FAILED);
+                await rendered();
+                assert.equal(noteOnRecords().toLowerCase(), 'recent records recent records could not be loaded.');
+                assert.include(content(), 'Favourites: [Causes]');
+                palette.navigation = withRecords(palette.navigation, FAILED);
+                await rendered();
+                assert.equal(noteOnRecords(), 'Recent records could not be loaded.');
+                palette.navigation = withRecords(palette.navigation);
+                await rendered();
+                assert.equal(noteOnRecords(), '');
             });
 
             test('explains itself if there is nothing to show', async function () {
                 await create([], { ...menu(), favourites: [] });
                 assert.equal($$('.empty')[0].textContent, 'Type to search the menu items and actions that are available to you.');
                 await type('nothing');
-                assert.equal($$('.empty')[0].textContent, 'No menu items or actions match.');
+                assert.equal($$('.empty')[0].textContent, 'No menu items, actions or recent records match.');
                 press('Enter');
                 press('ArrowDown');
                 await rendered();
@@ -118,7 +237,7 @@
                 await create();
                 await type('work');
                 assert.equal(content(), 'Menu items: [Work Orders] Causes Actions: New Work Order');
-                assert.deepEqual($$('.matched').map(element => element.parentElement.className), ['title', 'location', 'location', 'title', 'location']);
+                assert.deepEqual($$('.matched').map(element => element.closest('.title, .location').className), ['title', 'location', 'location', 'title', 'location']);
                 assert.deepEqual([...new Set($$('.matched').map(element => element.textContent))], ['Work']);
                 assert.equal($$('.mark').at(-1).icon, 'icons:add');
             });
@@ -377,7 +496,7 @@
                 palette.open();
                 await rendered();
                 assert.equal(input().value, '');
-                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent: Stock');
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock');
             });
         });
     </script>

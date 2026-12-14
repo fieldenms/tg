@@ -23,7 +23,8 @@
 
         import '/resources/navigation/tg-home.js';
         import { greetingFor } from '/resources/navigation/tg-home.js';
-        import { createNavigation, withFavourite, withOrder } from '/resources/navigation/tg-navigation-model.js';
+        import moment from '/resources/polymer/lib/moment-lib.js';
+        import { FAILED, createNavigation, withFavourite, withOrder, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
 
         const item = (key, itemType, viewType = 'centre') => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [], view: { viewType, attrs: { eventSourceClass: `events.${itemType}` } } });
 
@@ -43,6 +44,12 @@
             ],
             favourites: ['MiOrder', 'WorkBoard', 'MiCause', 'MiRevoked', 'MiWorkOrder']
         });
+
+        /** Adds recent records to a model: `Order 1` and `Vehicle 2` have details, the former has been refused, and `Order 3` has no details. */
+        const withRecords = (navigation, state = null) => withRecordDetails(
+            withRefusedRecord(navigation, [{ type: 'Order', id: 1 }, { type: 'Vehicle', id: 2 }, { type: 'Order', id: 3 }], { type: 'Order', id: 1 }),
+            new Map([['Order/1', { title: 'WO1', desc: 'Fix <b>hose</b>', location: 'Work Order' }], ['Vehicle/2', { title: 'CAR2', desc: '', location: 'Vehicle' }]]),
+            state);
 
         suite('Home', function () {
 
@@ -531,6 +538,96 @@
                     assert.deepEqual(events, [['item-selected', 'MiStock'], ['item-selected', 'MiCause'],
                         ['favourite-changed', { menuItem: 'MiStock', favourite: true }], ['favourite-changed', { menuItem: 'MiCause', favourite: false }]]);
                     assert.deepEqual(rows().map(row => row.querySelector('.star').icon), ['icons:star-border', 'icons:star']);
+                });
+            });
+
+            suite('recent records', function () {
+
+                const rows = () => $$('#records .row');
+
+                let selected, numberNeeded;
+
+                const createWithRecords = async active => {
+                    await create({ active: false });
+                    [selected, numberNeeded] = [[], 0];
+                    home.addEventListener('tg-navigation-record-selected', event => selected.push(event.detail.record.id));
+                    home.addEventListener('tg-navigation-records-needed', () => numberNeeded++);
+                    home.navigation = withRecords(home.navigation);
+                    home.active = active;
+                    await rendered();
+                };
+
+                test('are shown with their keys, descriptions and types', async function () {
+                    await createWithRecords(true);
+                    assert.deepEqual(rows().map(row => ['.key', '.desc', '.location'].map(selector => row.querySelector(selector).textContent).join(' | ')), ['WO1 | Fix <b>hose</b> | Work Order · not accessible', 'CAR2 |  | Vehicle']);
+                    assert.deepEqual(rows().map(row => row.hasAttribute('refused')), [true, false]);
+                    assert.deepEqual(rows().map(row => row.querySelector('tg-record-mark').entityTitle), ['Work Order', 'Vehicle']);
+                    assert.equal(rows()[0].getAttribute('tooltip-text'), 'WO1: Fix &lt;b&gt;hose&lt;/b&gt;<br><br>This record was not accessible when it was last opened.');
+                    assert.isFalse(isShown($('#records .empty')));
+                });
+
+                test('are explained if there are none', async function () {
+                    await create();
+                    assert.equal($('#records .empty').innerText.trim(), 'Records that you open on this device appear here.');
+                });
+
+                test('are shown with the times when they were opened on the right, unless they could not be opened', async function () {
+                    const time = Date.now() - 5 * 60 * 1000 - 1000;
+                    await createWithRecords(true);
+                    const times = () => rows().map(row => row.querySelector('.time').textContent);
+                    assert.deepEqual(times(), ['', '']);
+                    assert.equal(rows()[1].getAttribute('tooltip-text'), 'CAR2');
+
+                    home.navigation = { ...home.navigation, records: home.navigation.records.map(record => ({ ...record, time })) };
+                    await rendered();
+                    assert.deepEqual(times(), ['', '5 min ago']);
+                    assert.equal(rows()[1].getAttribute('tooltip-text'), `CAR2<br><br>Last opened ${moment(time).format('L LT')}`);
+                    assert.notInclude(rows()[0].getAttribute('tooltip-text'), 'Last opened');
+                    const [row, text] = [rows()[1], rows()[1].querySelector('.time')].map(element => element.getBoundingClientRect());
+                    assert.approximately(text.right, row.right - 10, 1);
+                    assert.isAbove(text.top, rows()[1].querySelector('.key').getBoundingClientRect().bottom - 4);
+                });
+
+                test('are not mentioned if the application does not include any types', async function () {
+                    const recentTitle = () => $('#recent .section-title span').textContent;
+                    await createWithRecords(true);
+                    assert.isTrue(isShown($('#records')));
+                    assert.equal(recentTitle(), 'Recent menu items');
+                    const needed = numberNeeded;
+                    home.navigation = createNavigation(menu(), [], [], false);
+                    await rendered();
+                    assert.isFalse(isShown($('#records')));
+                    assert.equal(recentTitle(), 'Recent');
+                    assert.equal(numberNeeded, needed);
+                });
+
+                test('are opened with a tap or Enter', async function () {
+                    await createWithRecords(true);
+                    rows()[1].click();
+                    press('Enter', rows()[0]);
+                    assert.deepEqual(selected, [2, 1]);
+                });
+
+                test('need their details when Home is shown, and the browser tab with it', async function () {
+                    await createWithRecords(false);
+                    assert.equal(numberNeeded, 0);
+                    home.active = true;
+                    assert.equal(numberNeeded, 1);
+                    setTabVisible(false);
+                    assert.equal(numberNeeded, 1);
+                    setTabVisible(true);
+                    assert.equal(numberNeeded, 2);
+                });
+
+                test('can be requested again if that has failed, and what is known of them remains', async function () {
+                    await createWithRecords(true);
+                    home.navigation = withRecords(home.navigation, FAILED);
+                    await rendered();
+                    const needed = numberNeeded;
+                    assert.isTrue(isShown($('#records .empty')));
+                    assert.equal(rows().length, 2);
+                    $('#records .retry').click();
+                    assert.equal(numberNeeded, needed + 1);
                 });
             });
 

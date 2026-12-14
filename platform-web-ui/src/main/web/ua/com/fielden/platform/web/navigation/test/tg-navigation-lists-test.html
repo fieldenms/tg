@@ -24,7 +24,7 @@
     <script type="module">
 
         import '/resources/navigation/tg-navigation-lists.js';
-        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { createNavigation, withRecordDetails } from '/resources/navigation/tg-navigation-model.js';
 
         const item = (key, itemType, position = 0) => ({ key, desc: `${key} Centre`, itemType, position, menu: [] });
 
@@ -61,7 +61,7 @@
             setup(async function () {
                 lists = fixture('ListsFixture').querySelector('tg-navigation-lists');
                 events = [];
-                ['item-selected', 'favourite-changed'].forEach(type => lists.addEventListener(`tg-navigation-${type}`, event => events.push([type, event.detail])));
+                ['item-selected', 'record-selected', 'records-needed', 'favourite-changed'].forEach(type => lists.addEventListener(`tg-navigation-${type}`, event => events.push([type, event.detail])));
                 lists.setProperties({ navigation: createNavigation(menu(), ['MiWorkOrder', 'MiCause']), currentPath: 'Work/Work%20Orders' });
                 await rendered();
             });
@@ -116,8 +116,23 @@
                 assert.isNull(content());
             });
 
+            test('recent records need their details each time the list is opened, and the list closes when one is opened', async function () {
+                lists.navigation = withRecordDetails({ ...lists.navigation, records: [{ type: 'Order', id: 1 }] }, new Map([['Order/1', { title: 'WO1', desc: '', location: 'Work Order' }]]), null);
+                const types = () => events.map(([type]) => type).join();
+                await tap(lists.$.recentButton);
+                assert.equal(content(), 'Recent: Work Orders (Work), Causes (Work › Set Up), WO1 (Work Order)');
+                assert.equal(types(), 'records-needed');
+                await tap(lists.$.recentButton);
+                await tap(lists.$.recentButton);
+                assert.equal(types(), 'records-needed,records-needed');
+                await tap(rows()[2]);
+                assert.equal(types(), 'records-needed,records-needed,record-selected');
+                assert.isNull(content());
+            });
+
             test('a star changes favourites, and the list remains open', async function () {
                 await tap(lists.$.recentButton);
+                events.length = 0;
                 await tap(rows()[0].querySelector('.star'));
                 assert.deepEqual(events, [['favourite-changed', { menuItem: 'MiWorkOrder', favourite: true }]]);
                 assert.isNotNull(content());

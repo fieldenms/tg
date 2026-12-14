@@ -45,10 +45,10 @@ const template = html`
     </style>
     <paper-icon-button id="favouritesButton" icon="icons:star-border" aria-label="Favourites" tooltip-text="Favourites" on-pointerdown="_buttonPressed" on-tap="_favouritesTapped"></paper-icon-button>
     <paper-icon-button id="recentButton" icon="icons:history" aria-label="Recent" tooltip-text="Recent" on-pointerdown="_buttonPressed" on-tap="_recentTapped"></paper-icon-button>
-    <iron-dropdown id="dropdown" horizontal-align="right" vertical-align="top" vertical-offset="40" allow-outside-scroll restore-focus-on-close on-iron-overlay-closed="_closed">
+    <iron-dropdown id="dropdown" opened="{{_opened}}" horizontal-align="right" vertical-align="top" vertical-offset="40" allow-outside-scroll restore-focus-on-close on-iron-overlay-closed="_closed">
         <div slot="dropdown-content" class="content">
             <template is="dom-if" if="[[_view]]">
-                <tg-navigation-panel mode="dropdown" navigation="[[navigation]]" view="[[_view]]" current-path="[[currentPath]]"></tg-navigation-panel>
+                <tg-navigation-panel mode="dropdown" navigation="[[navigation]]" view="[[_view]]" shown="[[_opened]]" current-path="[[currentPath]]"></tg-navigation-panel>
             </template>
         </div>
     </iron-dropdown>`;
@@ -60,7 +60,7 @@ template.setAttribute('strip-whitespace', '');
  * A list is a panel of the new navigation, so items have their locations and stars, and favourites can be reordered.
  * The panel is created once a list is opened for the first time, as each module page has this element.
  *
- * The events of the panel are handled by `TgNavigationBehavior`. The dropdown closes once an item has been selected.
+ * The events of the panel are handled by `TgNavigationBehavior`. The dropdown closes once an item or a record has been selected.
  */
 Polymer({
     _template: template,
@@ -81,11 +81,17 @@ Polymer({
         /**
          * The view of the panel in the dropdown, which is retained while the dropdown is closed.
          */
-        _view: String
+        _view: String,
+
+        _opened: {
+            type: Boolean,
+            value: false
+        }
     },
 
     listeners: {
-        'tg-navigation-item-selected': '_close'
+        'tg-navigation-item-selected': '_close',
+        'tg-navigation-record-selected': '_close'
     },
 
     /**

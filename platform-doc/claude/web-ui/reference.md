@@ -83,7 +83,7 @@ A user has one of two navigations:
 
 - The **new** navigation, which is the default: a strip on the left with Home, Favourites, Recent and the modules, and panels with their items.
   On phones, on tablets in portrait orientation and in narrow windows, the strip and a panel are in a drawer.
-- The **classic** navigation: the tiles, and the drawer of each module, with favourites and recent items in the toolbars.
+- The **classic** navigation: the tiles, and the drawer of each module, with favourites, and recent items and records in the toolbars.
 
 *New navigation* in the user menu, which opens by tapping the user name, switches between them.
 The choice applies to all devices of the user.
@@ -106,15 +106,16 @@ It is also the page for links to Entity Masters (`#/master/...` and `#/tiny/...`
   Modules are dragged by any point with any pointer.
 - On devices that are used mostly by touch, rows are taller, and stars are visible at all times.
 - If there is no space for all modules on the strip, they scroll, and an edge that has more modules beyond it fades out.
-- The last 10 opened items are kept per user in the local storage of the device, however they were opened.
-  Those that the user can no longer access are not shown.
+- Recent has two subsections: the last 10 menu items, and the last 10 records, such as a particular work order, see *Recent records*.
+  Both are kept per user in the local storage of the device, however they were opened, and cannot be reordered.
+  Menu items that the user can no longer access are not shown.
 
 **The drawer** takes the place of the strip and the panels on phones, and in windows up to 900 pixels wide on any device, such as a tablet in portrait orientation or a narrow window on a desktop.
 A strip with a pinned panel would take over a third of such a window.
 The drawer slides in from the left under the title bar, or from the right on iPhones:
 
 - The hamburger button opens and closes it.
-  It also closes upon opening Home or an item, starting a tile action, a tap outside, and Back of the browser, which then does not leave the page.
+  It also closes upon opening Home, an item or a record, starting a tile action, a tap outside, and Back of the browser, which then does not leave the page.
 - With a finger, the drawer is closed by swiping it away, where it follows the finger.
   A swipe that starts at the very edge of the screen is left to the system, which goes back or forward.
 - Except on iPhones and iPads, it is also opened by swiping to the right from the left side of the page, where a swipe starts within 100 pixels of the edge.
@@ -142,7 +143,7 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 
 **The classic navigation** is the tiles and the drawer of each module, where:
 
-- Two buttons in the toolbars show favourites and recent items with their locations.
+- Two buttons in the toolbars show favourites, and recent items and records, with their locations.
   On phones, these buttons are only in the toolbar of the tiles, as module pages have space only for the title; the palette, when it opens, shows the same items.
 - Items in the drawer of a module have stars.
 - A module without items that are accessible to the user is a read-only tile, whose actions cannot be used.
@@ -152,7 +153,7 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 - A greeting, with the active roles of the user (`Menu.roles`).
 - Favourites as cards in the order of the user, each with the mark of its module, its title and location, and the summaries of its centre, see *Home cards*.
   A card opens its item with the configuration that was last loaded, as panels do.
-- Recent items with their locations.
+- Recent menu items with their locations, and recent records.
 - The tile actions of the modules that have items for the user, grouped by module.
 
 An application can give Home a background with `IWebUiBuilder.withHomeBackground(image, colour, cssImage)`, where all are optional:
@@ -180,14 +181,16 @@ builder.withHomeBackground(Optional.of("/resources/images_menu/Equipment.svg"), 
 - The colour fills the whole page, and text on it becomes white, so it should be dark enough, e.g. `captionBgColor` of a module.
   Without a colour, the page is light grey and its text is dark.
 
-**The palette** searches the menu items that the user can open, and the tile actions of their modules.
+**The palette** searches the menu items that the user can open, the tile actions of their modules, and recent records.
 It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of the title bar or the toolbar, in both navigations.
 On phones, it takes the whole screen above the keyboard, and the button at its top left closes it.
 
-- Without a query, it shows favourites, and then recent items.
-- Menu items are followed by actions.
+- Without a query, it shows favourites, and then recent items and records.
+- Menu items are followed by actions, and then by recent records.
   In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
   Favourites precede other items that match equally well, and the rest is in the order of titles.
+- Of records, only the recent ones are searched, and not the database.
+  They are found by their keys, and then by their descriptions and the titles of their types, and those that match equally well remain in their order.
 - `%` stands for any characters.
 - An item that is in several places of the menu is listed once, with its first place.
   An action that several modules have is listed once, under the first of them in the order of the user.
@@ -218,23 +221,27 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | File | Contents |
 |---|---|
 | `tg-navigation-model.js` | The navigation model and functions that produce its changed versions. They have no dependencies. |
-| `tg-navigation-behavior.js` | `TgNavigationBehavior` of `tg-app-template`: holds the model, saves the settings, keeps recent items, and determines the current place in the menu. |
+| `tg-navigation-behavior.js` | `TgNavigationBehavior` of `tg-app-template`: holds the model, saves the settings, keeps recent items and records, and determines the current place in the menu. |
 | `tg-navigation.js` | The strip with its two panels: hovering, pinning and focus. |
 | `tg-navigation-drawer.js` | The drawer with the strip and a panel, which takes the place of `tg-navigation` where there is little space, see `TgNavigationBehavior._usesDrawer`. Both have the same properties, and methods `togglePanel`, `showModule` and `hideFloatingPanel`. |
 | `tg-navigation-strip.js`, `tg-navigation-panel.js` | The strip, and a panel, which is the same element wherever it is: shown on hover, pinned, in the drawer, or in a dropdown of the classic navigation. |
 | `tg-swipe.js` | `addRightSwipeListener`, which recognises the swipe from the left side that opens the drawer, and `isForContent`, which tells whether a movement belongs to what is under the finger. |
 | `tg-panel-state-behavior.js` | `TgPanelStateBehavior`: what the panel shows and whether it is pinned, which the strip with panels and the drawer share, and which is kept in the local storage of the device. |
-| `tg-navigation-lists.js` | The buttons with favourites and recent items in the toolbars of the classic navigation. |
+| `tg-navigation-lists.js` | The buttons with favourites, and recent items and records, in the toolbars of the classic navigation. |
 | `tg-reordering-behavior.js` | `TgReorderingBehavior`: reordering of rows that are rendered from data, with native drag events. |
 | `tg-title-bar.js`, `tg-user-menu.js` | The title bar of the application in the new navigation, and the user menu of both. If a title does not fit, the module is shortened before the page. |
 | `tg-watermark-behavior.js` | `TgWatermarkBehavior` of the title bar and of the toolbars of the classic navigation: hides the watermark of the application where the title or a button needs its place, as the style of the watermark usually fixes it in the middle of the window. |
 | `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
 | `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. `ageOf(time, now)` words the age of values. |
+| `tg-recent-records.js` | `RecentRecords`: when the details of recent records are requested, and for how long they are kept, without dependencies on elements. |
+| `tg-recent-records-behavior.js` | `TgRecentRecordsBehavior` of the elements that show recent records: the panel, Home and the palette. |
+| `tg-record-mark.js` | The mark of a record, which takes the place of the glyph of a module: two letters of the title of its type. |
 | `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |
 | `tg-module-glyph.js`, `tg-tile-actions.js` | The glyph, and the tile actions of a module. With attribute `plain`, actions take the current colour rather than the icon style that is declared for the tile, and with `labelled`, they are shown with their titles. Method `run(action)` runs an action from code. |
 
-`tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types, and `classicNavigation`.
+`tg-app-template.navigation` is the model: `modules` in the order of the user with their entries, `items` by type, `favourites` and `recent` as types, recent `records`, and `classicNavigation`.
 `itemsByTypes(navigation, navigation.favourites)` returns the items to show, and omits those that are not in the menu.
+`recordsOf(navigation)` returns the records to show, and omits those whose details are not known yet.
 The model is never changed in place, and reaches elements by binding.
 
 A component that handles horizontal movements of a finger itself, e.g. by panning or dragging, has to declare this with CSS `touch-action`, such as `none` or `pan-y`.
@@ -246,6 +253,8 @@ Elements anywhere within `tg-app-template` request changes with events, which bu
 | Event | Detail |
 |---|---|
 | `tg-navigation-item-selected` | `item`, an item of the model, to be opened with the centre configuration that was last loaded for it |
+| `tg-navigation-record-selected` | `record` of the model, to be opened in a dialog over the current page |
+| `tg-navigation-records-needed` | none; recent records have become visible, and their details are needed |
 | `tg-navigation-home-tapped`, `tg-navigation-panel-toggled`, `tg-navigation-back-tapped` | |
 | `tg-navigation-favourite-changed` | `menuItem`, `favourite` |
 | `tg-navigation-favourites-reordered` | `menuItems` |
@@ -261,6 +270,75 @@ Changes are saved one after another, and one that cannot be saved is reported an
 
 Event `tg-action-spinner-changed` with `active` is fired by `tg-ui-action` when the spinner of an action without a dialog appears and disappears.
 `TgNavigationBehavior` shows the progress line for those actions whose elements are not visible.
+
+### Recent records
+
+Recent lists the last 10 records that a user has opened, of the types that the application includes, in addition to menu items: the Recent panel, Home, the toolbar of the classic navigation, the drawer and the palette.
+Each is shown with its key and description, the title of its entity type, and a mark with two letters of that title.
+
+On the right is when the user opened the record last: the age within the same day, *yesterday*, the weekday, or the date from a week ago, with the date and time in the tooltip.
+Saving a record counts as opening it.
+A record that could not be opened is marked as *not accessible* instead.
+
+A record opens in a dialog over the current page, as it does from a centre: the page, the address and the history of the browser remain as they are.
+A compound master opens on its default menu item.
+Only one recent record can be open at a time, and the user is asked to close its dialog before opening another one, which is also the same as in a centre.
+A centre under the dialog is not refreshed when the record is saved, unless the centre has an event source.
+
+**Including types.** Only the entity types that an application includes are recorded:
+
+```java
+builder.includeIntoRecentRecords(Set.of(WorkOrder.class, PurchaseOrder.class, Equipment.class));
+```
+
+- Include the types whose entities people return to in their work.
+  Table codes and the details of one-to-many associations would take the places of more important records.
+- The types need to be persistent, which is verified, and to have masters.
+  An inclusion does not apply to subtypes.
+- The method can be called several times, e.g. next to the registration of masters.
+- If no types are included, nothing that is shown refers to records, and Recent has only menu items.
+- Clients receive the types with `/app/configuration`, so a restart of the server is enough after a change.
+  Records of a type that is no longer included disappear.
+
+**What is recorded.** A persisted entity of an included type is recorded when a dialog shows it, whichever way it was opened: from a centre, an entity editor, a link or Recent itself.
+This includes moving to another entity within the dialog, and a new entity once it has been saved.
+
+- For a compound master, the record is the entity that the master is for, and not the entities of its menu items.
+- Synthetic entities, and masters that are embedded in other views, such as insertion points and the cells of a grid, are not recorded.
+- A new entity is not recorded if its companion returns yet another new entity upon saving, as the client does not receive the saved one then.
+
+`tg-custom-action-dialog` is the only place that reports records, with these events on `window`, which `TgNavigationBehavior` handles:
+
+| Event | Detail | When |
+|---|---|---|
+| `tg-record-shown` | `type`, the full name of the entity type, and `id` | The dialog shows a persisted entity, or the one that it shows has been saved. |
+| `tg-record-refused` | `action` that was to open the dialog | The server has refused to provide the entity. A failure to reach the server is not reported. |
+
+**On the device**, only the type and the id of each record and the time of opening are kept, in the local storage under `<user name>_recentRecords`, as a JSON array with the latest record first.
+Keys and descriptions are not, as they may change, and may be confidential.
+
+**`RecentRecordsResource`** provides the current keys and descriptions: `POST /recent_records` with
+
+```json
+{ "records": [{ "type": "fielden.work.WorkOrder", "id": 1042 }, { "type": "fielden.purchasing.PurchaseOrder", "id": 318 }] }
+```
+
+- The instance of a successful result is a list of entities with their keys and descriptions, in the order of the request.
+  The client converts keys to strings as it does elsewhere, which matters for composite keys with dates and numbers.
+- Records that are missing from the list are not available to the user: they were deleted, their type is not included or has no master, the user may not open the master, or the data filter (`IFilter`) hides them.
+  See *Recent records* in `security/reference.md` for what is authorised.
+- There is one query per entity type.
+  The queries of a request together are limited to 10 seconds, or the value of the application property `recent.records.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
+- A failure, such as exceeding this limit, is an unsuccessful result with an error status, and tells nothing about the records.
+
+**On the client**, the details are requested when Recent becomes visible, and when a record is added while it is visible:
+
+- Only the records whose details are older than a minute, or that have been opened or saved since, are requested.
+  The former details are shown meanwhile.
+- Records that are not available to the user are removed, also from the local storage, so they do not take places.
+- If the request fails, nothing is removed, and *Records* has a note with *Try again*, without a toast.
+- A record that the server refuses to open, e.g. because its producer does not let the user edit it, is marked as *not accessible*.
+  The mark remains until the record is opened successfully, or is replaced by more recent ones.
 
 ### Menu settings of a user
 

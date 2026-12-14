@@ -14,8 +14,9 @@
     <script type="module">
 
         import {
-            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moduleOf, moved, parseRecent, titlesOf,
-            withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem
+            FAILED, LOADING,
+            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moduleOf, moved, noteOnRecords, parseRecent, parseRecentRecords, recordsOf, titlesOf,
+            withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withoutRecentRecords, withRecentItem, withRecentRecord, withRecordDetails, withRefusedRecord
         } from '/resources/navigation/tg-navigation-model.js';
 
         /** An item of the menu, in the form of entity `ModuleMenuItem`. */
@@ -251,6 +252,100 @@
             test('a stored value that is not a list of types stands for no recent items', function () {
                 [null, undefined, '', 'not JSON', '{"a": 1}', '5', 'null'].forEach(value => assert.deepEqual(parseRecent(value), [], String(value)));
                 assert.deepEqual(parseRecent('["MiOrder", 5, null, "MiTerms"]'), ['MiOrder', 'MiTerms']);
+            });
+        });
+
+        suite('navigation model: recent records', function () {
+
+            const record = (type, id) => ({ type, id });
+
+            /** Describes recent records, e.g. `Order 1, Order 2`. */
+            const records = navigation => navigation.records.map(({ type, id }) => `${type} ${id}`).join(', ');
+
+            test('a model has recent records in their order, and none by default', function () {
+                assert.equal(records(createNavigation(menu(), [], [record('Order', 2), record('Order', 1)])), 'Order 2, Order 1');
+                assert.equal(records(createNavigation(menu(), [])), '');
+            });
+
+            test('a model has no records if the application does not include any types', function () {
+                const [included, notIncluded] = [true, false].map(recordsIncluded => createNavigation(menu(), [], [record('Order', 1)], recordsIncluded));
+                assert.deepEqual([records(included), included.recordsIncluded], ['Order 1', true]);
+                assert.deepEqual([records(notIncluded), notIncluded.recordsIncluded], ['', false]);
+            });
+
+            test('an opened record becomes the latest one, where it is only once', function () {
+                const opened = [record('Order', 1), record('Vehicle', 1), record('Order', 2)];
+                assert.equal(records(withRecentRecord(navigation(), opened, record('Vehicle', 1))), 'Vehicle 1, Order 1, Order 2');
+                assert.equal(records(withRecentRecord(navigation(), opened, record('Vehicle', 2))), 'Vehicle 2, Order 1, Vehicle 1, Order 2');
+            });
+
+            test('the last 10 opened records are kept', function () {
+                const opened = [...Array(10).keys()].map(index => record('Order', index));
+                assert.equal(records(withRecentRecord(navigation(), opened, record('Vehicle', 5))), 'Vehicle 5, ' + [...Array(9).keys()].map(index => `Order ${index}`).join(', '));
+            });
+
+            test('dropped records are removed, and the others remain in their order', function () {
+                const opened = [record('Order', 1), record('Vehicle', 1), record('Order', 2)];
+                assert.equal(records(withoutRecentRecords(navigation(), opened, [record('Order', 1), record('Vehicle', 2)])), 'Vehicle 1, Order 2');
+            });
+
+            test('a stored value that is not a list of records stands for no recent records', function () {
+                [null, undefined, '', 'not JSON', '{"a": 1}', '5', 'null'].forEach(value => assert.deepEqual(parseRecentRecords(value), [], String(value)));
+                const value = '[{"type": "Order", "id": 1, "key": "WO"}, null, "Order", {"type": "Order"}, {"id": 2}, {"type": "Order", "id": "3"}, {"type": "Order", "id": 4.5}, {"type": "Vehicle", "id": 5}]';
+                assert.deepEqual(parseRecentRecords(value), [record('Order', 1), record('Vehicle', 5)]);
+            });
+
+            test('a refused record is marked in its place, and the mark is retained until the record is opened', function () {
+                const opened = [record('Order', 1), record('Vehicle', 1), record('Order', 2)];
+                const refused = withRefusedRecord(navigation(), opened, record('Vehicle', 1)).records;
+                assert.deepEqual(refused, [record('Order', 1), { ...record('Vehicle', 1), isRefused: true }, record('Order', 2)]);
+                const restored = parseRecentRecords(JSON.stringify(refused));
+                assert.deepEqual(restored, refused);
+                assert.deepEqual(withRecentRecord(navigation(), restored, record('Order', 2)).records.map(({ isRefused }) => !!isRefused), [false, false, true]);
+                assert.deepEqual(withRecentRecord(navigation(), restored, record('Vehicle', 1)).records[0], record('Vehicle', 1));
+                assert.deepEqual(parseRecentRecords('[{"type": "Order", "id": 1, "isRefused": "yes"}]'), [record('Order', 1)]);
+            });
+
+            test('the time of opening is kept, if there is one, also for a record that is refused', function () {
+                const order = { ...record('Order', 1), time: 1000 }, vehicle = record('Vehicle', 1);
+                assert.deepEqual(parseRecentRecords(JSON.stringify([order, vehicle])), [order, vehicle]);
+                assert.deepEqual(parseRecentRecords('[{"type": "Order", "id": 1, "time": "yesterday"}]'), [record('Order', 1)]);
+                assert.deepEqual(withRefusedRecord(navigation(), [order], record('Order', 1)).records, [{ ...order, isRefused: true }]);
+                const openedAgain = { ...order, time: 2000 };
+                assert.deepEqual(withRecentRecord(navigation(), [vehicle, order], openedAgain).records, [openedAgain, vehicle]);
+            });
+
+            test('a refused record that is not a recent one is not added', function () {
+                assert.deepEqual(withRefusedRecord(navigation(), [record('Order', 1)], record('Order', 2)).records, [record('Order', 1)]);
+            });
+
+            const DETAILS = new Map([['Order/1', { title: 'WO1', desc: 'Fix', location: 'Work Order' }], ['Vehicle/1', { title: 'CAR1', desc: '', location: 'Vehicle' }]]);
+
+            const withRecords = (records, details = DETAILS, state = null) => withRecordDetails(createNavigation(menu(), [], records), details, state);
+
+            test('records are shown in their order once their details are known', function () {
+                const refused = { ...record('Vehicle', 1), isRefused: true };
+                assert.deepEqual(recordsOf(withRecords([refused, record('Order', 2), record('Order', 1)])),
+                    [{ ...refused, title: 'CAR1', desc: '', location: 'Vehicle' }, { ...record('Order', 1), title: 'WO1', desc: 'Fix', location: 'Work Order' }]);
+                assert.deepEqual(recordsOf(createNavigation(menu(), [], [record('Order', 1)])), []);
+            });
+
+            test('details of a model do not change with those that it was created from', function () {
+                const details = new Map(DETAILS);
+                const shown = withRecords([record('Order', 1)], details);
+                details.clear();
+                assert.equal(recordsOf(shown).length, 1);
+            });
+
+            test('the note tells that there are no records, that they are being loaded, or that this has failed', function () {
+                const records = [record('Order', 1)];
+                assert.equal(noteOnRecords(withRecords([])), 'Records that you open on this device appear here.');
+                assert.equal(noteOnRecords(withRecords([], DETAILS, FAILED)), 'Records that you open on this device appear here.');
+                assert.equal(noteOnRecords(withRecords(records, new Map(), LOADING)), 'Loading…');
+                assert.equal(noteOnRecords(withRecords(records, DETAILS, LOADING)), '');
+                assert.equal(noteOnRecords(withRecords(records, new Map(), FAILED)), 'Recent records could not be loaded.');
+                assert.equal(noteOnRecords(withRecords(records, DETAILS, FAILED)), 'Recent records could not be loaded.');
+                assert.equal(noteOnRecords(withRecords(records)), '');
             });
         });
     </script>

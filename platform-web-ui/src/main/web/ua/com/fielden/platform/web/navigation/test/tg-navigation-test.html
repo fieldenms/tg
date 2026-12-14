@@ -26,7 +26,7 @@
 
         import '/resources/navigation/tg-navigation.js';
         import { SHOW_DELAY, SWITCH_DELAY, CLOSE_DELAY } from '/resources/navigation/tg-navigation.js';
-        import { createNavigation, withFavourite, withOrder } from '/resources/navigation/tg-navigation-model.js';
+        import { FAILED, LOADING, createNavigation, withFavourite, withOrder, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
         import { deepestActiveElement, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
 
         const item = (key, itemType, position) => ({ key, desc: `${key} Centre`, itemType, position, menu: [] });
@@ -46,6 +46,12 @@
             ],
             favourites: ['MiOrder', 'MiCause']
         });
+
+        /** Adds recent records to a model: `Order 1` and `Vehicle 2` have details, the former has been refused, and `Order 3` has no details. */
+        const withRecords = (navigation, state = null) => withRecordDetails(
+            withRefusedRecord(navigation, [{ type: 'Order', id: 1 }, { type: 'Vehicle', id: 2 }, { type: 'Order', id: 3 }], { type: 'Order', id: 1 }),
+            new Map([['Order/1', { title: 'WO1', desc: 'Fix <b>hose</b>', location: 'Work Order' }], ['Vehicle/2', { title: 'CAR2', desc: '', location: 'Vehicle' }]]),
+            state);
 
         suite('navigation', function () {
 
@@ -92,7 +98,7 @@
                 }
                 navigation = fixture('NavigationFixture').querySelector('tg-navigation');
                 events = [];
-                ['tg-navigation-item-selected', 'tg-navigation-favourite-changed', 'tg-navigation-favourites-reordered', 'tg-navigation-order-changed',
+                ['tg-navigation-item-selected', 'tg-navigation-record-selected', 'tg-navigation-records-needed', 'tg-navigation-favourite-changed', 'tg-navigation-favourites-reordered', 'tg-navigation-order-changed',
                     'tg-navigation-order-reset', 'tg-navigation-group-collapsed', 'tg-navigation-resized']
                     .forEach(type => navigation.addEventListener(type, event => events.push([type.substring('tg-navigation-'.length), event.detail])));
                 navigation.setProperties({ currentModule, currentPath, navigation: createNavigation(menu(), ['MiStock', 'MiRevoked', 'MiCause']) });
@@ -564,6 +570,145 @@
                     widget('recent').click();
                     await rendered();
                     assert.deepEqual(located(), ['Stock (Stores)', 'Causes (Work › Set Up)']);
+                });
+
+                const recordsOf = panel => [...panel.$.records.querySelectorAll('.record')].filter(row => row.offsetParent);
+                const textOf = (element, selector) => element.querySelector(selector).textContent;
+                const subsections = panel => [...panel.$.body.querySelectorAll('.subsection')].filter(element => element.offsetParent).map(element => element.textContent);
+                const noteOf = panel => panel.$.records.querySelector('.empty').offsetParent && panel.$.records.querySelector('.empty').innerText;
+                const numberOf = type => events.filter(event => event[0] === type).length;
+
+                test('shows recent records below recent items, with their keys, descriptions and types', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    navigation.navigation = withRecords(navigation.navigation);
+                    await rendered();
+                    assert.deepEqual(subsections(pinned()), ['Menu items', 'Records']);
+                    assert.deepEqual(recordsOf(pinned()).map(row => ['.key', '.desc', '.location'].map(selector => textOf(row, selector))), [['WO1', 'Fix <b>hose</b>', 'Work Order · not accessible'], ['CAR2', '', 'Vehicle']]);
+                    assert.deepEqual(recordsOf(pinned()).map(row => row.hasAttribute('refused')), [true, false]);
+                    assert.deepEqual(recordsOf(pinned()).map(row => row.getAttribute('tooltip-text')), ['WO1: Fix &lt;b&gt;hose&lt;/b&gt;<br><br>This record was not accessible when it was last opened.', 'CAR2']);
+                    assert.deepEqual(recordsOf(pinned()).map(row => row.querySelector('tg-record-mark').shadowRoot.querySelector('span').textContent), ['WO', 'VE']);
+                    assert.isNull(noteOf(pinned()));
+                });
+
+                test('shows when records were opened, which is updated while they are visible', async function () {
+                    const { setInterval, clearInterval } = window, { now } = Date;
+                    const tickers = new Map();
+                    window.setInterval = (callback, delay) => {
+                        const id = {};
+                        tickers.set(id, { callback, delay });
+                        return id;
+                    };
+                    window.clearInterval = id => tickers.delete(id);
+                    try {
+                        const time = now();
+                        Date.now = () => time + 2 * 60 * 1000;
+                        await create({ opened: true, view: 'recent' });
+                        assert.equal(tickers.size, 0);
+                        navigation.navigation = withRecords(navigation.navigation);
+                        navigation.navigation = { ...navigation.navigation, records: navigation.navigation.records.map(record => ({ ...record, time })) };
+                        await rendered();
+                        const times = () => recordsOf(pinned()).map(row => textOf(row, '.time'));
+                        assert.deepEqual(times(), ['', '2 min ago']);
+                        assert.deepEqual([...tickers.values()].map(({ delay }) => delay), [60000]);
+                        const [row, text] = [recordsOf(pinned())[1], recordsOf(pinned())[1].querySelector('.time')].map(element => element.getBoundingClientRect());
+                        assert.approximately(text.right, row.right, 20);
+
+                        Date.now = () => time + 7 * 60 * 1000;
+                        tickers.forEach(({ callback }) => callback());
+                        assert.deepEqual(times(), ['', '7 min ago']);
+
+                        const parent = navigation.parentElement;
+                        navigation.remove();
+                        assert.equal(tickers.size, 0);
+                        parent.appendChild(navigation);
+                        assert.equal(tickers.size, 1);
+                        navigation.panelState = { opened: true, view: 'favourites' };
+                        await rendered();
+                        assert.equal(tickers.size, 0);
+                    } finally {
+                        Object.assign(window, { setInterval, clearInterval });
+                        Date.now = now;
+                    }
+                });
+
+                test('shows recent records only with recent items', async function () {
+                    await create({ opened: true, view: 'favourites' });
+                    navigation.navigation = withRecords(navigation.navigation);
+                    await rendered();
+                    assert.deepEqual(subsections(pinned()), []);
+                    assert.deepEqual(recordsOf(pinned()), []);
+                    assert.equal(numberOf('records-needed'), 0);
+                });
+
+                test('shows recent items without subsections if the application does not include any types into recent records', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    assert.deepEqual(subsections(pinned()), ['Menu items', 'Records']);
+                    const requested = numberOf('records-needed');
+                    navigation.navigation = createNavigation(menu(), ['MiStock'], [], false);
+                    await rendered();
+                    assert.deepEqual(texts(pinned()), ['Stock']);
+                    assert.deepEqual(subsections(pinned()), []);
+                    assert.isNull(noteOf(pinned()));
+                    assert.equal(numberOf('records-needed'), requested);
+                });
+
+                test('tells about records that are being loaded, or could not be, while recent items are shown as before', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    assert.equal(noteOf(pinned()), 'Records that you open on this device appear here.');
+                    const withState = state => withRecordDetails({ ...navigation.navigation, records: [{ type: 'Order', id: 1 }] }, new Map(), state);
+                    navigation.navigation = withState(LOADING);
+                    await rendered();
+                    assert.equal(noteOf(pinned()), 'Loading…');
+                    navigation.navigation = withState(FAILED);
+                    await rendered();
+                    assert.equal(noteOf(pinned()), 'Recent records could not be loaded.Try again');
+                    assert.deepEqual(texts(pinned()), ['Stock', 'Causes']);
+                    const requested = numberOf('records-needed');
+                    pinned().$.records.querySelector('.retry').click();
+                    assert.equal(numberOf('records-needed'), requested + 1);
+                });
+
+                test('needs the details of records when they are shown, and when they change while being shown', async function () {
+                    await create({ opened: false, view: 'recent' });
+                    assert.equal(numberOf('records-needed'), 0);
+                    widget('recent').click();
+                    assert.equal(numberOf('records-needed'), 1);
+                    navigation.navigation = withRecordDetails(navigation.navigation, new Map(), LOADING);
+                    navigation.navigation = withFavourite(navigation.navigation, 'MiWorkOrder', true);
+                    assert.equal(numberOf('records-needed'), 1);
+                    navigation.navigation = withRecords(navigation.navigation);
+                    assert.equal(numberOf('records-needed'), 2);
+                    widget('recent').click();
+                    navigation.navigation = withRecords(navigation.navigation);
+                    assert.equal(numberOf('records-needed'), 2);
+                    widget('recent').click();
+                    assert.equal(numberOf('records-needed'), 3);
+                });
+
+                test('needs the details of records each time they are shown on hover', async function () {
+                    await create(CLOSED);
+                    for (const number of [1, 2]) {
+                        await hover('recent');
+                        assert.equal(numberOf('records-needed'), number);
+                        leave(widget('recent'));
+                        await wait(CLOSE_DELAY);
+                        assert.isNull(hoverTitle());
+                    }
+                });
+
+                test('opens a record, also with the keyboard, and the panel shown on hover closes', async function () {
+                    await create(CLOSED);
+                    navigation.navigation = withRecords(navigation.navigation);
+                    await hover('recent');
+                    const panel = navigation.$.hover;
+                    const [order, vehicle] = recordsOf(panel);
+                    rows(panel).find(row => textOf(row, '.title') === 'Causes').focus();
+                    press('ArrowDown', deepestActiveElement());
+                    assert.equal(deepestActiveElement(), order);
+                    press('Enter', order);
+                    assert.isNull(hoverTitle());
+                    vehicle.click();
+                    assert.deepEqual(events.filter(([type]) => type === 'record-selected').map(([, { record }]) => `${record.type} ${record.id}`), ['Order 1', 'Vehicle 2']);
                 });
 
                 test('requests a change of favourites with a star, without opening the item', async function () {

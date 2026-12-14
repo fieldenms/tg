@@ -82,9 +82,9 @@ const template = html`
     </style>
     <tg-navigation-strip id="strip" navigation="[[navigation]]" current-module="[[currentModule]]" pinned-view="[[_calcPinnedView(panelState)]]" hovered-view="[[_hoveredView]]"></tg-navigation-strip>
     <div id="pinnedContainer" opened$="[[panelState.opened]]" on-transitionend="_transitionEnded">
-        <tg-navigation-panel id="pinned" mode="pinned" navigation="[[navigation]]" view="[[panelState.view]]" current-path="[[currentPath]]"></tg-navigation-panel>
+        <tg-navigation-panel id="pinned" mode="pinned" navigation="[[navigation]]" view="[[panelState.view]]" shown="[[panelState.opened]]" current-path="[[currentPath]]"></tg-navigation-panel>
     </div>
-    <tg-navigation-panel id="hover" mode="hover" hidden$="[[!_hoveredView]]" navigation="[[navigation]]" view="[[_shownHoverView]]" current-path="[[currentPath]]" on-pointerenter="_panelEntered" on-pointerleave="_panelLeft"></tg-navigation-panel>`;
+    <tg-navigation-panel id="hover" mode="hover" hidden$="[[!_hoveredView]]" navigation="[[navigation]]" view="[[_shownHoverView]]" shown="[[_isHoverPanelShown(_hoveredView)]]" current-path="[[currentPath]]" on-pointerenter="_panelEntered" on-pointerleave="_panelLeft"></tg-navigation-panel>`;
 
 template.setAttribute('strip-whitespace', '');
 
@@ -97,7 +97,7 @@ const isPointWithin = function (element, x, y) {
  * The strip of modules with its panels: one that is shown over the page while the pointer is over a module, and one that is pinned beside the strip.
  *
  * - Hovering over a widget of the strip shows its panel after `SHOW_DELAY`, unless that panel is pinned.
- *   The panel closes when the pointer has been outside of the widget and the panel for `CLOSE_DELAY`, upon selecting an item or an action, or with Esc.
+ *   The panel closes when the pointer has been outside of the widget and the panel for `CLOSE_DELAY`, upon selecting an item, a record or an action, or with Esc.
  * - Tapping a widget pins its panel. If the panel is already pinned, it is closed.
  *   Hovering has no effect on that widget until the pointer leaves it, so that a panel that has been closed does not reappear.
  *   The same applies to a module that has been dragged.
@@ -136,6 +136,7 @@ Polymer({
         'tg-navigation-view-tapped': '_viewTapped',
         'tg-navigation-home-tapped': 'hideFloatingPanel',
         'tg-navigation-item-selected': 'hideFloatingPanel',
+        'tg-navigation-record-selected': 'hideFloatingPanel',
         'tg-navigation-action-tapped': 'hideFloatingPanel',
         'tg-navigation-panel-mode-tapped': '_modeTapped',
         'tg-navigation-panel-drag-ended': '_dragEnded',
@@ -227,6 +228,10 @@ Polymer({
     },
 
     // State
+
+    _isHoverPanelShown: function (_hoveredView) {
+        return !!_hoveredView;
+    },
 
     _calcPinnedView: function (panelState) {
         return panelState.opened ? panelState.view : null;

@@ -26,7 +26,7 @@
 
         import '/resources/navigation/tg-navigation-drawer.js';
         import { SHOW_DELAY } from '/resources/navigation/tg-navigation.js';
-        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { createNavigation, withRecordDetails } from '/resources/navigation/tg-navigation-model.js';
         import { deepestActiveElement, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
 
         const item = (key, itemType) => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [] });
@@ -72,7 +72,7 @@
                 drawer = container.querySelector('tg-navigation-drawer');
                 events = [];
                 runs.length = 0;
-                ['item-selected', 'home-tapped', 'favourite-changed'].forEach(type => container.addEventListener(`tg-navigation-${type}`, () => events.push(type)));
+                ['item-selected', 'record-selected', 'records-needed', 'home-tapped', 'favourite-changed'].forEach(type => container.addEventListener(`tg-navigation-${type}`, () => events.push(type)));
                 drawer.setProperties({ onRight: false, currentModule, currentPath, navigation: createNavigation(menu(), []) });
                 await slid();
             };
@@ -142,6 +142,20 @@
                 const bar = getComputedStyle(widget('Home'), '::before');
                 assert.equal(bar.right, '-10px');
                 assert.equal(getComputedStyle(drawer.$.strip).borderRightWidth, '0px');
+            });
+
+            test('needs the details of recent records once it is opened with them, and closes when one is opened', async function () {
+                await create();
+                drawer.navigation = withRecordDetails({ ...drawer.navigation, records: [{ type: 'Order', id: 1 }] }, new Map([['Order/1', { title: 'WO1', desc: '', location: 'Work Order' }]]), null);
+                drawer.panelState = { opened: true, view: 'recent' };
+                assert.deepEqual(events, []);
+                tap(hamburger);
+                await slid();
+                assert.deepEqual(events, ['records-needed']);
+                tap(drawer.$.panel.$.records.querySelector('.record'));
+                await slid();
+                assert.deepEqual(events, ['records-needed', 'record-selected']);
+                assert.isFalse(isShown());
             });
 
             test('leaves the title bar, which has the hamburger, uncovered', async function () {

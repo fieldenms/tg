@@ -1,19 +1,25 @@
-import { isFavourite, itemsByTypes, itemsOf, moduleOf } from '/resources/navigation/tg-navigation-model.js';
+import { isFavourite, itemsByTypes, moduleOf, recordsOf } from '/resources/navigation/tg-navigation-model.js';
 import { searchRegExp, splitByMatches } from '/resources/editors/tg-highlighter.js';
 
 /**
- * The content of the palette: menu items and tile actions that match a query, as pure functions over the navigation model, see `tg-navigation-model.js`.
+ * The content of the palette: menu items, tile actions and recent records that match a query, as pure functions over the navigation model, see `tg-navigation-model.js`.
  *
  * A result is an object with:
  *
  * - `section`: the title of the section that it belongs to;
- * - `item` of the model, or `action`, an entity of type `Action`;
+ * - `item` of the model, `action`, an entity of type `Action`, or `record` of the model;
  * - `module` of the model, where the item or the action is listed;
  * - `title`, `location` and `desc`.
  */
 
 /**
+ * The title of the section with recent records.
+ */
+export const RECORDS = 'Recent records';
+
+/**
  * How well a result matches a query, the best first: by the beginning of its title, by the beginning of another word of the title, by another part of the title, and by its location.
+ * The description of a record, which is shown beside its title, is as good as its location, the title of its type.
  */
 const TITLE_START = 0, WORD_START = 1, TITLE_PART = 2, LOCATION = 3;
 
@@ -22,13 +28,13 @@ const TITLE_START = 0, WORD_START = 1, TITLE_PART = 2, LOCATION = 3;
  */
 export const highlightedParts = (text, query) => splitByMatches(text || '', query.trim() ? searchRegExp(query.trim()) : null);
 
-const rankOf = function ({ title, location }, query) {
+const rankOf = function ({ title, location, record }, query) {
     const matches = [...title.matchAll(searchRegExp(query))];
     if (matches.length > 0) {
         const startsWord = match => /[^\p{L}\p{N}]/u.test(title[match.index - 1]);
         return matches[0].index === 0 ? TITLE_START : matches.some(startsWord) ? WORD_START : TITLE_PART;
     }
-    return location.search(searchRegExp(query)) >= 0 ? LOCATION : null;
+    return [location, record ? record.desc : ''].some(text => text.search(searchRegExp(query)) >= 0) ? LOCATION : null;
 };
 
 /**
@@ -41,6 +47,8 @@ const matching = (results, query, compare) => results
     .map(({ result }) => result);
 
 const itemResult = (section, navigation, item) => ({ section, item, module: moduleOf(navigation, item), title: item.title, location: item.location, desc: item.desc });
+
+const recordResult = record => ({ section: RECORDS, record, title: record.title, location: record.location, desc: record.desc });
 
 /**
  * Identifies an action by what it opens and how it is presented, as actions have no identifiers of their own.
@@ -63,18 +71,20 @@ export const actionsOf = function (navigation) {
 };
 
 /**
- * Returns the results for `query`: menu items, each listed once, followed by tile actions.
- * Among menu items that match equally well, favourites go first.
+ * Returns the results for `query`: menu items, each listed once, followed by tile actions and recent records.
+ * Among menu items that match equally well, favourites go first, and records that match equally well remain in their order.
  *
- * Without a query, the results are favourites and recently opened items.
+ * Without a query, the results are favourites, and recently opened items and records.
  */
 export const resultsFor = function (navigation, query) {
     const text = query.trim();
+    const records = recordsOf(navigation).map(recordResult);
     if (!text) {
         const recent = navigation.recent.filter(type => !isFavourite(navigation, type));
         return [
             ...itemsByTypes(navigation, navigation.favourites).map(item => itemResult('Favourites', navigation, item)),
-            ...itemsByTypes(navigation, recent).map(item => itemResult('Recent', navigation, item))
+            ...itemsByTypes(navigation, recent).map(item => itemResult(navigation.recordsIncluded ? 'Recent menu items' : 'Recent', navigation, item)),
+            ...records
         ];
     }
     const items = [...navigation.items.values()].map(item => itemResult('Menu items', navigation, item));
@@ -82,6 +92,7 @@ export const resultsFor = function (navigation, query) {
     const byTitle = (result1, result2) => result1.title.localeCompare(result2.title);
     return [
         ...matching(items, text, (result1, result2) => favouritesFirst(result1, result2) || byTitle(result1, result2)),
-        ...matching(actionsOf(navigation), text, byTitle)
+        ...matching(actionsOf(navigation), text, byTitle),
+        ...matching(records, text, () => 0)
     ];
 };

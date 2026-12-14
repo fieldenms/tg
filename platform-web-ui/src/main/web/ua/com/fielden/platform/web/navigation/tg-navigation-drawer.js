@@ -87,7 +87,7 @@ const template = html`
     <div id="scrim" on-click="close"></div>
     <div id="drawer">
         <tg-navigation-strip id="strip" on-right$="[[onRight]]" navigation="[[navigation]]" current-module="[[currentModule]]" pinned-view="[[_view]]"></tg-navigation-strip>
-        <tg-navigation-panel id="panel" mode="drawer" navigation="[[navigation]]" view="[[_view]]" current-path="[[currentPath]]"></tg-navigation-panel>
+        <tg-navigation-panel id="panel" mode="drawer" navigation="[[navigation]]" view="[[_view]]" shown="[[opened]]" current-path="[[currentPath]]"></tg-navigation-panel>
     </div>`;
 
 template.setAttribute('strip-whitespace', '');
@@ -98,7 +98,7 @@ template.setAttribute('strip-whitespace', '');
  *
  * Tapping a widget of the strip shows its panel in the drawer, which remains open.
  * Hovering over a widget does the same after `SHOW_DELAY`, but only until a widget is tapped or the drawer is opened again: it does not change the panel that the user has chosen.
- * The drawer closes upon opening Home or a menu item, starting a tile action, a tap outside of it, and with Esc.
+ * The drawer closes upon opening Home, a menu item or a record, starting a tile action, a tap outside of it, and with Esc.
  * On touch devices, it is also closed by swiping it away, where it follows the finger.
  * On iPhones, this is the same direction as that of going back, which closes the drawer too.
  * Except on iPhones and iPads, it is opened by swiping to the right from the left side of the page, see `TgNavigationBehavior` and `tg-swipe.js`.
@@ -160,6 +160,7 @@ Polymer({
         'mousemove': '_mouseMoved',
         'tg-navigation-home-tapped': 'close',
         'tg-navigation-item-selected': 'close',
+        'tg-navigation-record-selected': 'close',
         'tg-navigation-action-tapped': 'close',
         'iron-overlay-canceled': '_canceled',
         'dragstart': '_abandonSwipe'

@@ -6,11 +6,13 @@ import '/resources/polymer/@polymer/paper-icon-button/paper-icon-button.js';
 import '/resources/polymer/@polymer/paper-styles/color.js';
 
 import '/resources/images/tg-icons.js';
+import '/resources/navigation/tg-record-mark.js';
 import '/resources/navigation/tg-tile-actions.js';
 
 import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
+import { TgRecentRecordsBehavior } from '/resources/navigation/tg-recent-records-behavior.js';
 import { TgReorderingBehavior } from '/resources/navigation/tg-reordering-behavior.js';
 import { areEntriesReordered, isFavourite, itemsByTypes, itemsOf, moved } from '/resources/navigation/tg-navigation-model.js';
 import { deepestActiveElement, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
@@ -183,6 +185,40 @@ const template = html`
         .group-header:hover {
             color: var(--paper-grey-800);
         }
+        .subsection {
+            padding: 4px 16px 2px;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+            color: var(--paper-grey-600);
+        }
+        #records {
+            margin-top: 10px;
+        }
+        .record {
+            padding-left: 14px;
+        }
+        .record .key {
+            font-weight: 500;
+        }
+        .record .desc {
+            margin-left: 5px;
+            color: var(--paper-grey-700);
+        }
+        .record[refused] {
+            opacity: .55;
+        }
+        tg-record-mark {
+            margin-right: 10px;
+            --tg-record-mark-size: 24px;
+            --tg-record-mark-radius: 6px;
+        }
+        .retry {
+            margin-left: 4px;
+            color: var(--paper-light-blue-700);
+            cursor: pointer;
+        }
         .handle {
             flex: none;
             width: 18px;
@@ -246,6 +282,21 @@ const template = html`
             font-size: 12px;
             font-weight: 400;
             color: var(--paper-grey-500);
+        }
+        .details {
+            display: flex;
+            align-items: baseline;
+        }
+        .details .location {
+            flex: 1;
+            min-width: 0;
+        }
+        .time {
+            flex: none;
+            margin-left: 10px;
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--paper-grey-700);
         }
         .count {
             flex: none;
@@ -314,7 +365,7 @@ const template = html`
             .row.located {
                 min-height: 54px;
             }
-            .row .location {
+            .row .location, .row .time {
                 font-size: 13px;
             }
             .group-header {
@@ -345,6 +396,7 @@ const template = html`
         <paper-icon-button id="modeButton" class="mode-button" hidden$="[[!_hasModeButton(mode)]]" icon="[[_calcModeIcon(mode)]]" tooltip-text$="[[_calcModeTooltip(mode)]]" on-tap="_modeTapped"></paper-icon-button>
     </div>
     <div id="body" on-keydown="_keyDown">
+        <div class="subsection" hidden$="[[!_hasSubsections(_isRecent, _recordsIncluded)]]">Menu items</div>
         <template is="dom-repeat" items="[[_rows]]" as="entry" index-as="entryIndex">
             <div class="entry" reorder-scope="entries" reorder-index$="[[entryIndex]]" draggable$="[[_calcEntryDraggable(_reorderable, _touchInUse)]]" dragged$="[[_isDraggedRow('entries', entryIndex, _draggedRow)]]">
                 <div class$="[[_calcRowClass(entry, currentPath, _reorderable)]]" tabindex="0" role="button" aria-expanded$="[[_calcExpanded(entry)]]" tooltip-text$="[[entry.desc]]" on-tap="_entryTapped">
@@ -372,6 +424,22 @@ const template = html`
             </div>
         </template>
         <div class="empty" hidden$="[[!_emptyText]]">[[_emptyText]]</div>
+        <div id="records" hidden$="[[!_hasSubsections(_isRecent, _recordsIncluded)]]">
+            <div class="subsection">Records</div>
+            <template is="dom-repeat" items="[[_records]]" as="record">
+                <div class="row located record" refused$="[[record.isRefused]]" tabindex="0" role="button" tooltip-text$="[[_calcRecordTooltip(record)]]" on-tap="_recordTapped">
+                    <tg-record-mark entity-title="[[record.location]]"></tg-record-mark>
+                    <span class="label">
+                        <span class="title"><span class="key">[[record.title]]</span> <span class="desc">[[record.desc]]</span></span>
+                        <span class="details">
+                            <span class="location">[[_calcRecordLocation(record)]]</span>
+                            <span class="time">[[_calcRecordTime(record, _recordsNow)]]</span>
+                        </span>
+                    </span>
+                </div>
+            </template>
+            <div class="empty" hidden$="[[!_recordsNote]]">[[_recordsNote]]<span class="retry" role="button" hidden$="[[!_recordsFailed]]" on-tap="_requestRecords">Try again</span></div>
+        </div>
     </div>
     <div class="footer">
         <span>[[_calcSummary(view, _module, _rows)]]</span>
@@ -388,6 +456,8 @@ template.setAttribute('strip-whitespace', '');
  * The panel does not change the model. It reports what the user does with events, which are handled by `TgNavigationBehavior`:
  *
  * - `tg-navigation-item-selected`: `item` has been selected.
+ * - `tg-navigation-record-selected`: `record` has been selected.
+ * - `tg-navigation-records-needed`: recent records are shown, and their details are needed.
  * - `tg-navigation-favourite-changed`: the item of type `menuItem` is to be a favourite or not, depending on `favourite`.
  * - `tg-navigation-favourites-reordered`: `menuItems` are the types of favourites in a new order.
  * - `tg-navigation-order-changed`: `entryKeys` is a new order of the entries of `module`, or of the items of its `group`.
@@ -405,7 +475,7 @@ Polymer({
 
     is: 'tg-navigation-panel',
 
-    behaviors: [TgReorderingBehavior],
+    behaviors: [TgReorderingBehavior, TgRecentRecordsBehavior],
 
     properties: {
         /**
@@ -423,6 +493,11 @@ Polymer({
          * The first two can be changed to one another, and closed, with the button in the header.
          */
         mode: String,
+
+        /**
+         * Determines whether the panel is visible, which the element that has it knows.
+         */
+        shown: Boolean,
 
         /**
          * The path of the menu item that is currently open.
@@ -449,6 +524,14 @@ Polymer({
 
         _reorderable: Boolean,
 
+        /**
+         * Determines whether recent items and records are shown.
+         */
+        _isRecent: {
+            type: Boolean,
+            value: false
+        },
+
         _canReset: Boolean,
 
         _emptyText: String,
@@ -462,7 +545,7 @@ Polymer({
         }
     },
 
-    observers: ['_contentChanged(navigation, view)'],
+    observers: ['_contentChanged(navigation, view)', '_recordsChanged(navigation, view, shown)'],
 
     ready: function () {
         // A tap on an action does not leave it, and by touch, it is not followed by a click, so it can only be captured.
@@ -497,7 +580,8 @@ Polymer({
         this._title = this._module ? this._module.key : view === FAVOURITES ? 'Favourites' : 'Recent';
         this._rows = this._module ? this._module.entries : itemsByTypes(navigation, view === FAVOURITES ? navigation.favourites : navigation.recent);
         this._located = !this._module;
-        this._reorderable = view !== RECENT;
+        this._isRecent = view === RECENT;
+        this._reorderable = !this._isRecent;
         this._canReset = !!this._module && areEntriesReordered(this._module);
         this._emptyText = this._rows.length > 0 ? ''
             : view === FAVOURITES ? 'Tap the star on the right of a menu item to keep the item here.'
@@ -505,6 +589,14 @@ Polymer({
         if (this._module && !this._shownModules.includes(this._module.source)) {
             this.push('_shownModules', this._module.source);
         }
+    },
+
+    _recordsChanged: function (navigation, view, shown) {
+        this._recordsShown(navigation, view === RECENT && shown);
+    },
+
+    _hasSubsections: function (_isRecent, _recordsIncluded) {
+        return _isRecent && _recordsIncluded;
     },
 
     _isShown: function (moduleEntity, _module) {

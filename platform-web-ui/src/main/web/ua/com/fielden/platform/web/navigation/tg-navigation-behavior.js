@@ -1,6 +1,7 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
-import { areModulesReordered, createNavigation, locate, parseRecent, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withRecentItem } from '/resources/navigation/tg-navigation-model.js';
+import { areModulesReordered, createNavigation, locate, parseRecent, parseRecentRecords, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withoutRecentRecords, withRecentItem, withRecentRecord, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
+import { RecentRecords } from '/resources/navigation/tg-recent-records.js';
 import { addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 import { UnreportableError } from '/resources/components/tg-global-error-handler.js';
@@ -14,6 +15,16 @@ const ACTION_PACKAGE = 'ua.com.fielden.platform.menu';
 const RECENT_ITEMS = 'recentMenuItems';
 
 /**
+ * The subject of the local storage key for recently opened records.
+ */
+const RECENT_RECORDS = 'recentRecords';
+
+/**
+ * The names of the entity types that the application includes into recent records.
+ */
+const typesOfRecentRecords = () => window.TG_APP && window.TG_APP.typesIncludedIntoRecentRecords || [];
+
+/**
  * The navigation of `tg-app-template`: holds the navigation model, and handles the events of the elements that present it.
  *
  * `navigation`, the model, is the place where favourites, recently opened items, the order of the menu and collapsed groups are found, see `tg-navigation-model.js`.
@@ -22,6 +33,8 @@ const RECENT_ITEMS = 'recentMenuItems';
  * | Event | Detail | Effect |
  * |---|---|---|
  * | `tg-navigation-item-selected` | `item` of the model | Opens the item with the centre configuration that was last loaded for it. |
+ * | `tg-navigation-record-selected` | `record` of the model | Opens the record in a dialog over the current page. |
+ * | `tg-navigation-records-needed` | | Obtains the details of recent records, unless they are up to date. |
  * | `tg-navigation-home-tapped` | | Opens Home. |
  * | `tg-navigation-panel-toggled` | | Shows or hides the pinned panel, or the drawer where it is used. |
  * | `tg-navigation-back-tapped` | | Goes back, or only closes the drawer if it is opened. |
@@ -37,7 +50,11 @@ const RECENT_ITEMS = 'recentMenuItems';
  *
  * A change is shown at once, and saved by one of the actions described in *Menu settings of a user* of `platform-doc/claude/web-ui/reference.md`.
  * If it cannot be saved, the error is reported, and the change is undone, see `_changeNavigation`.
- * Recently opened items are kept in the local storage of the device.
+ * Recently opened items and records are kept in the local storage of the device.
+ *
+ * Records are reported by dialogs with events `tg-record-shown` and `tg-record-refused`, see `tg-custom-action-dialog`.
+ * Dialogs are outside of `tg-app-template`, and so these events are listened to on `window`.
+ * Only records of the types that the application includes are kept, see `IWebUiBuilder.includeIntoRecentRecords`.
  *
  * The new navigation is used unless the user has chosen the classic one, see `_newNavigation`.
  * It has a strip with panels beside the page, or a drawer over the page where there is little space, see `_usesDrawer`.
@@ -130,6 +147,8 @@ export const TgNavigationBehavior = {
 
     listeners: {
         'tg-navigation-item-selected': '_openItem',
+        'tg-navigation-record-selected': '_openRecord',
+        'tg-navigation-records-needed': '_loadRecordDetails',
         'tg-navigation-home-tapped': '_showMainMenu',
         'tg-navigation-panel-toggled': '_togglePanel',
         'tg-navigation-favourite-changed': '_changeFavourite',
@@ -152,14 +171,36 @@ export const TgNavigationBehavior = {
         // The model as the server has it, and the changes that are yet to be saved, see `_changeNavigation`.
         this._savedNavigation = null;
         this._unsavedChanges = [];
+        this._recordShown = this._recordShown.bind(this);
+        this._recordRefused = this._recordRefused.bind(this);
+        this._recentRecords = new RecentRecords({
+            request: records => this._requestRecordDetails(records),
+            changed: () => this._changeBoth(navigation => withRecordDetails(navigation, this._recentRecords.details, this._recentRecords.state)),
+            dropped: records => this._changeRecords((navigation, saved) => withoutRecentRecords(navigation, saved, records))
+        });
         addRightSwipeListener(this, () => !this._ios && this._isDrawerShown(this._newNavigation, this._usesDrawer), () => this._navigationElement().showPanel());
+    },
+
+    attached: function () {
+        window.addEventListener('tg-record-shown', this._recordShown);
+        window.addEventListener('tg-record-refused', this._recordRefused);
+    },
+
+    detached: function () {
+        window.removeEventListener('tg-record-shown', this._recordShown);
+        window.removeEventListener('tg-record-refused', this._recordRefused);
     },
 
     // The model
 
     _menuLoaded: function (menuConfig) {
         if (menuConfig) {
-            this._savedNavigation = createNavigation(menuConfig, parseRecent(localStorage.getItem(localStorageKey(RECENT_ITEMS))));
+            this._savedNavigation = createNavigation(
+                menuConfig,
+                parseRecent(localStorage.getItem(localStorageKey(RECENT_ITEMS))),
+                parseRecentRecords(localStorage.getItem(localStorageKey(RECENT_RECORDS))),
+                typesOfRecentRecords().length > 0
+            );
             this.navigation = this._savedNavigation;
         }
     },
@@ -216,14 +257,106 @@ export const TgNavigationBehavior = {
     _currentPlaceChanged: function (_currentPlace) {
         const item = _currentPlace && _currentPlace.item;
         if (item && item.key && item.key !== this.navigation.recent[0]) {
-            const key = localStorageKey(RECENT_ITEMS);
-            // The application may be open in several tabs, and so the saved items are read anew.
-            const recent = parseRecent(localStorage.getItem(key));
-            // Recent items are not saved on the server, so undoing other changes should not affect them.
-            this._savedNavigation = withRecentItem(this._savedNavigation, recent, item.key);
-            this.navigation = withRecentItem(this.navigation, recent, item.key);
-            localStorage.setItem(key, JSON.stringify(this.navigation.recent));
+            this._changeOnDevice(RECENT_ITEMS, parseRecent, (navigation, recent) => withRecentItem(navigation, recent, item.key), navigation => navigation.recent);
         }
+    },
+
+    // Recent records
+
+    /**
+     * Makes the record that a dialog shows the latest of recent ones, whichever way it has been opened.
+     */
+    _recordShown: function (event) {
+        const { type, id } = event.detail;
+        if (typesOfRecentRecords().includes(type)) {
+            // The record may have been saved.
+            this._recentRecords.outdate({ type, id });
+            this._changeRecords((navigation, records) => withRecentRecord(navigation, records, { type, id, time: Date.now() }));
+        }
+    },
+
+    /**
+     * Marks a record that could not be opened, e.g. because the user can no longer access it.
+     * This applies to records opened with their links too, as the same action opens both.
+     */
+    _recordRefused: function (event) {
+        if (event.detail.action === this.tgOpenMasterAction) {
+            const entity = this.tgOpenMasterAction.currentEntity();
+            this._changeRecords((navigation, records) => withRefusedRecord(navigation, records, { type: entity.type().fullClassName(), id: entity.get('id') }));
+        }
+    },
+
+    /**
+     * Opens a record in a dialog over the current page, as centres do, so neither the page nor the history of the browser changes.
+     * If the dialog of another record is open, the user is asked to close it first, which is also the same as in centres.
+     */
+    _openRecord: function (event) {
+        const action = this.tgOpenMasterAction;
+        const isDialogOpened = !!this._actionDialog && this._actionDialog.opened;
+        // Another record may still be being opened, e.g. after a double tap.
+        if (isDialogOpened || !action.isActionInProgress) {
+            const { type, id } = event.detail.record;
+            const entity = this._reflector().newEntity(type);
+            entity.id = id;
+            // A link can specify a menu item of a compound master, which is not for this record.
+            delete action.modifyFunctionalEntity;
+            action._runDynamicAction(() => entity, null);
+        }
+    },
+
+    /**
+     * The event comes from elements that are being updated, and the model should not change until that is finished.
+     */
+    _loadRecordDetails: function () {
+        this.async(() => this._recentRecords.load(this.navigation.records));
+    },
+
+    _requestRecordDetails: function (records) {
+        const retriever = this.$.recordRetriever;
+        retriever.body = JSON.stringify({ records: records.map(({ type, id }) => ({ type, id })) });
+        return retriever.generateRequest().completes.then(({ response }) => {
+            const result = this._serialiser().deserialise(response);
+            // There is no result if the response is something else, e.g. the login page.
+            if (!result || this._reflector().isError(result)) {
+                throw new Error('Recent records could not be obtained.');
+            }
+            return result.instance.map(entity => ({
+                type: entity.type().fullClassName(),
+                id: entity.get('id'),
+                title: entity.toString(),
+                desc: entity.get('desc') || '',
+                location: entity.type().entityTitle()
+            }));
+        });
+    },
+
+    _changeRecords: function (change) {
+        this._changeOnDevice(RECENT_RECORDS, parseRecentRecords, change, navigation => navigation.records);
+    },
+
+    // What is kept on the device
+
+    /**
+     * Shows the model that results from `change` of what is kept in the local storage under `subject`, and saves it there.
+     *
+     * `change` is a function from a model and the saved value, which is parsed with `parse`, to the changed model.
+     * The application may be open in several tabs, and so the saved value is read anew.
+     *
+     * @param valueOf - returns the value to save from a model
+     */
+    _changeOnDevice: function (subject, parse, change, valueOf) {
+        const key = localStorageKey(subject);
+        const value = parse(localStorage.getItem(key));
+        this._changeBoth(navigation => change(navigation, value));
+        localStorage.setItem(key, JSON.stringify(valueOf(this.navigation)));
+    },
+
+    /**
+     * Applies `change` to the model in a way that undoing other changes does not affect it, as it is not for the server.
+     */
+    _changeBoth: function (change) {
+        this._savedNavigation = change(this._savedNavigation);
+        this.navigation = change(this.navigation);
     },
 
     // Title

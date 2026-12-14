@@ -8,6 +8,7 @@ import '/resources/polymer/@polymer/paper-styles/color.js';
 
 import '/resources/navigation/tg-home-card.js';
 import '/resources/navigation/tg-module-glyph.js';
+import '/resources/navigation/tg-record-mark.js';
 import '/resources/navigation/tg-tile-actions.js';
 
 import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
@@ -18,6 +19,7 @@ import { TgReflector } from '/app/tg-reflector.js';
 import { TgSerialiser } from '/resources/serialisation/tg-serialiser.js';
 import { HomeSummaries } from '/resources/navigation/tg-home-summaries.js';
 import { isFavourite, itemsByTypes, moduleOf } from '/resources/navigation/tg-navigation-model.js';
+import { TgRecentRecordsBehavior } from '/resources/navigation/tg-recent-records-behavior.js';
 import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
 import { tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
 
@@ -146,10 +148,28 @@ const template = html`
             --tg-module-glyph-size: 28px;
             --tg-module-glyph-radius: 7px;
         }
+        tg-record-mark {
+            margin-right: 12px;
+        }
         .label {
             flex: 1;
             min-width: 0;
             line-height: 1.3;
+        }
+        .key {
+            font-weight: 500;
+        }
+        .desc {
+            margin-left: 5px;
+            color: var(--paper-grey-700);
+        }
+        .row[refused] > * {
+            opacity: .55;
+        }
+        .retry {
+            margin-left: -6px;
+            color: var(--paper-light-blue-700);
+            cursor: pointer;
         }
         .label > div {
             white-space: nowrap;
@@ -159,6 +179,22 @@ const template = html`
         .location {
             font-size: 12px;
             color: var(--paper-grey-600);
+        }
+        .details {
+            display: flex;
+            align-items: baseline;
+        }
+        .details .location {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .time {
+            flex: none;
+            margin-left: 12px;
+            font-size: 12px;
+            color: var(--paper-grey-700);
         }
         .star {
             flex: none;
@@ -261,7 +297,7 @@ const template = html`
 
     <div class="lists">
         <section id="recent">
-            <h2 class="section-title"><span>Recent</span><span class="note">this device</span></h2>
+            <h2 class="section-title"><span>[[_calcRecentTitle(_recordsIncluded)]]</span><span class="note">this device</span></h2>
             <div class="list">
                 <template is="dom-repeat" items="[[_recent]]">
                     <div class="row" role="link" tabindex="0" tooltip-text$="[[item.desc]]" on-tap="_recentTapped" on-keydown="_rowKeyDown">
@@ -274,6 +310,24 @@ const template = html`
                     </div>
                 </template>
                 <div class="empty" hidden$="[[!_isEmpty(_recent)]]">Menu items that you open on this device appear here.</div>
+            </div>
+        </section>
+        <section id="records" hidden$="[[!_recordsIncluded]]">
+            <h2 class="section-title"><span>Recent records</span><span class="note">this device</span></h2>
+            <div class="list">
+                <template is="dom-repeat" items="[[_records]]" as="record">
+                    <div class="row" role="link" tabindex="0" refused$="[[record.isRefused]]" tooltip-text$="[[_calcRecordTooltip(record)]]" on-tap="_recordTapped" on-keydown="_rowKeyDown">
+                        <tg-record-mark entity-title="[[record.location]]"></tg-record-mark>
+                        <div class="label">
+                            <div class="title"><span class="key">[[record.title]]</span> <span class="desc">[[record.desc]]</span></div>
+                            <div class="details">
+                                <div class="location">[[_calcRecordLocation(record)]]</div>
+                                <div class="time">[[_calcRecordTime(record, _recordsNow)]]</div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <div class="empty" hidden$="[[!_recordsNote]]"><span>[[_recordsNote]]</span><span class="retry" role="button" hidden$="[[!_recordsFailed]]" on-tap="_requestRecords">Try again</span></div>
             </div>
         </section>
         <section id="actions" hidden$="[[_isEmpty(_actionModules)]]">
@@ -302,7 +356,7 @@ export const greetingFor = hour => hour < 12 ? 'Good morning' : hour < 18 ? 'Goo
 const TICK = 10 * 1000;
 
 /**
- * Home, the starting page of the new navigation: a greeting with the roles of the user, favourites as cards with the summaries of their centres, recent items, and the tile actions of the modules that have items for the user.
+ * Home, the starting page of the new navigation: a greeting with the roles of the user, favourites as cards with the summaries of their centres, recent menu items and records, and the tile actions of the modules that have items for the user.
  *
  * Summaries are requested once Home has been rendered, see `HomeSummaries`.
  * When the user leaves Home, requests in progress are aborted, and the remaining ones are abandoned.
@@ -314,12 +368,16 @@ const TICK = 10 * 1000;
  * Events, which are handled by `TgNavigationBehavior`:
  *
  * - `tg-navigation-item-selected`: `item` has been selected.
+ * - `tg-navigation-record-selected`: `record` has been selected.
+ * - `tg-navigation-records-needed`: Home is shown, and the details of recent records are needed.
  * - `tg-navigation-favourite-changed`: the item of type `menuItem` is to be a favourite or not, depending on `favourite`.
  */
 Polymer({
     _template: template,
 
     is: 'tg-home',
+
+    behaviors: [TgRecentRecordsBehavior],
 
     properties: {
         /**
@@ -398,7 +456,7 @@ Polymer({
         }
     },
 
-    observers: ['_summariesNeeded(active, _favourites)', '_visibilityChanged(active, _tabVisible)'],
+    observers: ['_summariesNeeded(active, _favourites)', '_visibilityChanged(active, _tabVisible)', '_recordsChanged(navigation, active, _tabVisible)'],
 
     listeners: {
         'tg-home-card-reload-requested': '_cardReloadRequested',
@@ -437,6 +495,14 @@ Polymer({
             this._recent = itemsByTypes(navigation, navigation.recent);
             this._actionModules = this._actionModules || navigation.modules.filter(module => module.source.actions.length > 0);
         }
+    },
+
+    _recordsChanged: function (navigation, active, _tabVisible) {
+        this._recordsShown(navigation, active && _tabVisible);
+    },
+
+    _calcRecentTitle: function (_recordsIncluded) {
+        return _recordsIncluded ? 'Recent menu items' : 'Recent';
     },
 
     _activeChanged: function (active) {

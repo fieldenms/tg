@@ -13,7 +13,7 @@
 <body>
     <script type="module">
 
-        import { createNavigation, withOrder } from '/resources/navigation/tg-navigation-model.js';
+        import { createNavigation, withOrder, withRecordDetails } from '/resources/navigation/tg-navigation-model.js';
         import { actionsOf, highlightedParts, resultsFor } from '/resources/navigation/tg-palette-model.js';
 
         const item = (key, itemType) => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [] });
@@ -101,8 +101,44 @@
             });
 
             test('without a query, favourites are followed by those recent items that are not favourites', function () {
-                assert.equal(describe(resultsFor(navigation(['MiAsset', 'MiCause', 'MiRevoked', 'MiDiagram']), ' ')), 'Favourites: Workshops, Causes | Recent: Assets, Network Diagram');
+                assert.equal(describe(resultsFor(navigation(['MiAsset', 'MiCause', 'MiRevoked', 'MiDiagram']), ' ')), 'Favourites: Workshops, Causes | Recent menu items: Assets, Network Diagram');
                 assert.deepEqual(resultsFor(createNavigation({ ...menu(), favourites: [] }, []), ''), []);
+            });
+        });
+
+        suite('palette: recent records', function () {
+
+            const details = { 'Order/1': ['WO-10', 'Replace the hose', 'Work Order'], 'Order/2': ['WO-11', '', 'Work Order'], 'Vehicle/1': ['CAR1', 'Truck of crew 10', 'Vehicle'] };
+
+            const withRecords = () => withRecordDetails(
+                { ...navigation(['MiAsset']), records: [{ type: 'Order', id: 2 }, { type: 'Vehicle', id: 1 }, { type: 'Order', id: 1 }, { type: 'Order', id: 3 }] },
+                new Map(Object.entries(details).map(([key, [title, desc, location]]) => [key, { title, desc, location }])),
+                null);
+
+            const search = query => describe(resultsFor(withRecords(), query));
+
+            test('without a query, they follow recent items, the latest first', function () {
+                assert.equal(search(''), 'Favourites: Workshops, Causes | Recent menu items: Assets | Recent records: WO-11, CAR1, WO-10');
+                assert.equal(describe(resultsFor(createNavigation(menu(), ['MiAsset'], [], false), '')), 'Favourites: Workshops, Causes | Recent: Assets');
+            });
+
+            test('they are found by key, and then by description and by the title of the type', function () {
+                assert.equal(search('wo-1'), 'Recent records: WO-11, WO-10');
+                assert.equal(search('10'), 'Recent records: WO-10, CAR1');
+                assert.equal(search('hose'), 'Recent records: WO-10');
+                assert.equal(search('vehicle'), 'Recent records: CAR1');
+                assert.equal(search('work order'), 'Menu items: Work Orders, Causes, Network Diagram, Old Work Types | Actions: New Work Order, New Work Order, Locate Asset | Recent records: WO-11, WO-10');
+            });
+
+            test('a description is not searched for menu items, which do not show it', function () {
+                assert.equal(search('causes centre'), '');
+            });
+
+            test('results carry what is shown and chosen', function () {
+                const [{ record, title, desc, location, module, item }] = resultsFor(withRecords(), 'hose');
+                assert.deepEqual([record.type, record.id, title, desc, location], ['Order', 1, 'WO-10', 'Replace the hose', 'Work Order']);
+                assert.isUndefined(module);
+                assert.isUndefined(item);
             });
         });
 
