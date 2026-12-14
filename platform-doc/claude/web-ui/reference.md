@@ -198,7 +198,10 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
   Favourites precede other items that match equally well, and the rest is in the order of titles.
 - Of records, only the recent ones are searched, and not the database.
   They are found by their keys, and then by their descriptions and the titles of their types, and those that match equally well remain in their order.
-- `%` stands for any characters.
+- A query with several words finds what has all of them, in any order: in the title, the module and group, or the description and the type of a record.
+  Titles that have the query as it was typed go before those that have its words apart, and matches in other places follow.
+- `*` and `%` stand for any characters, e.g. `ord*line` finds *Purchase Order Line*.
+  Unlike in the filters of the Security Matrix, they do not need to cover the whole title.
 - An item that is in several places of the menu is listed once, with its first place.
   An action that several modules have is listed once, under the first of them in the order of the user.
   Actions are the same if they have the same element, title and description, so actions that do different things should have different titles or descriptions.

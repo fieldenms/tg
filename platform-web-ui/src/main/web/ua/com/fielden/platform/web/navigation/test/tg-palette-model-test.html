@@ -63,9 +63,48 @@
                 assert.equal(search('et').split(' | ')[0], 'Menu items: Assets, Network Diagram, Causes, Workshops, Old Work Types');
             });
 
-            test('letter case and surrounding spaces are disregarded, and % stands for any characters', function () {
+            test('letter case, and spaces around words are disregarded', function () {
                 assert.equal(search('  CAUSE '), 'Menu items: Causes');
-                assert.equal(search('old%types'), 'Menu items: Old Work Types');
+                assert.equal(search('work   orders'), search('work orders'));
+            });
+
+            test('* and % stand for any characters, and match anywhere in a title or a location', function () {
+                ['old*types', 'old%types', 'wo*ty', '*types', 'types*', 'old * types', 'ol*rk ty*'].forEach(query => assert.equal(search(query), 'Menu items: Old Work Types', query));
+                assert.equal(search('types*old'), '');
+                assert.equal(search('wo*ers*set*up'), 'Menu items: Causes, Old Work Types');
+                // The best matches go first, as they do without wildcards.
+                assert.equal(search('wo*s').split(' | ')[0], 'Menu items: Workshops, Work Orders, Old Work Types, Causes, Network Diagram');
+            });
+
+            test('wildcards alone match everything', function () {
+                ['*', '%', '* %*'].forEach(query => assert.equal(search(query), 'Menu items: Causes, Workshops, Assets, Network Diagram, Old Work Types, Work Orders | Actions: Locate Asset, New Work Order, New Work Order', query));
+            });
+
+            test('all words of a query are matched, in any order', function () {
+                assert.equal(search('types old'), 'Menu items: Old Work Types');
+                assert.equal(search('typ wor  ol'), 'Menu items: Old Work Types');
+                assert.equal(search('typ* o*d'), 'Menu items: Old Work Types');
+                assert.equal(search('types * old'), 'Menu items: Old Work Types');
+                assert.equal(search('types unknown'), '');
+                assert.equal(search('asset locate'), 'Actions: Locate Asset');
+            });
+
+            test('words can be in the title and the location together, and such matches are the last', function () {
+                assert.equal(search('causes work'), 'Menu items: Causes');
+                assert.equal(search('up types'), 'Menu items: Old Work Types');
+                // `Old Work Types` has both words in its title, `Causes` has the query in its location, and `Network Diagram` has one word in its title and another in its location.
+                const items = [item('Orders of Work', 'MiOrdersOfWork'), item('Diagram of Work', 'MiDiagramOfWork'), item('Other', 'MiOther')];
+                const titles = (menu, query) => resultsFor(createNavigation({ menu, favourites: [] }, []), query).map(({ title, location }) => `${title} @ ${location}`);
+                assert.deepEqual(titles([module('Orders', 0, [items[1]]), module('Work Orders', 1, [items[2]]), module('Assets', 2, [items[0]])], 'work orders'),
+                                 ['Orders of Work @ Assets', 'Other @ Work Orders', 'Diagram of Work @ Orders']);
+            });
+
+            test('any number of wildcards is matched at once', function () {
+                const title = 'Replace the rear brake pressure sensor, and test the vehicle on the rolling road before its release to the region. '.repeat(3);
+                const long = createNavigation({ menu: [module('Long', 0, [item(title, 'MiLong')])], favourites: [] }, []);
+                const start = performance.now();
+                ['*e*e*e*e*e*e*#', '%%%%#', 'e*'.repeat(100) + '#'].forEach(query => assert.deepEqual(resultsFor(long, query), []));
+                assert.isBelow(performance.now() - start, 200);
             });
 
             test('characters of a query match themselves', function () {
@@ -130,6 +169,14 @@
                 assert.equal(search('work order'), 'Menu items: Work Orders, Causes, Network Diagram, Old Work Types | Actions: New Work Order, New Work Order, Locate Asset | Recent records: WO-11, WO-10');
             });
 
+            test('words are matched in keys, descriptions and titles of types together', function () {
+                assert.equal(search('hose replace'), 'Recent records: WO-10');
+                assert.equal(search('wo-10 hose'), 'Recent records: WO-10');
+                assert.equal(search('vehicle crew car'), 'Recent records: CAR1');
+                assert.equal(search('truck*10'), 'Recent records: CAR1');
+                assert.equal(search('vehicle hose'), '');
+            });
+
             test('a description is not searched for menu items, which do not show it', function () {
                 assert.equal(search('causes centre'), '');
             });
@@ -162,8 +209,24 @@
 
             test('all matches are highlighted as they are found', function () {
                 assert.equal(highlighted('Work Order Network', ' work'), '[Work] Order Net[work]');
-                assert.equal(highlighted('Old Work Types', 'old%types'), '[Old Work Types]');
+                assert.equal(highlighted('Work Order', 'work   order'), '[Work Order]');
                 assert.equal(highlighted('Causes', 'work'), 'Causes');
+            });
+
+            test('what wildcards stand for is not highlighted', function () {
+                assert.equal(highlighted('Old Work Types', 'old%types'), '[Old] Work [Types]');
+                assert.equal(highlighted('Old Work Types', '*typ*'), 'Old Work [Typ]es');
+                assert.equal(highlighted('Old Types, Old Work Types', 'old*typ'), '[Old] [Typ]es, [Old] Work [Typ]es');
+                assert.equal(highlighted('Old Work Types', '*'), 'Old Work Types');
+            });
+
+            test('words are highlighted separately where the whole query does not match', function () {
+                assert.equal(highlighted('Work Order Work', 'order work'), 'Work [Order Work]');
+                assert.equal(highlighted('Work Order', 'order work'), '[Work] [Order]');
+                assert.equal(highlighted('Work Order', 'order unknown'), 'Work [Order]');
+                // The words overlap, and one is within another.
+                assert.equal(highlighted('Network', 'two etw network or'), '[Network]');
+                assert.equal(highlighted('Network', 'two wor'), 'Ne[twor]k');
             });
 
             test('nothing is highlighted without a query', function () {
