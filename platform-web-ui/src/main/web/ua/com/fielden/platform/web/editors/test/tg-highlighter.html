@@ -153,8 +153,44 @@
                 assert.isTrue('Orders, Work'.search(searchRegExp('orders, work')) >= 0);
                 assert.isFalse('Orders'.search(searchRegExp('orders, work')) >= 0);
                 assert.isFalse('Work Order'.search(searchRegExp('work*')) >= 0);
+                assert.deepEqual(['Work*', 'Work* Order', 'My Work*'].map(title => title.search(searchRegExp('work*')) >= 0), [true, false, false]);
                 assert.isTrue('Work Order'.search(searchRegExp('work%')) >= 0);
                 assert.isFalse('Work Order'.search(searchRegExp('%work')) >= 0);
+            });
+
+            test('the parts between wildcards are matched in their order, each after the former one', function () {
+                [searchRegExp, text => filterRegExp(text.replaceAll('%', '*'))].forEach(regExpFor => {
+                    const matches = (title, text) => title.search(regExpFor(text)) >= 0;
+                    assert.isTrue(matches('Work Order Can Save', 'work%order%save'));
+                    assert.isTrue(matches('Work Order Can Save', '%ORDER%can%'));
+                    assert.isFalse(matches('Work Order Can Save', '%can%order%'));
+                    assert.isFalse(matches('Work Order Can Save', 'work%order%can'));
+                    // The last part is matched by the end of a title, even if it also occurs before.
+                    assert.isTrue(matches('a-b-a-b', 'a%b%b'));
+                    assert.isTrue(matches('a-b-a-b', 'a%a%b'));
+                    assert.isFalse(matches('a-b', 'a%b%b'));
+                    assert.isTrue(matches('Cost (Total)', '%(%)%'));
+                    assert.isTrue(matches('Work Order', 'work%%%order'));
+                });
+                // Browsers that do not support groups with the same name in alternatives would reject the expression.
+                const alternatives = filterRegExp('*x*y*, *order*save*, *a*b*');
+                const groups = [...alternatives.source.matchAll(/\(\?<(\w+)>/g)].map(([, name]) => name);
+                assert.equal(groups.length, 6);
+                assert.equal(new Set(groups).size, 6);
+                assert.isTrue('Work Order Can Save'.search(alternatives) >= 0);
+            });
+
+            test('any number of wildcards is matched at once, also in a long text that does not match', function () {
+                // With `.*` between all parts, it would take seconds for these, and several times as long for each further wildcard.
+                const text = 'Replace the rear brake pressure sensor, and test the vehicle on the rolling road before its release to the region. '.repeat(3).substring(0, 255);
+                const milliseconds = regExp => {
+                    const start = performance.now();
+                    assert.equal(text.search(regExp), -1);
+                    return performance.now() - start;
+                };
+                assert.isBelow(milliseconds(searchRegExp('%e%e%e%e%e%e%#')), 200);
+                assert.isBelow(milliseconds(searchRegExp('%%%%#')), 200);
+                assert.isBelow(milliseconds(filterRegExp('*e*e*e*e*e*e*#')), 200);
             });
 
             test('matched parts of a value are identified', function () {

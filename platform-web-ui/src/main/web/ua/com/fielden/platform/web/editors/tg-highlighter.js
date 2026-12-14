@@ -10,9 +10,30 @@ RegExp.escape = function (text) {
     return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
 }
 
+/**
+ * Returns a pattern that matches a whole text, which has `parts` in their order and any characters between them.
+ *
+ * Users can type any number of wildcards, so the time to match must not depend on the number of ways to place the parts in a text, as it would with `.*` between all of them.
+ * If a text matches, it does so with the first occurrence of each part after the former one.
+ * That occurrence is found by a lookahead, which is not tried again once it has matched, and the text up to the end of it is then consumed by a reference to the group.
+ *
+ * @param {Array} parts - strings, which match themselves
+ * @param {String} groupPrefix - the beginning of the names of groups, which need to be unique in a regular expression
+ */
+function wildcardPattern (parts, groupPrefix = 'part') {
+    const [first, ...others] = parts.map(part => RegExp.escape(part));
+    const last = others.pop();
+    const middle = others.map((part, index) => `(?=(?<${groupPrefix}${index}>.*?${part}))\\k<${groupPrefix}${index}>`).join('');
+    return last === undefined ? `^${first}$` : `^${first}${middle}.*${last}$`;
+}
+
+/**
+ * Converts `str` to a regular expression that matches it anywhere in a text, ignoring case.
+ * If there are `%`, which stand for any characters, or `*`, which matches itself, the whole text is matched.
+ */
 export function searchRegExp (str) {
-    const pattern = RegExp.escape(str).replace(/%/gi, ".*");
-    return new RegExp(pattern.includes("*") ? `^${pattern}$` : pattern, 'gi');
+    const parts = str.split(/%+/);
+    return new RegExp(parts.length > 1 || str.includes('*') ? wildcardPattern(parts) : RegExp.escape(str), 'gi');
 }
 
 /**
@@ -33,8 +54,8 @@ export function filterRegExp (text) {
     const patterns = text.split(',').map(alternative => alternative.trim()).filter(alternative => alternative !== '')
         // Where several alternatives match at the same position, the first one is found, so those that match more of a title go first.
         .sort((a, b) => hasWildcard(b) - hasWildcard(a) || b.length - a.length)
-        .map(alternative => hasWildcard(alternative)
-            ? `^${alternative.split(/[*%]+/).map(part => RegExp.escape(part)).join('.*')}$`
+        .map((alternative, index) => hasWildcard(alternative)
+            ? wildcardPattern(alternative.split(/[*%]+/), `part${index}_`)
             : RegExp.escape(alternative));
     return patterns.length > 0 ? new RegExp(patterns.join('|'), 'gi') : null;
 }

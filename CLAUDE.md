@@ -183,6 +183,14 @@ When the whole set is also needed as a collection, use an enum instead (see `con
 **Client-side imports:** a `.js` module must import every asset it uses, including side-effectful ones such as components, styles and behaviours, even when another module already imports them transitively.
 Remove such an import only when the module has genuinely stopped using the asset, never because the graph happens to provide it elsewhere.
 
+**Regular expressions must be safe from runaway backtracking**, both in Java and in JavaScript.
+A pattern that can match the same text in many ways tries all of them on a text that does not match, which freezes a browser tab or keeps a server thread busy.
+Check every pattern that you add, change or review:
+- No repetitions that can match the same characters inside or next to each other, e.g., `(a+)+`, `(\w|\d)*`, `\s*\s*`, or several `.*` in one pattern.
+- Escape what users type, and do not convert each of their wildcards to `.*`, as they can type any number of them.
+  Find each part once, without going back: with `wildcardPattern` of `editors/tg-highlighter.js` as the example for JavaScript, and with atomic groups (`(?>.*?part)`) or possessive quantifiers (`\w++`) in Java.
+- Test a pattern that has several repetitions, or is built from input, with a long text that almost matches, sized so that the test fails rather than hangs if the pattern is unsafe.
+
 **SQL migration scripts** for new persistent entities (in TG-based applications):
 - Use `GenDdl` to generate DDL.
   Table names: uppercased entity class + `_`.
