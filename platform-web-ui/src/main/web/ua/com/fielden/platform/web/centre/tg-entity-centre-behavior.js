@@ -600,13 +600,14 @@ const TgEntityCentreBehaviorImpl = {
             type: Function
         },
 
-        /// Starts the process of centre run.
-        ///
-        /// `isAutoRunning` is `true` if this run is the auto-run of the centre, and `undefined` or `false` otherwise.
-        /// It is not to be confused with the auto-running capability of a 'link' centre.
-        /// `forceRegeneration` is `true` if this run re-generates modified data, and `undefined` otherwise.
-        /// `excludeInsertionPoints` are the element names of insertion points that are not refreshed after this run.
-        ///
+        /**
+         * Starts the process of centre run.
+         *
+         * `isAutoRunning` is `true` if this run is the auto-run of the centre, and `undefined` or `false` otherwise.
+         * It is not to be confused with the auto-running capability of a 'link' centre.
+         * `forceRegeneration` is `true` if this run re-generates modified data, and `undefined` otherwise.
+         * `excludeInsertionPoints` are the element names of insertion points that are not refreshed after this run.
+         */
         run: {
             type: Function
         },
@@ -769,10 +770,11 @@ const TgEntityCentreBehaviorImpl = {
         return _buttonDisabled || _wasRun !== "yes";
     },
 
-    /// Keeps the diff string of the PREVIOUSLY_RUN centre, which `functionalEntity` returns.
-    /// It is returned by the actions that change columns, their widths or the preferred view.
-    /// The diff string is absent if the centre has not been run in this client.
-    ///
+    /**
+     * Keeps the diff string of the PREVIOUSLY_RUN centre, which `functionalEntity` returns.
+     * It is returned by the actions that change columns, their widths or the preferred view.
+     * The diff string is absent if the centre has not been run in this client.
+     */
     _keepPreviouslyRunDiffString: function (functionalEntity) {
         const previouslyRunDiffString = functionalEntity.get('previouslyRunDiffString');
         if (previouslyRunDiffString) {
@@ -780,11 +782,12 @@ const TgEntityCentreBehaviorImpl = {
         }
     },
 
-    /// Creates a function that creates context holders as `_createContextHolder` does.
-    /// Their selected entities are taken from `getSelectedEntities`.
-    /// It is for actions on entities that are selected outside of EGI, such as on a map in an alternative view.
-    /// Assign it to a property of this centre, and bind the `create-context-holder` attribute of such actions to it.
-    ///
+    /**
+     * Creates a function that creates context holders as `_createContextHolder` does.
+     * Their selected entities are taken from `getSelectedEntities`.
+     * It is for actions on entities that are selected outside of EGI, such as on a map in an alternative view.
+     * Assign it to a property of this centre, and bind the `create-context-holder` attribute of such actions to it.
+     */
     createContextHolderWithSelectedEntities: function (getSelectedEntities) {
         return (
             requireSelectionCriteria,
@@ -1476,10 +1479,11 @@ const TgEntityCentreBehaviorImpl = {
         return this.$.selection_criteria.retrieve();
     },
 
-    /// Starts the process of refreshing the current page (only after run() has been already performed).
-    /// Resolves with the request of the refresh, whose `successful` is `false` if the server refused it.
-    /// Resolves with nothing if the grid is being edited, as there is no refresh then.
-    ///
+    /**
+     * Starts the process of refreshing the current page (only after run() has been already performed).
+     * Resolves with the request of the refresh, whose `successful` is `false` if the server refused it.
+     * Resolves with nothing if the grid is being edited, as there is no refresh then.
+     */
     currentPage: function (excludeInsertionPoints) {
         const self = this;
         return new Promise((resolve, reject) => {

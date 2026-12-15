@@ -137,9 +137,10 @@
                 });
             });
 
-            /// Edits the key criterion to `keyValue` without running the centre.
-            /// Returns a promise that resolves after the edit has been validated, which changes FRESH centre.
-            ///
+            /**
+             * Edits the key criterion to `keyValue` without running the centre.
+             * Returns a promise that resolves after the edit has been validated, which changes FRESH centre.
+             */
             const _editKeyCriterionWithoutRunning = function (centre, keyValue) {
                 return new Promise(function (resolve, reject) {
                     const selectionCriteria = centre.$.selection_criteria;
@@ -155,9 +156,10 @@
                 });
             };
 
-            /// Opens Customise Columns, changes the page capacity to `pageCapacity`, and applies it, as APPLY does.
-            /// Returns a promise that resolves after the results have been queried again.
-            ///
+            /**
+             * Opens Customise Columns, changes the page capacity to `pageCapacity`, and applies it, as APPLY does.
+             * Returns a promise that resolves after the results have been queried again.
+             */
             const _customiseColumnsWithPageCapacity = function (centre, pageCapacity) {
                 return new Promise(function (resolve, reject) {
                     const customiseColumnsAction = centre.$.egi.querySelector('tg-ui-action[element-name="tg-CentreConfigUpdater-master"]');
@@ -190,10 +192,11 @@
                 });
             };
 
-            /// Closes the dialog of Customise Columns, which stays open after its changes are applied.
-            /// Then discards the changes of FRESH centre.
-            /// Other tests rely on the page capacity of the default configuration.
-            ///
+            /**
+             * Closes the dialog of Customise Columns, which stays open after its changes are applied.
+             * Then discards the changes of FRESH centre.
+             * Other tests rely on the page capacity of the default configuration.
+             */
             const _closeDialogAndDiscard = function (centre) {
                 return Promise.resolve(centre.actionDialog && centre.actionDialog.closeDialog(true)).then(function () {
                     return centre.discard();
@@ -225,8 +228,9 @@
                 });
             });
 
-            /// Captures the context holders that the selection criteria send with run, refresh and navigation.
-            ///
+            /**
+             * Captures the context holders that the selection criteria send with run, refresh and navigation.
+             */
             const _captureRunningContextHolders = function (centre) {
                 const selectionCriteria = centre.$.selection_criteria;
                 const contextHolders = [];

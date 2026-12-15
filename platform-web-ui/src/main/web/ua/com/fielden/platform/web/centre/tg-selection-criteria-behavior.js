@@ -117,12 +117,13 @@ const TgSelectionCriteriaBehaviorImpl = {
             type: Function
         },
 
-        /// Page capacity of the PREVIOUSLY_RUN centre of this client.
-        /// It is taken after run, refresh and navigate actions (see `tg-entity-centre-behavior._postRun`).
-        ///
-        /// It is used for a single purpose: updating information on EDIT / NAVIGATE action dialogs.
-        /// See `EntityNavigationPreAction`.
-        ///
+        /**
+         * Page capacity of the PREVIOUSLY_RUN centre of this client.
+         * It is taken after run, refresh and navigate actions (see `tg-entity-centre-behavior._postRun`).
+         *
+         * It is used for a single purpose: updating information on EDIT / NAVIGATE action dialogs.
+         * See `EntityNavigationPreAction`.
+         */
         pageCapacity: {
             type: Number
         },
@@ -175,14 +176,15 @@ const TgSelectionCriteriaBehaviorImpl = {
             notify: true
         },
 
-        /// The diff string of the PREVIOUSLY_RUN centre of the last run in this client.
-        /// It is `null` if the centre has not been run here.
-        /// It arrives with run, refresh and navigate.
-        /// It also arrives with the actions that change columns, their widths or the preferred view.
-        /// It is kept as is, without reading it.
-        /// It is sent back with every centre context, validation and discard.
-        /// This way the server uses the last run of this client, whatever is run in other tabs or devices.
-        ///
+        /**
+         * The diff string of the PREVIOUSLY_RUN centre of the last run in this client.
+         * It is `null` if the centre has not been run here.
+         * It arrives with run, refresh and navigate.
+         * It also arrives with the actions that change columns, their widths or the preferred view.
+         * It is kept as is, without reading it.
+         * It is sent back with every centre context, validation and discard.
+         * This way the server uses the last run of this client, whatever is run in other tabs or devices.
+         */
         _previouslyRunDiffString: {
             type: String,
             value: null
@@ -523,9 +525,10 @@ const TgSelectionCriteriaBehaviorImpl = {
         this.fire('tg-save-as-desc-changed', newSaveAsDesc);
     },
 
-    /// Validates the criteria, and sends the diff string of the last run in this client with them.
-    /// The server compares the criteria with that last run for the STALE indication.
-    ///
+    /**
+     * Validates the criteria, and sends the diff string of the last run in this client with them.
+     * The server compares the criteria with that last run for the STALE indication.
+     */
     _validateForDescendants: function (preparedModifHolder) {
         preparedModifHolder["@@previouslyRunDiffString"] = this._previouslyRunDiffString;
         return TgEntityBinderBehavior._validateForDescendants.call(this, preparedModifHolder);
@@ -736,21 +739,23 @@ const TgSelectionCriteriaBehaviorImpl = {
         this.persistActiveElement();
     },
 
-    /// Starts the process of centre run.
-    ///
-    /// `isAutoRunning` is `true` if this run is the auto-run of the centre, and `undefined` or `false` otherwise.
-    /// It is not to be confused with the auto-running capability of a 'link' centre.
-    /// `forceRegeneration` is `true` if this run re-generates modified data, and `undefined` otherwise.
-    ///
+    /**
+     * Starts the process of centre run.
+     *
+     * `isAutoRunning` is `true` if this run is the auto-run of the centre, and `undefined` or `false` otherwise.
+     * It is not to be confused with the auto-running capability of a 'link' centre.
+     * `forceRegeneration` is `true` if this run re-generates modified data, and `undefined` otherwise.
+     */
     run: function (isAutoRunning, forceRegeneration) {
         this._openToast(null, "Loading data", false, "", true);
         return this._execute(RunActions.run, isAutoRunning, forceRegeneration);
     },
 
-    /// Starts the process of centre execution.
-    ///
-    /// `isAutoRunning` and `forceRegeneration` apply to `RunActions.run` only (see `run`).
-    ///
+    /**
+     * Starts the process of centre execution.
+     *
+     * `isAutoRunning` and `forceRegeneration` apply to `RunActions.run` only (see `run`).
+     */
     _execute: function (action, isAutoRunning, forceRegeneration) {
         const self = this;
 
@@ -867,9 +872,10 @@ const TgSelectionCriteriaBehaviorImpl = {
         return propertyModel;
     },
 
-    /// Creates a context holder with custom properties of this centre, such as '@@miType'.
-    /// Selected entities are taken from `getSelectedEntities` if it is specified, and from EGI otherwise.
-    ///
+    /**
+     * Creates a context holder with custom properties of this centre, such as '@@miType'.
+     * Selected entities are taken from `getSelectedEntities` if it is specified, and from EGI otherwise.
+     */
     createContextHolder: function (
         requireSelectionCriteria,
         requireSelectedEntities,
@@ -893,9 +899,10 @@ const TgSelectionCriteriaBehaviorImpl = {
         );
     },
 
-    /// Creates a context holder with custom properties of this centre, such as '@@miType'.
-    /// Selected entities are taken from `getSelectedEntities` if it is specified, and from EGI otherwise.
-    ///
+    /**
+     * Creates a context holder with custom properties of this centre, such as '@@miType'.
+     * Selected entities are taken from `getSelectedEntities` if it is specified, and from EGI otherwise.
+     */
     _createContextHolder: function (
         modifHolderGetter,
         requireSelectionCriteria,
