@@ -1293,10 +1293,9 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
 
         final EntityCentre<AbstractEntity<?>> centre = (EntityCentre<AbstractEntity<?>>) webUiConfig.getCentres().get(criteriaEntity.miType());
         adhocParams.putAll(centreContextHolder.getCustomObject());
-        // At this stage (during exporting of centre data) appliedCriteriaEntity represents the last run in the client.
-        // They are valid, because the client receives a new 'previouslyRun' diff string only from a successful Run.
-        // Run is successful only if selection criteria validation succeeded.
-        // If the centre has not been run in the client, appliedCriteriaEntity represents FRESH criteria.
+        // At this stage (during exporting of centre data) appliedCriteriaEntity is the criteria entity of the action context.
+        // For actions on the results view, it represents the last run in the client, see `createCriteriaEntityForContext`.
+        // These criteria may have become invalid since the run, and querying them then fails with their validation result.
         final EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> appliedCriteriaEntity = (EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>>) criteriaEntity;
 
         // Build dynamic properties object

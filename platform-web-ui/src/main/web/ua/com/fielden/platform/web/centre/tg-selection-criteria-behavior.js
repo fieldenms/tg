@@ -182,7 +182,8 @@ const TgSelectionCriteriaBehaviorImpl = {
          * It arrives with run, refresh and navigate.
          * It also arrives with the actions that change columns, their widths or the preferred view.
          * It is kept as is, without reading it.
-         * It is sent back with every centre context, validation and discard.
+         * It is sent back with validation, run, refresh, navigation and Discard.
+         * It is also sent in the contexts of actions that take the selection criteria, except front actions.
          * This way the server uses the last run of this client, whatever is run in other tabs or devices.
          */
         _previouslyRunDiffString: {
