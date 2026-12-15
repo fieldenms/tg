@@ -83,6 +83,7 @@ import static ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalAc
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.CHANGED;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.NONE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.*;
+import static ua.com.fielden.platform.web.resources.webui.EntityResource.restoreActionConfig;
 import static ua.com.fielden.platform.web.resources.webui.EntityResource.restoreMasterFunctionalEntity;
 import static ua.com.fielden.platform.web.utils.EntityResourceUtils.*;
 
@@ -127,6 +128,16 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// Its values are the names of `FunctionalActionKind` constants.
     ///
     static final String ACTION_KIND_KEY = "@@actionKind";
+
+    /// Logged when an action queries the criteria of the last run, but its context has no diff string of that run.
+    /// The criteria of FRESH centre are queried instead.
+    /// The actions that query these criteria are on the results view, which the client shows only after a run.
+    /// So the diff string is missing in a client loaded before the diff string was introduced, until it is reloaded.
+    ///
+    static final String WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING =
+        "The diff string of the last run should be present in the context of action [%s] of [%s] for user [%s], but it is not. "
+        + "The criteria of FRESH centre are queried instead. "
+        + "Reloading the application should resolve this.";
 
     /// The key for customObject's value containing the preferred view index.
     static final String PREFERRED_VIEW = "preferredView";
@@ -1166,12 +1177,15 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// These are New, Duplicate, Load, Edit, Delete, Configure and Save.
     /// They use the criteria entity for its functions, such as saving or loading configurations.
     /// They apply the modifHolder of `centreContextHolder` to FRESH centre (see `CentreConfigUtils.applyCriteria`).
+    /// They do not query the criteria entity.
+    /// Querying it without a diff string logs [#WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING].
     ///
     /// A tiny hyperlink keeps the context of the user who created it, and may be opened by another user.
     /// FRESH centre is therefore taken from the user who opens it, if that user has it.
     /// Otherwise, the default centre is used.
     /// Nothing is saved for that user.
     /// Tiny hyperlinks created before the diff string was introduced have no diff string either.
+    /// Querying their criteria logs the same warning.
     ///
     public static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createCriteriaEntityForContext(
         final CentreContextHolder centreContextHolder,
@@ -1202,7 +1216,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 sharingModel
             )
             : createPreviouslyRunCriteriaEntity(
-                (String) centreContextHolder.getCustomObject().get(PREVIOUSLY_RUN_DIFF_STRING_KEY),
+                centreContextHolder,
                 companionFinder,
                 critGenerator,
                 miType,
@@ -1357,26 +1371,29 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         return dynamicColumns;
     }
 
-    /// Creates selection criteria entity of the last run in the client, from `previouslyRunDiffString` that the client keeps.
-    /// The criteria entity keeps `previouslyRunDiffString`, so that adjusting the centre also adjusts the diff string.
+    /// Creates selection criteria entity of the last run in the client, from the diff string that the client keeps.
+    /// The diff string is in the custom object of `centreContextHolder`.
+    /// The criteria entity keeps it, so that adjusting the centre also adjusts the diff string.
     ///
     /// The diff string comes from the client, so the restored criteria entity must be valid to be queried.
     /// This is as on refresh and navigate.
     /// Creating a query from invalid criteria fails with their validation result.
-    /// See `EntityQueryCriteria.setMustBeValidForQuerying`.
+    /// See `EntityQueryCriteria.setBeforeQuerying`.
     /// Actions that do not query them work even if they became invalid after the run.
     /// Such actions are configuration actions and Customise Columns.
     /// Authorisation of the criteria is performed when a query is created from them.
     /// See `EntityQueryCriteriaUtils.createCompletedQuery`.
     ///
-    /// If the centre has not been run in the client, `previouslyRunDiffString` is `null`.
+    /// If the centre has not been run in the client, there is no diff string.
     /// The criteria entity is then created from FRESH centre of `user` if it exists.
     /// Otherwise, it is created from the default centre.
     /// Nothing is saved, see `CentreUpdater.findFreshCentreOrDefault`.
+    /// Querying such criteria logs [#WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING] with the action and the user.
+    /// The message names the user, as `%X{user}` of the standard log pattern is empty.
     /// See `createCriteriaEntityForContext` for the actions without a diff string.
     ///
     static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createPreviouslyRunCriteriaEntity(
-        final String previouslyRunDiffString,
+        final CentreContextHolder centreContextHolder,
         final ICompanionObjectFinder companionFinder,
         final ICriteriaGenerator critGenerator,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
@@ -1385,6 +1402,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final IWebUiConfig webUiConfig,
         final ICentreConfigSharingModel sharingModel
     ) {
+        final var previouslyRunDiffString = (String) centreContextHolder.getCustomObject().get(PREVIOUSLY_RUN_DIFF_STRING_KEY);
         final var previouslyRunCentre = previouslyRunDiffString != null
             ? restorePreviouslyRunCentre(previouslyRunDiffString, miType, webUiConfig, companionFinder)
             : findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder);
@@ -1400,8 +1418,29 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             sharingModel
         );
         previouslyRunCriteriaEntity.setPreviouslyRunDiffString(previouslyRunDiffString);
-        previouslyRunCriteriaEntity.setMustBeValidForQuerying(previouslyRunDiffString != null);
+        previouslyRunCriteriaEntity.setBeforeQuerying(previouslyRunDiffString != null
+            ? () -> {
+                final var validationResult = previouslyRunCriteriaEntity.isValid();
+                if (!validationResult.isSuccessful()) {
+                    throw validationResult;
+                }
+            }
+            : () -> logger.warn(() -> WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING.formatted(
+                describeAction(centreContextHolder, webUiConfig),
+                miType.getSimpleName(),
+                user.getKey()
+            ))
+        );
         return previouslyRunCriteriaEntity;
+    }
+
+    /// Describes the action of `centreContextHolder` for a log message.
+    /// It is the short description of the action, if the action has one, and the kind of the action otherwise.
+    ///
+    private static String describeAction(final CentreContextHolder centreContextHolder, final IWebUiConfig webUiConfig) {
+        return restoreActionConfig(webUiConfig, centreContextHolder)
+            .flatMap(actionConfig -> actionConfig.shortDesc)
+            .orElse((String) centreContextHolder.getCustomObject().get(ACTION_KIND_KEY));
     }
 
     /// Creates selection criteria entity of a front action, which represents the selection criteria that the user sees.

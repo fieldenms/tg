@@ -1,6 +1,9 @@
 package ua.com.fielden.platform.web.resources.webui;
 
 import com.google.inject.Inject;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.junit.Before;
 import org.junit.Test;
 import ua.com.fielden.platform.dao.IEntityDao;
@@ -23,6 +26,7 @@ import ua.com.fielden.platform.web.centre.CentreConfigUpdaterProducer;
 import ua.com.fielden.platform.web.centre.CentreContext;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +37,9 @@ import java.util.function.Function;
 import static java.util.Arrays.stream;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
+import static java.util.Optional.ofNullable;
+import static org.apache.logging.log4j.LogManager.getContext;
+import static org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.criteria.generator.impl.CriteriaReflector.critName;
 import static ua.com.fielden.platform.domaintree.centre.IOrderingRepresentation.Ordering.DESCENDING;
@@ -46,9 +53,9 @@ import static ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalAc
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.ACTION_KIND_KEY;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.PREVIOUSLY_RUN_DIFF_STRING_KEY;
+import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createCriteriaEntityForContext;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createCriteriaValidationPrototype;
-import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createPreviouslyRunCriteriaEntity;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.NONE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.STALE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.authoriseCriteriaEntity;
@@ -277,6 +284,21 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         assertFalse("Invalid FRESH centre is expected.", criteriaEntity.isValid().isSuccessful());
         criteriaEntity.createQuery();
         criteriaEntity.getAllEntities();
+    }
+
+    @Test
+    public void querying_criteria_of_a_context_without_a_diff_string_warns_that_reloading_the_application_should_help() {
+        final var criteriaEntity = criteriaEntityForContext(user, TOP_LEVEL, empty(), empty(), empty());
+
+        final var warning = WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING.formatted(TOP_LEVEL.name(), MI_TYPE.getSimpleName(), user.getKey());
+        assertEquals(List.of(warning), messagesLoggedByCentreResourceUtils(criteriaEntity::createQuery));
+    }
+
+    @Test
+    public void querying_criteria_of_a_context_with_a_diff_string_logs_no_warning() {
+        final var criteriaEntity = criteriaEntityForContext(user, TOP_LEVEL, empty(), of(run()), empty());
+
+        assertEquals(List.of(), messagesLoggedByCentreResourceUtils(criteriaEntity::createQuery));
     }
 
     @Test
@@ -516,20 +538,37 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
     }
 
     /// Creates the criteria entity of the default configuration, as it is restored for a centre context sent by a client.
+    /// `previouslyRunDiffString` is `null` for a client that has not run the centre.
     ///
     private EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> previouslyRunCriteriaEntity(
         final String previouslyRunDiffString
     ) {
-        return createPreviouslyRunCriteriaEntity(
-            previouslyRunDiffString,
-            coFinder,
-            critGenerator,
-            MI_TYPE,
-            empty(),
-            user,
-            webUiConfig,
-            sharingModel
-        );
+        return criteriaEntityForContext(user, TOP_LEVEL, empty(), ofNullable(previouslyRunDiffString), empty());
+    }
+
+    /// Returns the messages that `CentreResourceUtils` logs while `action` runs.
+    ///
+    private static List<String> messagesLoggedByCentreResourceUtils(final Runnable action) {
+        final var loggerName = CentreResourceUtils.class.getName();
+        final var messages = new ArrayList<String>();
+        final var appender = new AbstractAppender(PreviouslyRunDiffStringTest.class.getSimpleName(), null, null, true, EMPTY_ARRAY) {
+            @Override
+            public void append(final LogEvent event) {
+                if (loggerName.equals(event.getLoggerName())) {
+                    messages.add(event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        appender.start();
+        final var loggerConfig = ((LoggerContext) getContext(false)).getConfiguration().getLoggerConfig(loggerName);
+        loggerConfig.addAppender(appender, null, null);
+        try {
+            action.run();
+        } finally {
+            loggerConfig.removeAppender(appender.getName());
+            appender.stop();
+        }
+        return messages;
     }
 
     /// Creates the criteria entity that `opener` gets for the context of an action of `actionKind`.
