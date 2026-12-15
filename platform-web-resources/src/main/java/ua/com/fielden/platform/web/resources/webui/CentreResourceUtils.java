@@ -140,6 +140,16 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         + "The criteria of FRESH centre are queried instead. "
         + "Reloading the application should resolve this.";
 
+    /// Logged when the criteria stored in the context of a front action cannot be applied to FRESH centre.
+    /// This happens if a criterion was removed or renamed after the context was stored, e.g., in a tiny hyperlink.
+    /// The message ends with the message of the failure, without its stack trace.
+    /// It is logged for every master that restores the context, so opening a tiny hyperlink may log it several times.
+    ///
+    static final String WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED =
+        "The criteria in the context of a front action of [%s] for user [%s] could not be applied. "
+        + "FRESH centre is used without them. "
+        + "Cause: %s";
+
     /// The key for customObject's value containing the preferred view index.
     static final String PREFERRED_VIEW = "preferredView";
 
@@ -1465,6 +1475,12 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// Creating a query from invalid criteria fails with their validation result, see `createCriteriaEntityForContext`.
     /// A producer or companion that reads criteria values without a query should check `isValid()` first.
     ///
+    /// A criterion in `modifiedPropertiesHolder` may have been removed or renamed after the context was stored.
+    /// This is the case for a tiny hyperlink created before the change.
+    /// Applying `modifiedPropertiesHolder` then fails, so FRESH centre is used without it.
+    /// [#WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED] is logged then.
+    /// Loading FRESH centre ignores such criteria in the same way (see `CentreUpdater`).
+    ///
     static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createFrontActionCriteriaEntity(
         final Map<String, Object> modifiedPropertiesHolder,
         final ICompanionObjectFinder companionFinder,
@@ -1475,17 +1491,33 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final IWebUiConfig webUiConfig,
         final ICentreConfigSharingModel sharingModel
     ) {
-        return applyModifHolder(
-            findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder),
-            modifiedPropertiesHolder,
-            companionFinder,
-            critGenerator,
-            miType,
-            saveAsName,
-            user,
-            webUiConfig,
-            sharingModel
-        );
+        try {
+            return applyModifHolder(
+                findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder),
+                modifiedPropertiesHolder,
+                companionFinder,
+                critGenerator,
+                miType,
+                saveAsName,
+                user,
+                webUiConfig,
+                sharingModel
+            );
+        } catch (final RuntimeException ex) {
+            logger.warn(() -> WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED.formatted(miType.getSimpleName(), user.getKey(), ex.getMessage()));
+            // FRESH centre is loaded again, as applying the criteria may have changed the one loaded before.
+            return createCriteriaValidationPrototype(
+                miType,
+                saveAsName,
+                findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder),
+                companionFinder,
+                critGenerator,
+                0L,
+                user,
+                webUiConfig,
+                sharingModel
+            );
+        }
     }
 
     /// Creates selection criteria entity from `modifPropsHolder`.

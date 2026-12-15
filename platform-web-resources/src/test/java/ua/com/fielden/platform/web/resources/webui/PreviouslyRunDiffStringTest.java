@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -52,6 +53,7 @@ import static ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalAc
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.ACTION_KIND_KEY;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.PREVIOUSLY_RUN_DIFF_STRING_KEY;
+import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createCriteriaEntityForContext;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createCriteriaValidationPrototype;
@@ -267,6 +269,23 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         assertFalse(validationResult.isSuccessful());
         assertEquals(validationResult.getMessage(), assertThrows(Result.class, criteriaEntity::createQuery).getMessage());
         assertEquals(validationResult.getMessage(), assertThrows(Result.class, () -> criteriaEntity.getPage(0, 1)).getMessage());
+    }
+
+    @Test
+    public void front_action_whose_context_has_a_criterion_that_no_longer_exists_gets_FRESH_centre_without_the_criteria_of_its_context() {
+        editDescCriterion("*validated*");
+        final var removedCriterion = Map.of("removedCriterion", Map.of("orNull", true));
+        final var criteriaEntity = new AtomicReference<EnhancedCentreEntityQueryCriteria<?, ?>>();
+
+        final var messages = messagesLoggedByCentreResourceUtils(() -> criteriaEntity.set(
+            criteriaEntityForContext(user, FRONT, empty(), empty(), of("*typed*"), removedCriterion)
+        ));
+
+        // The message ends with the message of the failure.
+        final var warningWithoutCause = WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED.formatted(MI_TYPE.getSimpleName(), user.getKey(), "");
+        assertEquals(1, messages.size());
+        assertTrue(messages.getFirst(), messages.getFirst().startsWith(warningWithoutCause));
+        assertEquals("*validated*", descCriterionOf(criteriaEntity.get().getCentreDomainTreeMangerAndEnhancer()));
     }
 
     @Test
@@ -596,7 +615,21 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         final Optional<String> maybePreviouslyRunDiffString,
         final Optional<String> maybeTypedDesc
     ) {
-        final var modifHolder = new HashMap<String, Object>(Map.of(VERSION, 0, "@@metaValues", Map.of()));
+        return criteriaEntityForContext(opener, actionKind, saveAsName, maybePreviouslyRunDiffString, maybeTypedDesc, Map.of());
+    }
+
+    /// Creates the criteria entity as the overload without `metaValues` does.
+    /// The modifications holder of the context also carries `metaValues` of criteria.
+    ///
+    private EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> criteriaEntityForContext(
+        final User opener,
+        final FunctionalActionKind actionKind,
+        final Optional<String> saveAsName,
+        final Optional<String> maybePreviouslyRunDiffString,
+        final Optional<String> maybeTypedDesc,
+        final Map<String, ?> metaValues
+    ) {
+        final var modifHolder = new HashMap<String, Object>(Map.of(VERSION, 0, "@@metaValues", metaValues));
         maybeTypedDesc.ifPresent(typedDesc -> modifHolder.put(DESC_CRITERION, Map.of("val", typedDesc, "origVal", "")));
         final var customObject = new HashMap<String, Object>(Map.of(
             "@@miType", MI_TYPE.getName(),
