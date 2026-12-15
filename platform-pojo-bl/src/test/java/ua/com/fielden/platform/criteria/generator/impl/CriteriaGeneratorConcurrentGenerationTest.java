@@ -34,7 +34,6 @@ public class CriteriaGeneratorConcurrentGenerationTest {
         @Override
         public void doGenTypeWork() {
             // we generate same types with exactly the same name on different threads;
-            // error 'There is no field delegate$qudc9a0 defined on class...' manifests only for Collection-typed properties (criterion for "self" property has List type)
             generateCriteriaType(TopLevelEntity.class, asList("" /*aka "self" */), TopLevelEntity.class);
         }
 

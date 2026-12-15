@@ -1,8 +1,7 @@
 package ua.com.fielden.platform.criteria.generator.impl;
 
-import static org.junit.Assert.assertEquals;
-
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.concurrent.Phaser;
 import java.util.function.BiFunction;
 
@@ -13,7 +12,7 @@ public class ConcurrentGenerationTestUtils {
 
     /**
      * Creates and starts multiple threads that generate exactly the same type with the same name in its {@link AbstractWorkerForTypeGenerationTests#doGenTypeWork()} method.
-     * Checks for errors with JUnit assertions.
+     * Fails with the error of the first worker that fails, if any.
      * 
      * @param <W>
      * @param workerCreator
@@ -24,7 +23,6 @@ public class ConcurrentGenerationTestUtils {
         phaser.register(); // register the phaser with the current thread
 
         // create and start worker threads (waiting for the phaser) that would perform identical type generation logic
-        // such invocations lead to "There is no field delegate$..." errors.
         final var workers = new ArrayList<W>();
         for (int index = 1; index < 10; index ++) {
             final W worker = workerCreator.apply(index, phaser);
@@ -38,8 +36,9 @@ public class ConcurrentGenerationTestUtils {
             worker.join();
         }
 
-        assertEquals("There were errors due to \"There is no field delegate$\".", 0, workers.stream().mapToInt(AbstractWorkerForTypeGenerationTests::numberOfErrors).sum());
-        assertEquals("There were other errors.", 0, workers.stream().mapToInt(AbstractWorkerForTypeGenerationTests::numberOfOtherErrors).sum());
+        for (final var worker : workers) {
+            worker.error().ifPresent(error -> { throw new AssertionError("Worker [%s] failed.".formatted(worker.getName()), error); });
+        }
     }
 
     /**
@@ -47,8 +46,7 @@ public class ConcurrentGenerationTestUtils {
      */
     public static abstract class AbstractWorkerForTypeGenerationTests extends Thread {
         private final Phaser phaser;
-        private int numberOfErrors = 0; // used to calculate the number of exceptions due to "There is no field delegate$"
-        private int numberOfOtherErrors = 0; // used to calculate the number of exceptions not due to "There is no field delegate$"
+        private Throwable error;
 
         public AbstractWorkerForTypeGenerationTests(final String name, final Phaser phaser) {
             this.phaser = phaser;
@@ -63,21 +61,14 @@ public class ConcurrentGenerationTestUtils {
                 // do actual work here...
                 doGenTypeWork();
             } catch (final Throwable ex) {
-                if (ex.getMessage() != null && ex.getMessage().startsWith("There is no field delegate$")) {
-                    numberOfErrors++;
-                }
-                else {
-                    numberOfOtherErrors++;
-                }
+                error = ex;
             }
         }
 
-        public int numberOfErrors() {
-            return numberOfErrors;
-        }
-
-        public int numberOfOtherErrors() {
-            return numberOfOtherErrors;
+        /// Returns the error with which this worker failed, if it did.
+        ///
+        public Optional<Throwable> error() {
+            return Optional.ofNullable(error);
         }
 
         /**

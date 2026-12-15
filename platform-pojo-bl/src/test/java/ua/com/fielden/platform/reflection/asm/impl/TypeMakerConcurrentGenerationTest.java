@@ -12,17 +12,22 @@ import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory
 import ua.com.fielden.platform.test.EntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.test_entities.Entity;
 
+import java.lang.management.ManagementFactory;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Phaser;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 import static com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly;
+import static com.google.common.util.concurrent.Uninterruptibles.sleepUninterruptibly;
+import static java.lang.Thread.State.BLOCKED;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.criteria.generator.impl.ConcurrentGenerationTestUtils.performConcurrentTypeGenerationTest;
 import static ua.com.fielden.platform.reflection.asm.api.NewProperty.create;
@@ -53,35 +58,58 @@ public class TypeMakerConcurrentGenerationTest {
 
     @Test
     public void modifiedClass_yields_a_type_ready_for_use_even_if_another_thread_has_yet_to_complete_generating_it() {
-        assertGeneratedTypeIsReadyForUseWhileAnotherThreadCompletesItsGeneration(
-                (classLoader, name) -> classLoader.modifiedClass(name, Entity.class, typeMaker -> typeMaker.addProperties(newCollectionalProperty())));
-    }
-
-    @Test
-    public void endModification_yields_a_type_ready_for_use_even_if_another_thread_has_yet_to_complete_generating_it() {
-        assertGeneratedTypeIsReadyForUseWhileAnotherThreadCompletesItsGeneration(
-                (classLoader, name) -> classLoader.startModification(Entity.class).addProperties(newCollectionalProperty()).modifyTypeName(name).endModification());
-    }
-
-    /// Generates a type with `generate` on another thread, which is suspended after it defines the type, before the definition returns.
-    /// While that thread is suspended, generates the same type with `generate` on this thread, and asserts that the resulting type is ready for use.
-    ///
-    /// @param generate  generates a type with [#COLLECTIONAL_PROP], named as specified, using the specified class loader
-    ///
-    private static void assertGeneratedTypeIsReadyForUseWhileAnotherThreadCompletesItsGeneration(final BiFunction<DynamicEntityClassLoader, String, Class<?>> generate) {
         final var classLoader = new SuspendingClassLoader(Entity.class.getClassLoader());
         final var name = nextTypeName(Entity.class.getName());
-        final var generation = CompletableFuture.supplyAsync(() -> generate.apply(classLoader, name));
+        final Supplier<Class<?>> generate = () -> classLoader.modifiedClass(name, Entity.class, typeMaker -> typeMaker.addProperties(newCollectionalProperty()));
+
+        final var generation = CompletableFuture.supplyAsync(generate);
         assertTrue("The generating thread should have been suspended.", classLoader.awaitSuspension());
         try {
             assertTrue("The type should have been defined.", classLoader.findDefinedClass(name).isPresent());
             assertFalse("The generation should not have completed.", generation.isDone());
 
-            assertCollectionalPropertyIsInitialisedAndSettable(generate.apply(classLoader, name));
+            assertCollectionalPropertyIsInitialisedAndSettable(generate.get());
         } finally {
             classLoader.resume();
         }
         generation.join();
+    }
+
+    @Test
+    public void endModification_waits_for_another_thread_to_complete_generating_the_same_type_and_returns_that_type() throws Exception {
+        final var classLoader = new SuspendingClassLoader(Entity.class.getClassLoader());
+        final var name = nextTypeName(Entity.class.getName());
+        final Callable<Class<?>> generate = () -> classLoader.startModification(Entity.class).addProperties(newCollectionalProperty()).modifyTypeName(name).endModification();
+
+        final var firstGeneration = new FutureTask<>(generate);
+        final var firstThread = Thread.ofPlatform().start(firstGeneration);
+        assertTrue("The first generating thread should have been suspended.", classLoader.awaitSuspension());
+        final var secondGeneration = new FutureTask<>(generate);
+        try {
+            final var secondThread = Thread.ofPlatform().start(secondGeneration);
+            assertTrue("The second generating thread should wait for the first one.", awaitBlockedBy(secondThread, firstThread));
+        } finally {
+            classLoader.resume();
+        }
+
+        final var type = firstGeneration.get();
+        assertSame(type, secondGeneration.get());
+        assertCollectionalPropertyIsInitialisedAndSettable(type);
+    }
+
+    /// Returns whether `thread` becomes blocked on a monitor held by `owner`, waiting for that no longer than [SuspendingClassLoader#MAX_WAIT].
+    /// Returns `false` as soon as `thread` terminates.
+    ///
+    private static boolean awaitBlockedBy(final Thread thread, final Thread owner) {
+        final var deadline = System.nanoTime() + SuspendingClassLoader.MAX_WAIT.toNanos();
+        while (thread.isAlive() && System.nanoTime() < deadline) {
+            final var info = ManagementFactory.getThreadMXBean().getThreadInfo(thread.threadId());
+            if (info != null && info.getThreadState() == BLOCKED && info.getLockOwnerId() == owner.threadId()) {
+                return true;
+            }
+            sleepUninterruptibly(Duration.ofMillis(1));
+        }
+        return false;
     }
 
     private static NewProperty<List> newCollectionalProperty() {
@@ -152,7 +180,7 @@ public class TypeMakerConcurrentGenerationTest {
         @Override
         public void doGenTypeWork() throws Exception {
             DynamicEntityClassLoader.getDefault().startModification(Entity.class)
-                .addProperties(newCollectionalProperty()) // error 'There is no field delegate$qudc9a0 defined on class...' manifests only for Collection-typed NewProperty properties
+                .addProperties(newCollectionalProperty())
                 .modifyTypeName(Entity.class.getName() + "WithPredefinedName") // we generate same types with exactly the same name on different threads
                 .endModification();
         }

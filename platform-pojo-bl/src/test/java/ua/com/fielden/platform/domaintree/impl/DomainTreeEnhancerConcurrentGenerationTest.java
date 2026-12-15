@@ -47,7 +47,7 @@ public class DomainTreeEnhancerConcurrentGenerationTest {
 
         @Override
         public void doGenTypeWork() {
-            final var customProp = new CustomProperty(EnhancingMasterEntity.class, EnhancingMasterEntity.class, "", "listProp", "List Prop", "List property", List.class, DEFAULT_PRECISION, DEFAULT_SCALE); // error 'There is no field delegate$qudc9a0 defined on class...' manifests only for Collection-typed properties
+            final var customProp = new CustomProperty(EnhancingMasterEntity.class, EnhancingMasterEntity.class, "", "listProp", "List Prop", "List property", List.class, DEFAULT_PRECISION, DEFAULT_SCALE);
             createFrom(entityFactory, setOf(EnhancingMasterEntity.class), mapOf(), mapOf(t2(EnhancingMasterEntity.class, listOf(customProp)))); // we generate same types with exactly the same name on different threads
         }
 

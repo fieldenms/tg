@@ -17,8 +17,6 @@ import net.bytebuddy.implementation.bytecode.assign.Assigner;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.pool.TypePool;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.entity.Accessor;
 import ua.com.fielden.platform.entity.Mutator;
 import ua.com.fielden.platform.entity.annotation.Generated;
@@ -78,13 +76,11 @@ public class TypeMaker<T> {
     private static final String ERR_FAILED_TO_INITIALISE_COLLECTIONAL_PROPERTY = "Failed to initialise new collectional property [%s].";
     private static final String ERR_FAILED_TO_INITIALISE_CUSTOM_COLLECTIONAL_PROPERTY = "Failed to initialise new collectional property of custom type [%s].";
     private static final String ERR_JAVA_SYSTEM_CLASS_SHOULD_NOT_BE_ENHANCED = "Java system class [%s] should not be enhanced.";
-    private static final String WRN_UNSUCCESSFUL_GENERATION_BUT_ALREADY_PRESENT = "Type [%s] generation was unsuccessful. However, the type is already present in cache and will be used.";
 
     private final DynamicEntityClassLoader cl;
     private final Class<T> origType;
     private DynamicType.Builder<T> builder;
     private String modifiedName;
-    private final Logger logger = LogManager.getLogger(getClass());
 
     /**
      * Enables lazy access to all (declared + inherited) properties of the original type.
@@ -447,67 +443,59 @@ public class TypeMaker<T> {
         }
     }
 
-    /**
-     * Finalizes type modification and loads the resulting class.
-     * <p>
-     * If the type name wasn't modified prior to this stage, then it is performed here according to {@link DynamicTypeNamingService}.
-     * 
-     * @return a loaded class representing the modified type
-     */
+    /// Finalises type modification and loads the resulting class.
+    ///
+    /// If the type name wasn't modified prior to this stage, then a unique name will be assigned using [DynamicTypeNamingService].
+    ///
+    /// If the class loader has already defined a class with such a name, the existing class is returned.
+    ///
+    /// Type generation is _thread-safe_: two threads generating the same type (same class loader and name) will get the same class.
+    /// (Not to be confused with thread safety of [TypeMaker] instances, which are not thread-safe.)
+    ///
+    /// @return  a new class with specified modifications, or an existing class if the class loader has defined it already
+    ///
     public Class<? extends T> endModification() {
         if (builder == null) {
             throw new TypeMakerException(CURRENT_BUILDER_IS_NOT_SPECIFIED);
         }
-
-        if (!DynamicEntityClassLoader.isGenerated(origType)) {
-            recordOrigType(origType);
-        }
-
         if (modifiedName == null) {
             modifyTypeName(nextTypeName(origType.getName()));
         }
-        builder = builder.name(modifiedName);
-
-        generateConstructors();
-        addedProperties.values().forEach(propAndType -> addSetter(propAndType._1.getName(), propAndType._2, propAndType._1.isCollectional()));
-
-        // it is possible that this transformation already exists, and so we should simply return an existing class
-        final var maybeClass = cl.findDefinedClass(modifiedName);
-        if (maybeClass.isPresent()) {
-            return (Class<? extends T>) maybeClass.get();
-        }
 
         final Class<? extends T> loadedType;
-        try {
-            propertyInitializers.forEach((prop, init) -> globalPropertyInitialisers.put(new PropKey(cl, modifiedName, prop), init));
+        synchronized (cl.getClassLoadingLock(modifiedName)) {
+            final var maybeClass = cl.findDefinedClass(modifiedName);
+            if (maybeClass.isPresent()) {
+                return (Class<? extends T>) maybeClass.get();
+            }
+
+            builder = builder.name(modifiedName);
+
+            if (!DynamicEntityClassLoader.isGenerated(origType)) {
+                recordOrigType(origType);
+            }
+
+            generateConstructors();
+            addedProperties.values().forEach(propAndType -> addSetter(propAndType._1.getName(), propAndType._2, propAndType._1.isCollectional()));
 
             try {
+                propertyInitializers.forEach((prop, init) -> globalPropertyInitialisers.put(new PropKey(cl, modifiedName, prop), init));
+
                 loadedType = builder.make(TypePool.ClassLoading.of(origType.getClassLoader()))
                         .load(cl, InjectionClassLoader.Strategy.INSTANCE)
                         .getLoaded();
-            } catch (final Exception ex) {
-                // even in case of an exception, let's try to locate the class with name modifiedName again just in case it was already created concurrently
-                final var maybeClassAgain = cl.findDefinedClass(modifiedName);
-                if (maybeClassAgain.isPresent()) {
-                    logger.warn(WRN_UNSUCCESSFUL_GENERATION_BUT_ALREADY_PRESENT.formatted(modifiedName), ex);
-                    return (Class<? extends T>) maybeClassAgain.get();
-                }
-                else {
-                    throw ex;
-                }
-            }
 
-            // Initialise the class to execute the static initialiser
-            try {
-                Class.forName(loadedType.getName(), true, loadedType.getClassLoader());
-            } catch (final ClassNotFoundException e) {
-                // Should never happen
-                throw new TypeMakerException("Type [%s] was not found in class loader [%s].".formatted(loadedType.getName(), loadedType.getClassLoader()), e);
+                // Initialise the class to execute the static initialiser
+                try {
+                    Class.forName(loadedType.getName(), true, loadedType.getClassLoader());
+                } catch (final ClassNotFoundException e) {
+                    // Should never happen
+                    throw new TypeMakerException("Type [%s] was not found in class loader [%s].".formatted(loadedType.getName(), loadedType.getClassLoader()), e);
+                }
+            } finally {
+                propertyInitializers.keySet().forEach(prop -> globalPropertyInitialisers.remove(new PropKey(cl, modifiedName, prop)));
             }
-        } finally {
-            propertyInitializers.keySet().forEach(prop -> globalPropertyInitialisers.remove(new PropKey(cl, modifiedName, prop)));
         }
-
         return loadedType;
     }
 
