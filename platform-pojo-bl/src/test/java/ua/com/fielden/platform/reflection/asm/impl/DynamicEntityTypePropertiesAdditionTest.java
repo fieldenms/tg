@@ -24,6 +24,7 @@ import ua.com.fielden.platform.reflection.AnnotationReflector;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.reflection.asm.api.NewProperty;
+import ua.com.fielden.platform.reflection.asm.exceptions.CollectionalPropertyInitializationException;
 import ua.com.fielden.platform.reflection.asm.impl.entities.TopLevelEntity;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.types.Money;
@@ -35,14 +36,20 @@ import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.function.Function;
 
 import static org.apache.commons.lang3.StringUtils.capitalize;
+import static org.apache.commons.lang3.exception.ExceptionUtils.throwableOfType;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.DESC;
 import static ua.com.fielden.platform.reflection.Finder.*;
 import static ua.com.fielden.platform.reflection.asm.api.test_utils.NewPropertyTestUtils.assertAnnotationsEquals;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityTypeTestUtils.*;
+import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.ERR_COLLECTIONAL_PROP_INITIALISER;
+import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.ERR_COLLECTIONAL_PROP_INSTANTIATION;
+import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.ERR_COLLECTIONAL_TYPE_MUST_BE_CONCRETE;
+import static ua.com.fielden.platform.reflection.asm.impl.TypeMaker.ERR_NO_CONSTRUCTOR_FOR_COLLECTIONAL_TYPE;
 
 /**
  * A test case to ensure correct dynamic modification of entity types by means of adding new properties.
@@ -636,6 +643,40 @@ public class DynamicEntityTypePropertiesAdditionTest {
     }
 
     @Test
+    public void adding_a_collectional_property_of_an_abstract_type_other_than_Collection_List_and_Set_fails() {
+        assertAddingCollectionalPropertyFails(SortedSet.class, ERR_COLLECTIONAL_TYPE_MUST_BE_CONCRETE);
+        assertAddingCollectionalPropertyFails(AbstractListWithPublicConstructor.class, ERR_COLLECTIONAL_TYPE_MUST_BE_CONCRETE);
+    }
+
+    @Test
+    public void adding_a_collectional_property_of_a_concrete_type_without_a_public_no_arg_constructor_fails() {
+        assertAddingCollectionalPropertyFails(ArrayBlockingQueue.class, ERR_NO_CONSTRUCTOR_FOR_COLLECTIONAL_TYPE);
+    }
+
+    /// Asserts that adding a collectional property of `collectionType` fails with an error,
+    /// whose cause has the message produced by formatting `causeMessageTemplate` with the name of `collectionType`.
+    ///
+    private static void assertAddingCollectionalPropertyFails(final Class<?> collectionType, final String causeMessageTemplate) {
+        final var typeMaker = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE);
+        final var prop = npRawList.changeType(collectionType);
+        final var ex = assertThrows(CollectionalPropertyInitializationException.class, () -> typeMaker.addProperties(prop));
+        assertEquals(ERR_COLLECTIONAL_PROP_INITIALISER.formatted(prop.getName(), collectionType.getName()), ex.getMessage());
+        assertEquals(causeMessageTemplate.formatted(collectionType.getName()), ex.getCause().getMessage());
+    }
+
+    @Test
+    public void instantiating_a_generated_type_fails_if_the_constructor_of_the_type_of_its_collectional_property_fails() {
+        final var prop = npRawList.changeType(ListWithFailingConstructor.class);
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
+                .addProperties(prop)
+                .endModification();
+
+        final var ex = throwableOfType(assertThrows(RuntimeException.class, () -> factory.newByKey(newType, "new")), CollectionalPropertyInitializationException.class);
+        assertNotNull("Instantiation should have failed due to the collectional property.", ex);
+        assertEquals(ERR_COLLECTIONAL_PROP_INSTANTIATION.formatted(prop.getName(), ListWithFailingConstructor.class.getName()), ex.getMessage());
+    }
+
+    @Test
     public void getters_are_generated_correctly_for_added_collectional_properties() throws Exception {
         // test both raw and parameterized collectional properties
         for (final NewProperty<? extends Collection> np: List.of(npRawList, npParamList)) {
@@ -891,6 +932,20 @@ public class DynamicEntityTypePropertiesAdditionTest {
         assertTrue(instance2_paramListTestProperty instanceof TreeSet<String>);
         assertEquals(instance1_paramListTestProperty, instance2_paramListTestProperty);
         assertNotEquals(System.identityHashCode(instance1_paramListTestProperty), System.identityHashCode(instance2_paramListTestProperty));
+    }
+
+    /// An abstract collectional type with a public no-arg constructor.
+    ///
+    public static abstract class AbstractListWithPublicConstructor<E> extends AbstractList<E> {
+        public AbstractListWithPublicConstructor() {}
+    }
+
+    /// A collectional type whose public no-arg constructor fails.
+    ///
+    public static class ListWithFailingConstructor<E> extends ArrayList<E> {
+        public ListWithFailingConstructor() {
+            throw new IllegalStateException("Failed to construct a list.");
+        }
     }
 
 }

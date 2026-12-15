@@ -100,6 +100,13 @@ public class DynamicEntityClassLoader extends InjectionClassLoader {
         return klass != null && klass.getClassLoader() == this ? Optional.of(klass) : empty();
     }
 
+    /// Overridden to increase visibility.
+    ///
+    @Override
+    protected Object getClassLoadingLock(final String className) {
+        return super.getClassLoadingLock(className);
+    }
+
     /// Initiates modification of the given type, which can be either a dynamic or a static type (created manually by a developer).
     /// The resulting type will be loaded with this class loader, which must not be [sealed][InjectionClassLoader#isSealed()].
     ///
