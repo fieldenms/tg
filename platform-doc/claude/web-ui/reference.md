@@ -205,7 +205,7 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 `CUSTOMISE_COLUMNS_ACTION.mkAction(excludeInsertionPoints, postRequery)` is for a centre with insertion points that do not depend on sorting and page capacity.
 After a change of sorting or page capacity, it queries the results again without refreshing `excludeInsertionPoints`.
-Then it runs `postRequery`, with `self` referencing the centre:
+Then it runs `postRequery`, with `self` referencing the centre, unless the server refused the query:
 
 ```java
 CUSTOMISE_COLUMNS_ACTION.mkAction(

@@ -1476,9 +1476,10 @@ const TgEntityCentreBehaviorImpl = {
         return this.$.selection_criteria.retrieve();
     },
 
-    /**
-     * Starts the process of refreshing the current page (only after run() has been already performed).
-     */
+    /// Starts the process of refreshing the current page (only after run() has been already performed).
+    /// Resolves with the request of the refresh, whose `successful` is `false` if the server refused it.
+    /// Resolves with nothing if the grid is being edited, as there is no refresh then.
+    ///
     currentPage: function (excludeInsertionPoints) {
         const self = this;
         return new Promise((resolve, reject) => {
@@ -1489,9 +1490,9 @@ const TgEntityCentreBehaviorImpl = {
                 if (!self.$.egi.isEditing()) {
                     this.cancelRefreshToast();
                     return self.$.selection_criteria.currentPage()
-                        .then(function () {
+                        .then(function (request) {
                             self.runInsertionPointActions(excludeInsertionPoints);
-                            resolve();
+                            resolve(request);
                         }).catch (e => reject(e));
                 }
                 self._saveOrCancelPromise().then(() => resolve()).catch(e => reject(e));

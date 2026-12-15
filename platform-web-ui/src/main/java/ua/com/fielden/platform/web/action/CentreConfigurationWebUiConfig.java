@@ -146,14 +146,19 @@ public class CentreConfigurationWebUiConfig {
                                     // The response applies them (see `tg-entity-centre-behavior._postRun`).
                                     // Unlike navigation, refresh also retrieves all entities if needed, and totals.
                                     + "    if (functionalEntity.get('triggerRerun') === true) {\n"
-                                    + "        const pageNumber = self.$.selection_criteria.pageNumber;\n"
-                                    + "        self.$.selection_criteria.pageNumber = 0;\n"
-                                    + "        return self.currentPage(" + excludeInsertionPointsJs + ").then(() => {\n"
+                                    + "        const criteria = self.$.selection_criteria;\n"
+                                    + "        const pageNumber = criteria.pageNumber;\n"
+                                    + "        criteria.pageNumber = 0;\n"
+                                    // A refresh that the server refuses, or that fails, leaves the shown page.
+                                    // So the page number is restored for paging, as on navigation.
+                                    + "        return criteria._revertPageNumberIfError(\n"
+                                    + "            self.currentPage(" + excludeInsertionPointsJs + "),\n"
+                                    + "            pageNumber\n"
+                                    + "        ).then(request => {\n"
+                                    // `postRequery` follows a refresh, unless the server refused it.
+                                    + "            if (!request || request.successful) {\n"
                                     + postRequery
-                                    + "        }, error => {\n"
-                                    // A failed refresh leaves the shown page, so its number is restored for paging.
-                                    + "            self.$.selection_criteria.pageNumber = pageNumber;\n"
-                                    + "            throw error;\n"
+                                    + "            }\n"
                                     + "        });\n"
                                     + "    } else {\n"
                                     + "        self.$.egi.adjustColumnsVisibility(functionalEntity.get('chosenIds').map(column => column === 'this' ? '' : column));\n"
@@ -172,7 +177,7 @@ public class CentreConfigurationWebUiConfig {
         /// Makes the action for a centre whose insertion points do not depend on sorting and page capacity.
         /// After a change of sorting or page capacity, the results are queried again.
         /// Insertion points in `excludeInsertionPoints` are not refreshed then.
-        /// After that, `postRequery` runs, with `self` referencing the centre.
+        /// After that, `postRequery` runs, with `self` referencing the centre, unless the server refused the query.
         ///
         public abstract EntityActionConfig mkAction(
             Set<Class<? extends AbstractFunctionalEntityWithCentreContext<?>>> excludeInsertionPoints,
