@@ -28,7 +28,6 @@ import ua.com.fielden.platform.reflection.asm.api.NewProperty;
 import ua.com.fielden.platform.reflection.asm.exceptions.CollectionalPropertyInitializationException;
 import ua.com.fielden.platform.reflection.asm.exceptions.TypeMakerException;
 import ua.com.fielden.platform.reflection.exceptions.ReflectionException;
-import ua.com.fielden.platform.types.tuples.T2;
 
 import java.lang.annotation.*;
 import java.lang.reflect.*;
@@ -42,7 +41,6 @@ import static java.lang.String.format;
 import static java.util.stream.Collectors.toCollection;
 import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException.requireNotNullArgument;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicTypeNamingService.nextTypeName;
-import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
 
 /// This class provides an API for modifying types at runtime by means of bytecode manipulation.
@@ -85,14 +83,14 @@ import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
 public class TypeMaker<T> {
 
     private static final Generated GENERATED_ANNOTATION = GeneratedAnnotation.newInstance();
-    private static final String CURRENT_BUILDER_IS_NOT_SPECIFIED = "Current builder is not specified.";
     public static final String GET_ORIG_TYPE_METHOD_NAME = "_GET_ORIG_TYPE_METHOD_";
     public static final String
             ERR_NO_CONSTRUCTOR_FOR_COLLECTIONAL_TYPE = "Missing a public no-arg constructor for collectional type [%s].",
             ERR_COLLECTIONAL_TYPE_MUST_BE_CONCRETE = "The type of a collectional property must be concrete. Type [%s] is abstract.",
             ERR_COLLECTIONAL_PROP_INITIALISER = "Failed to create an initialiser for collectional property [%s : %s].",
-            ERR_COLLECTIONAL_PROP_INSTANTIATION = "Failed to instantiate collectional property [%s : %s].";
-    private static final String ERR_JAVA_SYSTEM_CLASS_SHOULD_NOT_BE_ENHANCED = "Java system class [%s] should not be enhanced.";
+            ERR_COLLECTIONAL_PROP_INSTANTIATION = "Failed to instantiate collectional property [%s : %s].",
+            ERR_JAVA_SYSTEM_CLASS_SHOULD_NOT_BE_ENHANCED = "Java system class [%s] should not be enhanced.",
+            ERR_CURRENT_BUILDER_IS_NOT_SPECIFIED = "Current builder is not specified.";
 
     private final DynamicEntityClassLoader cl;
     private final Class<T> origType;
@@ -107,14 +105,8 @@ public class TypeMaker<T> {
      * Holds mappings of the form: {@code property name -> initialized value supplier}.
      */
     private final Map<String, Supplier<?>> propertyInitializers = new HashMap<>();
-    /**
-     * Storage for both added and modified properties.
-     * <p>
-     * Form: {@code { name = (property, type) }}
-     * <p>
-     * Type is stored to avoid recomputation (see {@link NewProperty#genericType()}).
-     */
-    private final Map<String, T2<NewProperty<?>, Type>> addedProperties = new LinkedHashMap<>();
+    /// Names of added and modified properties.
+    private final Set<String> addedProperties = new HashSet<>();
 
     protected TypeMaker(final DynamicEntityClassLoader loader, final Class<T> origType) {
         requireNotNullArgument(loader, "loader");
@@ -162,7 +154,7 @@ public class TypeMaker<T> {
      */
     public TypeMaker<T> addProperties(final Set<NewProperty> properties) {
         if (builder == null) {
-            throw new TypeMakerException(CURRENT_BUILDER_IS_NOT_SPECIFIED);
+            throw new TypeMakerException(ERR_CURRENT_BUILDER_IS_NOT_SPECIFIED);
         }
 
         if (properties == null || properties.isEmpty()) {
@@ -170,7 +162,7 @@ public class TypeMaker<T> {
         }
 
         properties.stream()
-        .filter(prop -> !addedProperties.containsKey(prop.getName()) && 
+        .filter(prop -> !addedProperties.contains(prop.getName()) &&
                         !origTypeProperties.contains(prop.getName())) 
         .forEach(this::addProperty);
 
@@ -215,9 +207,9 @@ public class TypeMaker<T> {
         }
 
         addAccessor(prop.getName(), genericType);
-        // delay addSetter(...) to .endModification() stage
+        addSetter(prop.getName(), genericType, prop.isCollectional());
 
-        addedProperties.put(prop.getName(), t2(prop, genericType));
+        addedProperties.add(prop.getName());
     }
 
     /// Returns a fitting value supplier to initialise an instance of collectional type `rawType`.
@@ -295,7 +287,7 @@ public class TypeMaker<T> {
      */
     public TypeMaker<T> addClassAnnotations(final Annotation... annotations) {
         if (builder == null) {
-            throw new TypeMakerException(CURRENT_BUILDER_IS_NOT_SPECIFIED);
+            throw new TypeMakerException(ERR_CURRENT_BUILDER_IS_NOT_SPECIFIED);
         }
 
         if (annotations == null || annotations.length == 0) {
@@ -356,7 +348,7 @@ public class TypeMaker<T> {
      */
     public TypeMaker<T> modifyProperties(final Set<NewProperty<?>> propertyReplacements) throws IllegalArgumentException {
         if (builder == null) {
-            throw new TypeMakerException(CURRENT_BUILDER_IS_NOT_SPECIFIED);
+            throw new TypeMakerException(ERR_CURRENT_BUILDER_IS_NOT_SPECIFIED);
         }
 
         if (propertyReplacements == null || propertyReplacements.isEmpty()) {
@@ -373,7 +365,7 @@ public class TypeMaker<T> {
 
         // modifying the same property multiple times is illegal
         final NewProperty<?> illegalNp = propertyReplacements.stream()
-            .filter(prop -> addedProperties.containsKey(prop.getName()))
+            .filter(prop -> addedProperties.contains(prop.getName()))
             .findAny().orElse(null);
         if (illegalNp != null) {
             throw new TypeMakerException("Property [%s] was already added or modified for this type.".formatted(illegalNp.toString(true)));
@@ -471,7 +463,7 @@ public class TypeMaker<T> {
     ///
     public Class<? extends T> endModification() {
         if (builder == null) {
-            throw new TypeMakerException(CURRENT_BUILDER_IS_NOT_SPECIFIED);
+            throw new TypeMakerException(ERR_CURRENT_BUILDER_IS_NOT_SPECIFIED);
         }
         if (modifiedName == null) {
             modifyTypeName(nextTypeName(origType.getName()));
@@ -491,7 +483,6 @@ public class TypeMaker<T> {
             }
 
             generateConstructors();
-            addedProperties.values().forEach(propAndType -> addSetter(propAndType._1.getName(), propAndType._2, propAndType._1.isCollectional()));
 
             try {
                 propertyInitializers.forEach((prop, init) -> globalPropertyInitialisers.put(new PropKey(cl, modifiedName, prop), init));
