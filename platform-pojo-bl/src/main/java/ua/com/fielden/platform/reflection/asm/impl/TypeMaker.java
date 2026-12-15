@@ -57,9 +57,23 @@ import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
 /// - If a generated type's name is not explicitly specified with [#modifyTypeName], a unique name is generated,
 ///   prefixed by the original type's name.
 /// - A generated type will declare static fields for storing property initialisers.
-///   Collectional properties have them, and those with custom initialisers ([NewProperty#setValueSupplier]).
+///   Collectional properties have them (see _Initialisation of collectional properties_), and those with custom initialisers ([NewProperty#setValueSupplier]).
 ///   The generated type assigns those static fields by calling [TypeMaker#getPropertyInitialiser].
 ///   This is guaranteed to happen before [#endModification] returns.
+///
+/// ### Initialisation of collectional properties
+///
+/// A collectional property ([NewProperty#isCollectional()]) without a custom initialiser is initialised with an empty collection.
+/// Each instance of the generated type gets its own collection, which its constructor creates.
+/// The collection depends on the property type:
+///
+/// - [Collection] and [List] -- [ArrayList].
+/// - [Set] -- [HashSet].
+/// - Any other type -- an instance created with the public no-arg constructor of that type.
+///   The type must be concrete and have such a constructor; otherwise, adding or modifying the property fails.
+///   If the constructor fails, so does the instantiation of the generated type.
+///
+/// Both failures are reported with [CollectionalPropertyInitializationException].
 ///
 /// ### Using the API
 ///
@@ -73,8 +87,11 @@ public class TypeMaker<T> {
     private static final Generated GENERATED_ANNOTATION = GeneratedAnnotation.newInstance();
     private static final String CURRENT_BUILDER_IS_NOT_SPECIFIED = "Current builder is not specified.";
     public static final String GET_ORIG_TYPE_METHOD_NAME = "_GET_ORIG_TYPE_METHOD_";
-    private static final String ERR_FAILED_TO_INITIALISE_COLLECTIONAL_PROPERTY = "Failed to initialise new collectional property [%s].";
-    private static final String ERR_FAILED_TO_INITIALISE_CUSTOM_COLLECTIONAL_PROPERTY = "Failed to initialise new collectional property of custom type [%s].";
+    public static final String
+            ERR_NO_CONSTRUCTOR_FOR_COLLECTIONAL_TYPE = "Missing a public no-arg constructor for collectional type [%s].",
+            ERR_COLLECTIONAL_TYPE_MUST_BE_CONCRETE = "The type of a collectional property must be concrete. Type [%s] is abstract.",
+            ERR_COLLECTIONAL_PROP_INITIALISER = "Failed to create an initialiser for collectional property [%s : %s].",
+            ERR_COLLECTIONAL_PROP_INSTANTIATION = "Failed to instantiate collectional property [%s : %s].";
     private static final String ERR_JAVA_SYSTEM_CLASS_SHOULD_NOT_BE_ENHANCED = "Java system class [%s] should not be enhanced.";
 
     private final DynamicEntityClassLoader cl;
@@ -191,9 +208,9 @@ public class TypeMaker<T> {
         }
         else if (prop.isCollectional()) { // automatically initialize collectional properties
             try {
-                propertyInitializers.put(prop.getName(), collectionalInitValueSupplier(prop.getRawType()));
+                propertyInitializers.put(prop.getName(), collectionalInitValueSupplier(prop.getName(), prop.getRawType()));
             } catch (final Exception ex) {
-                throw new CollectionalPropertyInitializationException(ERR_FAILED_TO_INITIALISE_COLLECTIONAL_PROPERTY.formatted(prop.toString()), ex);
+                throw new CollectionalPropertyInitializationException(ERR_COLLECTIONAL_PROP_INITIALISER.formatted(prop.getName(), prop.getRawType().getName()), ex);
             }
         }
 
@@ -203,14 +220,9 @@ public class TypeMaker<T> {
         addedProperties.put(prop.getName(), t2(prop, genericType));
     }
 
-    /**
-     * Returns a fitting value supplier to initialise an instance of collectional type {@code rawType}.
-     *
-     * @param rawType
-     * @return
-     * @throws Exception
-     */
-    private Supplier<Object> collectionalInitValueSupplier(final Class<?> rawType) {
+    /// Returns a fitting value supplier to initialise an instance of collectional type `rawType`.
+    ///
+    private static Supplier<Object> collectionalInitValueSupplier(final String prop, final Class<?> rawType) {
         if (rawType == Collection.class || rawType == List.class) {
             return ArrayList::new;
         }
@@ -218,20 +230,23 @@ public class TypeMaker<T> {
             return HashSet::new;
         }
         else {
-            customCollectionalInitValue(rawType); // perform early check for ability to create custom collection at the level of TypeMaker.addProperties(...) to preserve context
-            return () -> customCollectionalInitValue(rawType); // this function will be computed during TypeMaker.endModification() phase
-        }
-    }
+            if (Modifier.isAbstract(rawType.getModifiers())) {
+                throw new TypeMakerException(ERR_COLLECTIONAL_TYPE_MUST_BE_CONCRETE.formatted(rawType.getName()));
+            }
 
-    /**
-     * Tries to compute empty default collectional property value for custom {@code rawType} using default parameterless constructor.
-     */
-    private Object customCollectionalInitValue(final Class<?> rawType) {
-        try {
-            // look for an accessible default constructor
-            return rawType.getConstructor().newInstance();
-        } catch (final Exception ex) {
-            throw new CollectionalPropertyInitializationException(ERR_FAILED_TO_INITIALISE_CUSTOM_COLLECTIONAL_PROPERTY.formatted(rawType), ex);
+            final Constructor<?> ctor;
+            try {
+                ctor = rawType.getConstructor();
+            } catch (final NoSuchMethodException _) {
+                throw new TypeMakerException(ERR_NO_CONSTRUCTOR_FOR_COLLECTIONAL_TYPE.formatted(rawType.getName()));
+            }
+            return () -> {
+                try {
+                    return ctor.newInstance();
+                } catch (final Exception ex) {
+                    throw new CollectionalPropertyInitializationException(ERR_COLLECTIONAL_PROP_INSTANTIATION.formatted(prop, rawType.getName()), ex);
+                }
+            };
         }
     }
 
