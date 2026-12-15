@@ -37,7 +37,6 @@ import java.util.function.Function;
 import static java.util.Arrays.stream;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
-import static java.util.Optional.ofNullable;
 import static org.apache.logging.log4j.LogManager.getContext;
 import static org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY;
 import static org.junit.Assert.*;
@@ -56,6 +55,7 @@ import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.PR
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createCriteriaEntityForContext;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createCriteriaValidationPrototype;
+import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.createPreviouslyRunCriteriaEntity;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.NONE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.STALE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.authoriseCriteriaEntity;
@@ -260,10 +260,13 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
     }
 
     @Test
-    public void criteria_entity_of_a_front_action_with_an_invalid_edit_is_invalid_but_is_still_created() {
+    public void criteria_entity_of_a_front_action_with_an_invalid_edit_is_created_but_querying_it_fails_with_its_validation_result() {
         final var criteriaEntity = criteriaEntityForContext(user, FRONT, empty(), empty(), of(UNSAFE_DESC));
 
-        assertFalse(criteriaEntity.isValid().isSuccessful());
+        final var validationResult = criteriaEntity.isValid();
+        assertFalse(validationResult.isSuccessful());
+        assertEquals(validationResult.getMessage(), assertThrows(Result.class, criteriaEntity::createQuery).getMessage());
+        assertEquals(validationResult.getMessage(), assertThrows(Result.class, () -> criteriaEntity.getPage(0, 1)).getMessage());
     }
 
     @Test
@@ -273,17 +276,18 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         final var validationResult = criteriaEntity.isValid();
         assertFalse(validationResult.isSuccessful());
         assertEquals(validationResult.getMessage(), assertThrows(Result.class, criteriaEntity::createQuery).getMessage());
-        assertEquals(validationResult.getMessage(), assertThrows(Result.class, criteriaEntity::getAllEntities).getMessage());
+        assertEquals(validationResult.getMessage(), assertThrows(Result.class, () -> criteriaEntity.getPage(0, 1)).getMessage());
     }
 
     @Test
-    public void context_without_a_diff_string_is_not_validated_when_queried() {
+    public void context_without_a_diff_string_of_invalid_FRESH_criteria_is_created_but_querying_them_fails_with_their_validation_result() {
         editDescCriterion(UNSAFE_DESC);
         final var criteriaEntity = criteriaEntityForContext(user, TOP_LEVEL, empty(), empty(), empty());
 
-        assertFalse("Invalid FRESH centre is expected.", criteriaEntity.isValid().isSuccessful());
-        criteriaEntity.createQuery();
-        criteriaEntity.getAllEntities();
+        final var validationResult = criteriaEntity.isValid();
+        assertFalse("Invalid FRESH centre is expected.", validationResult.isSuccessful());
+        assertEquals(validationResult.getMessage(), assertThrows(Result.class, criteriaEntity::createQuery).getMessage());
+        assertEquals(validationResult.getMessage(), assertThrows(Result.class, () -> criteriaEntity.getPage(0, 1)).getMessage());
     }
 
     @Test
@@ -538,12 +542,20 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
     }
 
     /// Creates the criteria entity of the default configuration, as it is restored for a centre context sent by a client.
-    /// `previouslyRunDiffString` is `null` for a client that has not run the centre.
     ///
     private EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> previouslyRunCriteriaEntity(
         final String previouslyRunDiffString
     ) {
-        return criteriaEntityForContext(user, TOP_LEVEL, empty(), ofNullable(previouslyRunDiffString), empty());
+        return createPreviouslyRunCriteriaEntity(
+            previouslyRunDiffString,
+            coFinder,
+            critGenerator,
+            MI_TYPE,
+            empty(),
+            user,
+            webUiConfig,
+            sharingModel
+        );
     }
 
     /// Returns the messages that `CentreResourceUtils` logs while `action` runs.

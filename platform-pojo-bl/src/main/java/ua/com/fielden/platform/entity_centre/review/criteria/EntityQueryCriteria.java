@@ -77,9 +77,9 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
     private final List<List<DynamicColumnForExport>> dynamicProperties = new ArrayList<>();
     private AbstractEntity<?> critOnlySinglePrototype;
     /// Runs whenever a query is created from these criteria, before it is created.
-    /// For the criteria of the last run in a client, `CentreResourceUtils` sets it to validate them.
-    /// If the client has not sent its last run, these are FRESH criteria, and it logs a warning instead.
-    /// So actions that do not query the criteria are not affected, even if the criteria became invalid after the run.
+    /// For the criteria of an action context, `CentreResourceUtils` sets it to validate them.
+    /// It also logs a warning there if FRESH criteria are queried in place of a missing last run.
+    /// So actions that do not query the criteria are not affected, even if the criteria are invalid.
     ///
     private Runnable beforeQuerying = () -> {};
     private final IDates dates;

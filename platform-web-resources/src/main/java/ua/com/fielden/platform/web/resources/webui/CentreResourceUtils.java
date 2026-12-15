@@ -133,6 +133,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// The criteria of FRESH centre are queried instead.
     /// The actions that query these criteria are on the results view, which the client shows only after a run.
     /// So the diff string is missing in a client loaded before the diff string was introduced, until it is reloaded.
+    /// The message names the user, as `%X{user}` of the standard log pattern is empty.
     ///
     static final String WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING =
         "The diff string of the last run should be present in the context of action [%s] of [%s] for user [%s], but it is not. "
@@ -1159,7 +1160,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     ///
     /// The criteria entity represents the last run in the client.
     /// It is created from the PREVIOUSLY_RUN diff string in the custom object of `centreContextHolder`.
-    /// It must be valid to be queried.
     /// Actions on the results view always have the diff string, because the client shows this view only after a run.
     ///
     /// Front actions (`FunctionalActionKind.FRONT`) are on the selection criteria view.
@@ -1178,14 +1178,20 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// They use the criteria entity for its functions, such as saving or loading configurations.
     /// They apply the modifHolder of `centreContextHolder` to FRESH centre (see `CentreConfigUtils.applyCriteria`).
     /// They do not query the criteria entity.
-    /// Querying it without a diff string logs [#WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING].
     ///
     /// A tiny hyperlink keeps the context of the user who created it, and may be opened by another user.
     /// FRESH centre is therefore taken from the user who opens it, if that user has it.
     /// Otherwise, the default centre is used.
     /// Nothing is saved for that user.
     /// Tiny hyperlinks created before the diff string was introduced have no diff string either.
-    /// Querying their criteria logs the same warning.
+    ///
+    /// Creating a query from the criteria entity requires it to be valid, whichever centre it is created from.
+    /// Otherwise, the query fails with its validation result, see `EntityQueryCriteria.setBeforeQuerying`.
+    /// A restored last run comes from the client, and may have become invalid after the run.
+    /// FRESH centre may hold invalid criteria too, such as an entity-typed criterion whose value failed validation.
+    /// Actions that do not query the criteria work, even if they are invalid.
+    /// Without a diff string, querying the criteria of an action other than a front action also logs a warning.
+    /// See [#WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING].
     ///
     public static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createCriteriaEntityForContext(
         final CentreContextHolder centreContextHolder,
@@ -1204,7 +1210,9 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final String saveAsNameString = (String) centreContextHolder.getCustomObject().get("@@saveAsName");
         final Optional<String> saveAsName = "".equals(saveAsNameString) ? empty() : of(saveAsNameString);
 
-        final M criteriaEntity = isFrontAction(centreContextHolder)
+        final var frontAction = isFrontAction(centreContextHolder);
+        final var previouslyRunDiffString = (String) centreContextHolder.getCustomObject().get(PREVIOUSLY_RUN_DIFF_STRING_KEY);
+        final M criteriaEntity = frontAction
             ? createFrontActionCriteriaEntity(
                 centreContextHolder.getModifHolder(),
                 companionFinder,
@@ -1216,7 +1224,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 sharingModel
             )
             : createPreviouslyRunCriteriaEntity(
-                centreContextHolder,
+                previouslyRunDiffString,
                 companionFinder,
                 critGenerator,
                 miType,
@@ -1226,6 +1234,16 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 sharingModel
             );
         criteriaEntity.setCentreContextHolder(centreContextHolder);
+        criteriaEntity.setBeforeQuerying(() -> {
+            if (!frontAction && previouslyRunDiffString == null) {
+                logger.warn(() -> WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING.formatted(
+                    describeAction(centreContextHolder, webUiConfig),
+                    miType.getSimpleName(),
+                    user.getKey()
+                ));
+            }
+            validateForQuerying(criteriaEntity);
+        });
         criteriaEntity.setExportQueryRunner(
             customObject -> stream(
                 webUiConfig,
@@ -1371,29 +1389,25 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         return dynamicColumns;
     }
 
-    /// Creates selection criteria entity of the last run in the client, from the diff string that the client keeps.
-    /// The diff string is in the custom object of `centreContextHolder`.
-    /// The criteria entity keeps it, so that adjusting the centre also adjusts the diff string.
+    /// Creates selection criteria entity of the last run in the client, from `previouslyRunDiffString` that the client keeps.
+    /// The criteria entity keeps `previouslyRunDiffString`, so that adjusting the centre also adjusts the diff string.
     ///
     /// The diff string comes from the client, so the restored criteria entity must be valid to be queried.
     /// This is as on refresh and navigate.
-    /// Creating a query from invalid criteria fails with their validation result.
-    /// See `EntityQueryCriteria.setBeforeQuerying`.
+    /// `createCriteriaEntityForContext` makes creating a query from invalid criteria fail with their validation result.
     /// Actions that do not query them work even if they became invalid after the run.
     /// Such actions are configuration actions and Customise Columns.
     /// Authorisation of the criteria is performed when a query is created from them.
     /// See `EntityQueryCriteriaUtils.createCompletedQuery`.
     ///
-    /// If the centre has not been run in the client, there is no diff string.
+    /// If the centre has not been run in the client, `previouslyRunDiffString` is `null`.
     /// The criteria entity is then created from FRESH centre of `user` if it exists.
     /// Otherwise, it is created from the default centre.
     /// Nothing is saved, see `CentreUpdater.findFreshCentreOrDefault`.
-    /// Querying such criteria logs [#WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING] with the action and the user.
-    /// The message names the user, as `%X{user}` of the standard log pattern is empty.
     /// See `createCriteriaEntityForContext` for the actions without a diff string.
     ///
     static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createPreviouslyRunCriteriaEntity(
-        final CentreContextHolder centreContextHolder,
+        final String previouslyRunDiffString,
         final ICompanionObjectFinder companionFinder,
         final ICriteriaGenerator critGenerator,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
@@ -1402,7 +1416,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final IWebUiConfig webUiConfig,
         final ICentreConfigSharingModel sharingModel
     ) {
-        final var previouslyRunDiffString = (String) centreContextHolder.getCustomObject().get(PREVIOUSLY_RUN_DIFF_STRING_KEY);
         final var previouslyRunCentre = previouslyRunDiffString != null
             ? restorePreviouslyRunCentre(previouslyRunDiffString, miType, webUiConfig, companionFinder)
             : findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder);
@@ -1418,20 +1431,17 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             sharingModel
         );
         previouslyRunCriteriaEntity.setPreviouslyRunDiffString(previouslyRunDiffString);
-        previouslyRunCriteriaEntity.setBeforeQuerying(previouslyRunDiffString != null
-            ? () -> {
-                final var validationResult = previouslyRunCriteriaEntity.isValid();
-                if (!validationResult.isSuccessful()) {
-                    throw validationResult;
-                }
-            }
-            : () -> logger.warn(() -> WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING.formatted(
-                describeAction(centreContextHolder, webUiConfig),
-                miType.getSimpleName(),
-                user.getKey()
-            ))
-        );
         return previouslyRunCriteriaEntity;
+    }
+
+    /// Throws the validation result of `criteriaEntity`, if it is invalid.
+    /// It runs before a query is created from the criteria of an action context.
+    ///
+    private static void validateForQuerying(final EnhancedCentreEntityQueryCriteria<?, ?> criteriaEntity) {
+        final var validationResult = criteriaEntity.isValid();
+        if (!validationResult.isSuccessful()) {
+            throw validationResult;
+        }
     }
 
     /// Describes the action of `centreContextHolder` for a log message.
@@ -1449,11 +1459,11 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// Nothing is saved, see `CentreUpdater.findFreshCentreOrDefault`.
     ///
     /// Applying `modifiedPropertiesHolder` validates the criteria.
-    /// An invalid criterion keeps its error in the criteria entity.
-    /// Unlike a restored last run, an invalid criteria entity does not fail when it is queried.
+    /// An invalid criterion keeps its error in the criteria entity, which is still created.
     /// The criteria on screen may be incomplete, for example with required criteria not yet filled.
     /// Most front actions do not use them.
-    /// A producer or companion that reads criteria values should check `isValid()` first.
+    /// Creating a query from invalid criteria fails with their validation result, see `createCriteriaEntityForContext`.
+    /// A producer or companion that reads criteria values without a query should check `isValid()` first.
     ///
     static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createFrontActionCriteriaEntity(
         final Map<String, Object> modifiedPropertiesHolder,

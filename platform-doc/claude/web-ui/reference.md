@@ -229,11 +229,14 @@ action(CopyWorkOrderAction.class)
 
 **Selection criteria in a context** — what `selectionCrit()` holds in a producer or companion depends on where the action is:
 - Actions on the results view (top-level, row, property and insertion point actions) get the criteria of the last run in that browser tab or device, which produced the visible results.
-  If those criteria became invalid after the run, creating a query from them fails with their validation result, while actions that do not query them work.
+  Those criteria may have become invalid after the run.
 - Front actions (`addFrontAction`) get the criteria that the user sees: FRESH centre with the edits not yet validated applied.
-  Such edits may be invalid, so a producer that reads criteria values should check `selectionCrit().isValid()` first.
+  Such edits may be invalid, and FRESH may hold an invalid criterion too.
 - When a front action is opened from a tiny hyperlink, it gets FRESH centre of the user who opens the link, if that user has the configuration, and the default centre otherwise.
   The edits stored in the link are applied to it.
+
+Creating a query from invalid criteria fails with their validation result, while actions that do not query them work.
+A producer that reads criteria values without a query should check `selectionCrit().isValid()` first.
 
 **Post-actions** — execute JS after action completes:
 ```java
