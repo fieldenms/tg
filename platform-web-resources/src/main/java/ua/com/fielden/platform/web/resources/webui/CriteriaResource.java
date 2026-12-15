@@ -1006,6 +1006,9 @@ public class CriteriaResource extends AbstractWebResource {
                     );
                     if (!validationAndAuthorisationResult.isSuccessful()) {
                         LOGGER.debug("CRITERIA_RESOURCE: refresh failed (validation or authorisation failed).");
+                        // The client does not bind the returned criteria entity to the selection criteria view.
+                        // It is the last run, which may differ from the criteria on screen.
+                        // See `tg-selection-criteria-behavior._postRunDefault`.
                         return restUtil.resultJSONRepresentation(
                             validationAndAuthorisationResult.copyWith(List.of(
                                 previouslyRunCriteriaEntity,

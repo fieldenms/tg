@@ -378,6 +378,12 @@ const TgSelectionCriteriaBehaviorImpl = {
                 this._openToastWithoutEntity(msg, false, msg, false);
 
                 this.postRun(null, null, result);
+            } else if (this.dataChangeReason !== RunActions.run) {
+                // Refresh and navigation return a criteria entity only if the server refused them.
+                // It is the last run, which differs from the criteria on screen if they were edited after the run.
+                // So it is not bound, which keeps those edits, and the refusal is shown in the toast only.
+                // As after a successful refresh, there is no new binding entity.
+                this.postRun(criteriaEntity, null, result);
             } else {
                 this._setPropertyModel(result.metaValues);
                 this._centreDirty = result.centreDirty;
