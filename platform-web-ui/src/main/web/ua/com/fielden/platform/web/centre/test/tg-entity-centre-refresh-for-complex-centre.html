@@ -276,6 +276,51 @@
                 });
             });
 
+            test('disables the buttons that toggle empty criteria rows and open help while an action is in progress', function (done) {
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    const selectionView = centre._dom().$.selectionView;
+                    const filterButton = selectionView.$.filterAction;
+                    const helpButton = selectionView.$.helpAction;
+                    assert.strictEqual(filterButton.getAttribute('tooltip-text'), 'Toggle empty rows', 'The filter button has a tooltip.');
+                    [filterButton, helpButton].forEach(function (button) {
+                        assert.isFalse(button.hasAttribute('disabled'), `[${button.id}] is enabled when no action is in progress.`);
+                    });
+                    centre._actionInProgress = true;
+                    [filterButton, helpButton].forEach(function (button) {
+                        assert.isTrue(button.hasAttribute('disabled'), `[${button.id}] is disabled while an action is in progress.`);
+                    });
+                    centre._actionInProgress = false;
+                    [filterButton, helpButton].forEach(function (button) {
+                        assert.isFalse(button.hasAttribute('disabled'), `[${button.id}] is enabled after the action.`);
+                    });
+                    done();
+                }).catch(done);
+            });
+
+            test('keeps the colour of the active button that toggles empty criteria rows with less opacity while it is disabled', function (done) {
+                const selectionView = centre._dom().$.selectionView;
+                let filtering;
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    const filterButton = selectionView.$.filterAction;
+                    filtering = selectionView._filteringSelectionCriteria;
+                    selectionView._filteringSelectionCriteria = true;
+                    const activeColour = getComputedStyle(filterButton).color;
+                    assert.strictEqual(getComputedStyle(filterButton).opacity, '1', 'The enabled button has full opacity.');
+                    centre._actionInProgress = true;
+                    assert.strictEqual(getComputedStyle(filterButton).color, activeColour, 'The disabled button keeps the active colour.');
+                    assert.strictEqual(getComputedStyle(filterButton).opacity, '0.5', 'The disabled button has less opacity.');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    centre._actionInProgress = false;
+                    if (typeof filtering !== 'undefined') {
+                        selectionView._filteringSelectionCriteria = filtering;
+                    }
+                    done(failure);
+                });
+            });
+
             /**
              * Captures the context holders that the selection criteria send with run, refresh and navigation.
              */
