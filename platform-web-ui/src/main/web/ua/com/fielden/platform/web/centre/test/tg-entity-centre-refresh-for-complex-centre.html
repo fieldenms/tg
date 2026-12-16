@@ -229,6 +229,54 @@
             });
 
             /**
+             * Opens Customise Columns.
+             * Returns a promise that resolves after its dialog has been opened.
+             */
+            const _openCustomiseColumns = function (centre) {
+                return new Promise(function (resolve, reject) {
+                    // The dialog is appended to the document body, and is created when it is first shown.
+                    const dialogOpened = function (event) {
+                        if (centre.actionDialog && event.target === centre.actionDialog) {
+                            document.removeEventListener('iron-overlay-opened', dialogOpened);
+                            resolve('ok');
+                        }
+                    };
+                    document.addEventListener('iron-overlay-opened', dialogOpened);
+                    centre.$.egi.querySelector('tg-ui-action[element-name="tg-CentreConfigUpdater-master"]')._run();
+                });
+            };
+
+            test('disables the button that opens the selection criteria view while Customise Columns is open', function (done) {
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    // The edited criterion makes the criteria indication STALE, which colours the button.
+                    return _editKeyCriterionWithoutRunning(centre, 'DEMO20');
+                }).then(function () {
+                    const configButton = centre.$.egi.querySelector('paper-icon-button[icon="icons:filter-list"]');
+                    assert.isFalse(configButton.hasAttribute('disabled'), 'The button is enabled before Customise Columns is opened.');
+                    assert.include(configButton.getAttribute('style'), 'color:', 'The button has the colour of the STALE indication.');
+                    assert.notInclude(configButton.getAttribute('style'), 'opacity', 'The button has full opacity.');
+                    return _openCustomiseColumns(centre).then(function () {
+                        assert.isTrue(configButton.hasAttribute('disabled'), 'The button is disabled while Customise Columns is open.');
+                        assert.include(configButton.getAttribute('style'), 'color:', 'The button keeps the colour of the indication.');
+                        assert.include(configButton.getAttribute('style'), 'opacity:0.5', 'The button has less opacity.');
+                        return centre.actionDialog.closeDialog(true);
+                    }).then(function () {
+                        assert.isFalse(configButton.hasAttribute('disabled'), 'The button is enabled after Customise Columns is closed.');
+                        assert.notInclude(configButton.getAttribute('style'), 'opacity', 'The button has full opacity again.');
+                    });
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    return centre.actionDialog && centre.actionDialog.opened && centre.actionDialog.closeDialog(true);
+                }).then(function () {
+                    return centre.discard();
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            /**
              * Captures the context holders that the selection criteria send with run, refresh and navigation.
              */
             const _captureRunningContextHolders = function (centre) {

@@ -464,6 +464,17 @@ const TgEntityCentreBehaviorImpl = {
         },
 
         /**
+         * Indicates whether the dialog of Customise Columns is open for this centre, including when it is minimised.
+         * The button that opens the selection criteria view is disabled then (see `CentreToolbar.configButton`).
+         * APPLY in Customise Columns changes the last run of this client that was captured when the dialog was opened.
+         * So a run from the selection criteria view would be replaced by that older last run on APPLY.
+         */
+        _customiseColumnsOpen: {
+            type: Boolean,
+            value: false
+        },
+
+        /**
          * This dialog should be used to update centre columns width while other ui or non ui actions are in progress which
          * prevents user from saving columns width.
          */
@@ -1194,6 +1205,9 @@ const TgEntityCentreBehaviorImpl = {
                 this.async(function () {
                     if (this.actionDialog === null) {
                         this.actionDialog = createDialog(self.uuid + '');
+                        this.actionDialog.addEventListener('opened-changed', () => {
+                            this._customiseColumnsOpen = this._isCustomiseColumnsOpen();
+                        });
                     }
                     this.actionDialog.showDialog(action, closeEventChannel, closeEventTopics);
                 }.bind(self), 1);
@@ -1469,6 +1483,22 @@ const TgEntityCentreBehaviorImpl = {
     },
 
     /**
+     * Determines whether the button that opens the selection criteria view is disabled.
+     */
+    _computeConfigButtonDisabled: function (isRunning, customiseColumnsOpen) {
+        return isRunning || customiseColumnsOpen;
+    },
+
+    /**
+     * Determines whether the dialog of Customise Columns is open for this centre, including when it is minimised.
+     */
+    _isCustomiseColumnsOpen: function () {
+        return this.actionDialog !== null
+            && this.actionDialog.opened
+            && this.actionDialog._lastAction?.elementName === 'tg-CentreConfigUpdater-master';
+    },
+
+    /**
      * Starts the process of criteria entity retrieval.
      */
     retrieve: function () {
@@ -1633,8 +1663,14 @@ const TgEntityCentreBehaviorImpl = {
     computeConfigButtonTooltip: function (criteriaIndication) {
         return criteriaIndication ? criteriaIndication.message : '';
     },
-    computeConfigButtonStyle: function (criteriaIndication) {
-        return criteriaIndication && criteriaIndication.style ? this._convertStyle(criteriaIndication.style) : '';
+    /**
+     * Computes the style of the selection criteria button, which has the colour of the criteria indication.
+     * While Customise Columns is open, the button is disabled, but keeps that colour with less opacity.
+     * So the indication is still seen, and the button looks disabled.
+     */
+    computeConfigButtonStyle: function (criteriaIndication, customiseColumnsOpen) {
+        const indicationStyle = criteriaIndication && criteriaIndication.style ? this._convertStyle(criteriaIndication.style) : '';
+        return customiseColumnsOpen && indicationStyle ? `${indicationStyle};opacity:0.5` : indicationStyle;
     },
 
     /**
