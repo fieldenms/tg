@@ -18,6 +18,7 @@ import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.web_api.EntityTypeIntrospection.*;
 import static ua.com.fielden.platform.web_api.FieldSchema.ORDER;
+import static ua.com.fielden.platform.web_api.GraphQLCommon.URL_FIELD_NAME;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
 
 /// Test for the domain meta-schema, which [EntityTypeIntrospection] exposes through the `_entityType` root field.
@@ -469,7 +470,7 @@ public class WebApiEntityTypeIntrospectionTest extends AbstractDaoTestCase {
     /// so the two cannot disagree about which properties a type has.
     ///
     @Test
-    public void the_described_properties_are_exactly_the_fields_of_the_schema_type() {
+    public void the_described_properties_are_exactly_the_fields_of_the_schema_type_other_than_url() {
         final var schemaFields = querySchemaFieldsByType();
         final var allTypes = queryAllTypes();
 
@@ -478,7 +479,7 @@ public class WebApiEntityTypeIntrospectionTest extends AbstractDaoTestCase {
             final var name = (String) typeObject.get("name");
             assertThat(namesOfProperties(typeObject))
                     .as("Properties for [%s].", name)
-                    .containsExactlyInAnyOrderElementsOf(schemaFields.get(name));
+                    .containsExactlyInAnyOrderElementsOf(schemaFields.get(name).stream().filter(field -> !field.equals(URL_FIELD_NAME)).toList());
         });
     }
 

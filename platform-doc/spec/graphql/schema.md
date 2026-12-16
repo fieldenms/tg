@@ -11,6 +11,7 @@ Entity type `E` is queryable if all of the following hold:
 For each queryable entity type `E`, the schema contains:
 * Root entity type `E` -- an object type that directly corresponds to the entity type.
   Its structure directly reflects that of the entity type.
+  Besides the fields for its properties, it has field `_url`, unless `E` is a union type, as described in [Links to Entity Masters](#links-to-entity-masters).
 * Aggregation entity type `E_Agg` -- an object type that enables aggregation over the entity type.
 * Condition entity type `E_Cond` -- an input object type that enables fluent expression of conditions for the entity type.
 * Root field whose type is `[E]`, named by uncapitalising the name of `E`, e.g., `workOrder` for `WorkOrder`.
@@ -83,6 +84,14 @@ An input value that does not exist in this time zone, because a daylight saving 
 
 For entity type `E` with a composite key, GraphQL type `E` has field `key : String`.
 Its value is the key of an entity: its key members concatenated with the key member separator of `E`.
+
+## Links to Entity Masters
+
+Root entity type `E` has field `_url : String`, in addition to the fields for its properties, unless `E` is a union type, which exposes only its members.
+Its value is the URL of the entity master for an entity, as produced by `IEntityMasterUrlProvider`, which a web application binds to an implementation that knows its entity masters.
+It is `null` where the provider produces no URL, and for an entity without `id`, which cannot be opened in an entity master.
+
+No property token governs `_url`, so it is visible wherever the model of `E` is readable.
 
 ## Authorisation
 

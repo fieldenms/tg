@@ -40,6 +40,10 @@ public class GraphQLCommon {
 
     /// Name of the query type in every GraphQL schema in TG.
     public static final String QUERY_TYPE_NAME = "Query";
+    /// Name of the field of an entity type whose value is the URL of the entity master for an entity.
+    /// Every entity type other than a union type has it.
+    /// It is not a property, so it does not carry [FieldSchema#PROPERTY_DIRECTIVE].
+    public static final String URL_FIELD_NAME = "_url";
 
     public static final String ERR_PAGE_CAPACITY_TOO_LARGE = "Requested page capacity of %s was capped to the limit of %s.";
     public static final String ERR_INVALID_MAX_PAGE_CAPACITY = "GraphQL max page capacity must be specified and must be positive.";
@@ -293,5 +297,8 @@ public class GraphQLCommon {
         };
     }
 
+    public boolean isUrlFieldApplicable(final Class<? extends AbstractEntity<?>> entityType) {
+        return !isUnionEntityType(entityType);
+    }
 
 }

@@ -6,6 +6,7 @@ import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
+import ua.com.fielden.platform.web.interfaces.IEntityMasterUrlProvider;
 
 import java.util.Map;
 
@@ -38,7 +39,8 @@ public class WebApiMaxQueryDepthTest extends AbstractDaoTestCase {
             getInstance(EntityTypeIntrospection.class),
             getInstance(EntityAggregation.class),
             getInstance(FluentConditions.class),
-            new GraphQLCommon(maxQueryDepth, DEFAULT_MAX_PAGE_CAPACITY));
+            new GraphQLCommon(maxQueryDepth, DEFAULT_MAX_PAGE_CAPACITY),
+            getInstance(IEntityMasterUrlProvider.class));
     }
 
     @Test

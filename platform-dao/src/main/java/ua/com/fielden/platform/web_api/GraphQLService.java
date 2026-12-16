@@ -2,7 +2,6 @@ package ua.com.fielden.platform.web_api;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import com.google.inject.name.Named;
 import graphql.ExecutionInput;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
@@ -17,12 +16,13 @@ import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.utils.Pair;
-import ua.com.fielden.platform.web_api.exceptions.WebApiException;
+import ua.com.fielden.platform.web.interfaces.IEntityMasterUrlProvider;
 
 import java.util.*;
 import java.util.stream.Stream;
 
 import static graphql.GraphQL.newGraphQL;
+import static graphql.Scalars.GraphQLString;
 import static graphql.schema.FieldCoordinates.coordinates;
 import static graphql.schema.GraphQLCodeRegistry.newCodeRegistry;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
@@ -32,7 +32,6 @@ import static java.lang.String.format;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static java.util.stream.Collectors.toCollection;
-import static java.util.stream.Collectors.toList;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTree.reflectionProperty;
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation.isExcluded;
@@ -41,6 +40,7 @@ import static ua.com.fielden.platform.streaming.ValueCollectors.toLinkedHashMap;
 import static ua.com.fielden.platform.utils.Pair.pair;
 import static ua.com.fielden.platform.web_api.FieldSchema.*;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.QUERY_TYPE_NAME;
+import static ua.com.fielden.platform.web_api.GraphQLCommon.URL_FIELD_NAME;
 import static ua.com.fielden.platform.web_api.GraphQLPropertyDataFetcher.fetching;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
 
@@ -55,6 +55,12 @@ public class GraphQLService implements IWebApi {
 
     public static final int DEFAULT_MAX_QUERY_DEPTH = 15; // this is the lowest value needed to load schema in GraphiQL editor (for version >= 3.2.3)
     public static final int DEFAULT_MAX_PAGE_CAPACITY = 100;
+
+    private static final GraphQLFieldDefinition URL_FIELD = newFieldDefinition()
+            .name(URL_FIELD_NAME)
+            .description("URL of the entity master for this entity, or `null` if there is none.")
+            .type(GraphQLString)
+            .build();
 
     private static final String
             ERR_EXECUTING_QUERY = "Query [%s] execution completed with errors [%s].",
@@ -78,7 +84,8 @@ public class GraphQLService implements IWebApi {
         final EntityTypeIntrospection entityTypeIntrospection,
         final EntityAggregation entityAggregation,
         final FluentConditions fluentConditions,
-        final GraphQLCommon common)
+        final GraphQLCommon common,
+        final IEntityMasterUrlProvider entityMasterUrlProvider)
     {
         try {
             LOGGER.info("GraphQL Web API...");
@@ -90,6 +97,12 @@ public class GraphQLService implements IWebApi {
             final var queryableTypes = common.streamQueryableTypes(applicationDomainProvider).collect(toCollection(LinkedHashSet::new));
             // The dictionary must list all referenced types.
             final var dictionary = createDictionary(common.streamVisibleTypes(applicationDomainProvider).collect(toCollection(LinkedHashSet::new)));
+            final var urlFetcher = urlFetcher(entityMasterUrlProvider);
+            dictionary.forEach((entityType, graphQlType) -> {
+                if (common.isUrlFieldApplicable(entityType)) {
+                    codeRegistryBuilder.dataFetcher(coordinates(graphQlType.getName(), URL_FIELD_NAME), urlFetcher);
+                }
+            });
 
             LOGGER.info("\tBuilding query type...");
             final GraphQLObjectType queryType = createQueryType(queryableTypes, coFinder, codeRegistryBuilder, authorisationModel, securityTokenProvider);
@@ -216,8 +229,11 @@ public class GraphQLService implements IWebApi {
             .filter(field -> !isExcluded(entityType, reflectionProperty(field.getName())))
             .map(field -> createGraphQLFieldDefinition(entityType, field.getName()))
             .flatMap(optField -> optField.map(Stream::of).orElseGet(Stream::empty))
-            .collect(toList());
+            .collect(toCollection(ArrayList::new));
         if (!graphQLFieldDefinitions.isEmpty()) {
+            if (common.isUrlFieldApplicable(entityType)) {
+                graphQLFieldDefinitions.add(URL_FIELD);
+            }
             return of(pair(entityType, newObject()
                 .name(entityType.getSimpleName())
                 .description(titleAndDescRepresentation(getEntityTitleAndDesc(entityType)))
@@ -225,6 +241,15 @@ public class GraphQLService implements IWebApi {
             ));
         }
         return empty();
+    }
+
+    /// Creates a data fetcher for field `_url`, which yields the URL of the entity master for an entity, or `null` if there is none.
+    /// An entity without `id`, such as an instance of a synthetic entity type that does not yield it, cannot be opened in an entity master.
+    ///
+    private static DataFetcher<String> urlFetcher(final IEntityMasterUrlProvider entityMasterUrlProvider) {
+        return environment -> environment.getSource() instanceof AbstractEntity<?> entity && entity.getId() != null
+                ? entityMasterUrlProvider.masterUrlFor(entity).orElse(null)
+                : null;
     }
 
 }

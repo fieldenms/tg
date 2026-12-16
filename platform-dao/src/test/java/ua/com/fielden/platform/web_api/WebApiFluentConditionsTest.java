@@ -17,6 +17,7 @@ import static ua.com.fielden.platform.utils.CollectionUtil.mapOf;
 import static ua.com.fielden.platform.utils.EntityUtils.isCritOnly;
 import static ua.com.fielden.platform.web_api.FluentConditions.*;
 import static ua.com.fielden.platform.web_api.FluentConditions.Operator.*;
+import static ua.com.fielden.platform.web_api.GraphQLCommon.URL_FIELD_NAME;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
 
 /// Test for the condition types that [FluentConditions] adds to the schema, and for the `where` argument of root fields that refers to them.
@@ -103,7 +104,9 @@ public class WebApiFluentConditionsTest extends AbstractDaoTestCase {
         final var condFieldNames = namesOf(queryType(common.graphQlTypeNameForCondEntityCond(TgWebApiEntity.class)), "inputFields");
 
         assertThat(condFieldNames).isNotEmpty();
-        assertThat(objectFieldNames).containsExactlyInAnyOrderElementsOf(condFieldNames);
+        // Field `_url` is not a property.
+        assertThat(objectFieldNames).contains(URL_FIELD_NAME);
+        assertThat(objectFieldNames.stream().filter(name -> !name.equals(URL_FIELD_NAME))).containsExactlyInAnyOrderElementsOf(condFieldNames);
     }
 
     @Test

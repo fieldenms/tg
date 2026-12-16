@@ -8,6 +8,7 @@ import ua.com.fielden.platform.security.AbstractAuthorisationModel;
 import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
+import ua.com.fielden.platform.web.interfaces.IEntityMasterUrlProvider;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static ua.com.fielden.platform.web_api.WebApiUtils.input;
@@ -33,7 +34,8 @@ public class WebApiUnexpectedExceptionTest extends AbstractDaoTestCase {
                 getInstance(EntityTypeIntrospection.class),
                 getInstance(EntityAggregation.class),
                 getInstance(FluentConditions.class),
-                getInstance(GraphQLCommon.class));
+                getInstance(GraphQLCommon.class),
+                getInstance(IEntityMasterUrlProvider.class));
 
         assertThatThrownBy(() -> webApi.execute(input("{tgWebApiEntity{key}}"))).isSameAs(exception);
     }

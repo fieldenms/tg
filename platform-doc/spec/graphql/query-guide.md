@@ -31,6 +31,7 @@ A query has this shape:
 - Property names match the names declared in the entity model (e.g., `desc`, `costCentre`, `createdDate`).
 - Entity-typed properties are objects with their own sub-fields; request `key` and `desc` for them where those fields are available, which [Domain Discovery](#domain-discovery) establishes.
 - Value-typed properties (strings, numbers, booleans, dates) are leaf nodes, and cannot be expanded with sub-fields.
+- Every entity type, other than a union type, also has field `_url`, as described in [Links to Entity Masters](#links-to-entity-masters).
 - Below root fields, in data and aggregation queries alike, a field may be selected under at most one response key per selection set, where the response key is the alias, or the field name if there is no alias (e.g. `a: key b: key` is an error).
   Repeated selections of a field under the same response key are merged into one, and must have the same arguments.
   Aliases are for root fields, as described in [Batching Queries](#batching-queries).
@@ -152,6 +153,25 @@ Example — `Inventory` has a composite key whose members are `store` and `partN
 ```
 This yields `key` values such as `"MAIN 1234-A"`, alongside the members they are composed of.
 The same inventory items are matched by `where: { cond: { key: { like: "MAIN *" } } }`.
+
+## Links to Entity Masters
+
+Every entity type, other than a union type, has field `_url`: the URL at which the application shows the entity, in its entity master.
+Select it to refer a user to an entity, e.g., with a link to it.
+
+```graphql
+{
+  workOrder(pageCapacity: 10) {
+    key
+    _url
+    status { key _url }
+  }
+}
+```
+
+`_url` is `null` if the application has no entity master for the entity, or if the entity has no `id`.
+
+`_url` is not a property, so `_entityType` does not describe it, conditions cannot refer to it, and aggregation queries cannot select it.
 
 ## Conditions
 
@@ -449,7 +469,7 @@ type E_Agg {
 * `min` -- specifies the properties of `E` for which a minimum is computed within each group.
   Computation of a minimum ignores null values.
 
-Only properties can be grouped by and aggregated: selecting any other field under `groupBy`, `avg`, `sum`, `max` or `min`, such as `__typename`, is an error.
+Only properties can be grouped by and aggregated: selecting any other field under `groupBy`, `avg`, `sum`, `max` or `min`, such as `_url` or `__typename`, is an error.
 So is selecting a collectional property under these fields, or using argument `order` under them.
 
 Argument `where` restricts the entities before they are grouped, as described in [Conditions](#conditions).

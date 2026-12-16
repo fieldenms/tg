@@ -7,6 +7,7 @@ import ua.com.fielden.platform.sample.domain.TgWebApiEntity;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
+import ua.com.fielden.platform.web.interfaces.IEntityMasterUrlProvider;
 import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
 import java.util.List;
@@ -39,7 +40,8 @@ public class WebApiMaxPageCapacityTest extends AbstractDaoTestCase {
                 getInstance(EntityTypeIntrospection.class),
                 getInstance(EntityAggregation.class),
                 getInstance(FluentConditions.class),
-                new GraphQLCommon(DEFAULT_MAX_QUERY_DEPTH, maxPageCapacity));
+                new GraphQLCommon(DEFAULT_MAX_QUERY_DEPTH, maxPageCapacity),
+                getInstance(IEntityMasterUrlProvider.class));
     }
 
     @Test
