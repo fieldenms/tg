@@ -159,16 +159,40 @@
             /**
              * Opens Customise Columns, changes the page capacity to `pageCapacity`, and applies it, as APPLY does.
              * Returns a promise that resolves after the results have been queried again.
+             * It is rejected if APPLY fails, does not require the results to be queried again, or the query does not complete.
+             * So such a test fails with the reason, and its cleanup closes the dialog.
              */
             const _customiseColumnsWithPageCapacity = function (centre, pageCapacity) {
                 return new Promise(function (resolve, reject) {
                     const customiseColumnsAction = centre.$.egi.querySelector('tg-ui-action[element-name="tg-CentreConfigUpdater-master"]');
 
+                    let queryTimer;
                     const old_postRun = centre._postRun;
                     centre._postRun = function (criteriaEntity, newBindingEntity, result) {
                         old_postRun(criteriaEntity, newBindingEntity, result);
                         centre._postRun = old_postRun;
+                        clearTimeout(queryTimer);
                         resolve('ok');
+                    };
+
+                    const old_postActionSuccess = customiseColumnsAction.postActionSuccess;
+                    customiseColumnsAction.postActionSuccess = function (functionalEntity) {
+                        customiseColumnsAction.postActionSuccess = old_postActionSuccess;
+                        if (functionalEntity.get('triggerRerun') !== true) {
+                            reject(new Error('APPLY should require the results to be queried again.'));
+                        } else {
+                            queryTimer = setTimeout(function () {
+                                reject(new Error('The results should be queried again after APPLY.'));
+                            }, 10000);
+                        }
+                        return old_postActionSuccess.apply(this, arguments);
+                    };
+                    const old_postActionError = customiseColumnsAction.postActionError;
+                    customiseColumnsAction.postActionError = function (functionalEntity) {
+                        customiseColumnsAction.postActionError = old_postActionError;
+                        const failure = functionalEntity.exceptionOccurred() || functionalEntity.firstFailure();
+                        reject(new Error(`APPLY should succeed, but failed with [${failure && failure.message}].`));
+                        return old_postActionError && old_postActionError.apply(this, arguments);
                     };
 
                     // The action replaces master callbacks, such as `postRetrieved`, after setting this reference.
@@ -228,6 +252,19 @@
                 });
             });
 
+            /**
+             * Returns `previouslyRunDiffString` with unsafe HTML in a criterion, which makes its criteria invalid.
+             * This is as if the criteria of the last run, which the client keeps, became invalid after the run.
+             * So the server refuses to refresh it.
+             */
+            const _withInvalidCriteria = function (previouslyRunDiffString) {
+                const diff = JSON.parse(previouslyRunDiffString);
+                // The escaped `/` keeps the browser from ending the `<script>` element of this test.
+                const unsafeValue = { VALUE: '<script> alert(1) <\/script>' };
+                diff.PROPERTIES.critOnlyStringProp = Object.assign({}, diff.PROPERTIES.critOnlyStringProp, unsafeValue);
+                return JSON.stringify(diff);
+            };
+
             test('keeps the number of the shown page if the server refuses the refresh after Customise Columns', function (done) {
                 const selectionCriteria = centre.$.selection_criteria;
                 let previouslyRunDiffString;
@@ -236,15 +273,15 @@
                     // Go to the second page with the single 'DEMO20' entity.
                     return centre.nextPage();
                 }).then(function () {
-                    // Unsafe HTML in a criterion of the last run, which the client keeps, makes its criteria invalid.
-                    // This is as if the criteria became invalid after the run.
-                    // So the server refuses the refresh that follows the change of page capacity.
-                    previouslyRunDiffString = selectionCriteria._previouslyRunDiffString;
-                    const diff = JSON.parse(previouslyRunDiffString);
-                    // The escaped `/` keeps the browser from ending the `<script>` element of this test.
-                    const unsafeValue = { VALUE: '<script> alert(1) <\/script>' };
-                    diff.PROPERTIES.critOnlyStringProp = Object.assign({}, diff.PROPERTIES.critOnlyStringProp, unsafeValue);
-                    selectionCriteria._previouslyRunDiffString = JSON.stringify(diff);
+                    // APPLY rejects invalid criteria, so the last run that APPLY returns becomes invalid only after it.
+                    // The server refuses the refresh that follows, as if the criteria became invalid or unauthorised meanwhile.
+                    const old_keepPreviouslyRunDiffString = centre._keepPreviouslyRunDiffString;
+                    centre._keepPreviouslyRunDiffString = function (functionalEntity) {
+                        centre._keepPreviouslyRunDiffString = old_keepPreviouslyRunDiffString;
+                        old_keepPreviouslyRunDiffString.call(this, functionalEntity);
+                        previouslyRunDiffString = selectionCriteria._previouslyRunDiffString;
+                        selectionCriteria._previouslyRunDiffString = _withInvalidCriteria(previouslyRunDiffString);
+                    };
                     return _customiseColumnsWithPageCapacity(centre, 10);
                 }).then(function () {
                     // The refused refresh is shown before its promise settles, which restores the page number.
@@ -266,6 +303,39 @@
                         selectionCriteria._previouslyRunDiffString = previouslyRunDiffString;
                     }
                     return _closeDialogAndDiscard(centre);
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            test('keeps the criteria edited after the run if the server refuses the refresh', function (done) {
+                const selectionCriteria = centre.$.selection_criteria;
+                const keyEditor = selectionCriteria.$.editor_4_tgPersistentEntityWithProperties_;
+                let lastRunKeyValue;
+                let editedKeyValue;
+                let previouslyRunDiffString;
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    lastRunKeyValue = keyEditor._editingValue;
+                    // The edited criterion goes to FRESH centre, but not to the last run.
+                    return _editKeyCriterionWithoutRunning(centre, 'DEMO20');
+                }).then(function () {
+                    editedKeyValue = keyEditor._editingValue;
+                    assert.notStrictEqual(editedKeyValue, lastRunKeyValue, 'The edited criterion should differ from the last run.');
+                    previouslyRunDiffString = selectionCriteria._previouslyRunDiffString;
+                    selectionCriteria._previouslyRunDiffString = _withInvalidCriteria(previouslyRunDiffString);
+                    return centre.currentPage();
+                }).then(function (request) {
+                    assert.isFalse(request.successful, 'The server should refuse the refresh.');
+                    assert.strictEqual(keyEditor._editingValue, editedKeyValue, 'The edited criterion should stay.');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    // Discard sends the last run, so it gets the valid one.
+                    if (previouslyRunDiffString) {
+                        selectionCriteria._previouslyRunDiffString = previouslyRunDiffString;
+                    }
+                    return centre.discard();
                 }).then(function () {
                     done(failure);
                 });
