@@ -17,7 +17,10 @@ import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.security.tokens.user.UserRole_CanRead_Token;
 import ua.com.fielden.platform.security.user.IUserProvider;
+import ua.com.fielden.platform.security.user.SecurityRoleAssociation;
+import ua.com.fielden.platform.security.user.SecurityRoleAssociationCo;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.security.user.UserRole;
 import ua.com.fielden.platform.ui.config.EntityCentreConfig;
@@ -31,9 +34,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import static java.util.Arrays.stream;
 import static java.util.Optional.empty;
@@ -45,8 +48,6 @@ import static ua.com.fielden.platform.criteria.generator.impl.CriteriaReflector.
 import static ua.com.fielden.platform.domaintree.centre.IOrderingRepresentation.Ordering.DESCENDING;
 import static ua.com.fielden.platform.entity.AbstractEntity.DESC;
 import static ua.com.fielden.platform.entity.AbstractEntity.VERSION;
-import static ua.com.fielden.platform.error.Result.failure;
-import static ua.com.fielden.platform.error.Result.successful;
 import static ua.com.fielden.platform.web.centre.CentreUpdater.*;
 import static ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind.FRONT;
 import static ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind.TOP_LEVEL;
@@ -75,17 +76,13 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
     @Inject private EntityFactory entityFactory;
     @Inject private ISecurityTokenProvider securityTokenProvider;
 
+    /// The authorisation model of the application, which authorises the current user by the security tokens of their roles.
+    /// The current user is `UNIT_TEST_USER`, whose role `UNIT_TEST_ROLE` has every security token, unless a test removes one with [#removeAccessTo(Class)].
+    ///
+    @Inject private IAuthorisationModel authorisationModel;
+
     private static final String DESC_CRITERION = critName(UserRole.class, DESC);
     private static final String UNSAFE_DESC = "<script> alert(1) </script>";
-    private static final String ERR_DENIED = "Denied.";
-
-    /// Permits every security token, so that only validation can fail.
-    ///
-    private static final IAuthorisationModel PERMITTING_AUTHORISATION = authorisationModel(token -> successful());
-
-    /// Denies every security token, as for a user whose role was changed after the run.
-    ///
-    private static final IAuthorisationModel DENYING_AUTHORISATION = authorisationModel(token -> failure(ERR_DENIED));
 
     private User user;
 
@@ -383,7 +380,7 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         editDescCriterion("*run*");
         final var criteriaEntity = criteriaEntityRestoredOnRefresh(run());
 
-        final var result = validateCriteriaBeforeRunning(criteriaEntity, PERMITTING_AUTHORISATION, securityTokenProvider);
+        final var result = validateCriteriaBeforeRunning(criteriaEntity, authorisationModel, securityTokenProvider);
 
         assertTrue(result.isSuccessful());
     }
@@ -394,7 +391,7 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         editedFreshCentre.getFirstTick().setValue(UserRole.class, DESC, UNSAFE_DESC);
         final var criteriaEntity = criteriaEntityRestoredOnRefresh(createPreviouslyRunDiffString(editedFreshCentre, MI_TYPE, webUiConfig));
 
-        final var result = validateCriteriaBeforeRunning(criteriaEntity, PERMITTING_AUTHORISATION, securityTokenProvider);
+        final var result = validateCriteriaBeforeRunning(criteriaEntity, authorisationModel, securityTokenProvider);
 
         assertFalse(result.isSuccessful());
         assertEquals(criteriaEntity.isValid().getMessage(), result.getMessage());
@@ -403,13 +400,17 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
     @Test
     public void valid_criteria_restored_from_a_diff_string_on_refresh_fail_authorisation_if_reading_is_not_permitted() {
         editDescCriterion("*run*");
-        final var criteriaEntity = criteriaEntityRestoredOnRefresh(run());
+        final var previouslyRunDiffString = run();
+        // The role of the user loses access to the entities of the centre after the run.
+        removeAccessTo(UserRole_CanRead_Token.class);
+        final var criteriaEntity = criteriaEntityRestoredOnRefresh(previouslyRunDiffString);
 
-        final var result = validateCriteriaBeforeRunning(criteriaEntity, DENYING_AUTHORISATION, securityTokenProvider);
+        final var result = validateCriteriaBeforeRunning(criteriaEntity, authorisationModel, securityTokenProvider);
 
+        final var denial = authorisationModel.authorise(UserRole_CanRead_Token.class).getMessage();
         assertFalse(result.isSuccessful());
-        assertEquals(ERR_DENIED, result.getMessage());
-        assertEquals(ERR_DENIED, authoriseCriteriaEntity(criteriaEntity, DENYING_AUTHORISATION, securityTokenProvider).getMessage());
+        assertEquals(denial, result.getMessage());
+        assertEquals(denial, authoriseCriteriaEntity(criteriaEntity, authorisationModel, securityTokenProvider).getMessage());
     }
 
     //////////////////////////////////// Criteria indication ////////////////////////////////////
@@ -446,7 +447,7 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         assertTrue("The results must be queried again.", customised.isTriggerRerun());
         final var customisedDiffString = customised.getPreviouslyRunDiffString();
         final var refreshed = criteriaEntityRestoredOnRefresh(customisedDiffString);
-        assertTrue(validateCriteriaBeforeRunning(refreshed, PERMITTING_AUTHORISATION, securityTokenProvider).isSuccessful());
+        assertTrue(validateCriteriaBeforeRunning(refreshed, authorisationModel, securityTokenProvider).isSuccessful());
         final var refreshedCentre = refreshed.getCentreDomainTreeMangerAndEnhancer();
         assertEquals("Criteria of the last run must be kept.", "*run*", descCriterionOf(refreshedCentre));
         assertEquals(DESCENDING, firstOrderingOf(refreshedCentre));
@@ -709,28 +710,16 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         return centre.getSecondTick().orderedProperties(UserRole.class).getFirst().getValue();
     }
 
-    /// An authorisation model that authorises every security token with `authorise`.
+    /// Removes `token` from `UNIT_TEST_ROLE`, the role of the current user.
+    /// This is what unticking the token for the role in the security matrix does.
     ///
-    private static IAuthorisationModel authorisationModel(final Function<Class<? extends ISecurityToken>, Result> authorise) {
-        return new IAuthorisationModel() {
-            @Override
-            public Result authorise(final Class<? extends ISecurityToken> token) {
-                return authorise.apply(token);
-            }
-
-            @Override
-            public void start() {
-            }
-
-            @Override
-            public void stop() {
-            }
-
-            @Override
-            public boolean isStarted() {
-                return true;
-            }
-        };
+    private void removeAccessTo(final Class<? extends ISecurityToken> token) {
+        final SecurityRoleAssociationCo co$ = co$(SecurityRoleAssociation.class);
+        co$.removeAssociations(Set.of(
+            co$.new_()
+                .setRole(co(UserRole.class).findByKey(UNIT_TEST_ROLE))
+                .setSecurityToken(token)
+        ));
     }
 
     private void assertNoPreviouslyRunCentreIsPersisted() {
