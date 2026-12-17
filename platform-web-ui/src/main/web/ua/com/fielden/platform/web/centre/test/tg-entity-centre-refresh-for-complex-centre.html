@@ -228,6 +228,49 @@
                 });
             });
 
+            test('keeps the number of the shown page if the server refuses the refresh after Customise Columns', function (done) {
+                const selectionCriteria = centre.$.selection_criteria;
+                let previouslyRunDiffString;
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    // Go to the second page with the single 'DEMO20' entity.
+                    return centre.nextPage();
+                }).then(function () {
+                    // Unsafe HTML in a criterion of the last run, which the client keeps, makes its criteria invalid.
+                    // This is as if the criteria became invalid after the run.
+                    // So the server refuses the refresh that follows the change of page capacity.
+                    previouslyRunDiffString = selectionCriteria._previouslyRunDiffString;
+                    const diff = JSON.parse(previouslyRunDiffString);
+                    // The escaped `/` keeps the browser from ending the `<script>` element of this test.
+                    const unsafeValue = { VALUE: '<script> alert(1) <\/script>' };
+                    diff.PROPERTIES.critOnlyStringProp = Object.assign({}, diff.PROPERTIES.critOnlyStringProp, unsafeValue);
+                    selectionCriteria._previouslyRunDiffString = JSON.stringify(diff);
+                    return _customiseColumnsWithPageCapacity(centre, 10);
+                }).then(function () {
+                    // The refused refresh is shown before its promise settles, which restores the page number.
+                    return new Promise(function (resolve) {
+                        setTimeout(resolve, 0);
+                    });
+                }).then(function () {
+                    assert.strictEqual(selectionCriteria.dataChangeReason, RunActions.refresh, 'The last run should be refreshed.');
+                    assert.strictEqual(centre.$.egi.entities.length, 1, 'The refused refresh should leave the second page shown.');
+                    assert.strictEqual(centre.$.egi.entities[0].get('key'), 'DEMO20');
+                    assert.strictEqual(selectionCriteria.pageNumber, 1, 'The page number should be of the shown page.');
+                    assert.strictEqual(selectionCriteria.pageNumberUpdated, 1, 'The shown page number should be of the shown page.');
+                    assert.strictEqual(selectionCriteria.pageCountUpdated, 2, 'The page count should be of the last run.');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    // Discard sends the last run, so it gets the valid one.
+                    if (previouslyRunDiffString) {
+                        selectionCriteria._previouslyRunDiffString = previouslyRunDiffString;
+                    }
+                    return _closeDialogAndDiscard(centre);
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
             /**
              * Opens Customise Columns.
              * Returns a promise that resolves after its dialog has been opened.
