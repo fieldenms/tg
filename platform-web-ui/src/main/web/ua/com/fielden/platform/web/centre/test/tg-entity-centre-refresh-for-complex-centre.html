@@ -273,7 +273,7 @@
                     // Go to the second page with the single 'DEMO20' entity.
                     return centre.nextPage();
                 }).then(function () {
-                    // APPLY rejects invalid criteria, so the last run that APPLY returns becomes invalid only after it.
+                    // APPLY returns the diff string in a sanitised property, so the unsafe HTML is added only after APPLY.
                     // The server refuses the refresh that follows, as if the criteria became invalid or unauthorised meanwhile.
                     const old_keepPreviouslyRunDiffString = centre._keepPreviouslyRunDiffString;
                     centre._keepPreviouslyRunDiffString = function (functionalEntity) {
