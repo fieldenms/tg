@@ -47,6 +47,7 @@ import static org.apache.logging.log4j.LogManager.getContext;
 import static org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.criteria.generator.impl.CriteriaReflector.critName;
+import static ua.com.fielden.platform.criteria.generator.impl.CriteriaReflector.is;
 import static ua.com.fielden.platform.domaintree.centre.IOrderingRepresentation.Ordering.DESCENDING;
 import static ua.com.fielden.platform.entity.AbstractEntity.DESC;
 import static ua.com.fielden.platform.entity.ActivatableAbstractEntity.ACTIVE;
@@ -298,8 +299,8 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
 
     @Test
     public void front_action_whose_context_has_a_criterion_that_no_longer_exists_gets_the_other_criteria_of_its_context() {
-        editDescCriterion("*validated*");
         // A context names a criterion by its meta-values, by its value, and as a touched property if it was edited.
+        // A client sends meta-values for every criterion, so the context also names `desc`, which exists, in all three places.
         final var removedCriterion = "removedCriterion";
         final var removedCriterionValue = critName(UserRole.class, removedCriterion);
         final var criteriaEntity = new AtomicReference<EnhancedCentreEntityQueryCriteria<?, ?>>();
@@ -310,11 +311,16 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
             empty(),
             empty(),
             of("*typed*"),
-            Map.of(removedCriterion, Map.of("orNull", true)),
-            Map.of(removedCriterionValue, Map.of("val", "*removed*", "origVal", ""), "@@touchedProps", List.of(removedCriterionValue))
+            Map.of(DESC, Map.of("orNull", true), removedCriterion, Map.of("orNull", true)),
+            Map.of(
+                removedCriterionValue, Map.of("val", "*removed*", "origVal", ""),
+                "@@touchedProps", List.of(DESC_CRITERION, removedCriterionValue)
+            )
         )));
 
-        assertEquals("The criteria that exist must be applied.", "*typed*", descCriterionOf(criteriaEntity.get().getCentreDomainTreeMangerAndEnhancer()));
+        final var centre = criteriaEntity.get().getCentreDomainTreeMangerAndEnhancer();
+        assertEquals("The value of the criterion that exists must be applied.", "*typed*", descCriterionOf(centre));
+        assertEquals("The meta-values of the criterion that exists must be applied.", true, centre.getFirstTick().getOrNull(UserRole.class, DESC));
         final var ignoredCriteria = new TreeSet<>(Set.of(removedCriterion, removedCriterionValue));
         assertEquals(
             List.of(WARN_FRONT_ACTION_CRITERIA_IGNORED.formatted(MI_TYPE.getSimpleName(), user.getKey(), ignoredCriteria)),
@@ -324,9 +330,10 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
 
     @Test
     public void front_action_whose_context_has_a_value_that_cannot_be_assigned_to_its_criterion_gets_the_other_criteria_of_its_context() {
-        editDescCriterion("*validated*");
+        // FRESH centre has a value of the criterion other than its default, `true`.
+        open(user, empty()).adjustCentre(centre -> centre.getFirstTick().setValue(UserRole.class, ACTIVE, false));
         // The criterion has the same name, but the stored value does not fit its type, e.g., because the type changed since.
-        final var activeCriterionValue = critName(UserRole.class, ACTIVE) + "_is";
+        final var activeCriterionValue = is(critName(UserRole.class, ACTIVE));
         final var criteriaEntity = new AtomicReference<EnhancedCentreEntityQueryCriteria<?, ?>>();
 
         final var messages = messagesLoggedByCentreResourceUtils(() -> criteriaEntity.set(criteriaEntityForContext(
@@ -336,16 +343,12 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
             empty(),
             of("*typed*"),
             Map.of(),
-            Map.of(activeCriterionValue, Map.of("val", "yes", "origVal", true))
+            Map.of(activeCriterionValue, Map.of("val", "yes", "origVal", ""))
         )));
 
         final var centre = criteriaEntity.get().getCentreDomainTreeMangerAndEnhancer();
         assertEquals("The other criteria must be applied.", "*typed*", descCriterionOf(centre));
-        assertEquals(
-            "The criterion must keep its value of FRESH centre.",
-            freshCentre().getFirstTick().getValue(UserRole.class, ACTIVE),
-            centre.getFirstTick().getValue(UserRole.class, ACTIVE)
-        );
+        assertEquals("The criterion must keep its value of FRESH centre.", false, centre.getFirstTick().getValue(UserRole.class, ACTIVE));
         assertEquals(
             List.of(WARN_FRONT_ACTION_CRITERION_NOT_APPLIED.formatted(activeCriterionValue, MI_TYPE.getSimpleName(), user.getKey())),
             messages
