@@ -34,7 +34,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static java.lang.Math.clamp;
 import static java.lang.String.format;
+import static java.lang.System.currentTimeMillis;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.stream;
 import static java.util.Objects.requireNonNull;
@@ -268,6 +270,7 @@ public class CentreUpdater {
     ///
     /// The diff string may have been changed in the client, so it may name any entity as the value of a crit-only single criterion.
     /// Such values are looked up with the data filter of the current user, and an entity hidden by it leaves the criterion without a value.
+    /// The `lastSeen` of a dynamic column is kept between the epoch and the current time, see `applyDifferences`.
     ///
     public static ICentreDomainTreeManagerAndEnhancer restorePreviouslyRunCentre(
         final String previouslyRunDiffString,
@@ -1495,7 +1498,12 @@ public class CentreUpdater {
                 if (diff.containsKey(GROW_FACTOR.name())) {
                     targetCentre.getSecondTick().setDynamicGrowFactor(root, property, (int) diff.get(GROW_FACTOR.name()));
                 }
-                targetCentre.getSecondTick().setDynamicLastSeen(root, property, ((Number) diff.get(DYNAMIC_LAST_SEEN.name())).longValue());
+                // `lastSeen` is kept between the epoch and the current time.
+                // A PREVIOUSLY_RUN diff string comes from the client, so its `lastSeen` may be any number, and the column-width action copies it to FRESH.
+                // The eviction sweep counts whole days since `lastSeen`, and that count overflows `int` for values far from the current time.
+                // Keeping it in range also repairs a centre that was saved with such a value.
+                final long lastSeen = ((Number) diff.get(DYNAMIC_LAST_SEEN.name())).longValue();
+                targetCentre.getSecondTick().setDynamicLastSeen(root, property, clamp(lastSeen, 0L, currentTimeMillis()));
             }
         }
         

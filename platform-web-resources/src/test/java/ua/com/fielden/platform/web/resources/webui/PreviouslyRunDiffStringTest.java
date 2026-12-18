@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import static java.lang.System.currentTimeMillis;
 import static java.util.Arrays.stream;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
@@ -63,6 +64,7 @@ import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.NON
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.STALE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.authoriseCriteriaEntity;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.createCriteriaIndication;
+import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.refreshAndEvictDynamicEntries;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.validateCriteriaBeforeRunning;
 
 /// Tests that the PREVIOUSLY_RUN centre is kept by each client as a diff string, independently of other clients (issue #2875).
@@ -199,6 +201,29 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
         assertEquals(345, freshCentre.getSecondTick().getWidth(root, column));
         assertEquals("Only widths must be copied to FRESH centre.", "*edited after the run*", descCriterionOf(freshCentre));
         assertNoPreviouslyRunCentreIsPersisted();
+    }
+
+    @Test
+    public void column_widths_copy_lastSeen_of_dynamic_columns_to_FRESH_centre_no_later_than_the_current_time_so_that_the_eviction_sweep_works() {
+        final var root = UserRole.class;
+        final var dynamicColumnKey = "20261218_01";
+        // A client may change the diff string, e.g., to a `lastSeen` far in the future.
+        final var changedCentre = restore(run());
+        changedCentre.getSecondTick().setDynamicWidth(root, dynamicColumnKey, 123);
+        changedCentre.getSecondTick().setDynamicLastSeen(root, dynamicColumnKey, Long.MAX_VALUE);
+        final var criteriaEntity = previouslyRunCriteriaEntity(createPreviouslyRunDiffString(changedCentre, MI_TYPE, webUiConfig));
+        final var column = criteriaEntity.previouslyRunCentre().getSecondTick().checkedProperties(root).getFirst();
+
+        final var millisBefore = currentTimeMillis();
+        criteriaEntity.adjustColumnWidths(centre -> centre.getSecondTick().setWidth(root, column, 345));
+        final var freshCentre = freshCentre();
+        final var millisAfter = currentTimeMillis();
+
+        assertEquals(of(123), freshCentre.getSecondTick().getDynamicWidth(root, dynamicColumnKey));
+        final long lastSeen = freshCentre.getSecondTick().getDynamicLastSeen(root, dynamicColumnKey).orElseThrow();
+        assertTrue("[%s] must not be later than the current time.".formatted(lastSeen), millisBefore <= lastSeen && lastSeen <= millisAfter);
+        // The sweep runs with FRESH centre on every run of the configuration.
+        refreshAndEvictDynamicEntries(freshCentre.getSecondTick(), root, tickConsumer -> tickConsumer.accept(freshCentre.getSecondTick()), Set.of());
     }
 
     @Test
