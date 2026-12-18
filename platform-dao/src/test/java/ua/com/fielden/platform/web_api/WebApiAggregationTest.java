@@ -418,6 +418,26 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
         assertThat(rows).containsExactly(Map.of("count", 4));
     }
 
+    @Test
+    public void a_field_that_is_not_a_property_cannot_be_grouped_by() {
+        assertRejected("{ tgWebApiEntity_agg { groupBy { model { __typename } } } }", ROOT,
+                       ERR_NON_PROPERTY_IN_AGGREGATION.formatted("groupBy.model.__typename"));
+    }
+
+    @Test
+    public void a_field_that_is_not_a_property_cannot_be_aggregated() {
+        assertRejected("{ tgWebApiEntity_agg { max { __typename } sum { __typename } } }", ROOT,
+                       ERR_NON_PROPERTY_IN_AGGREGATION.formatted("max.__typename"),
+                       ERR_NON_PROPERTY_IN_AGGREGATION.formatted("sum.__typename"));
+    }
+
+    @Test
+    public void typename_of_the_aggregation_type_can_be_selected() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { __typename count } }");
+
+        assertThat(rows).containsExactly(Map.of("__typename", "TgWebApiEntity_Agg", "count", 4));
+    }
+
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     // : Validation
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::

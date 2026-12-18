@@ -539,7 +539,7 @@ public class EntityTypeIntrospection {
         return Pattern.compile(Arrays.stream(value.split(quote(WILDCARD), -1)).map(Pattern::quote).collect(joining(".*")));
     }
 
-    /// Describes the properties of an entity type as the fields its GraphQL type exposes to this request.
+    /// Describes the properties of an entity type as the fields for properties that its GraphQL type exposes to this request.
     ///
     /// The schema's own field visibility is asked for those fields, so the meta-schema describes the very field definitions
     /// the executor would resolve, and neither the rules that admitted a property to the schema nor those that authorise
@@ -554,6 +554,7 @@ public class EntityTypeIntrospection {
                     if (schema.getType(entityType.name()) instanceof GraphQLObjectType objectType) {
                         return schema.getCodeRegistry().getFieldVisibility().getFieldDefinitions(objectType)
                                 .stream()
+                                .filter(FieldSchema::isPropertyField)
                                 .map(field -> mkProperty(entityType.type(), field))
                                 .toList();
                     }

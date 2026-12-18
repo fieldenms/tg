@@ -37,7 +37,6 @@ import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.EntityUtils.fetchNotInstrumentedWithKeyAndDesc;
 import static ua.com.fielden.platform.utils.StreamUtils.foldLeft;
 import static ua.com.fielden.platform.web_api.FieldSchema.ORDER;
-import static ua.com.fielden.platform.web_api.GraphQLCommon.__TYPENAME;
 
 /// Utilities for querying root fields in GraphQL.
 ///
@@ -74,8 +73,7 @@ public class RootEntityUtils {
                 // linked through key of root entity; explicit fetching of all keys in GraphQL query does not always work.
                 .with(fetchNotInstrumentedWithKeyAndDesc(entityType)
                       .with(selectedFields.stream()
-                                    // Exclude built-in data introspection.
-                                    .filter(fld -> !fld.getName().equals(__TYPENAME))
+                                    .filter(FieldSchema::isPropertyField)
                                     .map(common::toPropertyPath)
                                     .collect(toSet()))
                       .fetchModel())

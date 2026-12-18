@@ -449,8 +449,8 @@ type E_Agg {
 * `min` -- specifies the properties of `E` for which a minimum is computed within each group.
   Computation of a minimum ignores null values.
 
-A collectional property can be neither grouped by nor aggregated: selecting it under `groupBy`, `avg`, `sum`, `max` or `min` is an error.
-Neither can argument `order` be used under these fields.
+Only properties can be grouped by and aggregated: selecting any other field under `groupBy`, `avg`, `sum`, `max` or `min`, such as `__typename`, is an error.
+So is selecting a collectional property under these fields, or using argument `order` under them.
 
 Argument `where` restricts the entities before they are grouped, as described in [Conditions](#conditions).
 An aggregation root field has no other arguments: its rows are neither paginated nor ordered, so all groups are returned.

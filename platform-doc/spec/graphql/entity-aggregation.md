@@ -30,6 +30,7 @@ A query selects a property under a field of `E_Agg` by selecting the fields for 
 E.g., `groupBy { costCentre { key } }` selects property `costCentre.key` under `groupBy`.
 
 A query is rejected with an error for its root field if a field selected under a field of `E_Agg`, at any depth:
+- is not for a property, e.g., `__typename` in `groupBy { __typename }`;
 - is for a collectional property;
 - has argument `order` with a value other than `null`;
 - is under `sum` or `avg`, and its type is a scalar other than `Int`, `Long`, `BigDecimal` and `Money`.

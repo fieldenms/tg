@@ -160,6 +160,8 @@ public class FieldSchema {
     /// Whether `field` was selected as the field for a property of an entity type, as decided by [#isPropertyField(GraphQLFieldDefinition)].
     ///
     public static boolean isPropertyField(final SelectedField field) {
+        // `getFieldDefinitions` returns a list of more than one element in case of GraphQL union or interface types,
+        // which are not used in the TG scheme, so a single element is expected.
         return field.getFieldDefinitions().stream().allMatch(FieldSchema::isPropertyField);
     }
     

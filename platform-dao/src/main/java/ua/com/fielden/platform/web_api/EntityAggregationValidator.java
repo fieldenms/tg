@@ -16,6 +16,7 @@ import static graphql.schema.GraphQLTypeUtil.unwrapNonNull;
 import static java.util.stream.Collectors.toSet;
 import static ua.com.fielden.platform.utils.StreamUtils.concat;
 import static ua.com.fielden.platform.web_api.FieldSchema.ORDER;
+import static ua.com.fielden.platform.web_api.FieldSchema.isPropertyField;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.unwrapNamedType;
 import static ua.com.fielden.platform.web_api.GraphQLScalars.*;
 import static ua.com.fielden.platform.web_api.RootEntityUtils.validateDuplicateFields;
@@ -25,6 +26,7 @@ import static ua.com.fielden.platform.web_api.RootEntityUtils.validateDuplicateF
 public class EntityAggregationValidator {
 
     public static final String
+            ERR_NON_PROPERTY_IN_AGGREGATION = "Field [%s] cannot be selected in an aggregation query, as it is not a property.",
             ERR_COLLECTIONAL_IN_AGGREGATION = "Field [%s] cannot be selected in an aggregation query, as it is collectional.",
             ERR_ORDER_IN_AGGREGATION = "Field [%s] cannot be ordered in an aggregation query.",
             ERR_NON_NUMERIC_AGGREGATE = "Field [%s] cannot be summed or averaged, as it is not numeric.";
@@ -57,6 +59,9 @@ public class EntityAggregationValidator {
         return selectionSet.getImmediateFields().stream()
                 .flatMap(field -> {
                     final var fieldPath = path + "." + field.getName();
+                    if (!isPropertyField(field)) {
+                        return Stream.of(ERR_NON_PROPERTY_IN_AGGREGATION.formatted(fieldPath));
+                    }
                     if (isList(unwrapNonNull(field.getType()))) {
                         return Stream.of(ERR_COLLECTIONAL_IN_AGGREGATION.formatted(fieldPath));
                     }

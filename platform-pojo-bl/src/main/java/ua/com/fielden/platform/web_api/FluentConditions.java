@@ -316,7 +316,7 @@ public class FluentConditions {
 
     /// Defines a GraphQL input object type for field `cond` of the entity condition type associated with `entityType`
     /// (e.g., `User_Cond_cond`).
-    /// This type provides access to filterable properties of an entity type.
+    /// This type provides access to filterable properties of an entity type, which have fields in its GraphQL type.
     ///
     private GraphQLInputObjectType mkGraphQlEntityCondCondType(final Class<? extends AbstractEntity<?>> entityType, final GraphQLSchema schema) {
         final var graphQlEntityTypeName = common.graphQlTypeNameForEntity(entityType);
@@ -324,17 +324,17 @@ public class FluentConditions {
         if (graphQlEntityType == null) {
             throw new WebApiException("GraphQL schema does not contain type [%s].".formatted(graphQlEntityTypeName));
         }
-        final var fields = common.propertiesForGraphQlFields(entityType)
+        final var fields = graphQlEntityType.getFieldDefinitions()
                 .stream()
-                .filter(prop -> graphQlEntityType.getField(prop.getName()) != null)
-                .filter(prop -> isFilterable(entityType, prop.getName()))
-                .map(prop -> {
-                    final var type = mkGraphQlEntityPropCondType(entityType, prop.getName(), schema);
+                .filter(FieldSchema::isPropertyField)
+                .filter(field -> isFilterable(entityType, field.getName()))
+                .map(field -> {
+                    final var type = mkGraphQlEntityPropCondType(entityType, field.getName(), schema);
                     if (type == null) {
                         return null;
                     }
                     return newInputObjectField()
-                            .name(prop.getName())
+                            .name(field.getName())
                             .type(type)
                             .build();
                 })

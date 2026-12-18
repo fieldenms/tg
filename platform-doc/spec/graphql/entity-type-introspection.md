@@ -29,7 +29,7 @@ Specifying both `eq` and `like`, or `*` in `eq`, is an error for the root field.
 | `keyMembers` | `[String]` | The names of the key members if the key is composite, `["key"]` if it is simple, otherwise `null`. |
 | `keySeparator` | `String` | The separator of the key members if the key is composite, otherwise `null`. |
 | `hasDesc` | `Boolean` | Whether the entity type is queryable and declares a description (`@DescTitle`). |
-| `properties` | `[_Property]` | The properties of the entity type that have fields in its GraphQL type. |
+| `properties` | `[_Property]` | The properties of the entity type, one for each [field for a property](schema.md#entity-types-in-the-schema) of its GraphQL type. |
 
 `_Property` describes a property.
 
@@ -58,4 +58,4 @@ They would also disclose the names of internal handler classes.
 
 `_entityType` provides introspection as data, so enforcing [authorisation](schema.md#authorisation) means filtering the data:
 - An entity type is described only if the user may read its model.
-- The properties of a described type are the fields of its GraphQL type that are [visible](schema.md#field-visibility) to the user.
+- Only the properties whose fields are [visible](schema.md#field-visibility) to the user are described.
