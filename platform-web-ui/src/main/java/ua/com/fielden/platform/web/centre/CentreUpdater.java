@@ -266,6 +266,9 @@ public class CentreUpdater {
     /// The centre is the default centre with the diff applied, in the same way as a persisted surrogate centre is loaded.
     /// Fails with [#ERR_PREVIOUSLY_RUN_NOT_AVAILABLE] if the diff string is missing or is not a centre diff.
     ///
+    /// The diff string may have been changed in the client, so it may name any entity as the value of a crit-only single criterion.
+    /// Such values are looked up with the data filter of the current user, and an entity hidden by it leaves the criterion without a value.
+    ///
     public static ICentreDomainTreeManagerAndEnhancer restorePreviouslyRunCentre(
         final String previouslyRunDiffString,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
@@ -1147,10 +1150,13 @@ public class CentreUpdater {
                     final IEntityDao<AbstractEntity<?>> propertyCompanion = companionFinder.find((Class<AbstractEntity<?>>) propertyType, true);
                     final IEntityDao<AbstractEntity<?>> companion = companionFinder.find(root, true);
                     final fetch<AbstractEntity<?>> fetch = fetchForPropertyOrDefault(companion.getFetchProvider(), property).fetchModel();
+                    // The entity is looked up with the data filter of the current user, as when criteria are applied on run (see `EntityResourceUtils`).
+                    // The diff may name an entity that this user cannot see: a PREVIOUSLY_RUN diff string comes from the client, and an inherited configuration from another user.
+                    // Such an entity is not found, and the criterion has no value.
                     if (idOrKey.startsWith(ID_PREFIX)) {
-                        return (AbstractEntity<?>) propertyCompanion.findById(Long.valueOf(idOrKey.replaceFirst(quote(ID_PREFIX), "")), fetch);
+                        return (AbstractEntity<?>) propertyCompanion.findById(true, Long.valueOf(idOrKey.replaceFirst(quote(ID_PREFIX), "")), fetch);
                     } else {
-                        return (AbstractEntity<?>) propertyCompanion.findByKeyAndFetch(fetch, idOrKey);
+                        return (AbstractEntity<?>) propertyCompanion.findByKeyAndFetch(true, fetch, idOrKey);
                     }
                 }, str, (Class<AbstractEntity<?>>) propertyType));
             }
