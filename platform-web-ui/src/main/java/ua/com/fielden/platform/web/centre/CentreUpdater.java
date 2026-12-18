@@ -267,6 +267,7 @@ public class CentreUpdater {
     ///
     /// The centre is the default centre with the diff applied, in the same way as a persisted surrogate centre is loaded.
     /// Fails with [#ERR_PREVIOUSLY_RUN_NOT_AVAILABLE] if the diff string is missing or is not a centre diff.
+    /// It also fails with it if values in the diff have a wrong type or shape.
     ///
     /// The diff string may have been changed in the client, so it may name any entity as the value of a crit-only single criterion.
     /// Such values are looked up with the data filter of the current user, and an entity hidden by it leaves the criterion without a value.
@@ -279,7 +280,7 @@ public class CentreUpdater {
         final ICompanionObjectFinder companionFinder
     ) {
         final var previouslyRunDiff = deserialisePreviouslyRunDiff(previouslyRunDiffString);
-        return loadCentreFromDefaultAndDiff(miType, previouslyRunDiff, webUiConfig, companionFinder);
+        return applyPreviouslyRunDiff(getDefaultCentre(miType, webUiConfig), previouslyRunDiff, getEntityType(miType), companionFinder);
     }
     
     /// Restores a PREVIOUSLY_RUN centre from the diff string that the client keeps.
@@ -292,7 +293,28 @@ public class CentreUpdater {
         final ICompanionObjectFinder companionFinder
     ) {
         final var previouslyRunDiff = deserialisePreviouslyRunDiff(previouslyRunDiffString);
-        return applyDifferences(defaultCentre, previouslyRunDiff, root, companionFinder);
+        return applyPreviouslyRunDiff(defaultCentre, previouslyRunDiff, root, companionFinder);
+    }
+
+    /// Applies the diff of a PREVIOUSLY_RUN centre, which the client keeps, to `defaultCentre` of `root` type.
+    ///
+    /// The client may change the diff string, so values in the diff may have a wrong type or shape.
+    /// Applying such values fails with [#ERR_PREVIOUSLY_RUN_NOT_AVAILABLE], as does a diff string that is not a centre diff.
+    /// Only the exceptions that such values cause are turned into this failure, and other exceptions are thrown as they are.
+    /// A criterion value that cannot be converted, e.g., an entity that cannot be looked up, leaves the criterion without a value, as when FRESH and SAVED centres are loaded.
+    ///
+    private static ICentreDomainTreeManagerAndEnhancer applyPreviouslyRunDiff(
+        final ICentreDomainTreeManagerAndEnhancer defaultCentre,
+        final Map<String, Object> previouslyRunDiff,
+        final Class<AbstractEntity<?>> root,
+        final ICompanionObjectFinder companionFinder
+    ) {
+        try {
+            return applyDifferences(defaultCentre, previouslyRunDiff, root, companionFinder);
+        } catch (final ClassCastException | NullPointerException | NoSuchElementException | IllegalArgumentException ex) {
+            logger.warn("The diff string of the PREVIOUSLY_RUN centre sent by the client has values of a wrong type or shape.", ex);
+            throw failure(ERR_PREVIOUSLY_RUN_NOT_AVAILABLE);
+        }
     }
     
     /// Deserialises the diff of a PREVIOUSLY_RUN centre from the diff string that the client keeps.

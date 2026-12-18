@@ -221,6 +221,22 @@ public class PreviouslyRunCentreRestorationTest {
         assertNotRestored("{\"PROPERTIES\": null}");
     }
 
+    @Test
+    public void diff_string_whose_values_have_a_wrong_type_or_shape_cannot_be_restored() {
+        // The diff of a property is not an object.
+        assertNotRestored("{\"PROPERTIES\": {\"integerProp\": 1}}");
+        // The page capacity is not a number.
+        assertNotRestored("{\"PROPERTIES\": {}, \"PAGE_CAPACITY\": \"many\"}");
+        // A mnemonic of a criterion is not a boolean.
+        assertNotRestored("{\"PROPERTIES\": {\"integerProp\": {\"EXCLUSIVE\": \"yes\"}}}");
+        // A sorting entry has no property and direction.
+        assertNotRestored("{\"PROPERTIES\": {}, \"SORTING\": [{}]}");
+        // A sorting direction does not exist.
+        assertNotRestored("{\"PROPERTIES\": {}, \"SORTING\": [{\"stringProp\": \"SIDEWAYS\"}]}");
+        // A dynamic column has no time when it was last seen.
+        assertNotRestored("{\"PROPERTIES\": {\"20260315_01\": {\"DYNAMIC_LAST_SEEN\": null}}}");
+    }
+
     /// Asserts that restoring a PREVIOUSLY_RUN centre from `previouslyRunDiffString` fails with the message for the user.
     ///
     private static void assertNotRestored(final String previouslyRunDiffString) {
