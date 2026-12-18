@@ -166,6 +166,7 @@ public class SsoAuthModeContextSelector extends H2OrPostgreSqlOrSqlServerContext
 public class UserInSsoModeTestCase extends AbstractDaoTestCase { ... }
 ```
 Such test cases run in the normal build, alongside all others.
+For web resources, `WebResourcesWithDataFilterTestRunner` binds a data filter (`IFilter`), `WebResourcesTestDataFilter`, which hides some test entities from every user.
 
 - All configurations in a JVM share the test database and its schema, which is created once; the properties may adjust the configuration (e.g., `auth.mode`, or `config.domain` for a configuration class with other bindings), but not the domain entity types.
 - Each configuration keeps its injector and connection pool for the rest of the JVM, so a runner type is introduced only where a test case depends on a separate configuration.
