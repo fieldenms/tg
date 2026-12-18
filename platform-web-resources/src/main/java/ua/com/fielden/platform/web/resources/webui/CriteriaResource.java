@@ -1263,7 +1263,7 @@ public class CriteriaResource extends AbstractWebResource {
     /// "Recently" means within [#DYNAMIC_ENTRY_EVICTION_DAYS] days.
     ///
     /// The bump is throttled: a used key is re-stamped only when its recorded `lastSeen` is missing or at least [#DYNAMIC_LAST_SEEN_BUMP_INTERVAL_MILLIS] old.
-    /// An actively used key still never ages out — eviction requires strictly more than [#DYNAMIC_ENTRY_EVICTION_DAYS] whole days without a re-stamp, which cannot accumulate while the key keeps being used.
+    /// An actively used key still never ages out in the tab or device that uses it — eviction requires strictly more than [#DYNAMIC_ENTRY_EVICTION_DAYS] whole days without a re-stamp, which cannot accumulate while the key keeps being used.
     /// At the same time, repeated runs / page navigations within the bump interval cost no persistence actions at all.
     /// Eviction also covers the "orphan override" case — a persisted entry whose corresponding column is no longer emitted.
     /// Day arithmetic uses Joda `Days.daysBetween` in [DateTimeZone#getDefault] time-zone.
@@ -1271,6 +1271,9 @@ public class CriteriaResource extends AbstractWebResource {
     /// `silentTickAdjuster` receives a `Consumer<IAddToResultTickManager>` to apply silently across surrogate centres.
     /// Production wires it to `criteriaEntity::adjustCentreSilently`.
     /// So the mutation lands on `FRESH`, `SAVED` and the `PREVIOUSLY_RUN` diff string.
+    /// Which entries are stale is judged from `secondTick`, which in production is the last run of the tab or device that sent the request.
+    /// So a tab that has not run for more than [#DYNAMIC_ENTRY_EVICTION_DAYS] days may remove an entry that another tab or device still uses.
+    /// There, the column then has its default width and grow factor.
     /// Tests can pass a lambda that captures invocations and/or applies the mutation directly to a single tick.
     /// Package-private for testability.
     ///
