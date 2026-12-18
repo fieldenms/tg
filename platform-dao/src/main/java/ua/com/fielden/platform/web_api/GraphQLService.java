@@ -106,6 +106,7 @@ public class GraphQLService implements IWebApi {
                     .codeRegistry(codeRegistryBuilder.build())
                     .query(queryType)
                     .additionalTypes(new LinkedHashSet<>(dictionary.values()))
+                    .additionalDirective(PROPERTY_DIRECTIVE)
                     .build())));
 
             LOGGER.info("GraphQL Web API...done");

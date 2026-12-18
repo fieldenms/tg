@@ -32,6 +32,8 @@ GraphQL type `E` has a field for each property of `E`, except for:
 * a crit-only property, which is a parameter of a query rather than a value of an entity;
 * a property whose type the Web API does not support.
 
+The fields for properties carry directive `@property`, which the schema defines; no other field carries it.
+
 ## Value Types
 
 The field for a property of a value type has a scalar type, which determines the input values that denote its values, and the output values that represent them in a response.

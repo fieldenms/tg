@@ -25,7 +25,9 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static graphql.Scalars.*;
+import static graphql.introspection.Introspection.DirectiveLocation.FIELD_DEFINITION;
 import static graphql.schema.GraphQLArgument.newArgument;
+import static graphql.schema.GraphQLDirective.newDirective;
 import static graphql.schema.GraphQLEnumType.newEnum;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
 import static java.lang.String.format;
@@ -107,27 +109,30 @@ public class FieldSchema {
         .type(GraphQLInt)
         .build();
 
-    /**
-     * Creates GraphQL field definition for {@code entityType} and {@code property}.
-     * Set of supported property types:
-     * <ul>
-     * <li>{@link String}</li>
-     * <li>boolean</li>
-     * <li>{@link Integer}</li>
-     * <li>{@link Long}</li>
-     * <li>{@link BigDecimal}</li>
-     * <li>{@link Money}</li>
-     * <li>entity</li>
-     * <li>{@link Date}</li>
-     * <li>{@link Hyperlink}</li>
-     * <li>{@link Colour}</li>
-     * </ul>
-     * Returns {@link Optional#empty()} if the property type is not supported.
-     * 
-     * @param entityType
-     * @param property
-     * @return
-     */
+    /// Directive that marks the field for a property of an entity type.
+    ///
+    public static final GraphQLDirective PROPERTY_DIRECTIVE = newDirective()
+        .name("property")
+        .description("Marks the fields for properties of entity types.")
+        .validLocation(FIELD_DEFINITION)
+        .build();
+
+    /// Creates the GraphQL field definition for `property` of `entityType`, marked with [#PROPERTY_DIRECTIVE].
+    /// Set of supported property types:
+    ///
+    /// - [String]
+    /// - boolean
+    /// - [Integer]
+    /// - [Long]
+    /// - [BigDecimal]
+    /// - [Money]
+    /// - entity
+    /// - [Date]
+    /// - [Hyperlink]
+    /// - [Colour]
+    ///
+    /// Returns an empty optional if the property type is not supported.
+    ///
     public static Optional<GraphQLFieldDefinition> createGraphQLFieldDefinition(final Class<? extends AbstractEntity<?>> entityType, final String property) {
         return determineFieldType(entityType, property).map(typeAndArguments -> {
             return newFieldDefinition()
@@ -141,8 +146,21 @@ public class FieldSchema {
                     .collect(joining(NEWLINE + NEWLINE))) // split title+desc from metaInfo
                 .type(typeAndArguments._1)
                 .arguments(typeAndArguments._2)
+                .withAppliedDirective(PROPERTY_DIRECTIVE.toAppliedDirective())
                 .build();
         });
+    }
+
+    /// Whether `field` is the field for a property of an entity type, which is the case if it is marked with [#PROPERTY_DIRECTIVE].
+    ///
+    public static boolean isPropertyField(final GraphQLFieldDefinition field) {
+        return field.hasAppliedDirective(PROPERTY_DIRECTIVE.getName());
+    }
+
+    /// Whether `field` was selected as the field for a property of an entity type, as decided by [#isPropertyField(GraphQLFieldDefinition)].
+    ///
+    public static boolean isPropertyField(final SelectedField field) {
+        return field.getFieldDefinitions().stream().allMatch(FieldSchema::isPropertyField);
     }
     
     /**
