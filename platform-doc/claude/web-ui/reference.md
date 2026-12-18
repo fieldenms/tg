@@ -233,7 +233,8 @@ action(CopyWorkOrderAction.class)
 - Front actions (`addFrontAction`) get the criteria that the user sees: FRESH centre with the edits not yet validated applied.
   Such edits may be invalid, and FRESH may hold an invalid criterion too.
 - When a front action is opened from a tiny hyperlink, it gets FRESH centre of the user who opens the link, if that user has the configuration, and the default centre otherwise.
-  The edits stored in the link are applied to it.
+  The edits stored in the link are applied to it, except those of criteria that the centre no longer has, or whose type no longer fits the stored value.
+  These are ignored with a warning in the log.
 
 Creating a query from invalid criteria fails with their validation result, while actions that do not query them work.
 A producer that reads criteria values without a query should check `selectionCrit().isValid()` first.

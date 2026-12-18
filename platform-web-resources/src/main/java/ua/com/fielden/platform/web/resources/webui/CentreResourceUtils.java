@@ -35,6 +35,7 @@ import ua.com.fielden.platform.serialisation.jackson.DefaultValueContract;
 import ua.com.fielden.platform.types.either.Either;
 import ua.com.fielden.platform.types.either.Left;
 import ua.com.fielden.platform.types.either.Right;
+import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.ui.config.EntityCentreConfig;
 import ua.com.fielden.platform.ui.config.EntityCentreConfigCo;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
@@ -140,15 +141,24 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         + "The criteria of FRESH centre are queried instead. "
         + "Reloading the application should resolve this.";
 
-    /// Logged when the criteria stored in the context of a front action cannot be applied to FRESH centre.
+    /// Logged when the context of a front action has criteria that the centre no longer has.
     /// This happens if a criterion was removed or renamed after the context was stored, e.g., in a tiny hyperlink.
-    /// The message ends with the message of the failure, without its stack trace.
+    /// Such criteria are ignored, and the other criteria of the context are applied.
+    /// The message ends with the names of the ignored criteria, as the context names their values and meta-values.
     /// It is logged for every master that restores the context, so opening a tiny hyperlink may log it several times.
     ///
-    static final String WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED =
-        "The criteria in the context of a front action of [%s] for user [%s] could not be applied. "
-        + "FRESH centre is used without them. "
-        + "Cause: %s";
+    static final String WARN_FRONT_ACTION_CRITERIA_IGNORED =
+        "The context of a front action of [%s] for user [%s] has criteria that no longer exist. "
+        + "They are ignored: %s";
+
+    /// Logged with the exception when the value of a criterion in the context of a front action cannot be assigned to the criterion.
+    /// This happens if the type of the criterion changed after the context was stored, e.g., in a tiny hyperlink.
+    /// The criterion keeps its value of FRESH centre, and the other criteria of the context are applied.
+    /// It is logged for every master that restores the context, so opening a tiny hyperlink may log it several times.
+    ///
+    static final String WARN_FRONT_ACTION_CRITERION_NOT_APPLIED =
+        "The value of criterion [%s] in the context of a front action of [%s] for user [%s] could not be assigned. "
+        + "The criterion keeps its value of FRESH centre.";
 
     /// The key for customObject's value containing the preferred view index.
     static final String PREFERRED_VIEW = "preferredView";
@@ -1476,9 +1486,14 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     ///
     /// A criterion in `modifiedPropertiesHolder` may have been removed or renamed after the context was stored.
     /// This is the case for a tiny hyperlink created before the change.
-    /// Applying `modifiedPropertiesHolder` then fails, so FRESH centre is used without it.
-    /// [#WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED] is logged then.
-    /// Loading FRESH centre ignores such criteria in the same way (see `CentreUpdater`).
+    /// Such criteria are ignored, and the other criteria of `modifiedPropertiesHolder` are applied, see `withoutRemovedCriteria`.
+    /// [#WARN_FRONT_ACTION_CRITERIA_IGNORED] is logged then.
+    /// Loading FRESH centre ignores removed criteria in the same way (see `CentreUpdater`).
+    ///
+    /// A criterion may also keep its name, but change its type, so that its stored value cannot be assigned to it.
+    /// Such a criterion keeps its value of FRESH centre, and [#WARN_FRONT_ACTION_CRITERION_NOT_APPLIED] is logged with the exception.
+    /// The other criteria are applied, as when a tiny hyperlink restores the properties of a master (see `TinyHyperlinkResource`).
+    /// Other failures are thrown as they are.
     ///
     static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createFrontActionCriteriaEntity(
         final Map<String, Object> modifiedPropertiesHolder,
@@ -1490,33 +1505,76 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final IWebUiConfig webUiConfig,
         final ICentreConfigSharingModel sharingModel
     ) {
-        try {
-            return applyModifHolder(
-                findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder),
-                modifiedPropertiesHolder,
-                companionFinder,
-                critGenerator,
-                miType,
-                saveAsName,
-                user,
-                webUiConfig,
-                sharingModel
-            );
-        } catch (final RuntimeException ex) {
-            logger.warn(() -> WARN_FRONT_ACTION_CRITERIA_NOT_APPLIED.formatted(miType.getSimpleName(), user.getKey(), ex.getMessage()));
-            // FRESH centre is loaded again, as applying the criteria may have changed the one loaded before.
-            return createCriteriaValidationPrototype(
-                miType,
-                saveAsName,
-                findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder),
-                companionFinder,
-                critGenerator,
-                0L,
-                user,
-                webUiConfig,
-                sharingModel
-            );
+        final var freshCentre = findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder);
+        // The criteria entity is generated here only for its type, which has a property for every criterion value of the centre.
+        // Its generated class is cached, so the criteria entity created by `applyModifHolder` reuses it.
+        final var criteriaType = critGenerator.generateCentreQueryCriteria(freshCentre).getType();
+        final var existingAndRemovedCriteria = withoutRemovedCriteria(modifiedPropertiesHolder, freshCentre, getEntityType(miType), criteriaType);
+        if (!existingAndRemovedCriteria._2.isEmpty()) {
+            logger.warn(() -> WARN_FRONT_ACTION_CRITERIA_IGNORED.formatted(miType.getSimpleName(), user.getKey(), existingAndRemovedCriteria._2));
         }
+        final PropertyAssignmentErrorHandler criterionKeepsFreshValue = (_, criterion, _, error) ->
+            logger.warn(() -> WARN_FRONT_ACTION_CRITERION_NOT_APPLIED.formatted(criterion, miType.getSimpleName(), user.getKey()), error);
+        return applyModifHolder(
+            freshCentre,
+            existingAndRemovedCriteria._1,
+            criterionKeepsFreshValue,
+            companionFinder,
+            critGenerator,
+            miType,
+            saveAsName,
+            user,
+            webUiConfig,
+            sharingModel
+        );
+    }
+
+    /// Returns `modifiedPropertiesHolder` without the criteria that `centre` no longer has, and the names under which they were ignored.
+    ///
+    /// The holder names a criterion in three places, which are filtered as follows:
+    /// - a value is kept if `criteriaType` has a property of its name, e.g., `userRole_desc`, or `…_from` and `…_to` of a range criterion;
+    /// - a meta-value is kept if its property is a criterion of `centre` for `root`, e.g., `desc`;
+    /// - a touched property is kept if `criteriaType` has it, as it names a value.
+    ///
+    /// All other entries, such as the version, are kept as they are.
+    ///
+    private static T2<Map<String, Object>, SortedSet<String>> withoutRemovedCriteria(
+        final Map<String, Object> modifiedPropertiesHolder,
+        final ICentreDomainTreeManagerAndEnhancer centre,
+        final Class<AbstractEntity<?>> root,
+        final Class<?> criteriaType
+    ) {
+        final var criteria = centre.getFirstTick().checkedProperties(root);
+        final var existingCriteria = new LinkedHashMap<String, Object>();
+        final var removedCriteria = new TreeSet<String>();
+        modifiedPropertiesHolder.forEach((name, value) -> {
+            if ("@@metaValues".equals(name) && value instanceof Map<?, ?> metaValues) {
+                final var existingMetaValues = new LinkedHashMap<Object, Object>();
+                metaValues.forEach((property, propertyMetaValues) -> {
+                    if (criteria.contains(property)) {
+                        existingMetaValues.put(property, propertyMetaValues);
+                    } else {
+                        removedCriteria.add(String.valueOf(property));
+                    }
+                });
+                existingCriteria.put(name, existingMetaValues);
+            } else if ("@@touchedProps".equals(name) && value instanceof List<?> touchedProps) {
+                final var existingTouchedProps = new ArrayList<Object>();
+                touchedProps.forEach(touchedProp -> {
+                    if (Finder.isPropertyPresent(criteriaType, String.valueOf(touchedProp))) {
+                        existingTouchedProps.add(touchedProp);
+                    } else {
+                        removedCriteria.add(String.valueOf(touchedProp));
+                    }
+                });
+                existingCriteria.put(name, existingTouchedProps);
+            } else if (name.equals(AbstractEntity.ID) || name.equals(AbstractEntity.VERSION) || name.startsWith("@") || Finder.isPropertyPresent(criteriaType, name)) {
+                existingCriteria.put(name, value);
+            } else {
+                removedCriteria.add(name);
+            }
+        });
+        return t2(existingCriteria, removedCriteria);
     }
 
     /// Creates selection criteria entity from `modifPropsHolder`.
@@ -1549,6 +1607,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final M appliedCriteriaEntity = applyModifHolder(
             originalCdtmae,
             modifiedPropertiesHolder,
+            PropertyAssignmentErrorHandler.standard,
             companionFinder,
             critGenerator,
             miType,
@@ -1565,10 +1624,12 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
 
     /// Creates selection criteria entity from `centre`, and applies `modifiedPropertiesHolder` to it.
     /// The values and meta-values of `modifiedPropertiesHolder` change `centre` in memory, and nothing is saved.
+    /// `errorHandler` handles a value of `modifiedPropertiesHolder` that cannot be assigned to its criterion.
     ///
     private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M applyModifHolder(
         final ICentreDomainTreeManagerAndEnhancer centre,
         final Map<String, Object> modifiedPropertiesHolder,
+        final PropertyAssignmentErrorHandler errorHandler,
         final ICompanionObjectFinder companionFinder,
         final ICriteriaGenerator critGenerator,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
@@ -1593,6 +1654,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             modifiedPropertiesHolder,
             validationPrototype,
             getOriginalManagedType(validationPrototype.getType(), centre),
+            errorHandler,
             companionFinder
         ).getKey();
     }
@@ -1611,13 +1673,14 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// All custom properties will be disregarded, but can be used later from the returning map.
     ///
     /// All normal properties will be applied in `validationPrototype`.
+    /// `errorHandler` handles a property that cannot be assigned.
     ///
     /// @return applied `validationPrototype` and `modifiedPropertiesHolder` map
     ///
-    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<M, Map<String, Object>> constructCriteriaEntityAndResetMetaValues(final Map<String, Object> modifiedPropertiesHolder, final M validationPrototype, final Class<?> originalManagedType, final ICompanionObjectFinder companionFinder) {
+    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<M, Map<String, Object>> constructCriteriaEntityAndResetMetaValues(final Map<String, Object> modifiedPropertiesHolder, final M validationPrototype, final Class<?> originalManagedType, final PropertyAssignmentErrorHandler errorHandler, final ICompanionObjectFinder companionFinder) {
         return new Pair<>(
                 resetMetaStateForCriteriaValidationPrototype(
-                        EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, PropertyAssignmentErrorHandler.standard, companionFinder),
+                        EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, errorHandler, companionFinder),
                         originalManagedType
                 ),
                 modifiedPropertiesHolder//
