@@ -1,0 +1,217 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-highlighter tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <script type="module">
+
+        import { filterRegExp, splitByMatches, searchRegExp, matchedParts } from '/resources/editors/tg-highlighter.js';
+
+        const TITLES = [
+            'Main Menu: Work Orders Can Access',
+            'Work Order Can Save',
+            'Work Order Can Read',
+            'Work Order Master Can Open',
+            'Purchase Order Can Save',
+            'Person Can Modify property [User]'
+        ];
+
+        /**
+         * Returns those of `titles` that the filter with `text` accepts.
+         */
+        const accepted = (text, titles = TITLES) => {
+            const regExp = filterRegExp(text);
+            return titles.filter(title => !regExp || title.search(regExp) >= 0);
+        };
+
+        /**
+         * Returns the parts of `title` that are highlighted for the filter with `text`.
+         */
+        const highlighted = (title, text) => splitByMatches(title, filterRegExp(text)).filter(({ matched }) => matched).map(({ part }) => part);
+
+        suite('filter text as a regular expression', function () {
+
+            test('text without wildcards matches anywhere in a title, ignoring case', function () {
+                assert.deepEqual(accepted('order can save'), ['Work Order Can Save', 'Purchase Order Can Save']);
+                assert.deepEqual(accepted('MASTER'), ['Work Order Master Can Open']);
+                assert.deepEqual(accepted('invoice'), []);
+            });
+
+            test('commas separate alternatives, and a title is accepted if any of them matches', function () {
+                assert.deepEqual(accepted('can read,purchase,master'), ['Work Order Can Read', 'Work Order Master Can Open', 'Purchase Order Can Save']);
+            });
+
+            test('spaces around alternatives are ignored, but those inside are not', function () {
+                assert.deepEqual(accepted('  can read ,   purchase  '), ['Work Order Can Read', 'Purchase Order Can Save']);
+                assert.deepEqual(accepted('work  order'), []);
+            });
+
+            test('empty alternatives are ignored, and text without alternatives accepts every title', function () {
+                assert.deepEqual(accepted('can read, ,,'), ['Work Order Can Read']);
+                assert.isNull(filterRegExp(''));
+                assert.isNull(filterRegExp(' , '));
+                assert.deepEqual(accepted(' , '), TITLES);
+            });
+
+            test('wildcard at the start matches titles by their end', function () {
+                assert.deepEqual(accepted('*can save'), ['Work Order Can Save', 'Purchase Order Can Save']);
+                assert.deepEqual(accepted('*can'), []);
+            });
+
+            test('wildcard at the end matches titles by their start', function () {
+                assert.deepEqual(accepted('Main Menu: Work Orders*'), ['Main Menu: Work Orders Can Access']);
+                assert.deepEqual(accepted('order*'), []);
+            });
+
+            test('wildcard in the middle matches titles by their start and end', function () {
+                assert.deepEqual(accepted('work order*can open'), ['Work Order Master Can Open']);
+                assert.deepEqual(accepted('work order*can'), []);
+            });
+
+            test('wildcard stands for any number of characters, including none', function () {
+                assert.deepEqual(accepted('work order can save*'), ['Work Order Can Save']);
+                assert.deepEqual(accepted('work**save'), ['Work Order Can Save']);
+                assert.deepEqual(accepted('*order*can*'), TITLES.filter(title => title.includes('Order')));
+                assert.deepEqual(accepted('*'), TITLES);
+            });
+
+            test('per cent is the same wildcard as asterisk', function () {
+                assert.deepEqual(accepted('%can save'), accepted('*can save'));
+                assert.deepEqual(accepted('work%*open'), ['Work Order Master Can Open']);
+                assert.deepEqual(accepted('%can'), []);
+            });
+
+            test('alternatives with and without wildcards are matched each in its own way', function () {
+                assert.deepEqual(accepted('purchase, main menu*, *can'), ['Main Menu: Work Orders Can Access', 'Purchase Order Can Save']);
+            });
+
+            test('special characters of regular expressions match themselves', function () {
+                assert.deepEqual(accepted('property [user]'), ['Person Can Modify property [User]']);
+                assert.deepEqual(accepted('*[user]'), ['Person Can Modify property [User]']);
+                const titles = ['a.b', 'axb', 'a|b', 'a', 'a+b', 'aab', '(a) ^b$', 'a\\b', 'a?b'];
+                assert.deepEqual(accepted('a.b', titles), ['a.b']);
+                assert.deepEqual(accepted('a|b', titles), ['a|b']);
+                assert.deepEqual(accepted('a+b', titles), ['a+b']);
+                assert.deepEqual(accepted('(a) ^b$', titles), ['(a) ^b$']);
+                assert.deepEqual(accepted('a\\b', titles), ['a\\b']);
+                assert.deepEqual(accepted('a?b', titles), ['a?b']);
+            });
+
+        });
+
+        suite('highlighting of what a filter matches', function () {
+
+            test('title is split into matched and unmatched parts in sequential order', function () {
+                assert.deepEqual(splitByMatches('Work Order Can Save', filterRegExp('order, save')), [
+                    { part: 'Work ', matched: false },
+                    { part: 'Order', matched: true },
+                    { part: ' Can ', matched: false },
+                    { part: 'Save', matched: true }
+                ]);
+                assert.deepEqual(splitByMatches('Work Order Can Save', filterRegExp('work')), [
+                    { part: 'Work', matched: true },
+                    { part: ' Order Can Save', matched: false }
+                ]);
+            });
+
+            test('every occurrence of an alternative is matched', function () {
+                assert.deepEqual(highlighted('Order to Order', 'order'), ['Order', 'Order']);
+            });
+
+            test('alternative with a wildcard matches the whole title', function () {
+                assert.deepEqual(highlighted('Work Order Can Save', '*can save'), ['Work Order Can Save']);
+            });
+
+            test('the alternative that matches more of a title is the one highlighted, regardless of the order', function () {
+                assert.deepEqual(highlighted('Work Order Can Save', 'can, can save'), ['Can Save']);
+                assert.deepEqual(highlighted('Work Order Can Save', 'work order, work*'), ['Work Order Can Save']);
+            });
+
+            test('nothing is matched without a regular expression', function () {
+                assert.deepEqual(splitByMatches('Work Order', null), [{ part: 'Work Order', matched: false }]);
+            });
+
+            test('empty title has no parts', function () {
+                assert.deepEqual(splitByMatches('', filterRegExp('*')), []);
+            });
+
+        });
+
+        suite('search in menus and editors', function () {
+
+            test('commas and asterisks match themselves, and only per cent is a wildcard', function () {
+                assert.isTrue('Orders, Work'.search(searchRegExp('orders, work')) >= 0);
+                assert.isFalse('Orders'.search(searchRegExp('orders, work')) >= 0);
+                assert.isFalse('Work Order'.search(searchRegExp('work*')) >= 0);
+                assert.deepEqual(['Work*', 'Work* Order', 'My Work*'].map(title => title.search(searchRegExp('work*')) >= 0), [true, false, false]);
+                assert.isTrue('Work Order'.search(searchRegExp('work%')) >= 0);
+                assert.isFalse('Work Order'.search(searchRegExp('%work')) >= 0);
+            });
+
+            test('the parts between wildcards are matched in their order, each after the former one', function () {
+                [searchRegExp, text => filterRegExp(text.replaceAll('%', '*'))].forEach(regExpFor => {
+                    const matches = (title, text) => title.search(regExpFor(text)) >= 0;
+                    assert.isTrue(matches('Work Order Can Save', 'work%order%save'));
+                    assert.isTrue(matches('Work Order Can Save', '%ORDER%can%'));
+                    assert.isFalse(matches('Work Order Can Save', '%can%order%'));
+                    assert.isFalse(matches('Work Order Can Save', 'work%order%can'));
+                    // The last part is matched by the end of a title, even if it also occurs before.
+                    assert.isTrue(matches('a-b-a-b', 'a%b%b'));
+                    assert.isTrue(matches('a-b-a-b', 'a%a%b'));
+                    assert.isFalse(matches('a-b', 'a%b%b'));
+                    assert.isTrue(matches('Cost (Total)', '%(%)%'));
+                    assert.isTrue(matches('Work Order', 'work%%%order'));
+                });
+                // Browsers that do not support groups with the same name in alternatives would reject the expression.
+                const alternatives = filterRegExp('*x*y*, *order*save*, *a*b*');
+                const groups = [...alternatives.source.matchAll(/\(\?<(\w+)>/g)].map(([, name]) => name);
+                assert.equal(groups.length, 6);
+                assert.equal(new Set(groups).size, 6);
+                assert.isTrue('Work Order Can Save'.search(alternatives) >= 0);
+            });
+
+            test('any number of wildcards is matched at once, also in a long text that does not match', function () {
+                // With `.*` between all parts, it would take seconds for these, and several times as long for each further wildcard.
+                const text = 'Replace the rear brake pressure sensor, and test the vehicle on the rolling road before its release to the region. '.repeat(3).substring(0, 255);
+                const milliseconds = regExp => {
+                    const start = performance.now();
+                    assert.equal(text.search(regExp), -1);
+                    return performance.now() - start;
+                };
+                assert.isBelow(milliseconds(searchRegExp('%e%e%e%e%e%e%#')), 200);
+                assert.isBelow(milliseconds(searchRegExp('%%%%#')), 200);
+                assert.isBelow(milliseconds(filterRegExp('*e*e*e*e*e*e*#')), 200);
+            });
+
+            test('matched parts of a value are identified', function () {
+                assert.deepEqual(matchedParts('Order to Order', 'order'), [
+                    { part: 'Order', matched: true },
+                    { part: ' to ', matched: false },
+                    { part: 'Order', matched: true }
+                ]);
+                assert.deepEqual(matchedParts('Work Order', 'work%'), [{ part: 'Work Order', matched: true }]);
+                assert.deepEqual(matchedParts('Work Order', 'invoice'), [{ part: 'Work Order', matched: false }]);
+            });
+
+            test('lone wildcard highlights nothing, and there are no parts without a query', function () {
+                assert.deepEqual(matchedParts('Work Order', '%'), [{ part: 'Work Order', matched: false }]);
+                assert.deepEqual(matchedParts('Work Order', ''), []);
+                assert.deepEqual(matchedParts(null, 'work'), []);
+            });
+
+        });
+
+    </script>
+</body>
+
+</html>

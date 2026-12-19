@@ -2,6 +2,11 @@ package ua.com.fielden.platform.security;
 
 import ua.com.fielden.platform.error.Result;
 
+import java.util.Collection;
+import java.util.Set;
+
+import static java.util.stream.Collectors.toUnmodifiableSet;
+
 /**
  * A contract defining method call authorisation model. There can be a number of possible implementations -- LDAP based, database based or event a simple class not requiring any
  * external information, which is very convenient for testing or prototyping.
@@ -24,6 +29,16 @@ public interface IAuthorisationModel {
      * @return
      */
     Result authorise(Class<? extends ISecurityToken> token);
+
+    /// Returns those of `tokens` that are authorised.
+    ///
+    /// This method determines what is accessible, e.g., which items of the main menu to show, rather than guards an operation.
+    /// Tokens that are not authorised are therefore an expected outcome and should not be reported, e.g., logged.
+    /// Models that access external information should implement this method without a separate access per token.
+    ///
+    default Set<Class<? extends ISecurityToken>> authorised(final Collection<? extends Class<? extends ISecurityToken>> tokens) {
+        return tokens.stream().filter(token -> authorise(token).isSuccessful()).collect(toUnmodifiableSet());
+    }
 
     /** Should perform some action that would result in method isStarted() returning true. */
     void start();

@@ -1,0 +1,613 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-navigation-drawer tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="DrawerFixture">
+        <template>
+            <div style="width: 390px; height: 600px;">
+                <button id="hamburger"></button>
+                <tg-navigation-drawer></tg-navigation-drawer>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-navigation-drawer.js';
+        import { SHOW_DELAY } from '/resources/navigation/tg-navigation.js';
+        import { createNavigation, withRecordDetails } from '/resources/navigation/tg-navigation-model.js';
+        import { deepestActiveElement, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
+
+        const item = (key, itemType) => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [] });
+
+        const module = (key, position, menu) => ({ key, desc: `${key} Module`, position, icon: `menu:${key}`, glyph: 'tg-glyphs:wrench', bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [{ key: `tg-${key}-master`, desc: 'New', icon: 'icons:add', uiRole: 'ICON', attrs: {}, _showDialog: action => runs.push(action.shortDesc) }], menu });
+
+        /** The titles of the actions that have been run. */
+        const runs = [];
+
+        const MODULES = Array.from({ length: 15 }, (_, index) => `Module ${index}`);
+
+        const menu = () => ({
+            menu: [module('Work', 0, [item('Work Orders', 'MiWorkOrder'), item('Projects', 'MiProject')]), module('Stores', 1, [item('Stock', 'MiStock')]), ...MODULES.map((key, index) => module(key, index + 2, [item('Item', `MiItem${index}`)]))],
+            favourites: ['MiStock']
+        });
+
+        suite('drawer', function () {
+
+            let drawer, hamburger, events;
+
+            const PANEL_KEY = localStorageKey('navigationPanel');
+
+            const slid = () => new Promise(resolve => setTimeout(resolve, 280));
+
+            const widget = label => [...drawer.$.strip.shadowRoot.querySelectorAll('.widget')].find(element => element.getAttribute('aria-label') === label);
+            const title = () => drawer.$.panel.shadowRoot.querySelector('.module-title').textContent;
+            const row = title => [...drawer.$.panel.$.body.querySelectorAll('.row')].find(row => row.offsetParent && row.querySelector('.title').textContent === title);
+            const marked = attribute => [...drawer.$.strip.shadowRoot.querySelectorAll(`.widget[${attribute}]`)].map(element => element.getAttribute('aria-label'));
+
+            const isShown = () => drawer.offsetWidth > 0;
+
+            /** Taps an element as browsers do, where a press, upon which overlays close, precedes a click. */
+            const tap = element => {
+                element.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, composed: true }));
+                element.dispatchEvent('ontouchstart' in window ? new TouchEvent('touchstart', { changedTouches: [new Touch({ identifier: 0, target: element })], bubbles: true, composed: true }) : new MouseEvent('mousedown', { bubbles: true, composed: true }));
+                element.click();
+            };
+
+            const create = async (currentModule = null, currentPath = null) => {
+                const container = fixture('DrawerFixture');
+                hamburger = container.querySelector('#hamburger');
+                hamburger.addEventListener('click', () => drawer.togglePanel());
+                drawer = container.querySelector('tg-navigation-drawer');
+                events = [];
+                runs.length = 0;
+                ['item-selected', 'record-selected', 'records-needed', 'home-tapped', 'favourite-changed'].forEach(type => container.addEventListener(`tg-navigation-${type}`, () => events.push(type)));
+                drawer.setProperties({ onRight: false, currentModule, currentPath, navigation: createNavigation(menu(), []) });
+                await slid();
+            };
+
+            const createOpened = async (...args) => {
+                await create(...args);
+                tap(hamburger);
+                await slid();
+            };
+
+            setup(() => localStorage.removeItem(PANEL_KEY));
+
+            teardown(async function () {
+                localStorage.removeItem(PANEL_KEY);
+                drawer.close();
+                await slid();
+            });
+
+            test('is opened and closed by the hamburger', async function () {
+                await create();
+                assert.isFalse(isShown());
+                tap(hamburger);
+                await slid();
+                assert.isTrue(isShown());
+                assert.equal(drawer.$.drawer.getBoundingClientRect().left, 0);
+                tap(hamburger);
+                // Until the next touch, the drawer tells that it is this tap that has closed it.
+                assert.isFalse(drawer.closedByTap);
+                await slid();
+                assert.isFalse(isShown());
+                tap(hamburger);
+                await slid();
+                assert.isTrue(isShown());
+            });
+
+            test('is closed by a tap outside, after which the hamburger opens it again', async function () {
+                await createOpened();
+                drawer.$.scrim.click();
+                await slid();
+                assert.isFalse(isShown());
+                tap(hamburger);
+                await slid();
+                assert.isTrue(isShown());
+                tap(document.body);
+                assert.isTrue(drawer.closedByTap);
+                await slid();
+                assert.isFalse(isShown());
+                window.dispatchEvent(new PointerEvent('pointerdown'));
+                assert.isFalse(drawer.closedByTap);
+                tap(hamburger);
+                await slid();
+                assert.isTrue(isShown());
+            });
+
+            test('on iPhones, is at the right edge of the screen, and so is the strip', async function () {
+                await create();
+                drawer.onRight = true;
+                drawer.showPanel();
+                await slid();
+                const rect = element => element.getBoundingClientRect(), { left, right } = rect(drawer.$.drawer);
+                assert.equal(right, rect(drawer).right);
+                assert.isAbove(left, 0);
+                assert.equal(rect(drawer.$.strip).right, right);
+                assert.equal(rect(drawer.$.panel).left, left);
+                assert.equal(rect(drawer.$.panel).right, rect(drawer.$.strip).left);
+                // The bar of the current widget is at the edge too.
+                const bar = getComputedStyle(widget('Home'), '::before');
+                assert.equal(bar.right, '-10px');
+                assert.equal(getComputedStyle(drawer.$.strip).borderRightWidth, '0px');
+            });
+
+            test('needs the details of recent records once it is opened with them, and closes when one is opened', async function () {
+                await create();
+                drawer.navigation = withRecordDetails({ ...drawer.navigation, records: [{ type: 'Order', id: 1 }] }, new Map([['Order/1', { title: 'WO1', desc: '', location: 'Work Order' }]]), null);
+                drawer.panelState = { opened: true, view: 'recent' };
+                assert.deepEqual(events, []);
+                tap(hamburger);
+                await slid();
+                assert.deepEqual(events, ['records-needed']);
+                tap(drawer.$.panel.$.records.querySelector('.record'));
+                await slid();
+                assert.deepEqual(events, ['records-needed', 'record-selected']);
+                assert.isFalse(isShown());
+            });
+
+            test('leaves the title bar, which has the hamburger, uncovered', async function () {
+                await createOpened();
+                assert.equal(drawer.getBoundingClientRect().top, 44);
+            });
+
+            test('a widget shows its panel in the drawer, which remains open, as does the position of the strip', async function () {
+                await createOpened();
+                // There is something to scroll whatever the height of the window.
+                Object.assign(drawer.style, { bottom: 'auto', height: '500px' });
+                assert.equal(title(), 'Favourites');
+                const modules = drawer.$.strip.$.modules;
+                modules.scrollTop = 120;
+                widget('Module 3').click();
+                assert.equal(title(), 'Module 3');
+                widget('Recent').click();
+                assert.equal(title(), 'Recent');
+                await slid();
+                assert.isTrue(isShown());
+                assert.equal(modules.scrollTop, 120);
+            });
+
+            test('marks the module whose panel is shown, and the current module', async function () {
+                await createOpened('Work', 'Work/Projects');
+                assert.deepEqual([marked('current'), marked('pinned')], [['Work'], ['Work']]);
+                assert.isTrue(row('Projects').classList.contains('current'));
+                widget('Stores').click();
+                assert.deepEqual([marked('current'), marked('pinned')], [['Work'], ['Stores']]);
+            });
+
+            [['a menu item', () => row('Stock'), 'item-selected'], ['Home', () => widget('Home'), 'home-tapped']].forEach(([name, element, event]) => {
+                test(`opening ${name} closes the drawer`, async function () {
+                    await createOpened();
+                    element().click();
+                    await slid();
+                    assert.deepEqual(events, [event]);
+                    assert.isFalse(isShown());
+                });
+            });
+
+            test('shows a requested module, and the opened module is brought within sight on the strip', async function () {
+                await create();
+                drawer.showModule('Module 14');
+                await slid();
+                assert.isTrue(isShown());
+                assert.equal(title(), 'Module 14');
+                const { top, bottom } = widget('Module 14').getBoundingClientRect(), strip = drawer.$.strip.$.modules.getBoundingClientRect();
+                assert.isAtLeast(top, strip.top);
+                assert.isAtMost(bottom, strip.bottom);
+            });
+
+            test('follows the current module unless it shows favourites or recent items', async function () {
+                await create('Work');
+                assert.equal(title(), 'Work');
+                drawer.currentModule = 'Stores';
+                assert.equal(title(), 'Stores');
+                drawer.currentModule = null;
+                assert.equal(title(), 'Stores');
+                widget('Recent').click();
+                drawer.currentModule = 'Work';
+                assert.equal(title(), 'Recent');
+            });
+
+            test('remembers what it has shown, unless that is no longer accessible', async function () {
+                await create();
+                widget('Recent').click();
+                await create();
+                assert.equal(title(), 'Recent');
+                widget('Stores').click();
+                const withoutStores = menu();
+                withoutStores.menu[1].menu = [];
+                drawer.navigation = createNavigation(withoutStores, []);
+                assert.equal(title(), 'Favourites');
+            });
+
+            const saved = () => JSON.parse(localStorage.getItem(PANEL_KEY));
+
+            test('leaves it as it is whether the panel is pinned in a wide window', async function () {
+                for (const opened of [false, true]) {
+                    localStorage.setItem(PANEL_KEY, JSON.stringify({ opened, view: 'favourites' }));
+                    await createOpened();
+                    widget('Recent').click();
+                    assert.deepEqual(saved(), { opened, view: 'recent' });
+                    tap(hamburger);
+                    await slid();
+                    assert.deepEqual(saved(), { opened, view: 'recent' });
+                }
+            });
+
+            test('shows what the strip with panels has shown, if that is provided, and reports changes', async function () {
+                localStorage.setItem(PANEL_KEY, JSON.stringify({ opened: true, view: 'favourites' }));
+                const container = fixture('DrawerFixture');
+                drawer = container.querySelector('tg-navigation-drawer');
+                const states = [];
+                drawer.addEventListener('panel-state-changed', event => states.push(event.detail.value));
+                drawer.setProperties({ panelState: { opened: false, view: 'module:Stores' }, navigation: createNavigation(menu(), []) });
+                await slid();
+                assert.equal(title(), 'Stores');
+                widget('Recent').click();
+                assert.deepEqual(states.at(-1), { opened: false, view: 'recent' });
+                drawer.panelState = { opened: false, view: 'module:Work' };
+                assert.equal(title(), 'Work');
+            });
+
+            suite('hovering', function () {
+
+                const slideUnder = (label, pointerType = 'mouse') => widget(label).dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
+                const move = (label, movementX, movementY = 0) => widget(label).dispatchEvent(new MouseEvent('mousemove', { bubbles: true, composed: true, movementX, movementY }));
+                const enter = (label, pointerType) => {
+                    slideUnder(label, pointerType);
+                    move(label, 1);
+                };
+                const leave = (label, pointerType = 'mouse') => widget(label).dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
+                const pause = (time = SHOW_DELAY + 40) => new Promise(resolve => setTimeout(resolve, time));
+
+                const open = async () => {
+                    await create();
+                    drawer.showPanel();
+                    await slid();
+                };
+
+                test('over a widget shows its panel after a delay, which remains once the pointer has left', async function () {
+                    await open();
+                    enter('Work');
+                    await pause(SHOW_DELAY / 2);
+                    assert.equal(title(), 'Favourites');
+                    await pause();
+                    assert.equal(title(), 'Work');
+                    assert.deepEqual(marked('pinned'), ['Work']);
+                    leave('Work');
+                    await pause();
+                    assert.equal(title(), 'Work');
+                    enter('Recent');
+                    await pause();
+                    assert.equal(title(), 'Recent');
+                });
+
+                test('has no effect if the pointer only crosses a widget, nor with touch', async function () {
+                    await open();
+                    enter('Work');
+                    move('Work', 1);
+                    leave('Work');
+                    await pause();
+                    assert.equal(title(), 'Favourites');
+                    enter('Work', 'touch');
+                    await pause();
+                    assert.equal(title(), 'Favourites');
+                });
+
+                test('begins once the mouse moves, if a widget has slid under it', async function () {
+                    await open();
+                    slideUnder('Work');
+                    move('Work', 0);
+                    await pause();
+                    assert.equal(title(), 'Favourites');
+                    move('Work', 0, 1);
+                    await pause();
+                    assert.equal(title(), 'Work');
+                });
+
+                test('does not begin again when the mouse moves over a widget that was tapped, or after leaving one', async function () {
+                    await open();
+                    slideUnder('Work');
+                    widget('Recent').click();
+                    move('Recent', 1);
+                    await pause();
+                    assert.equal(title(), 'Recent');
+                    slideUnder('Work');
+                    leave('Work');
+                    move('Recent', 1);
+                    await pause();
+                    assert.equal(title(), 'Recent');
+                });
+
+                test('does not change the panel that the user has chosen, which is shown the next time', async function () {
+                    await open();
+                    widget('Recent').click();
+                    enter('Work');
+                    await pause();
+                    assert.equal(title(), 'Work');
+                    assert.equal(drawer.panelState.view, 'recent');
+                    assert.equal(saved().view, 'recent');
+                    drawer.close();
+                    await slid();
+                    drawer.showPanel();
+                    await slid();
+                    assert.equal(title(), 'Recent');
+                });
+
+                test('has no effect on the panel of a drawer that is opened again while it is being closed', async function () {
+                    await open();
+                    enter('Work');
+                    await pause();
+                    drawer.close();
+                    await pause(60);
+                    drawer.showPanel();
+                    await slid();
+                    assert.equal(title(), 'Favourites');
+                });
+
+                test('is followed by a tap, which chooses the panel', async function () {
+                    await open();
+                    enter('Work');
+                    await pause();
+                    widget('Work').click();
+                    assert.equal(saved().view, 'module:Work');
+                    widget('Stores').click();
+                    assert.equal(title(), 'Stores');
+                    // A tap sooner than the delay is not overridden by hovering.
+                    enter('Work');
+                    widget('Recent').click();
+                    await pause();
+                    assert.equal(title(), 'Recent');
+                });
+
+                test('gives way to a module that is requested', async function () {
+                    await open();
+                    enter('Work');
+                    await pause();
+                    drawer.showModule('Stores');
+                    assert.equal(title(), 'Stores');
+                });
+
+                test('that has just begun has no effect once the drawer is being closed', async function () {
+                    await open();
+                    enter('Work');
+                    drawer.close();
+                    await slid();
+                    await pause();
+                    assert.equal(title(), 'Favourites');
+                });
+            });
+
+            test('a panel is shown from its top', async function () {
+                const largeMenu = menu();
+                largeMenu.menu[0].menu = Array.from({ length: 40 }, (_, index) => item(`Work ${index}`, `MiWork${index}`));
+                await create('Work');
+                drawer.navigation = createNavigation(largeMenu, []);
+                tap(hamburger);
+                await slid();
+                drawer.$.panel.scrollPosition = 200;
+                assert.equal(drawer.$.panel.scrollPosition, 200);
+                widget('Work').click();
+                assert.equal(drawer.$.panel.scrollPosition, 200);
+                widget('Stores').click();
+                widget('Work').click();
+                assert.equal(drawer.$.panel.scrollPosition, 0);
+            });
+
+            test('with the keyboard, focus moves to the panel, Esc closes the drawer, and focus returns', async function () {
+                await create('Work', 'Work/Projects');
+                hamburger.focus();
+                drawer.togglePanel(true);
+                await slid();
+                assert.equal(deepestActiveElement(), row('Projects'));
+                deepestActiveElement().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+                await slid();
+                assert.isFalse(isShown());
+                assert.equal(deepestActiveElement(), hamburger);
+                drawer.togglePanel(true);
+                await slid();
+                assert.isTrue(isShown());
+                drawer.togglePanel(true);
+                await slid();
+                assert.isFalse(isShown());
+            });
+
+            test('is closed when the palette opens, and has no button for pinning', async function () {
+                await createOpened();
+                assert.isNull(drawer.$.panel.$.modeButton.offsetParent);
+                drawer.hideFloatingPanel();
+                await slid();
+                assert.isFalse(isShown());
+            });
+
+            test('can be closed while it is being opened, and the other way round', async function () {
+                await create();
+                const toggle = async () => {
+                    drawer.togglePanel(true);
+                    await new Promise(resolve => setTimeout(resolve, 60));
+                };
+                await toggle();
+                await toggle();
+                await slid();
+                assert.isFalse(isShown());
+                await toggle();
+                await slid();
+                await toggle();
+                await toggle();
+                await slid();
+                assert.isTrue(isShown());
+            });
+
+            // The tests that follow have touch events, after which Polymer disregards clicks for a while.
+            test('starting a tile action closes the drawer, while a star does not', async function () {
+                await createOpened('Work');
+                row('Projects').querySelector('.star').click();
+                await slid();
+                assert.deepEqual(events, ['favourite-changed']);
+                assert.isTrue(isShown());
+                // By touch, an action prevents a click.
+                const button = [...drawer.$.panel.shadowRoot.querySelectorAll('tg-tile-actions')].find(element => element.offsetParent).shadowRoot.querySelector('tg-ui-action').$.iActionButton;
+                const { left, top } = button.getBoundingClientRect();
+                ['touchstart', 'touchend'].forEach(type => button.dispatchEvent(new TouchEvent(type, { changedTouches: [new Touch({ identifier: 0, target: button, clientX: left + 5, clientY: top + 5 })], bubbles: true, composed: true, cancelable: true })));
+                await slid();
+                assert.deepEqual(runs, ['New']);
+                assert.isFalse(isShown());
+            });
+
+            suite('swiping', function () {
+
+                const fire = (type, points) => {
+                    const target = drawer.$.panel.$.body;
+                    const touches = points.map(([clientX, clientY], identifier) => new Touch({ identifier, target, clientX, clientY }));
+                    target.dispatchEvent(new TouchEvent(type, { touches, changedTouches: touches, bubbles: true, composed: true, cancelable: true }));
+                };
+
+                /** Opens the drawer without a click, as Polymer disregards clicks for a while after a touch. */
+                const open = async () => {
+                    await create();
+                    drawer.showPanel();
+                    await slid();
+                };
+
+                const pause = time => new Promise(resolve => setTimeout(resolve, time));
+
+                /** Swipes the drawer by `distance` to the left, slowly unless `fast`, and returns whether it remains open. */
+                const swipe = async (distance, fast) => {
+                    fire('touchstart', [[300, 100]]);
+                    fire('touchmove', [[300 - distance / 2, 102]]);
+                    await pause(fast ? 20 : 340);
+                    fire('touchmove', [[300 - distance, 104]]);
+                    fire('touchend', [[300 - distance, 104]]);
+                    await slid();
+                    return isShown();
+                };
+
+                const left = () => Math.round(drawer.$.drawer.getBoundingClientRect().left);
+
+                test('a swipe that starts at the edge of the screen is for the system, which goes forward, or back if the drawer is on the right', async function () {
+                    await open();
+                    for (const [onRight, edge, inwards] of [[false, window.innerWidth, -1], [true, 0, 1]]) {
+                        drawer.onRight = onRight;
+                        await slid();
+                        const start = left();
+                        fire('touchstart', [[edge + inwards * 30, 100]]);
+                        fire('touchmove', [[edge + inwards * 130, 101]]);
+                        assert.equal(left(), start);
+                        fire('touchend', [[edge + inwards * 130, 101]]);
+                        fire('touchstart', [[edge + inwards * 31, 100]]);
+                        fire('touchmove', [[edge + inwards * 131, 101]]);
+                        assert.equal(left(), start + inwards * 100);
+                        fire('touchcancel', []);
+                        await slid();
+                    }
+                });
+
+                test('on iPhones, the drawer follows the finger to the right, and closes there', async function () {
+                    await open();
+                    drawer.onRight = true;
+                    await slid();
+                    const start = left(), third = Math.ceil(drawer.$.drawer.offsetWidth / 3);
+                    fire('touchstart', [[200, 100]]);
+                    fire('touchmove', [[240, 101]]);
+                    assert.equal(left(), start + 40);
+                    fire('touchmove', [[180, 101]]);
+                    assert.equal(left(), start);
+                    fire('touchcancel', []);
+                    assert.isTrue(await swipe(third + 1));
+                    assert.isTrue(await swipe(-third + 1));
+                    assert.equal(left(), start);
+                    assert.isFalse(await swipe(-third - 1));
+                });
+
+                test('the drawer follows the finger to the left, and not to the right', async function () {
+                    await open();
+                    fire('touchstart', [[200, 100]]);
+                    fire('touchmove', [[180, 101]]);
+                    assert.equal(left(), -20);
+                    const opacity = Number(getComputedStyle(drawer.$.scrim).opacity);
+                    fire('touchmove', [[140, 130]]);
+                    assert.equal(left(), -60);
+                    assert.isBelow(Number(getComputedStyle(drawer.$.scrim).opacity), opacity);
+                    fire('touchmove', [[260, 130]]);
+                    assert.equal(left(), 0);
+                });
+
+                test('over a third of the width closes the drawer, and less than that returns it', async function () {
+                    await open();
+                    const third = Math.ceil(drawer.$.drawer.offsetWidth / 3);
+                    assert.isTrue(await swipe(third - 1));
+                    assert.equal(left(), 0);
+                    assert.isFalse(await swipe(third + 1));
+                    drawer.showPanel();
+                    await slid();
+                    assert.equal(left(), 0);
+                    assert.equal(getComputedStyle(drawer.$.scrim).opacity, '1');
+                });
+
+                test('a flick closes the drawer, unless it is too short', async function () {
+                    await open();
+                    assert.isTrue(await swipe(30, true));
+                    assert.isFalse(await swipe(60, true));
+                });
+
+                test('a movement that starts vertically scrolls, and does not move the drawer', async function () {
+                    await open();
+                    fire('touchstart', [[200, 100]]);
+                    fire('touchmove', [[197, 102]]);
+                    assert.equal(left(), 0);
+                    fire('touchmove', [[195, 130]]);
+                    fire('touchmove', [[60, 130]]);
+                    assert.equal(left(), 0);
+                    fire('touchend', [[60, 130]]);
+                    await slid();
+                    assert.isTrue(isShown());
+                });
+
+                ['touchcancel', 'dragstart', 'touchstart'].forEach(type => {
+                    test(`the drawer returns to its place if swiping is interrupted with ${type}`, async function () {
+                        await open();
+                        fire('touchstart', [[300, 100]]);
+                        fire('touchmove', [[100, 100]]);
+                        assert.equal(left(), -200);
+                        if (type === 'dragstart') {
+                            drawer.$.panel.$.body.dispatchEvent(new DragEvent(type, { bubbles: true, composed: true, dataTransfer: new DataTransfer() }));
+                        } else {
+                            fire(type, [[100, 100], [200, 100]]);
+                        }
+                        fire('touchmove', [[50, 100]]);
+                        fire('touchend', [[50, 100]]);
+                        await slid();
+                        assert.equal(left(), 0);
+                        assert.isTrue(isShown());
+                    });
+                });
+
+                test('the browser is told to leave horizontal movements alone', async function () {
+                    await open();
+                    [drawer, drawer.$.panel.$.body, drawer.$.strip.$.modules].forEach(element => assert.equal(getComputedStyle(element).touchAction, 'pan-y pinch-zoom'));
+                });
+
+                test('the drawer opens without a tap', async function () {
+                    await create();
+                    drawer.showPanel();
+                    await slid();
+                    assert.isTrue(isShown());
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>

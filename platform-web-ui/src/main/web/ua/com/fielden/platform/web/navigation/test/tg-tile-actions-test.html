@@ -1,0 +1,105 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-tile-actions tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="TileActionsFixture">
+        <template>
+            <tg-tile-actions></tg-tile-actions>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-tile-actions.js';
+
+        suite('tile actions', function () {
+
+            let element, runs;
+
+            const action = desc => ({ key: `tg-${desc}-master`, desc, longDesc: `${desc}.`, icon: 'icons:add', componentUri: `/master_ui/${desc}`, uiRole: 'ICON', attrs: {}, _showDialog: uiAction => runs.push(uiAction.shortDesc) });
+
+            /** An action starts after focus has moved to it. */
+            const started = () => new Promise(resolve => setTimeout(resolve, 200));
+
+            const uiActions = () => [...element.shadowRoot.querySelectorAll('tg-ui-action')];
+            const titles = () => [...element.shadowRoot.querySelectorAll('.title')];
+
+            const create = async properties => {
+                runs = [];
+                element = fixture('TileActionsFixture');
+                element.setProperties({ actions: [action('New'), action('Locate')], ...properties });
+                await new Promise(resolve => setTimeout(resolve, 20));
+            };
+
+            test('are icons alone, unless titles are requested', async function () {
+                await create();
+                assert.deepEqual(titles().map(title => !!title.offsetParent), [false, false]);
+                element.labelled = true;
+                assert.deepEqual(titles().map(title => title.offsetParent ? title.textContent : null), ['New', 'Locate']);
+            });
+
+            test('a tap on a title or an icon runs the action once', async function () {
+                await create({ labelled: true });
+                titles()[1].click();
+                await started();
+                assert.deepEqual(runs, ['Locate']);
+                uiActions()[0].$.iActionButton.click();
+                await started();
+                assert.deepEqual(runs, ['Locate', 'New']);
+            });
+
+            test('can be run from code as soon as they are assigned, even if they are hidden', async function () {
+                await create({ hidden: true, actions: [] });
+                const added = action('Added');
+                element.push('actions', added);
+                element.run(added);
+                await started();
+                assert.deepEqual(runs, ['Added']);
+            });
+
+            test('an action without a dialog reports its spinner, which appears if the action takes a while', async function () {
+                await create();
+                const reports = [];
+                document.addEventListener('tg-action-spinner-changed', event => reports.push(event.detail.active));
+                const [uiAction] = uiActions();
+                const wait = time => new Promise(resolve => setTimeout(resolve, time));
+                uiAction._isSpinnerRequired = true;
+                uiAction.isActionInProgress = true;
+                uiAction.isActionInProgress = false;
+                await wait(800);
+                assert.deepEqual(reports, []);
+                uiAction.isActionInProgress = true;
+                await wait(800);
+                assert.deepEqual(reports, [true]);
+                uiAction.isActionInProgress = false;
+                assert.deepEqual(reports, [true, false]);
+                uiAction._isSpinnerRequired = false;
+                uiAction.isActionInProgress = true;
+                await wait(800);
+                assert.deepEqual(reports, [true, false]);
+            });
+
+            test('an action in progress is not run again', async function () {
+                await create({ labelled: true });
+                uiActions()[0].isActionInProgress = true;
+                titles()[0].click();
+                element.run(element.actions[1]);
+                await started();
+                assert.deepEqual(runs, ['Locate']);
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -17,7 +17,9 @@ import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.security.tokens.TokenUtils;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.utils.Pair;
 import ua.com.fielden.platform.web.centre.CentreContext;
@@ -32,7 +34,6 @@ import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTree.isDoubl
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTree.isPlaceholder;
 import static ua.com.fielden.platform.entity_centre.review.DynamicQueryBuilder.getDateValuesFrom;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.determinePropertyType;
-import static ua.com.fielden.platform.security.tokens.Template.READ;
 import static ua.com.fielden.platform.security.tokens.TokenUtils.*;
 import static ua.com.fielden.platform.serialisation.jackson.DefaultValueContract.isUtc;
 import static ua.com.fielden.platform.utils.EntityUtils.isDate;
@@ -79,9 +80,12 @@ public class EntityQueryCriteriaUtils {
     ///  - [ua.com.fielden.platform.web.utils.ICriteriaEntityRestorer] actions,
     ///    where a subset of all criteria-conforming entities needs to be processed.
     ///
-    /// This method is subject to Can Read security.
+    /// This method is subject to authorisation of reading by an entity centre, see [TokenUtils#authoriseCentreReading].
+    ///
+    /// @param maybeMiType  the menu item type of the entity centre, if known
     ///
     public static <T extends AbstractEntity<?>> EntityQueryProgressiveInterfaces.ICompleted<T> createCompletedQuery(
+        final Optional<Class<? extends MiWithConfigurationSupport<?>>> maybeMiType,
         final Class<T> type,
         final Class<T> managedType,
         final List<QueryProperty> queryProperties,
@@ -90,7 +94,7 @@ public class EntityQueryCriteriaUtils {
         final Optional<User> createdByUserConstraint,
         final IDates dates)
     {
-        authoriseReading(type.getSimpleName(), READ, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);
+        authoriseCentreReading(maybeMiType, type, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);
         authoriseCriteria(queryProperties, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);
         if (createdByUserConstraint.isPresent()) {
             final QueryProperty queryProperty = EntityQueryCriteriaUtils.createNotInitialisedQueryProperty(managedType, "createdBy");

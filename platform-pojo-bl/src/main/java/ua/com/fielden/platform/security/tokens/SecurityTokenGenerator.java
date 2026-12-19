@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import static java.lang.String.format;
 import static java.util.function.Predicate.not;
+import static ua.com.fielden.platform.security.tokens.Template.MAIN_MENU_ITEM_ACCESS;
 
 final class SecurityTokenGenerator implements ISecurityTokenGenerator {
 
@@ -27,10 +28,43 @@ final class SecurityTokenGenerator implements ISecurityTokenGenerator {
             final Optional<Class<? extends ISecurityToken>> maybeParentType)
     {
         final var baseType = PropertyTypeDeterminator.baseEntityType(entityType);
-
         final var entityTitleAndDesc = TitlesDescsGetter.getEntityTitleAndDesc(baseType);
+        return generateToken(baseType,
+                             template.forClassName().formatted(entityType.getSimpleName()),
+                             template,
+                             entityTitleAndDesc.getKey(),
+                             entityTitleAndDesc.getValue(),
+                             maybePkgName,
+                             maybeParentType);
+    }
 
-        final var tokenFqn = Stream.of(maybePkgName.orElseGet(baseType::getPackageName), template.forClassName().formatted(entityType.getSimpleName()))
+    @Override
+    public Class<? extends ISecurityToken> generateMainMenuItemToken(final MainMenuItemTokenSpec spec, final Optional<String> maybePkgName) {
+        return generateToken(spec.itemType(),
+                             spec.tokenSimpleName(),
+                             MAIN_MENU_ITEM_ACCESS,
+                             spec.itemTitle(),
+                             spec.itemTitle(),
+                             maybePkgName,
+                             spec.maybeParentToken());
+    }
+
+    /// Generates a security token type.
+    ///
+    /// @param baseType  the type for which the token is generated; it provides the default package and the class loader
+    /// @param titleParam  the parameter of [Template#forTitle()]
+    /// @param descParam  the parameter of [Template#forDesc()]
+    ///
+    private static Class<? extends ISecurityToken> generateToken(
+            final Class<?> baseType,
+            final String tokenSimpleName,
+            final Template template,
+            final String titleParam,
+            final String descParam,
+            final Optional<String> maybePkgName,
+            final Optional<Class<? extends ISecurityToken>> maybeParentType)
+    {
+        final var tokenFqn = Stream.of(maybePkgName.orElseGet(baseType::getPackageName), tokenSimpleName)
                 .filter(not(String::isEmpty))
                 .collect(Collectors.joining("."));
 
@@ -39,9 +73,9 @@ final class SecurityTokenGenerator implements ISecurityTokenGenerator {
                 .name(tokenFqn)
                 .modifiers(Visibility.PUBLIC)
                 .defineField("TITLE", String.class, Visibility.PUBLIC, Ownership.STATIC, FieldManifestation.FINAL)
-                    .value(format(template.forTitle(), entityTitleAndDesc.getKey()))
+                    .value(format(template.forTitle(), titleParam))
                 .defineField("DESC", String.class, Visibility.PUBLIC, Ownership.STATIC, FieldManifestation.FINAL)
-                    .value(format(template.forDesc(), entityTitleAndDesc.getValue()))
+                    .value(format(template.forDesc(), descParam))
                 .make()
                 .load(baseType.getClassLoader())
                 .getLoaded();

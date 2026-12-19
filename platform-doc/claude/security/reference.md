@@ -10,20 +10,29 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 
 ## Security Token Templates
 
-| Template | Token Name Pattern | Purpose |
-|----------|-------------------|---------|
-| `SAVE` | `Entity_CanSave_Token` | Standard save (most common) |
-| `SAVE_NEW` | `Entity_CanSaveNew_Token` | Save new only (specific cases) |
-| `SAVE_MODIFIED` | `Entity_CanSaveModified_Token` | Save existing only (specific cases) |
-| `DELETE` | `Entity_CanDelete_Token` | Deletion |
-| `READ` | `Entity_CanRead_Token` | Reading data |
-| `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
-| `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
-| `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters |
-| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
+| Template | Token Name Pattern | Label | Purpose |
+|----------|-------------------|-------|---------|
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Can Access · main menu | Main menu items (generated) |
+| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Can Access · master menu | Compound master menu items |
+| `MASTER_OPEN` | `Entity_CanOpen_Token` | Can Open | Opening entity masters |
+| `READ` | `Entity_CanRead_Token` | Can Read | Reading data |
+| `READ_MODEL` | `Entity_CanReadModel_Token` | Can Read Model | Reading data model |
+| `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
+| `SAVE_NEW` | `Entity_CanSaveNew_Token` | Can Save New | Save new only (specific cases) |
+| `SAVE_MODIFIED` | `Entity_CanSaveModified_Token` | Can Save Modified | Save existing only (specific cases) |
+| `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
+| `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
+
+`Template.of(tokenType)` returns the template of a token, which is identified by the simple name of the token class, whether the class is hand-written or generated.
+The name may have nothing in place of the entity, as in the default tokens `_CanRead_Token` and `_CanReadModel_Token`.
+A token whose name matches no pattern, such as a module token or a token for a specific purpose, has no template.
+
+A new template needs a class-name format that does not overlap with the others, which `TemplateTest` checks, and a label (`Template.label()`), which names the template in the Security Matrix.
+The matrix lists templates in the order of their declaration.
 
 ## Declarative Authorization
 
@@ -119,6 +128,132 @@ For compound masters specifically, the application owes the platform two layers 
 2. **Access each menu item `M`:** `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` + `@Authorise` on the menu-item DAO's `save()`.
 
 All declared tokens must also be wired into release SQL with the appropriate role associations.
+
+### Recent records
+
+`RecentRecordsResource` provides the keys and descriptions of the records that a user opened last, for any ids that a client sends of the types that the application includes into recent records (see *Recent records* in `web-ui/reference.md`).
+It leaves a record out, without an error, unless the user could open its master, which is the one that link `#/master/<type>/<id>` opens:
+
+| What | How opening the master checks it | How the resource does |
+|---|---|---|
+| Token of a simple master | `TokenUtils.authoriseOpening` in the producer of `EntityEditAction` | The same, once per entity type |
+| Token of a compound master | `@Authorise` on `provideDefaultValues` of the producer of the opener | The token of that annotation, once per entity type; without the annotation, records are provided to everyone, as the master opens for everyone |
+| Data filter (`IFilter`) | `EntityRestorationUtils.findByIdWithFiltering` | The query for the keys and descriptions is filterable |
+| Further restrictions in the producers of the opener and of the entity | While the master is being opened | Not checked |
+
+Hence, the key and the description of a record can be provided to a user whom only the code of a producer does not let open it.
+Restrict access to such entities with `IFilter` if their keys and descriptions are confidential.
+
+`CanRead` of the entity type does not matter here, as it does not for masters.
+
+## Main Menu Item Access
+
+Access to the items of the main menu is granted per role, by a security token per menu item.
+These tokens have template `MAIN_MENU_ITEM_ACCESS` with class-name format `%s_MainMenuCanAccess_Token`, which tells them apart from the tokens of compound-master menu items (`%s_CanAccess_Token`).
+
+### Generation
+
+The tokens are generated once the Web UI is configured:
+
+1. `IBasicWebApplicationServerModule.initWebAppWithoutCaching` calls `IWebUiConfig.registerMainMenuItemTokens()` right after `initConfiguration()`.
+   During development, `AppIndexResource` does the same after it reloads the configuration.
+2. The menu builders provide a `MainMenuItemTokenSpec` per menu item: the type that identifies the item, its title and the parent token.
+3. `ISecurityTokenProvider.registerMainMenuItemTokens(...)` generates the tokens with `ISecurityTokenGenerator.generateMainMenuItemToken(...)` and adds them to the tokens it serves.
+
+| | |
+|---|---|
+| Name | `${tokens.package}.main_menu.<ItemType>_MainMenuCanAccess_Token` |
+| `<ItemType>` | the menu item type of an entity centre (`Mi…`), the entity type of an entity master, or the class of a custom view |
+| Title | `Main Menu: Group › Item Can Access`; the group is left out for an item outside a group, and for an item whose group declares the parent token |
+| Parent | the token declared by the group of the item, otherwise by its module; without either, the token is at the top level of the Security Matrix |
+
+- Items identified by the same type share a token: an item in both the desktop and the mobile menus, or one listed in several modules.
+  Its title and parent come from the first such item, in the order of the desktop menu followed by the mobile menu.
+- Application startup fails if two items are identified by different types with the same simple name.
+- If an application declares a token class with the name of an item's token, that class is used, and no token is generated for the item.
+- An item without a view has no token, and so is never shown.
+- Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script.
+
+Processes without the Web UI, such as DAO tests, do not have these tokens.
+They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a database with menu-item grants, as it deletes the associations with tokens that are not registered.
+
+### Authorisation
+
+| What | Rule |
+|---|---|
+| Main menu (`AccessibleMenuProvider`, `MenuProducer`) | An item is served if its token is granted to at least one active role of the user. Groups without accessible items are left out. Modules without accessible items are kept with no items. Tile actions are not filtered. |
+| Centre in the main menu | Its menu-item token alone authorises running, paging, refreshing, exporting and actions on all matching entities (`TokenUtils.authoriseCentreReading`). `CanRead` of its entity type is neither needed nor sufficient. Hence, once the token is revoked, the centre can no longer be run in a browser tab that was opened earlier. Criteria for properties guarded by `@Authorise` are authorised in addition. |
+| Any other centre, e.g., embedded | `CanRead` of its entity type; for a centre embedded in a compound master, besides the access token of the compound-master menu item. If a centre in the main menu is also embedded under the same menu item type, the rule above applies to both. |
+| Custom view in the main menu | `CustomViewResource` responds with status 403, unless its menu-item token is granted. |
+| Master in the main menu | Authorised by its own tokens. |
+| Web API | `CanRead` of the entity type, see `FieldVisibility`. Menu-item tokens have no effect on it. |
+| Home card of a menu item (`MenuItemSummaryResource`) | The menu-item token, whatever the item opens. For a centre, the same checks as for running it (`CriteriaResource.authoriseCriteriaEntity`), including criteria for properties guarded by `@Authorise`. Summaries of columns that the user may not read are left out. A denial is not an error, but reason `ACCESS_DENIED` for the card to have no values. |
+| Menu settings of a user (`MenuOrderSaveAction`, `MenuGroupCollapseAction`, `MenuFavouriteAction`, `MenuFavouritesOrderAction`, `MenuNavigationAction`) | Every user may change their own settings, so the actions have no tokens of their own, and take the user from the session. Entries can be ordered, groups collapsed and items added to favourites only if they are accessible to the user. Favourites can be removed regardless. The persistent entities with the settings have no masters, and are not available through the Web API (`@DenyIntrospection`). |
+
+`TokenUtils.authoriseCentreReading` is applied in two places: `CriteriaResource.authoriseCriteriaEntity` reports a denial together with the criteria entity, which the client needs to update the centre, and `EntityQueryCriteriaUtils.createCompletedQuery` guards every query of a centre, whichever way it is executed.
+
+`AccessibleMenuProvider` obtains the granted tokens of all menu items at once with `IAuthorisationModel.authorised(tokens)`.
+An authorisation model that accesses external information should override this method, so that it does not do so per token.
+
+### Adopting it in an application
+
+1. Declare module tokens with `.securityToken(...)` on the modules, and on those groups that have a module token of their own.
+2. Grant the menu-item tokens to roles in a release script, e.g. from the menu items that were visible to the users of each role.
+   A menu-item token lets a role run the centre, so grant it only where the role may read the entity.
+   Without grants, the menus of all users are empty, including the Security Matrix.
+3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG.
+   Until then, its rows may prevent deletion of the users they refer to.
+4. Regenerate the vulcanised web resources, as they contain the type information of the menu and of the actions that save its settings.
+   With outdated resources, the main menu does not load in the `deployment` workflow.
+5. Create the tables for the menu settings of users with script `20261213-#2915-mssql.sql` or `20261213-#2915-postgre.sql` of `platform-db-evolution`.
+
+## Security Matrix
+
+`SecurityMatrixInsertionPointDao` provides the matrix with the tree of tokens, the roles, and the active associations between them.
+An application may rearrange the tree with `ISecurityTokenNodeTransformation`.
+
+| What the matrix receives | Where |
+|---|---|
+| Template of a token | `SecurityTokenNode.getTemplate()`, sent as the name of the template in `SecurityTokenTreeNodeEntity.template`, which is empty for a token without one. It follows from the token class, so a transformation does not affect it. |
+| Labels and descriptions of templates | `SecurityMatrixInsertionPoint.tokenTemplates`, from `Template.label()` and `Template.forDesc()`, in the order of their declaration |
+
+### What is shown
+
+The toolbar has a token filter, a role filter and toggles for templates: *All*, one for each template that the application has tokens of, and *Special* for tokens for a specific purpose, whose class names match no template.
+A toggle shows the number of its tokens.
+Module tokens have no template and only group other tokens, so no toggle counts them, and they are shown only as context.
+Several templates can be selected together, and *All* clears the selection.
+
+- A token is shown if its template is selected, and either its title or the title of a token above it matches the token filter.
+- The tokens above a shown token are shown as context.
+  Hence, a module token is shown only if there are tokens of the selected templates under it, even if its title matches the token filter.
+- While a template is selected or the token filter has a text, the title of a token that has others under it is followed by the number of those shown, at all levels, which are the ones that ticking it affects.
+- Typing in the token filter expands the tree, while selecting templates leaves it as it is.
+- *Reload* clears the filters and the selection of templates.
+
+### Filter syntax
+
+Both filters match titles, ignoring case:
+
+- Commas separate alternatives, with spaces around them ignored, and a title matches when any alternative does.
+- `*` and `%` stand for any characters.
+- An alternative with a wildcard matches the whole title, e.g. `*Can Access`, `Main Menu: Work Orders*`, `Work Order*Can Save`; one without matches anywhere in the title.
+- Every other character matches itself.
+
+`filterRegExp` in `tg-highlighter.js` converts the text of a filter to a regular expression, which both selects the tokens and highlights the matched parts of their titles.
+The palette and the editors have a syntax of their own, see `searchRegExp` in the same file.
+
+### Ticking
+
+A check box affects only what is shown: the tokens under a parent token that satisfy the filters, and the roles that satisfy the role filter.
+Its state reflects the same tokens and roles, so it changes with the filters.
+With *Can Access · main menu* selected, ticking a module token for a role grants that role all menu items of the module and nothing else.
+
+- The association of a token that has other tokens under it is not displayed in the matrix and cannot be changed there: its check boxes stand for the tokens under it, and are disabled while none of them is shown.
+- Changes remain pending when the filters change.
+  *Save* saves and *Cancel* discards all of them, including those for tokens that are no longer shown.
+
+Client tests: `components/test/tg-security-matrix-test.html` and `editors/test/tg-highlighter.html`.
 
 ## CSRF Protection
 

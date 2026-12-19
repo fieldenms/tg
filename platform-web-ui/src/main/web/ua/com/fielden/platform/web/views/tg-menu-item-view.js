@@ -83,6 +83,13 @@ Polymer({
         },
         moduleId: String,
         submoduleId: String,
+        /**
+         * Determines whether to run the centre once its element and configuration have been loaded for the first time, see `_retrieveCentreWithParams`.
+         */
+        _runOnceLoaded: {
+            type: Boolean,
+            value: false
+        },
         prefDim: {
             type: Object,
             observer: "_prefDimChanged"
@@ -131,8 +138,10 @@ Polymer({
     /**
      * Retrieves loaded centre criteria if centre element has been loaded previously (except situation where exactly same config without link parameters is tried to be loaded).
      * Provides parameters for tg-element-loader if centre element has not been loaded previously.
+     *
+     * If `run`, runs the centre: right away if its configuration does not need to be loaded, and once it has been loaded otherwise.
      */
-    _retrieveCentreWithParams: function (queryPart, unknownSubpath) {
+    _retrieveCentreWithParams: function (queryPart, unknownSubpath, run) {
         const elementLoader = this.shadowRoot.querySelector("#elementToLoad")
         const centre = elementLoader.loadedElement;
         if (centre) {
@@ -145,7 +154,7 @@ Polymer({
                     centre._selectedView = 0;
                     centre.queryPart = queryPart;
                     centre.configUuid = unknownSubpath;
-                    this._loadCentre.bind(this)(centre, false);
+                    this._loadCentre.bind(this)(centre, false, run);
                 });
                 if (centre._criteriaLoaded && centre.configUuid === '') { // for fully loaded default configuration we intercept loading with special invisible CentreConfigLoadAction
                     if (!centre.loadActionFromUri) { // create it if not yet created
@@ -172,8 +181,11 @@ Polymer({
                 } else {
                     initiateCentreLoading();
                 }
+            } else if (run) {
+                this._runAgain(centre);
             }
         } else {
+            this._runOnceLoaded = !!run;
             if (elementLoader.attrs) {
                 elementLoader.attrs.configUuid = unknownSubpath;
             }
@@ -181,9 +193,34 @@ Polymer({
     },
 
     /**
-     * Loads criteria entity for the centre and initiates running for autoRun / link centres.
+     * Runs `centre` and shows its results.
+     *
+     * Only a centre that is run automatically, and that does not represent a link with criteria values, is run as such.
+     * This can clear the criteria of its default configuration.
      */
-    _loadCentre: function (centre, isFirstTime) {
+    _run: function (centre) {
+        if (centre._selectedView === 0) {
+            centre.async(() => {
+                centre._selectedView = centre.preferredView;
+            }, 100);
+        }
+        centre.run(!!centre.autoRun && !centre.queryPart);
+    },
+
+    /**
+     * Runs `centre` that has been opened before, so that its results are the current ones.
+     * It remains as it is while it is already running, or if the user has not saved what is being edited in the grid.
+     */
+    _runAgain: function (centre) {
+        if (!centre._actionInProgress && !centre.$.egi.isEditing()) {
+            this._run(centre);
+        }
+    },
+
+    /**
+     * Loads criteria entity for the centre and initiates running for autoRun / link centres, and for any other one if `run`.
+     */
+    _loadCentre: function (centre, isFirstTime, run) {
         const self = this;
         const oldPostRetrieved = centre.postRetrieved;
         centre.postRetrieved = function (entity, bindingEntity, customObject) {
@@ -191,13 +228,8 @@ Polymer({
                 oldPostRetrieved(entity, bindingEntity, customObject);
             }
             centre._setQueryParams();
-            if (centre.autoRun || centre.queryPart) {
-                if (centre._selectedView === 0) {
-                    centre.async(() => {
-                        centre._selectedView = centre.preferredView;
-                    }, 100);
-                }
-                centre.run(!centre.queryPart); // identify autoRunning situation only in case where centre has autoRun as true but does not represent 'link' centre (has no URI criteria values)
+            if (centre.autoRun || centre.queryPart || run) {
+                self._run(centre);
                 centre.queryPart = null;
             }
             if (isFirstTime) {
@@ -215,7 +247,7 @@ Polymer({
         const self = this;
         if (e.target === this.shadowRoot.querySelector("#elementToLoad")) {
             if (this._isCentre(this.menuItem)) {
-                self._loadCentre.bind(this)(detail, true);
+                self._loadCentre.bind(this)(detail, true, this._runOnceLoaded);
             } else if (this.menuItem.view.viewType === 'master') {
                 detail.postRetrieved = function (entity, bindingEntity, customObject) {
                     self.fire("menu-item-view-loaded", self.menuItem);

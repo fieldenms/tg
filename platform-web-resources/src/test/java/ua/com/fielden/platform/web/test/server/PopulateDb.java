@@ -58,8 +58,11 @@ public class PopulateDb extends DomainDrivenDataPopulation {
 
     private final ApplicationDomain applicationDomainProvider = new ApplicationDomain();
 
+    private final Properties props;
+
     private PopulateDb(final IDomainDrivenTestCaseConfiguration config, final Properties props) {
         super(config, props);
+        this.props = props;
     }
 
     public static void main(final String[] args) throws Exception {
@@ -310,8 +313,11 @@ public class PopulateDb extends DomainDrivenDataPopulation {
         LOGGER.info("\tPopulating bogies with union-typed locations...");
         populateBogies();
 
+        // Grant all security tokens of the application server to the administrator, including those for the items of the main menu.
+        // The latter are registered upon initialisation of the Web UI, which retrieves test entities for default values of selection criteria.
+        // Hence, the application server is configured only after those entities were populated.
+        final ISecurityTokenProvider provider = new TgTestApplicationConfiguration(props).injector().getInstance(ISecurityTokenProvider.class);
         try {
-            final ISecurityTokenProvider provider = config.getInstance(ISecurityTokenProvider.class); //  IDomainDrivenTestCaseConfiguration.hbc.getProperty("tokens.path"), IDomainDrivenTestCaseConfiguration.hbc.getProperty("tokens.package")
             final SortedSet<SecurityTokenNode> topNodes = provider.getTopLevelSecurityTokenNodes();
             final SecurityTokenAssociator predicate = new SecurityTokenAssociator(admin, co$(SecurityRoleAssociation.class));
             final ISearchAlgorithm<Class<? extends ISecurityToken>, SecurityTokenNode> alg = new BreadthFirstSearch<>();

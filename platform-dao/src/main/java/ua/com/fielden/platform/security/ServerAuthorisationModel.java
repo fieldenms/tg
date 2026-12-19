@@ -15,6 +15,9 @@ import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.provider.ISecurityTokenController;
 import ua.com.fielden.platform.security.user.IUserProvider;
 
+import java.util.Collection;
+import java.util.Set;
+
 /**
  * Server authorisation model, which controls access to methods with annotation {@link Authorise}.
  *
@@ -46,6 +49,12 @@ public class ServerAuthorisationModel extends AbstractAuthorisationModel {
             LOGGER.warn(() -> "[%s] %s".formatted(currUser, msg));
             return failure(msg);
         }
+    }
+
+    @Override
+    public Set<Class<? extends ISecurityToken>> authorised(final Collection<? extends Class<? extends ISecurityToken>> tokens) {
+        final var currUser = userProvider.getUser();
+        return VIRTUAL_USER.matches(currUser) ? Set.copyOf(tokens) : controller.accessible(currUser, tokens);
     }
 
 }

@@ -1763,6 +1763,19 @@ export const TgReflector = Polymer({
     },
     
     /**
+     * Converts `value` to a string for display, where there is no entity type that describes it, e.g. a summary that is shown on Home.
+     * The result is the same as that of `tg_toString` with `opts.display` for a property of this type and scale.
+     *
+     * @param value -- the value, as it is deserialised for a property
+     * @param typeName -- the name of the type as it is known to this reflector, e.g. `Money` or `Integer`
+     * @param scale -- the number of decimal digits to show; the default one applies if it is `null`
+     */
+    tg_valueToString: function (value, typeName, scale) {
+        const property = new _ETPPrototype('value', { _typeName: typeName, _scale: scale });
+        return _toStringForDisplay(_convert(value), { prop: () => property }, property.name());
+    },
+
+    /**
      * Returns indication whether 'obj' represents 'mock not found entity'. Synced with 'EntityResourceUtils.isMockNotFoundEntity' method.
      */
     isMockNotFoundEntity: function (obj) {

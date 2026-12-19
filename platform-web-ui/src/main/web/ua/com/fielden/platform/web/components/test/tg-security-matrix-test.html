@@ -1,0 +1,483 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-security-matrix tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="MatrixFixture">
+        <template>
+            <div style="width: 1200px; height: 800px;">
+                <tg-security-matrix></tg-security-matrix>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/components/tg-security-matrix.js';
+        import { EntityStub } from '/resources/reflection/tg-polymer-utils.js';
+
+        const BUYER = 1, CLERK = 2, STORE_MANAGER = 3;
+
+        const stub = props => Object.assign(new EntityStub(props.id), props);
+
+        const token = (title, template, children = []) => stub({ key: `tokens.${title}`, title, desc: title, template, children });
+
+        const tokens = () => [
+            token('Purchasing', null, [
+                token('Main Menu: Invoices Can Access', 'MAIN_MENU_ITEM_ACCESS'),
+                token('Main Menu: Orders Can Access', 'MAIN_MENU_ITEM_ACCESS'),
+                token('Order Approval', null),
+                token('Order Can Read', 'READ'),
+                token('Order Can Save', 'SAVE')
+            ]),
+            token('Stores', null, [
+                token('Main Menu: Stores Can Access', 'MAIN_MENU_ITEM_ACCESS'),
+                token('Store Can Save', 'SAVE', [
+                    token('Store Can Read', 'READ')
+                ])
+            ]),
+            token('Tools', null, [
+                token('Tool Can Read', 'READ')
+            ])
+        ];
+
+        const TITLES = ['Purchasing', 'Main Menu: Invoices Can Access', 'Main Menu: Orders Can Access', 'Order Approval', 'Order Can Read', 'Order Can Save',
+            'Stores', 'Main Menu: Stores Can Access', 'Store Can Save', 'Store Can Read', 'Tools', 'Tool Can Read'];
+
+        const tokenTemplates = {
+            MAIN_MENU_ITEM_ACCESS: { label: 'Can Access · main menu', desc: 'Authorises access to an item of the main menu.' },
+            MASTER_OPEN: { label: 'Can Open', desc: 'Authorises opening of a master.' },
+            READ: { label: 'Can Read', desc: 'Authorises reading of data.' },
+            SAVE: { label: 'Can Save', desc: 'Authorises saving of new or modified data.' }
+        };
+
+        const tokenRoleMap = () => ({
+            'tokens.Main Menu: Orders Can Access': [BUYER],
+            'tokens.Order Can Read': [BUYER, CLERK],
+            'tokens.Store Can Read': [STORE_MANAGER]
+        });
+
+        /**
+         * A binding entity with the data of the matrix, as it is received from the server upon opening and reloading.
+         */
+        const matrixData = () => ({
+            '@@origin': stub({
+                calculated: true,
+                userRoles: [
+                    stub({ id: BUYER, key: 'BUYER', desc: 'Buyer' }),
+                    stub({ id: CLERK, key: 'CLERK', desc: 'Clerk' }),
+                    stub({ id: STORE_MANAGER, key: 'STORE MANAGER', desc: 'Store manager' })
+                ],
+                tokens: tokens(),
+                tokenRoleMap: tokenRoleMap(),
+                tokenTemplates
+            })
+        });
+
+        suite('security matrix', function () {
+
+            let matrix;
+
+            const flatten = entities => entities.flatMap(entity => [entity, ...flatten(entity.children)]);
+
+            const find = title => flatten(matrix.entities).find(entity => entity.key === title);
+
+            const tree = () => matrix.$.securityMatrix.$.tokenTree;
+
+            /** The titles of tokens that are displayed, or would be if their parents were expanded. */
+            const shown = () => flatten(matrix.entities).filter(entity => entity.__model().visible).map(entity => entity.key);
+
+            /** The titles of tokens that are displayed. */
+            const displayed = () => tree()._entities.map(item => item.entity.key);
+
+            const toggles = () => [...matrix.shadowRoot.querySelectorAll('.template-toggle')];
+
+            const pressed = () => toggles().filter(toggle => toggle.getAttribute('aria-pressed') === 'true').map(toggle => toggle.firstChild.textContent);
+
+            const tapToggle = label => toggles().find(toggle => toggle.firstChild.textContent === label).click();
+
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 100));
+
+            const expandAll = async () => {
+                tree().expandAll();
+                await rendered();
+            };
+
+            /** The rows on the screen, without those that the list keeps for reuse outside of it. */
+            const displayedRows = () => [...tree().shadowRoot.querySelectorAll('.table-data-row')]
+                .filter(row => row.offsetParent !== null && row.getBoundingClientRect().top >= tree().getBoundingClientRect().top);
+
+            /** The check box of a token for a role, or for all roles, if none is specified. It must be on the screen. */
+            const checkBox = (title, role = '_token') => find(title).__model().checkBoxes$[role].find(element => displayedRows().some(row => row.contains(element))).$.checkbox;
+
+            const stateOf = (title, role) => {
+                const { checked, indeterminate, disabled } = checkBox(title, role);
+                return disabled ? 'disabled' : indeterminate ? 'some' : checked ? 'all' : 'none';
+            };
+
+            const tap = (title, role) => checkBox(title, role).click();
+
+            const textIn = (row, selector) => [...row.querySelectorAll(`tg-tree-table-content ${selector}`)].map(element => element.textContent);
+
+            const titleIn = row => textIn(row, '.token-title').join();
+
+            /** The parts in bold by the titles of tokens on the screen. Titles without such parts are left out. */
+            const highlights = () => Object.fromEntries(displayedRows().map(row => [titleIn(row), textIn(row, '.token-title b')]).filter(([_, parts]) => parts.length > 0));
+
+            /** The numbers next to the titles of tokens on the screen. Titles without a number are left out. */
+            const numbers = () => Object.fromEntries(displayedRows().map(row => [titleIn(row), textIn(row, '.token-count').join()]).filter(([_, number]) => number));
+
+            const roleTitles = () => matrix.columns.filter(column => column.visible && column.slot === 'regular-column').map(column => column.columnTitle);
+
+            /** The associations that would be saved, by the titles of tokens. */
+            const associations = getter => {
+                const result = {};
+                matrix.entities.forEach(entity => entity[getter](result));
+                return Object.fromEntries(Object.entries(result).filter(([_, roles]) => roles.length > 0).map(([name, roles]) => [name.replace('tokens.', ''), roles]));
+            };
+            const granted = () => associations('getAssociationsToSave');
+            const revoked = () => associations('getAssociationsToRemove');
+
+            setup(async function () {
+                matrix = fixture('MatrixFixture').querySelector('tg-security-matrix');
+                matrix.retrieve = () => {}; // The tests do not need the entity that saves changes.
+                matrix.entity = matrixData();
+                await rendered();
+            });
+
+            test('there is a toggle for each template of tokens with their number, in the order of templates, followed by special tokens', function () {
+                assert.deepEqual(toggles().map(toggle => toggle.textContent), ['All', 'Can Access · main menu3', 'Can Read3', 'Can Save2', 'Special1']);
+                assert.deepEqual(pressed(), ['All']);
+                assert.deepEqual(shown(), TITLES);
+            });
+
+            test('selected template shows its tokens, with their parents as context', function () {
+                tapToggle('Can Read');
+
+                assert.deepEqual(pressed(), ['Can Read']);
+                assert.deepEqual(shown(), ['Purchasing', 'Order Can Read', 'Stores', 'Store Can Save', 'Store Can Read', 'Tools', 'Tool Can Read']);
+            });
+
+            test('several templates can be selected, and selecting one again removes it from the selection', function () {
+                tapToggle('Can Access · main menu');
+                tapToggle('Can Save');
+                assert.deepEqual(pressed(), ['Can Access · main menu', 'Can Save']);
+                assert.deepEqual(shown(), ['Purchasing', 'Main Menu: Invoices Can Access', 'Main Menu: Orders Can Access', 'Order Can Save', 'Stores', 'Main Menu: Stores Can Access', 'Store Can Save']);
+
+                tapToggle('Can Access · main menu');
+                assert.deepEqual(pressed(), ['Can Save']);
+                assert.deepEqual(shown(), ['Purchasing', 'Order Can Save', 'Stores', 'Store Can Save']);
+            });
+
+            test('toggle for all templates clears the selection', function () {
+                tapToggle('Can Access · main menu');
+                tapToggle('Can Read');
+
+                tapToggle('All');
+
+                assert.deepEqual(pressed(), ['All']);
+                assert.deepEqual(shown(), TITLES);
+            });
+
+            test('selection of templates leaves tokens expanded or collapsed as they are', async function () {
+                tapToggle('Can Access · main menu');
+                assert.deepEqual(displayed(), ['Purchasing', 'Stores']);
+
+                await expandAll();
+                tapToggle('Can Save');
+                tapToggle('Can Access · main menu');
+                assert.deepEqual(displayed(), ['Purchasing', 'Order Can Save', 'Stores', 'Store Can Save']);
+            });
+
+            test('token is shown if its template is selected and its title matches the token filter', function () {
+                matrix.filterTokens('order');
+                tapToggle('Can Access · main menu');
+                assert.deepEqual(displayed(), ['Purchasing', 'Main Menu: Orders Can Access']);
+
+                tapToggle('Can Save');
+                assert.deepEqual(displayed(), ['Purchasing', 'Main Menu: Orders Can Access', 'Order Can Save']);
+
+                tapToggle('All');
+                assert.deepEqual(displayed(), ['Purchasing', 'Main Menu: Orders Can Access', 'Order Approval', 'Order Can Read', 'Order Can Save']);
+            });
+
+            test('token filter that matches a parent shows the tokens of selected templates under it', function () {
+                matrix.filterTokens('purchasing, tools');
+                assert.deepEqual(displayed(), ['Purchasing', 'Main Menu: Invoices Can Access', 'Main Menu: Orders Can Access', 'Order Approval', 'Order Can Read', 'Order Can Save', 'Tools', 'Tool Can Read']);
+
+                tapToggle('Can Access · main menu');
+                assert.deepEqual(displayed(), ['Purchasing', 'Main Menu: Invoices Can Access', 'Main Menu: Orders Can Access'], 'A matched parent without tokens of selected templates should not be shown.');
+            });
+
+            test('token filter supports alternatives and wildcards', function () {
+                matrix.filterTokens('*can access, Order*Read');
+
+                assert.deepEqual(displayed(), ['Purchasing', 'Main Menu: Invoices Can Access', 'Main Menu: Orders Can Access', 'Order Can Read', 'Stores', 'Main Menu: Stores Can Access']);
+            });
+
+            test('matched parts of titles are highlighted', async function () {
+                matrix.filterTokens('order, save');
+                await rendered();
+
+                assert.equal(displayedRows().length, displayed().length);
+                assert.deepEqual(highlights(), {
+                    'Main Menu: Orders Can Access': ['Order'],
+                    'Order Approval': ['Order'],
+                    'Order Can Read': ['Order'],
+                    'Order Can Save': ['Order', 'Save'],
+                    'Store Can Save': ['Save']
+                });
+
+                matrix.filterTokens('purchasing');
+                await rendered();
+                assert.deepEqual(highlights(), { 'Purchasing': ['Purchasing'] });
+            });
+
+            test('nothing remains highlighted once the token filter is cleared', async function () {
+                await expandAll();
+                matrix.filterTokens('order');
+                await rendered();
+                assert.deepEqual(Object.keys(highlights()), ['Main Menu: Orders Can Access', 'Order Approval', 'Order Can Read', 'Order Can Save']);
+
+                matrix.filterTokens('');
+                await rendered();
+
+                assert.deepEqual(displayedRows().map(titleIn).sort(), [...TITLES].sort());
+                assert.deepEqual(highlights(), {}, 'Tokens may return to the rows that they had before filtering.');
+            });
+
+            test('parents have the number of tokens shown under them while tokens are filtered', async function () {
+                assert.deepEqual(numbers(), {});
+
+                tapToggle('Can Access · main menu');
+                await rendered();
+                assert.deepEqual(numbers(), { 'Purchasing': '2', 'Stores': '1' });
+
+                tapToggle('Can Save');
+                await rendered();
+                assert.deepEqual(numbers(), { 'Purchasing': '3', 'Stores': '1' });
+
+                tapToggle('All');
+                await rendered();
+                assert.deepEqual(numbers(), {});
+
+                matrix.filterTokens('order');
+                await rendered();
+                assert.deepEqual(numbers(), { 'Purchasing': '4' });
+
+                matrix.filterTokens('');
+                await rendered();
+                assert.deepEqual(numbers(), {});
+            });
+
+            test('number of tokens includes those at all levels, and is absent where there is nothing to tick', async function () {
+                await expandAll();
+
+                tapToggle('Can Read');
+                await rendered();
+                assert.deepEqual(numbers(), { 'Purchasing': '1', 'Stores': '1', 'Store Can Save': '1', 'Tools': '1' });
+
+                tapToggle('Can Read');
+                tapToggle('Can Save');
+                await rendered();
+                assert.deepEqual(displayed(), ['Purchasing', 'Order Can Save', 'Stores', 'Store Can Save']);
+                assert.deepEqual(numbers(), { 'Purchasing': '1' });
+            });
+
+            test('role filter alone does not show the number of tokens', async function () {
+                matrix.filterRoles('buyer');
+                await rendered();
+
+                assert.deepEqual(roleTitles(), ['BUYER']);
+                assert.deepEqual(numbers(), {});
+            });
+
+            test('state of a parent reflects only the tokens shown under it', function () {
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'some');
+
+                tapToggle('Can Read');
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'all');
+                assert.equal(stateOf('Purchasing', 'STORE_MANAGER'), 'none');
+                assert.equal(stateOf('Purchasing'), 'some');
+                assert.equal(stateOf('Stores', 'STORE_MANAGER'), 'all');
+
+                tapToggle('Can Save');
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'some');
+
+                tapToggle('Can Read');
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'none');
+
+                tapToggle('All');
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'some');
+
+                matrix.filterTokens('order can read');
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'all');
+            });
+
+            test('state of a parent is up to date once it returns to the row that it had before filtering', async function () {
+                await expandAll();
+                assert.equal(stateOf('Stores', 'STORE_MANAGER'), 'some');
+
+                matrix.filterTokens('stores can access');
+                await rendered();
+                assert.deepEqual(displayed(), ['Stores', 'Main Menu: Stores Can Access']);
+                assert.equal(stateOf('Stores', 'STORE_MANAGER'), 'none');
+
+                matrix.filterTokens('');
+                await rendered();
+                assert.equal(stateOf('Stores', 'STORE_MANAGER'), 'some');
+            });
+
+            test('ticking a parent for a role grants only the tokens shown under it', function () {
+                tapToggle('Can Access · main menu');
+
+                tap('Purchasing', 'CLERK');
+
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'all');
+                assert.deepEqual(granted(), { 'Main Menu: Invoices Can Access': [CLERK], 'Main Menu: Orders Can Access': [CLERK] });
+                assert.deepEqual(revoked(), {});
+
+                tapToggle('All');
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'some');
+            });
+
+            test('unticking a parent for a role revokes only the tokens shown under it', function () {
+                tapToggle('Can Read');
+
+                tap('Purchasing', 'BUYER');
+
+                assert.equal(stateOf('Purchasing', 'BUYER'), 'none');
+                assert.deepEqual(granted(), {});
+                assert.deepEqual(revoked(), { 'Order Can Read': [BUYER] });
+            });
+
+            test('partially ticked parent continues the last action', async function () {
+                tapToggle('Can Access · main menu');
+                await expandAll();
+
+                tap('Main Menu: Invoices Can Access', 'CLERK');
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'some');
+                tap('Purchasing', 'CLERK');
+                assert.deepEqual(granted(), { 'Main Menu: Invoices Can Access': [CLERK], 'Main Menu: Orders Can Access': [CLERK] });
+
+                tap('Main Menu: Invoices Can Access', 'CLERK');
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'some');
+                tap('Purchasing', 'CLERK');
+                assert.deepEqual(granted(), {});
+            });
+
+            test('changes made under different selections are saved together, and cancelled together', function () {
+                tapToggle('Can Access · main menu');
+                tap('Purchasing', 'BUYER');
+                tapToggle('All');
+                tapToggle('Can Save');
+                tap('Purchasing', 'CLERK');
+
+                assert.deepEqual(granted(), { 'Main Menu: Invoices Can Access': [BUYER], 'Order Can Save': [CLERK] });
+                assert.isTrue(matrix.$.saveButton.outerEnabled);
+
+                matrix._resetSecurityMatrix();
+                assert.deepEqual(granted(), {});
+                assert.isFalse(matrix.$.saveButton.outerEnabled);
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'none');
+                tapToggle('All');
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'some');
+            });
+
+            test('ticking a parent under a selection and the token filter grants the tokens that satisfy both', function () {
+                matrix.filterTokens('order*, main*orders*');
+                tapToggle('Can Access · main menu');
+                tapToggle('Can Save');
+
+                tap('Purchasing', 'STORE_MANAGER');
+
+                assert.deepEqual(granted(), { 'Main Menu: Orders Can Access': [STORE_MANAGER], 'Order Can Save': [STORE_MANAGER] });
+            });
+
+            test('module tokens are not among special tokens, and are shown only if they have some', function () {
+                tapToggle('Special');
+                assert.deepEqual(shown(), ['Purchasing', 'Order Approval']);
+
+                matrix.filterTokens('stores');
+                assert.deepEqual(shown(), []);
+            });
+
+            test('parent that has a selected template is shown without any tokens under it, and has nothing to tick', async function () {
+                await expandAll();
+                tapToggle('Can Save');
+                await rendered();
+
+                assert.deepEqual(displayed(), ['Purchasing', 'Order Can Save', 'Stores', 'Store Can Save']);
+                assert.equal(stateOf('Store Can Save', 'STORE_MANAGER'), 'disabled');
+                assert.equal(stateOf('Store Can Save'), 'disabled');
+                assert.equal(stateOf('Purchasing', 'CLERK'), 'none');
+
+                tapToggle('All');
+                await rendered();
+                assert.equal(stateOf('Store Can Save', 'STORE_MANAGER'), 'all');
+            });
+
+            test('role filter supports alternatives and wildcards', function () {
+                matrix.filterRoles('clerk , store');
+                assert.deepEqual(roleTitles(), ['CLERK', 'STORE MANAGER']);
+
+                matrix.filterRoles('*er');
+                assert.deepEqual(roleTitles(), ['BUYER', 'STORE MANAGER']);
+
+                matrix.filterRoles('store*, buy');
+                assert.deepEqual(roleTitles(), ['BUYER', 'STORE MANAGER']);
+
+                matrix.filterRoles('');
+                assert.deepEqual(roleTitles(), ['BUYER', 'CLERK', 'STORE MANAGER']);
+            });
+
+            test('check box for all roles reflects and changes only the roles that are shown', async function () {
+                tapToggle('Can Read');
+                assert.equal(stateOf('Purchasing'), 'some');
+
+                matrix.filterRoles('buyer, clerk');
+                assert.equal(stateOf('Purchasing'), 'all');
+
+                matrix.filterRoles('clerk, store manager');
+                assert.equal(stateOf('Purchasing'), 'some');
+                tap('Purchasing');
+                assert.equal(stateOf('Purchasing'), 'all');
+                assert.deepEqual(granted(), { 'Order Can Read': [STORE_MANAGER] });
+
+                tap('Purchasing');
+                assert.deepEqual(granted(), {});
+                assert.deepEqual(revoked(), { 'Order Can Read': [CLERK] });
+            });
+
+            test('reloading clears the selection of templates and the filters', async function () {
+                matrix.filterTokens('order');
+                matrix.filterRoles('clerk');
+                tapToggle('Can Save');
+                await rendered();
+
+                matrix.entity = matrixData();
+                await rendered();
+
+                assert.deepEqual(pressed(), ['All']);
+                assert.deepEqual(shown(), TITLES);
+                assert.deepEqual(roleTitles(), ['BUYER', 'CLERK', 'STORE MANAGER']);
+                tapToggle('Can Read');
+                assert.deepEqual(shown(), ['Purchasing', 'Order Can Read', 'Stores', 'Store Can Save', 'Store Can Read', 'Tools', 'Tool Can Read'], 'Titles should not be filtered.');
+            });
+
+        });
+
+    </script>
+</body>
+
+</html>

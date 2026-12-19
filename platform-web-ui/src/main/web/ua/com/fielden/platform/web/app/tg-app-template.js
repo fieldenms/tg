@@ -12,12 +12,21 @@ import '/resources/polymer/@polymer/paper-button/paper-button.js';
 
 import '/resources/polymer/@polymer/neon-animation/neon-animated-pages.js';
 
+import '/resources/polymer/@polymer/iron-media-query/iron-media-query.js';
+
+import '/resources/polymer/@polymer/paper-progress/paper-progress.js';
+
 import '/resources/views/tg-app-menu.js';
 import '/resources/views/tg-app-view.js';
 import '/resources/master/tg-entity-master.js';
 import '/resources/actions/tg-ui-action.js';
 import '/resources/components/tg-message-panel.js';
 import '/resources/components/tg-global-error-handler.js';
+import '/resources/navigation/tg-navigation.js';
+import '/resources/navigation/tg-navigation-drawer.js';
+import '/resources/navigation/tg-palette.js';
+import '/resources/navigation/tg-tile-actions.js';
+import '/resources/navigation/tg-title-bar.js';
 import { showStickyMessage, dismissStickyMessage } from '/resources/components/tg-sticky-toast.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 
@@ -32,8 +41,11 @@ import { TgViewWithHelpBehavior } from '/resources/components/tg-view-with-help-
 import { TgLongTapHandlerBehaviour } from '/resources/components/tg-long-tap-handler-behaviour.js';
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js'
 import { TgTooltipBehavior } from '/resources/components/tg-tooltip-behavior.js';
+import { TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
+import { titlesOf } from '/resources/navigation/tg-navigation-model.js';
+import { PALETTE_KEYS } from '/resources/navigation/tg-palette.js';
 import { InsertionPointManager } from '/resources/centre/tg-insertion-point-manager.js';
-import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
+import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, isMacOs, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
 import { isExternalURL, processURL, checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
 
 import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
@@ -48,6 +60,23 @@ const template = html`
         :host {
             overflow: hidden;
         }
+        .navigation-and-page {
+            min-height: 0;
+        }
+        /* On the bottom edge of the title bar or the toolbar. */
+        #progress {
+            position: fixed;
+            z-index: 100;
+            top: 41px;
+            left: 0;
+            width: 100%;
+            --paper-progress-height: 3px;
+            --paper-progress-active-color: var(--paper-light-blue-200);
+            --paper-progress-container-color: transparent;
+        }
+        #progress[hidden] {
+            display: none;
+        }
     </style>
     <style include="iron-flex iron-flex-reverse iron-flex-alignment iron-flex-factors iron-positioning"></style>
     <tg-global-error-handler id="errorHandler" toaster="[[toaster]]"></tg-global-error-handler>
@@ -55,35 +84,54 @@ const template = html`
     <app-route route="{{_route}}" pattern="/:moduleName" data="{{_routeData}}" tail="{{_subroute}}"></app-route>
     <tg-message-panel></tg-message-panel>
     <iron-ajax id="entityReconstructor" headers="[[_headers]]" method="GET" handle-as="json" reject-with-request></iron-ajax>
-    <div class="relative flex">
-        <neon-animated-pages id="pages" class="fit" attr-for-selected="name" on-neon-animation-finish="_animationFinished" animate-initial-selection>
-            <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]">
-                <paper-icon-button id="helpAction" slot="helpAction" icon="icons:help-outline" tabindex="1"
-                    on-tg-long-tap="_longHelpTapHandler"
-                    on-tg-short-tap="_shortHelpTapHandler"
-                    tooltip-text="Tap to open help in a window or tap with Ctrl/Cmd to open help in a tab.<br>Alt&nbsp+&nbspTap or long touch to edit the help link.">
-                </paper-icon-button>
-            </tg-app-menu>
-            <template is="dom-repeat" items="[[menuConfig.menu]]" on-dom-change="_modulesRendered">
-                <tg-app-view class="fit hero-animatable" name$="[[item.key]]" menu="[[menuConfig.menu]]" menu-item="[[item]]" can-edit="[[menuConfig.canEdit]]" menu-save-callback="[[_saveMenuVisibilityChanges]]" selected-module="[[_selectedModule]]" selected-submodule="{{_selectedSubmodule}}">
-                    <tg-ui-action
-                        id="openUserMenuVisibilityAssociatorMaster"
-                        ui-role='ICON'
-                        component-uri='/master_ui/ua.com.fielden.platform.menu.UserMenuVisibilityAssociator'
-                        element-name='tg-UserMenuVisibilityAssociator-master'
-                        show-dialog='[[_showDialog]]'
-                        toaster='[[toaster]]'
-                        create-context-holder='[[_createContextHolder]]'
-                        attrs='[[_openUserMenuVisibilityAssociatorAttrs]]'
-                        require-selection-criteria='false'
-                        require-selected-entities='ONE'
-                        require-master-entity='false'
-                        slot="menuItemAction">
-                    </tg-ui-action>
-                </tg-app-view>
-            </template>
-        </neon-animated-pages>
+    <iron-ajax id="menuSettingSaver" headers="[[_headers]]" method="POST" handle-as="json" reject-with-request></iron-ajax>
+    <iron-ajax id="recordRetriever" url="/recent_records" headers="[[_headers]]" method="POST" content-type="application/json" handle-as="json" reject-with-request></iron-ajax>
+    <!-- A strip with a pinned panel would take over a third of a window of this width. -->
+    <iron-media-query query="(max-width: 900px)" query-matches="{{_narrow}}"></iron-media-query>
+    <template is="dom-if" if="[[_newNavigation]]">
+        <tg-title-bar menu-config="[[menuConfig]]" idea-uri="[[ideaUri]]"
+            module-title="[[_calcModuleTitle(_currentPlace)]]"
+            page-title="[[_calcPageTitle(_currentPlace, _pages)]]"
+            page-desc="[[_calcPageDesc(_currentPlace, _pages)]]"
+            classic-navigation="[[navigation.classicNavigation]]"
+            can-reset-strip="[[_areModulesReordered(navigation)]]"
+            home-active="[[_calcHomeActive(_newNavigation, menuConfig, _route.path)]]">
+            <paper-icon-button slot="helpAction" icon="icons:help-outline" tabindex="1"
+                on-tg-long-tap="_longHelpTapHandler"
+                on-tg-short-tap="_shortHelpTapHandler"
+                tooltip-text="Tap to open help in a window or tap with Ctrl/Cmd to open help in a tab.<br>Alt&nbsp+&nbspTap or long touch to edit the help link.">
+            </paper-icon-button>
+        </tg-title-bar>
+    </template>
+    <div class="navigation-and-page flex layout horizontal">
+        <template is="dom-if" if="[[_isStripShown(_newNavigation, _usesDrawer)]]">
+            <tg-navigation navigation="[[navigation]]" panel-state="{{_panelState}}" current-module="[[_calcCurrentModule(_currentPlace)]]" current-path="[[_calcCurrentPath(_currentPlace)]]"></tg-navigation>
+        </template>
+        <div class="relative flex">
+            <neon-animated-pages id="pages" class="fit" attr-for-selected="name" on-neon-animation-finish="_animationFinished" animate-initial-selection>
+                <tg-app-menu class="fit" name="menu" menu-config="[[menuConfig]]" app-title="[[appTitle]]" idea-uri="[[ideaUri]]" new-navigation="[[_newNavigation]]"
+                    navigation="[[navigation]]" home-active="[[_calcHomeActive(_newNavigation, menuConfig, _route.path)]]" opened-item="[[_calcOpenedItem(_currentPlace)]]">
+                    <paper-icon-button id="helpAction" slot="helpAction" icon="icons:help-outline" tabindex="1"
+                        on-tg-long-tap="_longHelpTapHandler"
+                        on-tg-short-tap="_shortHelpTapHandler"
+                        tooltip-text="Tap to open help in a window or tap with Ctrl/Cmd to open help in a tab.<br>Alt&nbsp+&nbspTap or long touch to edit the help link.">
+                    </paper-icon-button>
+                </tg-app-menu>
+                <template is="dom-repeat" items="[[menuConfig.menu]]" on-dom-change="_modulesRendered">
+                    <tg-app-view class="fit hero-animatable" name$="[[item.key]]" menu-item="[[item]]" selected-module="[[_selectedModule]]" selected-submodule="{{_selectedSubmodule}}" new-navigation="[[_newNavigation]]" navigation="[[navigation]]" current-path="[[_calcCurrentPath(_currentPlace)]]"></tg-app-view>
+                </template>
+            </neon-animated-pages>
+        </div>
     </div>
+    <!-- The template hides its content by changing the style that an overlay changes too, so it is given an element of its own to hide. -->
+    <template is="dom-if" if="[[_isDrawerShown(_newNavigation, _usesDrawer)]]">
+        <div>
+            <tg-navigation-drawer navigation="[[navigation]]" panel-state="{{_panelState}}" current-module="[[_calcCurrentModule(_currentPlace)]]" current-path="[[_calcCurrentPath(_currentPlace)]]"></tg-navigation-drawer>
+        </div>
+    </template>
+    <tg-palette id="palette" navigation="[[navigation]]"></tg-palette>
+    <paper-progress id="progress" hidden$="[[_isEmpty(_hiddenActions)]]" indeterminate></paper-progress>
+    <tg-tile-actions id="selectedActions" hidden actions="[[_selectedActions]]"></tg-tile-actions>
     <tg-entity-master
         id="masterDom"
         entity-type="[[entityType]]"
@@ -98,19 +146,6 @@ const template = html`
         _process-saver-response="[[_processSaverResponse]]"
         _process-saver-error="[[_processSaverError]]"
         _saver-loading="{{_saverLoading}}">
-        <tg-ui-action
-            id="menuSaveAction"
-            ui-role='ICON'
-            component-uri='/master_ui/ua.com.fielden.platform.menu.MenuSaveAction'
-            element-name='tg-MenuSaveAction-master'
-            show-dialog='[[_showDialog]]'
-            toaster='[[toaster]]'
-            create-context-holder='[[_createContextHolder]]'
-            attrs='[[_attrs]]'
-            require-selection-criteria='false'
-            require-selected-entities='NONE'
-            require-master-entity='false'>
-        </tg-ui-action>
         <tg-ui-action
             id="tgOpenHelpMasterAction"
             slot="helpAction"
@@ -144,20 +179,15 @@ function findModule (moduleName, menuConfig) {
     return "menu";
 }
 
-function addAllElements (elementsToAdd, addToArray, removeFromArray) {
-    addToArray = addToArray || [];
-    if (elementsToAdd) {
-        elementsToAdd.forEach(function(element) {
-            if (addToArray.indexOf(element) < 0) {
-                var indexInInvisible = removeFromArray ? removeFromArray.indexOf(element) : -1;
-                if (indexInInvisible >= 0) {
-                    removeFromArray.splice(indexInInvisible, 1);
-                }
-                addToArray.push(element);
-            }
-        });
-    }
-    return addToArray;
+/**
+ * Determines whether a key has a meaning for the text field that has focus.
+ * On macOS, Ctrl+K deletes the text from the caret to the end of the line, while Cmd+K, which opens the palette there, has no such meaning.
+ *
+ * @param {KeyboardEvent} event
+ */
+function isEditingText (event) {
+    const element = deepestActiveElement();
+    return isMacOs() && event.ctrlKey && !!element && (element.matches('input, textarea') || element.isContentEditable);
 }
 
 /**
@@ -219,13 +249,6 @@ Polymer({
             observer: "_selectedSubmoduleChanged"
         },
 
-        // Action related properties.
-        _attrs: Object,
-        _saveIdentifier: Number,
-        _visibleMenuItems: Array,
-        _invisibleMenuItems: Array,
-        _saveMenuVisibilityChanges: Function,
-        
         /// The `state` object of the history entry that an application currently occupies.
         ///
         /// Its only member, `currIndex`, numbers the history entries that an application records.
@@ -255,10 +278,10 @@ Polymer({
 
     observers: ['_routeChanged(_route.path)'],
 
-    behaviors: [TgEntityMasterBehavior, TgLongTapHandlerBehaviour, TgViewWithHelpBehavior, IronA11yKeysBehavior, TgTooltipBehavior, TgFocusRestorationBehavior, IronResizableBehavior],
+    behaviors: [TgEntityMasterBehavior, TgLongTapHandlerBehaviour, TgViewWithHelpBehavior, IronA11yKeysBehavior, TgTooltipBehavior, TgFocusRestorationBehavior, IronResizableBehavior, TgNavigationBehavior],
     
     keyBindings: {
-        'f3': '_searchMenu',
+        [PALETTE_KEYS]: '_searchMenu',
         'f2': '_openModuleMenu',
         'f10': '_showMainMenu'
     },
@@ -266,41 +289,28 @@ Polymer({
     listeners: {
         "main-menu": "_showMainMenu",
         "menu-item-selected": "_showView",
-        "tg-menu-search-item-selected": "_onMenuSearchItemSelected",
-        "menu-search-list-closed": "_restoreLastFocusedElement",
         "tg-module-menu-closed": "_restoreLastFocusedElement"
     },
 
     /**
-     * Listener for `tg-menu-search-item-selected` fired by `tg-menu-search-input` during an F3 global search transition.
-     * Records the F3-target menu path on `tg-app-template`.
-     * `tg-view-with-menu._updatePage` reaches `tg-app-template` via `getParentAnd`.
-     * It uses the recorded path to verify that the URI change it is currently processing corresponds to this F3 navigation.
-     * Only after that verification does it trigger the named-configuration recovery branch.
-     *
-     * The path is recorded so that a value left over from an F3-to-current-page no-op cannot be wrongly consumed by an unrelated later URI change.
-     * Such no-ops happen when `set('_route.path', sameValue)` does not propagate and `_updatePage` therefore never runs.
-     * In that case the path comparison in `_updatePage` simply does not match, and the staleness self-heals on the next `_updatePage`.
-     *
-     * The state is held here — on the single `tg-app-template` instance — rather than on a `tg-view-with-menu` instance.
-     * An F3 search can transition between modules, and the destination's `tg-view-with-menu` is not the one whose subtree hosted the originating event.
+     * Opens the palette.
      */
-    _onMenuSearchItemSelected: function (event) {
-        this._pendingMenuSearchPath = event.detail;
-    },
-
     _searchMenu: function (event) {
-        // Wrap the selected page title in quotes in the query selector,
-        // as it may contain whitespace or special characters.
-        const selectedElement = this.shadowRoot.querySelector(`[name='${this.$.pages.selected}']`);
-        if (selectedElement && selectedElement.searchMenu) {
-            this.persistActiveElement();
-            selectedElement.searchMenu();
+        if (this.navigation && !isEditingText(event.detail.keyboardEvent)) {
+            this._openPalette();
             tearDownEvent(event);
         }
     },
-    
+
+    /**
+     * Opens the drawer of the current module, or shows and hides the pinned panel or the drawer in the new navigation.
+     */
     _openModuleMenu: function (event) {
+        if (this._newNavigation) {
+            this._navigationElement().togglePanel(true);
+            tearDownEvent(event);
+            return;
+        }
         // Wrap the selected page title in quotes in the query selector,
         // as it may contain whitespace or special characters.
         const selectedElement = this.shadowRoot.querySelector(`[name='${this.$.pages.selected}']`);
@@ -654,6 +664,13 @@ Polymer({
         }
     },
 
+    /**
+     * Determines whether Home is the current page, which it also is for links to Entity Masters.
+     */
+    _calcHomeActive: function (_newNavigation, menuConfig, path) {
+        return !!_newNavigation && !!menuConfig && findModule(titlesOf(path)[0], menuConfig) === 'menu';
+    },
+
     /// Perform transition to a path (new or the same).
     ///
     /// The transition logic should be no different whether it occurs with animation (module menu <=> module menu item <=>
@@ -790,8 +807,6 @@ Polymer({
     ready: function () {
         //setting the uuid for this master.
         this.uuid = this.is + '/' + generateUUID();
-        this._attrs = {entityType: "ua.com.fielden.platform.menu.MenuSaveAction", currentState: "EDIT", centreUuid: this.uuid};
-        this._openUserMenuVisibilityAssociatorAttrs = {entityType: "ua.com.fielden.platform.menu.UserMenuVisibilityAssociator", currentState: "EDIT", centreUuid: this.uuid};
         this.tgOpenMasterAction.requireMasterEntity = 'false';
 
         //Configure help action
@@ -799,18 +814,6 @@ Polymer({
             return this._reflector().newEntity(this._currEntity.type().notEnhancedFullClassName());
         }
 
-        //Configuring menu visibility save functionality.
-        this._saveMenuVisibilityChanges = function (visibleItems, invisibleItems) {
-            if (this._saveIdentifier) {
-                this.cancelAsync(this._saveIdentifier);
-                this._saveIdentifier = null;
-            }
-            this._visibleMenuItems = addAllElements(visibleItems, this._visibleMenuItems, this._invisibleMenuItems);
-            this._invisibleMenuItems = addAllElements(invisibleItems, this._invisibleMenuItems, this._visibleMenuItems);
-            this._saveIdentifier = this.async(function () {
-                this.$.menuSaveAction._run();
-            }, 500);
-        }.bind(this);
         //Init master realted properties
         this.entityType = "ua.com.fielden.platform.menu.Menu";
         //Init master related functions.
@@ -846,18 +849,6 @@ Polymer({
         }.bind(this);
         this.postValidated = function (validatedEntity, bindingEntity, customObject) {};
         this.postSaved = function (potentiallySavedOrNewEntity, newBindingEntity) {};
-        //Init action related functions
-        this.$.menuSaveAction.modifyFunctionalEntity = function (bindingEntity, master) {
-            if (this._visibleMenuItems && this._visibleMenuItems.length > 0) {
-                this.$.menuSaveAction.modifyValue4Property("visibleMenuItems", bindingEntity, this._visibleMenuItems);
-                this._visibleMenuItems = null;
-            }
-            if (this._invisibleMenuItems && this._invisibleMenuItems.length > 0) {
-                this.$.menuSaveAction.modifyValue4Property("invisibleMenuItems", bindingEntity, this._invisibleMenuItems);
-                this._invisibleMenuItems = null;
-            }
-        }.bind(this);
-        
         //Add iron-resize event listener
         this.addEventListener("iron-resize", this._resizeEventListener.bind(this));
         

@@ -79,6 +79,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -783,6 +784,12 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     ///
     public Optional<Class<? extends IEventSource>> eventSourceClass() {
         return dslDefaultConfig.getEventSourceClass();
+    }
+
+    /// Returns the minimum interval in seconds between automatic refreshes of this entity centre, which are driven by SSE events.
+    ///
+    public Optional<Integer> minAutoRefreshInterval() {
+        return dslDefaultConfig.getMinAutoRefreshInterval();
     }
 
     /// Returns the instance of rendering customiser for this entity centre.
@@ -1526,6 +1533,18 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
 
     public Optional<Pair<Class<?>, Class<?>>> getGeneratorTypes() {
         return dslDefaultConfig.getGeneratorTypes();
+    }
+
+    /// Returns the summaries to be shown on the Home card of the menu item that opens this centre, see [HomeSummary#homeSummaries].
+    ///
+    public List<HomeSummary> homeSummaries(final Predicate<String> isColumnAccessible) {
+        return HomeSummary.homeSummaries(dslDefaultConfig, entityType, isColumnAccessible);
+    }
+
+    /// Returns the name of a summary property that represents the number of all matching records, if this centre declares one.
+    ///
+    public Optional<String> maybeCountOfAllRecordsAlias() {
+        return dslDefaultConfig.streamSummaries().map(T2::_2).filter(SummaryPropDef::isCountOfAllRecords).findFirst().map(summary -> summary.alias);
     }
 
     /// Creates generic [IGenerator] instance from injector based on assumption that `generatorType` is of appropriate type (such checks are performed on API implementation level).

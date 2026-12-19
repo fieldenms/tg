@@ -6,7 +6,6 @@ import static ua.com.fielden.platform.web.test.server.TgTestApplicationPropertie
 import java.io.IOException;
 
 import org.apache.logging.log4j.Logger;
-import org.restlet.Component;
 import org.restlet.Server;
 import org.restlet.data.Parameter;
 import org.restlet.data.Protocol;
@@ -26,7 +25,7 @@ public class Start {
         final var props = load(args);
 
         LOGGER.info("Starting...");
-        final Component component = new TgTestApplicationConfiguration(props);
+        final var component = new TgTestApplicationConfiguration(props);
         component.getServers().add(Protocol.HTTP, Integer.parseInt(props.getProperty("port")));
         // Jetty needs additional settings to react to a shutdown signal, sent to JVM.
         final var server = component.getServers().getFirst();
@@ -37,6 +36,7 @@ public class Start {
 
 
         try {
+            component.startSseService();
             component.start();
             LOGGER.info("started");
         } catch (final Exception e) {

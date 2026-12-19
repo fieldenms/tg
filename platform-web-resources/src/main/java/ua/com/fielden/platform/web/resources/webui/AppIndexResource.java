@@ -78,6 +78,7 @@ public class AppIndexResource extends AbstractWebResource {
             //  changing Web UI configurations (all configurations should exist in scope of IWebUiConfig.initConfiguration() method).
             webUiConfig.clearConfiguration();
             webUiConfig.initConfiguration();
+            webUiConfig.registerMainMenuItemTokens();
         }
         // Handle special Service Worker '?resources=true' GET request against `AppIndexResource` (aka '/').
         if (getReference().getRemainingPart().endsWith(RESOURCES_URL_SUFFIX)) {

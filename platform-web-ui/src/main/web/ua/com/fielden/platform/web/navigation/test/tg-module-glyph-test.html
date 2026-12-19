@@ -1,0 +1,112 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-module-glyph tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+</head>
+
+<body>
+    <test-fixture id="GlyphFixture">
+        <template>
+            <tg-module-glyph icon="icons:face" bg-color="rgb(200, 200, 200)" caption-bg-color="rgb(10, 20, 30)"></tg-module-glyph>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
+        import '/resources/polymer/@polymer/iron-iconset-svg/iron-iconset-svg.js';
+        import '/resources/navigation/tg-module-glyph.js';
+
+        const CAPTION_COLOUR = 'rgb(10, 20, 30)', BACKGROUND_COLOUR = 'rgb(200, 200, 200)';
+
+        suite('module glyph', function () {
+
+            let warnings;
+
+            const originalWarn = console.warn;
+
+            const create = glyph => {
+                const element = fixture('GlyphFixture');
+                element.glyph = glyph;
+                return element;
+            };
+
+            /** Describes what is shown: the icon, whether it is drawn, and the colours of the tile and of the icon. */
+            const shown = element => {
+                const icon = element.shadowRoot.querySelector('iron-icon');
+                return [icon.icon, !!icon.shadowRoot.querySelector('svg'), getComputedStyle(element).backgroundColor, getComputedStyle(icon).color];
+            };
+
+            const ILLUSTRATION = ['icons:face', true, BACKGROUND_COLOUR, BACKGROUND_COLOUR];
+
+            const glyph = name => [name, true, CAPTION_COLOUR, 'rgb(255, 255, 255)'];
+
+            const loadIconset = name => {
+                const container = document.createElement('div');
+                container.innerHTML = `<iron-iconset-svg name="${name}" size="24"><svg><defs><g id="crane"><path d="M0 0h24v24z"></path></g></defs></svg></iron-iconset-svg>`;
+                document.head.appendChild(container.firstChild);
+                return new Promise(resolve => setTimeout(resolve, 50));
+            };
+
+            setup(() => {
+                warnings = [];
+                console.warn = message => warnings.push(message);
+            });
+
+            teardown(() => console.warn = originalWarn);
+
+            test('is shown in white on the caption colour, from any loaded icon set', function () {
+                ['tg-glyphs:wrench', 'icons:settings', 'home'].forEach(name => assert.deepEqual(shown(create(name)), glyph(name)));
+                assert.deepEqual(warnings, []);
+            });
+
+            test('is replaced with the illustration if there is none, without a warning', function () {
+                [undefined, null, ''].forEach(name => assert.deepEqual(shown(create(name)), ILLUSTRATION));
+                assert.deepEqual(warnings, []);
+            });
+
+            test('is replaced with the illustration if it is unknown, which is reported once', function () {
+                ['tg-glyphs:wrnch', 'tg-glyph:wrench', 'wrench'].forEach(name => {
+                    warnings = [];
+                    assert.deepEqual(shown(create(name)), ILLUSTRATION, name);
+                    assert.deepEqual(shown(create(name)), ILLUSTRATION, name);
+                    assert.deepEqual(warnings, [`Glyph [${name}] is not in any of the loaded icon sets. The illustration of the module is shown instead.`]);
+                });
+            });
+
+            test('is shown after it is changed from or to an unknown one', function () {
+                const element = create('tg-glyphs:unknown');
+                element.glyph = 'tg-glyphs:cube';
+                assert.deepEqual(shown(element), glyph('tg-glyphs:cube'));
+                element.glyph = 'tg-glyphs:unknown';
+                assert.deepEqual(shown(element), ILLUSTRATION);
+            });
+
+            test('is shown once its icon set is loaded', async function () {
+                const element = create('late-icons:crane');
+                assert.deepEqual(shown(element), ILLUSTRATION);
+                await loadIconset('late-icons');
+                assert.deepEqual(shown(element), glyph('late-icons:crane'));
+            });
+
+            test('is not updated while the element is out of the document, and is once the element is back', async function () {
+                const element = create('later-icons:crane');
+                const parent = element.parentNode;
+                const icon = () => element.shadowRoot.querySelector('iron-icon').icon;
+                element.remove();
+                await loadIconset('later-icons');
+                assert.equal(icon(), 'icons:face');
+                parent.appendChild(element);
+                assert.equal(icon(), 'later-icons:crane');
+            });
+        });
+    </script>
+</body>
+
+</html>

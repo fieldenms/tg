@@ -10,15 +10,11 @@ import java.util.Set;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
 import ua.com.fielden.platform.entity.validation.IBeforeChangeEventHandler;
 import ua.com.fielden.platform.error.Result;
-import ua.com.fielden.platform.menu.WebMenuItemInvisibility;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.ui.config.EntityLocatorConfig;
 
-/**
- * A validator for property <code>owner</owner> in entity {@link WebMenuItemInvisibility} and other that pertain to UI configurations of centres, locators and masters.
- *
- * @author TG Team
- *
- */
+/// A validator for property `owner` of entities that pertain to UI configurations, such as [EntityLocatorConfig], which rejects base users.
+///
 public class UserAsConfigurationOwnerValidator implements IBeforeChangeEventHandler<User> {
 
     public static final String ERR_USER_IS_A_BASE_USER = "User [%s] is a base user.";

@@ -10,9 +10,74 @@ RegExp.escape = function (text) {
     return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
 }
 
+/**
+ * Returns a pattern that matches a whole text, which has `parts` in their order and any characters between them.
+ *
+ * Users can type any number of wildcards, so the time to match must not depend on the number of ways to place the parts in a text, as it would with `.*` between all of them.
+ * If a text matches, it does so with the first occurrence of each part after the former one.
+ * That occurrence is found by a lookahead, which is not tried again once it has matched, and the text up to the end of it is then consumed by a reference to the group.
+ *
+ * @param {Array} parts - strings, which match themselves
+ * @param {String} groupPrefix - the beginning of the names of groups, which need to be unique in a regular expression
+ */
+function wildcardPattern (parts, groupPrefix = 'part') {
+    const [first, ...others] = parts.map(part => RegExp.escape(part));
+    const last = others.pop();
+    const middle = others.map((part, index) => `(?=(?<${groupPrefix}${index}>.*?${part}))\\k<${groupPrefix}${index}>`).join('');
+    return last === undefined ? `^${first}$` : `^${first}${middle}.*${last}$`;
+}
+
+/**
+ * Converts `str` to a regular expression that matches it anywhere in a text, ignoring case.
+ * If there are `%`, which stand for any characters, or `*`, which matches itself, the whole text is matched.
+ */
 export function searchRegExp (str) {
-    const pattern = RegExp.escape(str).replace(/%/gi, ".*");
-    return new RegExp(pattern.includes("*") ? `^${pattern}$` : pattern, 'gi');
+    const parts = str.split(/%+/);
+    return new RegExp(parts.length > 1 || str.includes('*') ? wildcardPattern(parts) : RegExp.escape(str), 'gi');
+}
+
+/**
+ * Converts the text of a filter to a regular expression that matches the titles accepted by the filter.
+ *
+ * - Commas separate alternatives, with spaces around them ignored, and a title matches when any alternative does.
+ * - `*` and `%` stand for any characters.
+ *   An alternative with either of them matches the whole title, and one without matches anywhere in the title.
+ * - Every other character matches itself, ignoring case.
+ *
+ * The same expression finds the matched parts of a title, see `splitByMatches`.
+ *
+ * @param {String} text - the text of a filter
+ * @returns {RegExp} the regular expression, or `null` if the text has no alternatives and so accepts every title
+ */
+export function filterRegExp (text) {
+    const hasWildcard = alternative => /[*%]/.test(alternative);
+    const patterns = text.split(',').map(alternative => alternative.trim()).filter(alternative => alternative !== '')
+        // Where several alternatives match at the same position, the first one is found, so those that match more of a title go first.
+        .sort((a, b) => hasWildcard(b) - hasWildcard(a) || b.length - a.length)
+        .map((alternative, index) => hasWildcard(alternative)
+            ? wildcardPattern(alternative.split(/[*%]+/), `part${index}_`)
+            : RegExp.escape(alternative));
+    return patterns.length > 0 ? new RegExp(patterns.join('|'), 'gi') : null;
+}
+
+/**
+ * Splits `text` into the parts that match `regExp` and those between them, in sequential order.
+ *
+ * @param {String} text
+ * @param {RegExp} regExp - a global regular expression, or `null` if there is nothing to match
+ * @returns {Array} objects with the text of a part in `part`, and whether it is matched in `matched`
+ */
+export function splitByMatches (text, regExp) {
+    const parts = [];
+    const addPart = (part, matched) => part && parts.push({ part, matched });
+    let startIndex = 0;
+    for (const match of regExp ? text.matchAll(regExp) : []) {
+        addPart(text.substring(startIndex, match.index), false);
+        addPart(match[0], true);
+        startIndex = match.index + match[0].length;
+    }
+    addPart(text.substring(startIndex), false);
+    return parts;
 }
 
 /* 
@@ -35,36 +100,5 @@ export function matchedParts (str, searchQuery) {
     }
 
     // otherwise split 
-    const searchExp = searchRegExp(searchQuery);
-    let match;
-    let startIndex = 0;
-    while ((match = searchExp.exec(text)) !== null) {
-        if (match.index > startIndex) { // match is not from the start, so need to record thing before as not matched
-            const part = {
-                part: text.substring(startIndex, match.index),
-                matched: false
-            };
-            parts.push(part);
-        }
-
-        // record the matched part
-        const part = {
-            part: text.substring(match.index, searchExp.lastIndex),
-            matched: true
-        };
-        parts.push(part);
-
-        startIndex = searchExp.lastIndex;
-
-    }
-    // check if there is an unmatched part at the end
-    if (startIndex < text.length) {
-        const part = {
-            part: text.substring(startIndex, text.length),
-            matched: false
-        };
-        parts.push(part);
-    }
-    // return the result
-    return parts;
+    return splitByMatches(text, searchRegExp(searchQuery));
 }

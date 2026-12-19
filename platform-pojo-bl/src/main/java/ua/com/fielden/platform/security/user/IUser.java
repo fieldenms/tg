@@ -13,7 +13,6 @@ import ua.com.fielden.platform.utils.EntityUtils;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.ActivatableAbstractEntity.ACTIVE;
@@ -140,9 +139,5 @@ public interface IUser extends IEntityDao<User>, ISaveWithFetch<User> {
     /// Finds user by name.
     ///
     User findUser(String username);
-
-    /// Returns all active based-on users.
-    ///
-    Set<User> findBasedOnUsers(final User baseUser, final fetch<User> userFetch);
 
 }

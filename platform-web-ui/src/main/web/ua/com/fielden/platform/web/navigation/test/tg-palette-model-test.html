@@ -1,0 +1,239 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-palette-model tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+</head>
+
+<body>
+    <script type="module">
+
+        import { createNavigation, withOrder, withRecordDetails } from '/resources/navigation/tg-navigation-model.js';
+        import { actionsOf, highlightedParts, resultsFor } from '/resources/navigation/tg-palette-model.js';
+
+        const item = (key, itemType) => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [] });
+
+        const group = (key, menu) => ({ key, desc: key, itemType: null, position: 0, collapsed: false, menu });
+
+        let numberOfAction = 0;
+
+        const action = (desc, key = 'tg-EntityNewAction-master', longDesc = `${desc} action`) => ({ key, desc, longDesc, componentUri: `/master_ui/${key}`, icon: 'icons:add', numberOfAction: numberOfAction++ });
+
+        const module = (key, position, menu, actions = []) => ({ key, desc: key, position, icon: key, glyph: null, bgColor: '#eeeeee', captionBgColor: '#999999', actions, menu });
+
+        /** The same action of different modules is sent by the server as different entities, each with a number of its own. */
+        const menu = () => ({
+            menu: [
+                module('Work Orders', 0, [
+                    item('Work Orders', 'MiWorkOrder'),
+                    item('Network Diagram', 'MiDiagram'),
+                    group('Set Up', [item('Causes', 'MiCause'), item('Old Work Types', 'MiWorkType')])
+                ], [action('New Work Order'), action('Locate Asset', 'tg-AssetLocator-master')]),
+                module('Assets', 1, [item('Assets', 'MiAsset'), item('Workshops', 'MiWorkshop'), item('Work Orders', 'MiWorkOrder')], [action('Locate Asset', 'tg-AssetLocator-master'), action('New Work Order', undefined, 'Add an internal order')]),
+                module('Revoked', 2, [], [action('New Revoked Work')])
+            ],
+            favourites: ['MiWorkshop', 'MiRevoked', 'MiCause']
+        });
+
+        const navigation = (recent = []) => createNavigation(menu(), recent);
+
+        /** Describes results, e.g. `Menu items: Causes, Assets | Actions: Locate Asset`. */
+        const describe = results => [...new Set(results.map(({ section }) => section))]
+            .map(section => `${section}: ${results.filter(result => result.section === section).map(({ title }) => title).join(', ')}`).join(' | ');
+
+        const search = query => describe(resultsFor(navigation(), query));
+
+        suite('palette: results', function () {
+
+            test('menu items are found by the beginning of a title, of a word, by a part of the title, and then by the location', function () {
+                // `Workshops` is a favourite, `Old Work Types` has a word that matches, `Network Diagram` contains a match, and `Causes` is in module `Work Orders`.
+                assert.equal(search('work').split(' | ')[0], 'Menu items: Workshops, Work Orders, Old Work Types, Network Diagram, Causes');
+            });
+
+            test('menu items are found by a group', function () {
+                assert.equal(search('set up'), 'Menu items: Causes, Old Work Types');
+            });
+
+            test('menu items that match equally well are in the order of titles', function () {
+                assert.equal(search('et').split(' | ')[0], 'Menu items: Assets, Network Diagram, Causes, Workshops, Old Work Types');
+            });
+
+            test('letter case, and spaces around words are disregarded', function () {
+                assert.equal(search('  CAUSE '), 'Menu items: Causes');
+                assert.equal(search('work   orders'), search('work orders'));
+            });
+
+            test('* and % stand for any characters, and match anywhere in a title or a location', function () {
+                ['old*types', 'old%types', 'wo*ty', '*types', 'types*', 'old * types', 'ol*rk ty*'].forEach(query => assert.equal(search(query), 'Menu items: Old Work Types', query));
+                assert.equal(search('types*old'), '');
+                assert.equal(search('wo*ers*set*up'), 'Menu items: Causes, Old Work Types');
+                // The best matches go first, as they do without wildcards.
+                assert.equal(search('wo*s').split(' | ')[0], 'Menu items: Workshops, Work Orders, Old Work Types, Causes, Network Diagram');
+            });
+
+            test('wildcards alone match everything', function () {
+                ['*', '%', '* %*'].forEach(query => assert.equal(search(query), 'Menu items: Causes, Workshops, Assets, Network Diagram, Old Work Types, Work Orders | Actions: Locate Asset, New Work Order, New Work Order', query));
+            });
+
+            test('all words of a query are matched, in any order', function () {
+                assert.equal(search('types old'), 'Menu items: Old Work Types');
+                assert.equal(search('typ wor  ol'), 'Menu items: Old Work Types');
+                assert.equal(search('typ* o*d'), 'Menu items: Old Work Types');
+                assert.equal(search('types * old'), 'Menu items: Old Work Types');
+                assert.equal(search('types unknown'), '');
+                assert.equal(search('asset locate'), 'Actions: Locate Asset');
+            });
+
+            test('words can be in the title and the location together, and such matches are the last', function () {
+                assert.equal(search('causes work'), 'Menu items: Causes');
+                assert.equal(search('up types'), 'Menu items: Old Work Types');
+                // `Old Work Types` has both words in its title, `Causes` has the query in its location, and `Network Diagram` has one word in its title and another in its location.
+                const items = [item('Orders of Work', 'MiOrdersOfWork'), item('Diagram of Work', 'MiDiagramOfWork'), item('Other', 'MiOther')];
+                const titles = (menu, query) => resultsFor(createNavigation({ menu, favourites: [] }, []), query).map(({ title, location }) => `${title} @ ${location}`);
+                assert.deepEqual(titles([module('Orders', 0, [items[1]]), module('Work Orders', 1, [items[2]]), module('Assets', 2, [items[0]])], 'work orders'),
+                                 ['Orders of Work @ Assets', 'Other @ Work Orders', 'Diagram of Work @ Orders']);
+            });
+
+            test('any number of wildcards is matched at once', function () {
+                const title = 'Replace the rear brake pressure sensor, and test the vehicle on the rolling road before its release to the region. '.repeat(3);
+                const long = createNavigation({ menu: [module('Long', 0, [item(title, 'MiLong')])], favourites: [] }, []);
+                const start = performance.now();
+                ['*e*e*e*e*e*e*#', '%%%%#', 'e*'.repeat(100) + '#'].forEach(query => assert.deepEqual(resultsFor(long, query), []));
+                assert.isBelow(performance.now() - start, 200);
+            });
+
+            test('characters of a query match themselves', function () {
+                assert.equal(search('('), '');
+                assert.equal(search('.'), '');
+            });
+
+            test('items and actions of modules without accessible items are not found', function () {
+                assert.equal(search('revoked'), '');
+            });
+
+            test('an item that is in several places is listed once, with the module and the location of the first one', function () {
+                const results = resultsFor(navigation(), 'work orders').filter(({ item }) => item && item.key === 'MiWorkOrder');
+                assert.deepEqual(results.map(({ module, location }) => `${module.key}: ${location}`), ['Work Orders: Work Orders']);
+            });
+
+            test('actions follow menu items, and are found by title and then by module', function () {
+                assert.equal(search('assets').split(' | ')[1], 'Actions: New Work Order');
+                assert.equal(search('asset').split(' | ')[1], 'Actions: Locate Asset, New Work Order');
+            });
+
+            test('results carry what is shown and chosen', function () {
+                const [causes] = resultsFor(navigation(), 'causes');
+                assert.equal(causes.item.key, 'MiCause');
+                assert.equal(causes.module.key, 'Work Orders');
+                assert.equal(causes.location, 'Work Orders › Set Up');
+                assert.equal(causes.desc, 'Causes Centre');
+                assert.equal(resultsFor(navigation(), 'workshops')[0].module.key, 'Assets');
+                const locate = resultsFor(navigation(), 'locate')[0];
+                assert.equal(locate.action.key, 'tg-AssetLocator-master');
+                assert.equal(locate.desc, 'Locate Asset action');
+                assert.equal(locate.location, 'Work Orders');
+            });
+
+            test('without a query, favourites are followed by those recent items that are not favourites', function () {
+                assert.equal(describe(resultsFor(navigation(['MiAsset', 'MiCause', 'MiRevoked', 'MiDiagram']), ' ')), 'Favourites: Workshops, Causes | Recent menu items: Assets, Network Diagram');
+                assert.deepEqual(resultsFor(createNavigation({ ...menu(), favourites: [] }, []), ''), []);
+            });
+        });
+
+        suite('palette: recent records', function () {
+
+            const details = { 'Order/1': ['WO-10', 'Replace the hose', 'Work Order'], 'Order/2': ['WO-11', '', 'Work Order'], 'Vehicle/1': ['CAR1', 'Truck of crew 10', 'Vehicle'] };
+
+            const withRecords = () => withRecordDetails(
+                { ...navigation(['MiAsset']), records: [{ type: 'Order', id: 2 }, { type: 'Vehicle', id: 1 }, { type: 'Order', id: 1 }, { type: 'Order', id: 3 }] },
+                new Map(Object.entries(details).map(([key, [title, desc, location]]) => [key, { title, desc, location }])),
+                null);
+
+            const search = query => describe(resultsFor(withRecords(), query));
+
+            test('without a query, they follow recent items, the latest first', function () {
+                assert.equal(search(''), 'Favourites: Workshops, Causes | Recent menu items: Assets | Recent records: WO-11, CAR1, WO-10');
+                assert.equal(describe(resultsFor(createNavigation(menu(), ['MiAsset'], [], false), '')), 'Favourites: Workshops, Causes | Recent: Assets');
+            });
+
+            test('they are found by key, and then by description and by the title of the type', function () {
+                assert.equal(search('wo-1'), 'Recent records: WO-11, WO-10');
+                assert.equal(search('10'), 'Recent records: WO-10, CAR1');
+                assert.equal(search('hose'), 'Recent records: WO-10');
+                assert.equal(search('vehicle'), 'Recent records: CAR1');
+                assert.equal(search('work order'), 'Menu items: Work Orders, Causes, Network Diagram, Old Work Types | Actions: New Work Order, New Work Order, Locate Asset | Recent records: WO-11, WO-10');
+            });
+
+            test('words are matched in keys, descriptions and titles of types together', function () {
+                assert.equal(search('hose replace'), 'Recent records: WO-10');
+                assert.equal(search('wo-10 hose'), 'Recent records: WO-10');
+                assert.equal(search('vehicle crew car'), 'Recent records: CAR1');
+                assert.equal(search('truck*10'), 'Recent records: CAR1');
+                assert.equal(search('vehicle hose'), '');
+            });
+
+            test('a description is not searched for menu items, which do not show it', function () {
+                assert.equal(search('causes centre'), '');
+            });
+
+            test('results carry what is shown and chosen', function () {
+                const [{ record, title, desc, location, module, item }] = resultsFor(withRecords(), 'hose');
+                assert.deepEqual([record.type, record.id, title, desc, location], ['Order', 1, 'WO-10', 'Replace the hose', 'Work Order']);
+                assert.isUndefined(module);
+                assert.isUndefined(item);
+            });
+        });
+
+        suite('palette: actions', function () {
+
+            const describeActions = navigation => actionsOf(navigation).map(({ title, module, desc }) => `${module.key}: ${title} (${desc})`);
+
+            test('an action of several modules is listed once, under the first module in the order of the user', function () {
+                assert.deepEqual(describeActions(navigation()).filter(text => text.includes('Locate')), ['Work Orders: Locate Asset (Locate Asset action)']);
+                assert.deepEqual(describeActions(withOrder(navigation(), null, null, ['Assets', 'Work Orders'])).filter(text => text.includes('Locate')), ['Assets: Locate Asset (Locate Asset action)']);
+            });
+
+            test('actions that have the same title and do different things are all listed', function () {
+                assert.deepEqual(describeActions(navigation()).filter(text => text.includes('New')), ['Work Orders: New Work Order (New Work Order action)', 'Assets: New Work Order (Add an internal order)']);
+            });
+        });
+
+        suite('palette: highlighting', function () {
+
+            const highlighted = (text, query) => highlightedParts(text, query).map(({ part, matched }) => matched ? `[${part}]` : part).join('');
+
+            test('all matches are highlighted as they are found', function () {
+                assert.equal(highlighted('Work Order Network', ' work'), '[Work] Order Net[work]');
+                assert.equal(highlighted('Work Order', 'work   order'), '[Work Order]');
+                assert.equal(highlighted('Causes', 'work'), 'Causes');
+            });
+
+            test('what wildcards stand for is not highlighted', function () {
+                assert.equal(highlighted('Old Work Types', 'old%types'), '[Old] Work [Types]');
+                assert.equal(highlighted('Old Work Types', '*typ*'), 'Old Work [Typ]es');
+                assert.equal(highlighted('Old Types, Old Work Types', 'old*typ'), '[Old] [Typ]es, [Old] Work [Typ]es');
+                assert.equal(highlighted('Old Work Types', '*'), 'Old Work Types');
+            });
+
+            test('words are highlighted separately where the whole query does not match', function () {
+                assert.equal(highlighted('Work Order Work', 'order work'), 'Work [Order Work]');
+                assert.equal(highlighted('Work Order', 'order work'), '[Work] [Order]');
+                assert.equal(highlighted('Work Order', 'order unknown'), 'Work [Order]');
+                // The words overlap, and one is within another.
+                assert.equal(highlighted('Network', 'two etw network or'), '[Network]');
+                assert.equal(highlighted('Network', 'two wor'), 'Ne[twor]k');
+            });
+
+            test('nothing is highlighted without a query', function () {
+                assert.equal(highlighted('Causes', ' '), 'Causes');
+            });
+        });
+    </script>
+</body>
+
+</html>

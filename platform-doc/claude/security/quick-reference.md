@@ -4,17 +4,24 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 
 ## Security Token Templates
 
-| Template | Token Name Pattern | Purpose |
-|---|---|---|
-| `SAVE` | `Entity_CanSave_Token` | Standard save (most common) |
-| `SAVE_NEW` / `SAVE_MODIFIED` | `Entity_CanSaveNew_Token` / `Entity_CanSaveModified_Token` | Separate create vs update (rare) |
-| `DELETE` | `Entity_CanDelete_Token` | Deletion |
-| `READ` | `Entity_CanRead_Token` | Reading data |
-| `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
-| `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
-| `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters (see *Master-open token enforcement* below) |
-| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
+| Template | Token Name Pattern | Label | Purpose |
+|---|---|---|---|
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Can Access · main menu | Main menu items; generated (see *Main menu item access* below) |
+| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Can Access · master menu | Compound master menu items |
+| `MASTER_OPEN` | `Entity_CanOpen_Token` | Can Open | Opening entity masters (see *Master-open token enforcement* below) |
+| `READ` | `Entity_CanRead_Token` | Can Read | Reading data |
+| `READ_MODEL` | `Entity_CanReadModel_Token` | Can Read Model | Reading data model |
+| `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
+| `SAVE_NEW` / `SAVE_MODIFIED` | `Entity_CanSaveNew_Token` / `Entity_CanSaveModified_Token` | Can Save New / Can Save Modified | Separate create vs update (rare) |
+| `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
+| `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
+
+The class name of a token identifies its template (`Template.of(tokenType)`), so the name patterns must not overlap (`TemplateTest` checks this).
+A token whose class name matches no pattern, such as a module token or a token for a specific purpose, has no template.
+
+The Security Matrix filters tokens by template, so name tokens by the patterns above: a token with another name is found only under *Special* (see *Security Matrix* below).
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
 
@@ -58,6 +65,8 @@ A compound master is **not** fully secured by the open token alone — each comp
 
 Which name to declare for a given entity is a Web UI / entity-model decision — see *Master Kinds and Open Tokens* in `web-ui/quick-reference.md`.
 
+The same tokens, together with `IFilter`, decide whether a user receives the keys and descriptions of recently opened records (`RecentRecordsResource`), see *Recent records* in `reference.md`.
+
 ## Compound master menu item access
 
 Each compound-master menu item is its own action entity (`<Entity>Master_Open<M>_MenuItem`, extending `AbstractFunctionalEntityForCompoundMenuItem`) with its own DAO.
@@ -86,6 +95,39 @@ Each menu item requires its own token + annotation pair; like the compound-maste
 - Compound master open: `Open<Entity>MasterAction_CanOpen_Token` + `@Authorise` on `Open<Entity>MasterActionProducer.provideDefaultValues`.
 - For each menu item `M`: `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` + `@Authorise` on `<Entity>Master_Open<M>_MenuItemDao.save`.
 - Wire all tokens into the application's release SQL so they get associated with the appropriate roles.
+
+## Main menu item access
+
+What a person sees in the main menu is granted per role: every menu item has a security token, and `MenuProducer` serves only the items whose token is granted to at least one role of the person, on desktop and mobile.
+Groups without accessible items are left out; modules without accessible items are kept as read-only tiles.
+
+- **The tokens are generated at startup**, in package `${tokens.package}.main_menu` — do not hand-write them.
+  A token is named after the type that identifies the item: the `Mi…` type of a centre, the entity type of a master, or the class of a custom view, e.g. `MiWorkOrder_MainMenuCanAccess_Token`, `SecurityMatrixInsertionPoint_MainMenuCanAccess_Token`.
+- **Their place in the Security Matrix** is declared with `.securityToken(...)` on the modules and groups of the menu (see *Main Menu* in `web-ui/quick-reference.md`).
+- **Running a centre in the main menu** is authorised by its menu-item token alone: if granted, the centre can be run, paged, refreshed and exported without `Entity_CanRead_Token`; if not, it is denied even with that token.
+  All other centres (e.g., embedded ones) and the Web API check `CanRead`, so revoking a menu-item token does not affect access to the same data through them.
+- **Custom views** check the token when they load.
+  A master in the main menu is authorised by its own tokens, and its menu-item token only governs the menu.
+- **The Home card of a menu item** is authorised by the same token, and its summaries as running the centre.
+  Summaries of columns that the user may not read are left out.
+- **Menu settings of a user** (order, favourites etc.) are changed by the user alone, without tokens, and only for accessible entries.
+- **A new menu item is accessible to no role until its token is granted**: wire its token into the release SQL, as for any new token.
+
+See *Main Menu Item Access* in `reference.md`.
+
+## Security Matrix
+
+Tokens are granted to roles in the Security Matrix, which shows the tokens as a tree and the roles as columns.
+
+- **Toggles filter tokens by template**: *All*, one per template that the application has tokens of, and *Special* for tokens for a specific purpose, whose class names match no template.
+  Module tokens are shown only if there are tokens of the selected templates under them.
+  Several can be selected together.
+- **The token and role filters** match titles: commas separate alternatives, `*` or `%` stands for any characters, and an alternative with either matches the whole title, e.g. `*Can Access`, `Main Menu: Work Orders*`.
+- **Check boxes affect and reflect only what is shown.**
+  While tokens are filtered, the number next to a module token tells how many tokens ticking it affects.
+  E.g., to grant a role all menu items of a module and nothing else, select *Can Access · main menu* and tick the module token for that role.
+
+See *Security Matrix* in `reference.md`.
 
 ## Applying a Token
 
@@ -164,7 +206,8 @@ See *SSO Session Contract* in `reference.md`.
 
 ## Topic-Specific Gotcha
 
-**Audit security tokens are runtime-generated — do not hand-write them.**
+**Security tokens for main menu items and audit types are runtime-generated — do not hand-write them.**
+For main menu items, see *Main menu item access* above.
 `Re{E}_a3t_CanRead_Token` and `Re{E}_a3t_CanReadModel_Token` are generated at application startup by `ISecurityTokenGenerator` and served through `ISecurityTokenProvider`.
 Persistent audit-entity types (`E_a3t_{n}`) and audit-prop types receive no tokens — users never query those directly.
 See `auditing/reference.md` for the full generation design.

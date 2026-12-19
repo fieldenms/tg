@@ -1,0 +1,1014 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-navigation tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="NavigationFixture">
+        <template>
+            <div style="display: flex; width: 900px; height: 600px;">
+                <tg-navigation></tg-navigation>
+                <button id="page" style="flex: 1;"></button>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-navigation.js';
+        import { SHOW_DELAY, SWITCH_DELAY, CLOSE_DELAY } from '/resources/navigation/tg-navigation.js';
+        import { FAILED, LOADING, createNavigation, withFavourite, withOrder, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
+        import { deepestActiveElement, localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
+
+        const item = (key, itemType, position) => ({ key, desc: `${key} Centre`, itemType, position, menu: [] });
+
+        const module = (key, position, glyph, menu) => ({ key, desc: `${key} Module`, position, icon: `menu:${key}`, glyph, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [], menu });
+
+        const menu = () => ({
+            menu: [
+                module('Work', 0, 'tg-glyphs:wrench', [
+                    item('Work Orders', 'MiWorkOrder', 0),
+                    { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0), item('Actions', 'MiAction', 1)] },
+                    item('Projects', 'MiProject', 2)
+                ]),
+                module('Purchasing', 1, null, [item('Orders', 'MiOrder', 0)]),
+                module('No Access', 2, null, []),
+                module('Stores', 3, 'tg-glyphs:warehouse', [item('Stock', 'MiStock', 0)])
+            ],
+            favourites: ['MiOrder', 'MiCause']
+        });
+
+        /** Adds recent records to a model: `Order 1` and `Vehicle 2` have details, the former has been refused, and `Order 3` has no details. */
+        const withRecords = (navigation, state = null) => withRecordDetails(
+            withRefusedRecord(navigation, [{ type: 'Order', id: 1 }, { type: 'Vehicle', id: 2 }, { type: 'Order', id: 3 }], { type: 'Order', id: 1 }),
+            new Map([['Order/1', { title: 'WO1', desc: 'Fix <b>hose</b>', location: 'Work Order' }], ['Vehicle/2', { title: 'CAR2', desc: '', location: 'Vehicle' }]]),
+            state);
+
+        suite('navigation', function () {
+
+            let navigation, events;
+
+            const PANEL_KEY = localStorageKey('navigationPanel');
+
+            const strip = () => navigation.$.strip;
+            const widget = view => strip().shadowRoot.querySelector(`[view="${view}"]`);
+            const modules = () => [...strip().shadowRoot.querySelectorAll('.module')].map(element => element.getAttribute('aria-label'));
+
+            /** The visible rows of a panel as text, where those in groups start with a dash. */
+            const rows = panel => [...panel.$.body.querySelectorAll('.row')].filter(row => row.offsetParent);
+            const texts = panel => rows(panel).map(row => (row.classList.contains('nested') ? '- ' : '') + row.querySelector('.title').textContent);
+            const rowOf = (panel, title) => rows(panel).find(row => row.querySelector('.title').textContent === title);
+
+            const pinnedTitle = () => navigation.$.pinnedContainer.hasAttribute('opened') ? navigation.$.pinned.shadowRoot.querySelector('.module-title').textContent : null;
+            const hoverTitle = () => navigation.$.hover.offsetParent ? navigation.$.hover.shadowRoot.querySelector('.module-title').textContent : null;
+
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 20));
+            const wait = time => new Promise(resolve => setTimeout(resolve, time + 40));
+
+            const enter = (element, pointerType = 'mouse') => element.dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
+            const leave = (element, pointerType = 'mouse') => element.dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
+
+            /** Reports that the pointer of the specified type is used over `element`. */
+            const use = (pointerType, element, type = 'pointerdown') => element.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true, composed: true }));
+
+            const press = (key, target = document.body) => {
+                const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true });
+                target.dispatchEvent(event);
+                return event;
+            };
+
+            const hover = async view => {
+                enter(widget(view));
+                await wait(SHOW_DELAY);
+            };
+
+            /** Creates the navigation where `saved` is the state of the pinned panel in the local storage. */
+            const create = async (saved, currentModule = null, currentPath = null) => {
+                if (saved) {
+                    localStorage.setItem(PANEL_KEY, typeof saved === 'string' ? saved : JSON.stringify(saved));
+                }
+                navigation = fixture('NavigationFixture').querySelector('tg-navigation');
+                events = [];
+                ['tg-navigation-item-selected', 'tg-navigation-record-selected', 'tg-navigation-records-needed', 'tg-navigation-favourite-changed', 'tg-navigation-favourites-reordered', 'tg-navigation-order-changed',
+                    'tg-navigation-order-reset', 'tg-navigation-group-collapsed', 'tg-navigation-resized']
+                    .forEach(type => navigation.addEventListener(type, event => events.push([type.substring('tg-navigation-'.length), event.detail])));
+                navigation.setProperties({ currentModule, currentPath, navigation: createNavigation(menu(), ['MiStock', 'MiRevoked', 'MiCause']) });
+                await rendered();
+            };
+
+            const CLOSED = { opened: false, view: 'favourites' };
+
+            setup(() => localStorage.removeItem(PANEL_KEY));
+
+            teardown(() => localStorage.removeItem(PANEL_KEY));
+
+            suite('strip', function () {
+
+                test('shows the modules that have items, with glyphs or illustrations', async function () {
+                    await create(CLOSED);
+                    assert.deepEqual(modules(), ['Work', 'Purchasing', 'Stores']);
+
+                    const glyphs = [...strip().shadowRoot.querySelectorAll('tg-module-glyph')];
+                    assert.deepEqual(glyphs.map(glyph => glyph.shadowRoot.querySelector('iron-icon').icon), ['tg-glyphs:wrench', 'menu:Purchasing', 'tg-glyphs:warehouse']);
+                    assert.deepEqual(glyphs.map(glyph => getComputedStyle(glyph).backgroundColor), ['rgb(10, 20, 30)', 'rgb(200, 200, 200)', 'rgb(10, 20, 30)']);
+                    // The platform icon set is loaded with the element.
+                    assert.isNotNull(glyphs[0].shadowRoot.querySelector('iron-icon').shadowRoot.querySelector('svg'));
+                });
+
+                test('marks the current module, or Home if there is none', async function () {
+                    await create(CLOSED);
+                    const current = () => [...strip().shadowRoot.querySelectorAll('.widget[current]')].map(element => element.getAttribute('aria-label'));
+                    assert.deepEqual(current(), ['Home']);
+                    navigation.currentModule = 'Stores';
+                    assert.deepEqual(current(), ['Stores']);
+                });
+
+                /** Where modules fade out, as there are more of them, when the strip is scrolled to `position`. */
+                const fades = async position => {
+                    strip().$.modules.scrollTop = position;
+                    await wait(20);
+                    return ['more-above', 'more-below'].filter(name => strip().$.modules.hasAttribute(name)).join();
+                };
+
+                test('fades out at an edge with more modules beyond it, if there is no space for all of them', async function () {
+                    await create(CLOSED);
+                    assert.equal(await fades(0), '');
+                    navigation.parentElement.style.height = '260px';
+                    assert.equal(await fades(0), 'more-below');
+                    assert.include(getComputedStyle(strip().$.modules).maskImage, 'linear-gradient');
+                    assert.equal(await fades(20), 'more-above,more-below');
+                    assert.equal(await fades(1000), 'more-above');
+                    navigation.parentElement.style.height = '600px';
+                    assert.equal(await fades(0), '');
+                });
+
+                test('fades out once there are more modules than it has space for', async function () {
+                    await create(CLOSED);
+                    const largeMenu = menu();
+                    largeMenu.menu.push(...Array.from({ length: 12 }, (_, index) => module(`Module ${index}`, index + 4, null, [item('Item', `MiItem${index}`, 0)])));
+                    navigation.navigation = createNavigation(largeMenu, []);
+                    assert.equal(await fades(0), 'more-below');
+                });
+
+                test('scrolls to the module of the opened panel only if it is out of sight', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    navigation.parentElement.style.height = '260px';
+                    await wait(20);
+                    strip().$.modules.scrollTop = 2;
+                    strip().revealPinnedModule();
+                    assert.equal(strip().$.modules.scrollTop, 2);
+                    widget('module:Stores').click();
+                    strip().revealPinnedModule();
+                    const { bottom } = widget('module:Stores').getBoundingClientRect();
+                    assert.isAtMost(bottom, strip().$.modules.getBoundingClientRect().bottom);
+                    assert.isAbove(strip().$.modules.scrollTop, 2);
+                });
+            });
+
+            suite('hover', function () {
+
+                test('shows the panel after a delay, and closes it after the pointer has left', async function () {
+                    await create(CLOSED);
+                    enter(widget('module:Work'));
+                    await rendered();
+                    assert.isNull(hoverTitle());
+                    await wait(SHOW_DELAY);
+                    assert.equal(hoverTitle(), 'Work');
+                    assert.deepEqual(texts(navigation.$.hover), ['Work Orders', 'Set Up', '- Causes', '- Actions', 'Projects']);
+                    assert.isNull(pinnedTitle());
+
+                    leave(widget('module:Work'));
+                    await rendered();
+                    assert.equal(hoverTitle(), 'Work');
+                    await wait(CLOSE_DELAY);
+                    assert.isNull(hoverTitle());
+                });
+
+                test('does not show the panel if the pointer only crosses the strip', async function () {
+                    await create(CLOSED);
+                    enter(widget('module:Work'));
+                    leave(widget('module:Work'));
+                    await wait(SHOW_DELAY + CLOSE_DELAY);
+                    assert.isNull(hoverTitle());
+                });
+
+                test('leaves the panel open while the pointer is over it', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    leave(widget('module:Work'));
+                    enter(navigation.$.hover);
+                    await wait(CLOSE_DELAY);
+                    assert.equal(hoverTitle(), 'Work');
+                    leave(navigation.$.hover);
+                    await wait(CLOSE_DELAY);
+                    assert.isNull(hoverTitle());
+                });
+
+                test('switches to another module sooner than it shows the first one', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    leave(widget('module:Work'));
+                    enter(widget('module:Stores'));
+                    await wait(SWITCH_DELAY);
+                    assert.equal(hoverTitle(), 'Stores');
+                });
+
+                test('has no effect for touch', async function () {
+                    await create(CLOSED);
+                    enter(widget('module:Work'), 'touch');
+                    await wait(SHOW_DELAY);
+                    assert.isNull(hoverTitle());
+                });
+
+                test('has no effect on the module that is pinned, and closes the panel of another one', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    await hover('module:Stores');
+                    assert.equal(hoverTitle(), 'Stores');
+                    leave(widget('module:Stores'));
+                    enter(widget('module:Work'));
+                    await wait(SWITCH_DELAY);
+                    assert.isNull(hoverTitle());
+                    assert.equal(pinnedTitle(), 'Work');
+                });
+
+                test('is closed with Esc, which goes no further', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    let received = 0;
+                    const listener = () => received++;
+                    document.addEventListener('keydown', listener);
+                    try {
+                        assert.isTrue(press('Escape').defaultPrevented);
+                        assert.isNull(hoverTitle());
+                        assert.equal(received, 0);
+                        // Without the panel, Esc is for others.
+                        assert.isFalse(press('Escape').defaultPrevented);
+                        assert.equal(received, 1);
+                    } finally {
+                        document.removeEventListener('keydown', listener);
+                    }
+                });
+
+                test('ends when an item is selected', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    rowOf(navigation.$.hover, 'Causes').click();
+                    assert.equal(events[0][0], 'item-selected');
+                    assert.equal(events[0][1].item.path, 'Work/Set%20Up/Causes');
+                    assert.isNull(hoverTitle());
+                });
+            });
+
+            suite('replaced with the drawer', function () {
+
+                const isDisplayed = () => getComputedStyle(navigation).display !== 'none';
+                const left = () => navigation.getBoundingClientRect().left;
+                const pageLeft = () => navigation.parentElement.querySelector('#page').getBoundingClientRect().left;
+                const resizes = () => events.filter(([type]) => type === 'resized').length;
+
+                /** Replaces the element with the drawer or returns it, and stops or starts displaying it, as the application does. */
+                const setReplaced = replaced => {
+                    if (replaced) {
+                        navigation.setReplaced(true);
+                        navigation.style.display = 'none';
+                    } else {
+                        navigation.style.display = '';
+                        navigation.setReplaced(false);
+                    }
+                };
+
+                let origin, width;
+
+                setup(async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    origin = left();
+                    width = navigation.offsetWidth;
+                });
+
+                /** Checks that the element is on its way, and that the page is right next to it. */
+                const assertSliding = () => {
+                    assert.isTrue(isDisplayed());
+                    assert.isBelow(left(), origin);
+                    assert.isAbove(left(), origin - width);
+                    assert.approximately(pageLeft(), left() + width, 1);
+                };
+
+                test('slides away together with the page, and is no longer displayed then', async function () {
+                    setReplaced(true);
+                    assert.equal(left(), origin);
+                    await wait(80);
+                    assertSliding();
+                    assert.equal(resizes(), 0);
+                    await wait(200);
+                    assert.isFalse(isDisplayed());
+                    assert.equal(pageLeft(), origin);
+                    assert.equal(resizes(), 1);
+                });
+
+                test('slides back together with the page', async function () {
+                    setReplaced(true);
+                    await wait(280);
+                    events.length = 0;
+                    setReplaced(false);
+                    assert.equal(left(), origin - width);
+                    await wait(80);
+                    assertSliding();
+                    assert.equal(resizes(), 0);
+                    await wait(200);
+                    assert.equal(left(), origin);
+                    assert.equal(pageLeft(), origin + width);
+                    assert.equal(resizes(), 1);
+                });
+
+                test('slides in if it has not been displayed before', async function () {
+                    setReplaced(false);
+                    assert.equal(left(), origin - width);
+                    await wait(80);
+                    assertSliding();
+                });
+
+                test('returns from where it is if it has not slid away completely', async function () {
+                    setReplaced(true);
+                    await wait(80);
+                    const reached = left();
+                    setReplaced(false);
+                    assert.approximately(left(), reached, 1);
+                    await wait(80);
+                    assert.isAbove(left(), reached);
+                    await wait(200);
+                    assert.equal(left(), origin);
+                });
+
+                test('appears and disappears at once otherwise, e.g. when the classic navigation is chosen', async function () {
+                    setReplaced(true);
+                    await wait(280);
+                    setReplaced(false);
+                    await wait(280);
+                    navigation.style.display = 'none';
+                    assert.isFalse(isDisplayed());
+                    navigation.style.display = '';
+                    assert.equal(left(), origin);
+                });
+            });
+
+            suite('tile actions in the panel shown on hover', function () {
+
+                test('end hovering once they have received focus, as they expect', async function () {
+                    const menuWithAction = menu();
+                    menuWithAction.menu[0].actions = [{ key: 'tg-test-master', desc: 'New Work Order', icon: 'icons:add', uiRole: 'ICON', attrs: {}, _showDialog: () => {} }];
+                    await create(CLOSED);
+                    navigation.navigation = createNavigation(menuWithAction, []);
+                    await hover('module:Work');
+                    const button = [...navigation.$.hover.shadowRoot.querySelectorAll('tg-tile-actions')].find(actions => actions.offsetParent).shadowRoot.querySelector('tg-ui-action').$.iActionButton;
+                    let focused = 0;
+                    button.addEventListener('focus', () => focused++);
+                    button.click();
+                    await rendered();
+                    // Browsers do not fire events of focus in a window that is not active.
+                    assert.equal(focused, document.hasFocus() ? 1 : 0);
+                    assert.isNull(hoverTitle());
+                });
+            });
+
+            suite('pinned panel', function () {
+
+                test('is opened by a tap, and closed by another one', async function () {
+                    await create(CLOSED);
+                    widget('module:Work').click();
+                    assert.equal(pinnedTitle(), 'Work');
+                    widget('module:Stores').click();
+                    assert.equal(pinnedTitle(), 'Stores');
+                    widget('module:Stores').click();
+                    assert.isNull(pinnedTitle());
+                });
+
+                test('takes the place of the panel shown on hover at once', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    widget('module:Work').click();
+                    assert.equal(pinnedTitle(), 'Work');
+                    assert.isNull(hoverTitle());
+                    assert.equal(navigation.$.pinnedContainer.offsetWidth, navigation.$.pinned.offsetWidth);
+                    assert.isAbove(navigation.$.pinnedContainer.offsetWidth, 0);
+                    assert.equal(events.filter(([type]) => type === 'resized').length, 1);
+                });
+
+                test('does not resize the page if it shows another module in the same place', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    await hover('module:Stores');
+                    widget('module:Stores').click();
+                    assert.equal(pinnedTitle(), 'Stores');
+                    assert.deepEqual(events, []);
+                });
+
+                test('is not followed by hover until the pointer leaves the module', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    widget('module:Work').click();
+                    widget('module:Work').click();
+                    assert.isNull(pinnedTitle());
+                    enter(widget('module:Work'));
+                    await wait(SHOW_DELAY);
+                    assert.isNull(hoverTitle());
+
+                    leave(widget('module:Work'));
+                    await hover('module:Work');
+                    assert.equal(hoverTitle(), 'Work');
+                });
+
+                test('is pinned and closed with the button in its header', async function () {
+                    await create(CLOSED);
+                    await hover('favourites');
+                    assert.isNotNull(navigation.$.hover.$.modeButton.offsetParent);
+                    navigation.$.hover.$.modeButton.click();
+                    assert.equal(pinnedTitle(), 'Favourites');
+                    assert.isNotNull(navigation.$.pinned.$.modeButton.offsetParent);
+                    navigation.$.pinned.$.modeButton.click();
+                    assert.isNull(pinnedTitle());
+                });
+
+                test('is shown and hidden with the same view', async function () {
+                    await create({ opened: true, view: 'module:Stores' });
+                    navigation.togglePanel();
+                    assert.isNull(pinnedTitle());
+                    navigation.togglePanel();
+                    assert.equal(pinnedTitle(), 'Stores');
+                });
+
+                test('receives focus if it is shown with the keyboard, and returns it when hidden', async function () {
+                    await create({ opened: false, view: 'module:Work' }, 'Work', 'Work/Projects');
+                    const page = navigation.parentElement.querySelector('#page');
+                    page.focus();
+                    navigation.togglePanel(true);
+                    await rendered();
+                    assert.equal(deepestActiveElement(), rowOf(navigation.$.pinned, 'Projects'));
+                    navigation.togglePanel(true);
+                    assert.equal(deepestActiveElement(), page);
+                });
+
+                test('is navigated with the arrow keys and Enter', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    navigation.$.pinned.focusRow();
+                    await rendered();
+                    press('ArrowUp', deepestActiveElement());
+                    assert.equal(deepestActiveElement(), rowOf(navigation.$.pinned, 'Work Orders'));
+                    press('ArrowDown', deepestActiveElement());
+                    press('ArrowDown', deepestActiveElement());
+                    assert.equal(deepestActiveElement(), rowOf(navigation.$.pinned, 'Causes'));
+                    press('Enter', deepestActiveElement());
+                    assert.equal(events[0][1].item.key, 'MiCause');
+                });
+
+                test('follows the current module unless it shows favourites or recent items', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    navigation.currentModule = 'Stores';
+                    assert.equal(pinnedTitle(), 'Stores');
+                    widget('recent').click();
+                    navigation.currentModule = 'Work';
+                    assert.equal(pinnedTitle(), 'Recent');
+                });
+
+                test('keeps its state in the local storage', async function () {
+                    await create(CLOSED);
+                    widget('module:Work').click();
+                    assert.deepEqual(JSON.parse(localStorage.getItem(PANEL_KEY)), { opened: true, view: 'module:Work' });
+                    await create();
+                    assert.equal(pinnedTitle(), 'Work');
+                    navigation.togglePanel();
+                    await create();
+                    assert.isNull(pinnedTitle());
+                });
+
+                test('is as the drawer has left it, if that is provided', async function () {
+                    localStorage.setItem(PANEL_KEY, JSON.stringify({ opened: false, view: 'favourites' }));
+                    navigation = fixture('NavigationFixture').querySelector('tg-navigation');
+                    navigation.setProperties({ panelState: { opened: true, view: 'module:Stores' }, navigation: createNavigation(menu(), []) });
+                    assert.equal(pinnedTitle(), 'Stores');
+                    navigation.panelState = { opened: true, view: 'recent' };
+                    assert.equal(pinnedTitle(), 'Recent');
+                });
+
+                test('is open at first, with the current module or favourites', async function () {
+                    await create(null, 'Stores');
+                    assert.equal(pinnedTitle(), 'Stores');
+                    await create(null);
+                    assert.equal(pinnedTitle(), 'Favourites');
+                });
+
+                test('shows favourites in place of a module that is no longer accessible, and of an invalid state', async function () {
+                    for (const saved of [{ opened: true, view: 'module:No Access' }, 'not JSON', '{"opened": true, "view": 5}', '5']) {
+                        await create(saved);
+                        assert.equal(pinnedTitle(), 'Favourites', JSON.stringify(saved));
+                    }
+                });
+            });
+
+            suite('panel', function () {
+
+                const pinned = () => navigation.$.pinned;
+
+                test('marks the current item', async function () {
+                    await create({ opened: true, view: 'module:Work' }, 'Work', 'Work/Set%20Up/Causes');
+                    assert.deepEqual(rows(pinned()).filter(row => row.classList.contains('current')).map(row => row.querySelector('.title').textContent), ['Causes']);
+                });
+
+                test('has an illustration and shading in the header of a module only', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const header = () => {
+                        const element = pinned().shadowRoot.querySelector('.header');
+                        return ['.illustration', '.shade'].map(selector => element.querySelector(selector).offsetParent !== null).concat(element.offsetHeight);
+                    };
+                    assert.deepEqual(header(), [true, true, 112]);
+                    widget('favourites').click();
+                    assert.deepEqual(header(), [false, false, 56]);
+                    await create({ opened: true, view: 'recent' });
+                    assert.deepEqual(header(), [false, false, 56]);
+                });
+
+                test('shows the icons of items that have them, with space for the rest of the list', async function () {
+                    const menuWithIcon = menu();
+                    menuWithIcon.menu[0].menu[2].icon = 'icons:search';
+                    menuWithIcon.favourites = ['MiProject'];
+                    await create({ opened: true, view: 'module:Work' });
+                    const icons = () => rows(pinned()).map(row => row.querySelector('.icon')).map(icon => icon.offsetParent ? icon.icon : null);
+                    assert.deepEqual(icons(), [null, null, null, null, null]);
+                    navigation.navigation = createNavigation(menuWithIcon, []);
+                    await rendered();
+                    assert.deepEqual(icons(), [undefined, undefined, null, null, 'icons:search']);
+                    widget('favourites').click();
+                    await rendered();
+                    assert.deepEqual(icons(), [null]);
+                });
+
+                test('collapses a group as the model says, and requests the change when it is tapped', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    rowOf(pinned(), 'Set Up').click();
+                    assert.deepEqual(events, [['group-collapsed', { module: 'Work', group: 'Set Up', collapsed: true }]]);
+
+                    const collapsedMenu = menu();
+                    collapsedMenu.menu[0].menu[1].collapsed = true;
+                    navigation.navigation = createNavigation(collapsedMenu, []);
+                    await rendered();
+                    assert.deepEqual(texts(pinned()), ['Work Orders', 'Set Up', 'Projects']);
+                    rowOf(pinned(), 'Set Up').click();
+                    assert.deepEqual(events[1], ['group-collapsed', { module: 'Work', group: 'Set Up', collapsed: false }]);
+                });
+
+                test('shows favourites and recent items with their locations, without those that are not accessible', async function () {
+                    await create({ opened: true, view: 'favourites' });
+                    const located = () => rows(pinned()).map(row => `${row.querySelector('.title').textContent} (${row.querySelector('.location').textContent})`);
+                    assert.deepEqual(located(), ['Orders (Purchasing)', 'Causes (Work › Set Up)']);
+                    widget('recent').click();
+                    await rendered();
+                    assert.deepEqual(located(), ['Stock (Stores)', 'Causes (Work › Set Up)']);
+                });
+
+                const recordsOf = panel => [...panel.$.records.querySelectorAll('.record')].filter(row => row.offsetParent);
+                const textOf = (element, selector) => element.querySelector(selector).textContent;
+                const subsections = panel => [...panel.$.body.querySelectorAll('.subsection')].filter(element => element.offsetParent).map(element => element.textContent);
+                const noteOf = panel => panel.$.records.querySelector('.empty').offsetParent && panel.$.records.querySelector('.empty').innerText;
+                const numberOf = type => events.filter(event => event[0] === type).length;
+
+                test('shows recent records below recent items, with their keys, descriptions and types', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    navigation.navigation = withRecords(navigation.navigation);
+                    await rendered();
+                    assert.deepEqual(subsections(pinned()), ['Menu items', 'Records']);
+                    assert.deepEqual(recordsOf(pinned()).map(row => ['.key', '.desc', '.location'].map(selector => textOf(row, selector))), [['WO1', 'Fix <b>hose</b>', 'Work Order · not accessible'], ['CAR2', '', 'Vehicle']]);
+                    assert.deepEqual(recordsOf(pinned()).map(row => row.hasAttribute('refused')), [true, false]);
+                    assert.deepEqual(recordsOf(pinned()).map(row => row.getAttribute('tooltip-text')), ['WO1: Fix &lt;b&gt;hose&lt;/b&gt;<br><br>This record was not accessible when it was last opened.', 'CAR2']);
+                    assert.deepEqual(recordsOf(pinned()).map(row => row.querySelector('tg-record-mark').shadowRoot.querySelector('span').textContent), ['WO', 'VE']);
+                    assert.isNull(noteOf(pinned()));
+                });
+
+                test('shows when records were opened, which is updated while they are visible', async function () {
+                    const { setInterval, clearInterval } = window, { now } = Date;
+                    const tickers = new Map();
+                    window.setInterval = (callback, delay) => {
+                        const id = {};
+                        tickers.set(id, { callback, delay });
+                        return id;
+                    };
+                    window.clearInterval = id => tickers.delete(id);
+                    try {
+                        const time = now();
+                        Date.now = () => time + 2 * 60 * 1000;
+                        await create({ opened: true, view: 'recent' });
+                        assert.equal(tickers.size, 0);
+                        navigation.navigation = withRecords(navigation.navigation);
+                        navigation.navigation = { ...navigation.navigation, records: navigation.navigation.records.map(record => ({ ...record, time })) };
+                        await rendered();
+                        const times = () => recordsOf(pinned()).map(row => textOf(row, '.time'));
+                        assert.deepEqual(times(), ['', '2 min ago']);
+                        assert.deepEqual([...tickers.values()].map(({ delay }) => delay), [60000]);
+                        const [row, text] = [recordsOf(pinned())[1], recordsOf(pinned())[1].querySelector('.time')].map(element => element.getBoundingClientRect());
+                        assert.approximately(text.right, row.right, 20);
+
+                        Date.now = () => time + 7 * 60 * 1000;
+                        tickers.forEach(({ callback }) => callback());
+                        assert.deepEqual(times(), ['', '7 min ago']);
+
+                        const parent = navigation.parentElement;
+                        navigation.remove();
+                        assert.equal(tickers.size, 0);
+                        parent.appendChild(navigation);
+                        assert.equal(tickers.size, 1);
+                        navigation.panelState = { opened: true, view: 'favourites' };
+                        await rendered();
+                        assert.equal(tickers.size, 0);
+                    } finally {
+                        Object.assign(window, { setInterval, clearInterval });
+                        Date.now = now;
+                    }
+                });
+
+                test('shows recent records only with recent items', async function () {
+                    await create({ opened: true, view: 'favourites' });
+                    navigation.navigation = withRecords(navigation.navigation);
+                    await rendered();
+                    assert.deepEqual(subsections(pinned()), []);
+                    assert.deepEqual(recordsOf(pinned()), []);
+                    assert.equal(numberOf('records-needed'), 0);
+                });
+
+                test('shows recent items without subsections if the application does not include any types into recent records', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    assert.deepEqual(subsections(pinned()), ['Menu items', 'Records']);
+                    const requested = numberOf('records-needed');
+                    navigation.navigation = createNavigation(menu(), ['MiStock'], [], false);
+                    await rendered();
+                    assert.deepEqual(texts(pinned()), ['Stock']);
+                    assert.deepEqual(subsections(pinned()), []);
+                    assert.isNull(noteOf(pinned()));
+                    assert.equal(numberOf('records-needed'), requested);
+                });
+
+                test('tells about records that are being loaded, or could not be, while recent items are shown as before', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    assert.equal(noteOf(pinned()), 'Records that you open on this device appear here.');
+                    const withState = state => withRecordDetails({ ...navigation.navigation, records: [{ type: 'Order', id: 1 }] }, new Map(), state);
+                    navigation.navigation = withState(LOADING);
+                    await rendered();
+                    assert.equal(noteOf(pinned()), 'Loading…');
+                    navigation.navigation = withState(FAILED);
+                    await rendered();
+                    assert.equal(noteOf(pinned()), 'Recent records could not be loaded.Try again');
+                    assert.deepEqual(texts(pinned()), ['Stock', 'Causes']);
+                    const requested = numberOf('records-needed');
+                    pinned().$.records.querySelector('.retry').click();
+                    assert.equal(numberOf('records-needed'), requested + 1);
+                });
+
+                test('needs the details of records when they are shown, and when they change while being shown', async function () {
+                    await create({ opened: false, view: 'recent' });
+                    assert.equal(numberOf('records-needed'), 0);
+                    widget('recent').click();
+                    assert.equal(numberOf('records-needed'), 1);
+                    navigation.navigation = withRecordDetails(navigation.navigation, new Map(), LOADING);
+                    navigation.navigation = withFavourite(navigation.navigation, 'MiWorkOrder', true);
+                    assert.equal(numberOf('records-needed'), 1);
+                    navigation.navigation = withRecords(navigation.navigation);
+                    assert.equal(numberOf('records-needed'), 2);
+                    widget('recent').click();
+                    navigation.navigation = withRecords(navigation.navigation);
+                    assert.equal(numberOf('records-needed'), 2);
+                    widget('recent').click();
+                    assert.equal(numberOf('records-needed'), 3);
+                });
+
+                test('needs the details of records each time they are shown on hover', async function () {
+                    await create(CLOSED);
+                    for (const number of [1, 2]) {
+                        await hover('recent');
+                        assert.equal(numberOf('records-needed'), number);
+                        leave(widget('recent'));
+                        await wait(CLOSE_DELAY);
+                        assert.isNull(hoverTitle());
+                    }
+                });
+
+                test('opens a record, also with the keyboard, and the panel shown on hover closes', async function () {
+                    await create(CLOSED);
+                    navigation.navigation = withRecords(navigation.navigation);
+                    await hover('recent');
+                    const panel = navigation.$.hover;
+                    const [order, vehicle] = recordsOf(panel);
+                    rows(panel).find(row => textOf(row, '.title') === 'Causes').focus();
+                    press('ArrowDown', deepestActiveElement());
+                    assert.equal(deepestActiveElement(), order);
+                    press('Enter', order);
+                    assert.isNull(hoverTitle());
+                    vehicle.click();
+                    assert.deepEqual(events.filter(([type]) => type === 'record-selected').map(([, { record }]) => `${record.type} ${record.id}`), ['Order 1', 'Vehicle 2']);
+                });
+
+                test('requests a change of favourites with a star, without opening the item', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const star = title => rowOf(pinned(), title).querySelector('.star');
+                    assert.isFalse(star('Work Orders').hasAttribute('favourite'));
+                    assert.isTrue(star('Causes').hasAttribute('favourite'));
+                    star('Work Orders').click();
+                    star('Causes').click();
+                    assert.deepEqual(events, [
+                        ['favourite-changed', { menuItem: 'MiWorkOrder', favourite: true }],
+                        ['favourite-changed', { menuItem: 'MiCause', favourite: false }]]);
+
+                    navigation.navigation = withFavourite(navigation.navigation, 'MiWorkOrder', true);
+                    await rendered();
+                    assert.isTrue(star('Work Orders').hasAttribute('favourite'));
+                });
+
+                test('offers to reset the order once it has been changed', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    assert.isNull(pinned().$.resetButton.offsetParent);
+                    navigation.navigation = withOrder(navigation.navigation, 'Work', 'Set Up', ['MiAction', 'MiCause']);
+                    assert.isNotNull(pinned().$.resetButton.offsetParent);
+                    pinned().$.resetButton.click();
+                    assert.deepEqual(events, [['order-reset', { module: 'Work' }]]);
+                });
+
+                test('shows tile actions in the colour of the header rather than in that chosen for tiles', async function () {
+                    const menuWithAction = menu();
+                    menuWithAction.menu[0].actions = [{ key: 'tg-test-master', desc: 'New Work Order', icon: 'icons:add', iconStyle: 'color: rgb(255, 0, 0)', uiRole: 'ICON' }];
+                    await create({ opened: true, view: 'module:Stores' });
+                    navigation.navigation = createNavigation(menuWithAction, []);
+                    widget('module:Work').click();
+                    await rendered();
+                    const action = [...pinned().shadowRoot.querySelectorAll('tg-tile-actions')].find(actions => actions.offsetParent).shadowRoot.querySelector('tg-ui-action');
+                    assert.equal(action.shortDesc, 'New Work Order');
+                    assert.equal(getComputedStyle(action.$.iActionButton.$.icon).color, 'rgb(255, 255, 255)');
+                });
+
+                test('retains the tile actions of each module that it has shown', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const shownActions = () => [...pinned().shadowRoot.querySelectorAll('tg-tile-actions')].filter(actions => actions.offsetParent);
+                    const [actionsOfWork] = shownActions();
+                    assert.strictEqual(actionsOfWork.actions, navigation.navigation.modules[0].source.actions);
+                    widget('module:Stores').click();
+                    await rendered();
+                    assert.equal(shownActions().length, 1);
+                    assert.notEqual(shownActions()[0], actionsOfWork);
+                    assert.strictEqual(actionsOfWork.actions, navigation.navigation.modules[0].source.actions);
+                    widget('module:Work').click();
+                    await rendered();
+                    assert.deepEqual(shownActions(), [actionsOfWork]);
+                });
+            });
+
+            suite('drag and drop', function () {
+
+                const pinned = () => navigation.$.pinned;
+
+                /** The element that starts the drag of a row: its handle, or the row itself on devices with a touch screen. */
+                const draggable = row => row.matches('[draggable="true"]') ? row
+                    : row.querySelector(':scope > [draggable="true"], :scope > .row > [draggable="true"]') || row.parentElement.closest('[draggable="true"]');
+
+                const fireDrag = (type, element, isInFirstHalf, dataTransfer) => {
+                    const { left, top, width, height } = element.getBoundingClientRect();
+                    const event = new DragEvent(type, { bubbles: true, composed: true, cancelable: true, dataTransfer, clientX: left + width / 2, clientY: top + height * (isInFirstHalf ? .25 : .75) });
+                    element.dispatchEvent(event);
+                    return event;
+                };
+
+                /** Drags `row` over `targets`, each with the half where the pointer is, and drops it unless `cancelled`. */
+                const drag = async (row, targets, cancelled = false) => {
+                    const dataTransfer = new DataTransfer();
+                    const source = draggable(row);
+                    fireDrag('dragstart', source, true, dataTransfer);
+                    // Browsers report that the pointer has left the element once a drag has started.
+                    leave(source);
+                    await rendered();
+                    let last = row;
+                    for (const [target, isInFirstHalf] of targets) {
+                        last = target();
+                        fireDrag('dragover', last, isInFirstHalf, dataTransfer);
+                        await rendered();
+                    }
+                    if (!cancelled) {
+                        fireDrag('drop', last, true, dataTransfer);
+                    }
+                    fireDrag('dragend', source, true, dataTransfer);
+                    await rendered();
+                };
+
+                test('reorders modules', async function () {
+                    await create(CLOSED);
+                    await drag(widget('module:Work'), [[() => widget('module:Stores'), false]]);
+                    assert.deepEqual(events, [['order-changed', { module: null, group: null, entryKeys: ['Purchasing', 'Stores', 'Work'] }]]);
+                });
+
+                test('of a module does not show its panel until the pointer leaves it', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    await drag(widget('module:Work'), [[() => widget('module:Stores'), false]]);
+                    assert.isNull(hoverTitle());
+                    await hover('module:Work');
+                    assert.isNull(hoverTitle());
+                    leave(widget('module:Work'));
+                    await hover('module:Work');
+                    assert.equal(hoverTitle(), 'Work');
+                });
+
+                /** Drags the specified element, and ends the drag over the page without a drop. */
+                const dragToPage = async element => {
+                    const dataTransfer = new DataTransfer();
+                    const source = draggable(element);
+                    fireDrag('dragstart', source, true, dataTransfer);
+                    leave(source);
+                    await rendered();
+                    source.dispatchEvent(new DragEvent('dragend', { bubbles: true, composed: true, dataTransfer, clientX: 800, clientY: 300 }));
+                };
+
+                test('of a module that ends over the page does not affect hovering', async function () {
+                    await create(CLOSED);
+                    await dragToPage(widget('module:Work'));
+                    await hover('module:Work');
+                    assert.equal(hoverTitle(), 'Work');
+                });
+
+                test('within the panel shown on hover leaves it open, unless the drag ends elsewhere', async function () {
+                    await create(CLOSED);
+                    await hover('module:Work');
+                    leave(widget('module:Work'));
+                    enter(navigation.$.hover);
+                    await drag(rowOf(navigation.$.hover, 'Projects'), [[() => rowOf(navigation.$.hover, 'Work Orders'), true]]);
+                    await wait(CLOSE_DELAY);
+                    assert.equal(hoverTitle(), 'Work');
+                    await dragToPage(rowOf(navigation.$.hover, 'Projects'));
+                    await wait(CLOSE_DELAY);
+                    assert.isNull(hoverTitle());
+                });
+
+                test('reorders the entries of a module, where a group moves with its items', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    await drag(rowOf(pinned(), 'Set Up'), [[() => rowOf(pinned(), 'Work Orders'), true]]);
+                    assert.deepEqual(events, [['order-changed', { module: 'Work', group: null, entryKeys: ['Set Up', 'MiWorkOrder', 'MiProject'] }]]);
+                });
+
+                test('reorders the items of a group, and only within that group', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false], [() => rowOf(pinned(), 'Projects'), false]]);
+                    assert.deepEqual(events, [['order-changed', { module: 'Work', group: 'Set Up', entryKeys: ['MiAction', 'MiCause'] }]]);
+                });
+
+                test('that leaves a row in its place does not change the order', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Projects'), false]]);
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false], [() => rowOf(pinned(), 'Actions'), true]]);
+                    assert.deepEqual(events, []);
+                });
+
+                test('reorders favourites', async function () {
+                    await create({ opened: true, view: 'favourites' });
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Orders'), true]]);
+                    assert.deepEqual(events, [['favourites-reordered', { menuItems: ['MiCause', 'MiOrder'] }]]);
+                });
+
+                test('does not reorder recent items', async function () {
+                    await create({ opened: true, view: 'recent' });
+                    assert.isNull(pinned().$.body.querySelector('[draggable="true"]'));
+                    widget('favourites').click();
+                    await rendered();
+                    assert.isNotNull(pinned().$.body.querySelector('[draggable="true"]'));
+                });
+
+                const draggablesOf = title => {
+                    const row = rowOf(pinned(), title), entry = row.closest('.entry');
+                    return { row: (row.classList.contains('nested') ? row : entry).draggable, handle: row.querySelector('.handle').draggable };
+                };
+
+                const BY_ROW = { row: true, handle: false }, BY_HANDLE = { row: false, handle: true };
+
+                test('rows are dragged by the handle with a mouse, and by any point with a finger or a pen, whichever is in use', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const hint = () => pinned().shadowRoot.querySelector('.footer').textContent;
+                    // Before any of them is used, it is the primary one of the device.
+                    assert.deepEqual(draggablesOf('Causes'), window.matchMedia('(pointer: coarse)').matches ? BY_ROW : BY_HANDLE);
+                    for (const [pointerType, type, expected] of [['mouse', 'pointermove', BY_HANDLE], ['touch', 'pointerdown', BY_ROW], ['mouse', 'pointermove', BY_HANDLE], ['pen', 'pointerdown', BY_ROW], ['mouse', 'pointerdown', BY_HANDLE]]) {
+                        use(pointerType, rowOf(pinned(), 'Causes'), type);
+                        assert.deepEqual(draggablesOf('Causes'), expected, pointerType);
+                        assert.deepEqual(draggablesOf('Set Up'), expected, pointerType);
+                        assert.include(hint(), expected === BY_ROW ? 'Long-press to reorder' : 'Drag to reorder');
+                    }
+                });
+
+                test('stars are visible at all times with touch, where nothing can be hovered over', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const starVisibility = () => getComputedStyle(rowOf(pinned(), 'Work Orders').querySelector('.star')).visibility;
+                    use('mouse', rowOf(pinned(), 'Causes'));
+                    assert.equal(starVisibility(), 'hidden');
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    assert.equal(starVisibility(), 'visible');
+                });
+
+                test('the height of a row does not depend on the pointer in use, as rows should not move under a finger', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('mouse', rowOf(pinned(), 'Causes'));
+                    const heights = () => rows(pinned()).map(row => row.offsetHeight);
+                    const before = heights();
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    assert.deepEqual(heights(), before);
+                });
+
+                test('by touch is completed even if the browser does not report the drop, as Safari on iPhones', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false]], true);
+                    const expected = ['order-changed', { module: 'Work', group: 'Set Up', entryKeys: ['MiAction', 'MiCause'] }];
+                    assert.deepEqual(events, [expected]);
+                    // With a drop, the order is saved only once.
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false]]);
+                    assert.deepEqual(events, [expected, expected]);
+                });
+
+                test('by touch is cancelled if it ends outside of the list', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false], [() => navigation.parentElement.querySelector('#page'), true]], true);
+                    assert.deepEqual(events, []);
+                    assert.deepEqual(texts(pinned()), ['Work Orders', 'Set Up', '- Causes', '- Actions', 'Projects']);
+                });
+
+                test('by touch does not change the order if the row has returned to its place', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('touch', rowOf(pinned(), 'Causes'));
+                    await drag(rowOf(pinned(), 'Causes'), [[() => rowOf(pinned(), 'Actions'), false], [() => rowOf(pinned(), 'Actions'), true]], true);
+                    assert.deepEqual(events, []);
+                });
+
+                test('the image is centred on the touch point in a drag by touch, and has the size of the row otherwise', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const imageWidth = pointerType => {
+                        const row = rowOf(pinned(), 'Projects');
+                        use(pointerType, row);
+                        const source = draggable(row), dataTransfer = new DataTransfer(), { left, top } = source.getBoundingClientRect();
+                        source.dispatchEvent(new DragEvent('dragstart', { bubbles: true, composed: true, dataTransfer, clientX: left + 1, clientY: top + 1 }));
+                        const width = pinned().shadowRoot.querySelector('.drag-image').offsetWidth;
+                        fireDrag('dragend', source, true, dataTransfer);
+                        return width;
+                    };
+                    const rowWidth = rowOf(pinned(), 'Projects').offsetWidth;
+                    assert.equal(imageWidth('mouse'), rowWidth);
+                    assert.isAbove(imageWidth('touch'), 1.9 * rowWidth);
+                });
+
+                test('shows the new order while dragging, and restores the order if there is no drop', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    use('mouse', rowOf(pinned(), 'Projects'));
+                    const shown = [];
+                    await drag(rowOf(pinned(), 'Projects'), [[() => rowOf(pinned(), 'Work Orders'), true], [() => {
+                        shown.push(...texts(pinned()));
+                        assert.deepEqual([...pinned().shadowRoot.querySelectorAll('[dragged]')].map(entry => entry.querySelector('.title').textContent), ['Projects']);
+                        return rowOf(pinned(), 'Projects');
+                    }, true]], true);
+                    assert.deepEqual(shown, ['Projects', 'Work Orders', 'Set Up', '- Causes', '- Actions']);
+                    assert.deepEqual(texts(pinned()), ['Work Orders', 'Set Up', '- Causes', '- Actions', 'Projects']);
+                    assert.deepEqual(events, []);
+                    assert.isNull(pinned().shadowRoot.querySelector('[dragged]'));
+                    assert.isNull(pinned().shadowRoot.querySelector('.drag-image'));
+                });
+
+                test('a small item dragged over a large group changes places with it once', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const groupEntry = () => rowOf(pinned(), 'Set Up').closest('.entry');
+                    const orders = [];
+                    const record = () => {
+                        orders.push(texts(pinned()).filter(text => !text.startsWith('-')).join());
+                        return groupEntry();
+                    };
+                    // The pointer stays in the second half of the group.
+                    await drag(rowOf(pinned(), 'Work Orders'), [[groupEntry, false], [record, false], [record, false]], true);
+                    assert.deepEqual(orders, ['Set Up,Work Orders,Projects', 'Set Up,Work Orders,Projects']);
+                });
+
+                test('state of a drag that ends at once does not outlive it', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    const source = draggable(rowOf(pinned(), 'Projects'));
+                    const dataTransfer = new DataTransfer();
+                    fireDrag('dragstart', source, true, dataTransfer);
+                    fireDrag('dragend', source, true, dataTransfer);
+                    await rendered();
+                    assert.isNull(pinned().shadowRoot.querySelector('[dragged]'));
+                    assert.isFalse(fireDrag('dragover', rowOf(pinned(), 'Work Orders'), true, dataTransfer).defaultPrevented);
+                });
+
+                test('rows do not let their text be selected', async function () {
+                    await create({ opened: true, view: 'module:Work' });
+                    assert.isTrue(rows(pinned()).every(row => getComputedStyle(row).webkitUserSelect === 'none'));
+                    assert.equal(getComputedStyle(widget('module:Work')).webkitUserSelect, 'none');
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>
