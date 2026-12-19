@@ -47,6 +47,14 @@ public class ApplicationConfigurationResourceTest extends AbstractWebResourceWit
     }
 
     @Test
+    public void configuration_carries_the_application_version_and_the_deployment_id_that_a_client_is_loaded_with() {
+        final var config = buildConfiguration(webUiConfig, appSettings, dates, new NoOpUserPreferencesProvider(), userProvider.getUser());
+
+        assertEquals(webUiConfig.appVersion(), config.get("appVersion"));
+        assertEquals(webUiConfig.deploymentId(), config.get("deploymentId"));
+    }
+
+    @Test
     public void buildConfiguration_handles_null_user() {
         final var config = buildConfiguration(webUiConfig, appSettings, dates, new NoOpUserPreferencesProvider(), null);
 

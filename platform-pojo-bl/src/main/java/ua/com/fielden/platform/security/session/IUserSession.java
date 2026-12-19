@@ -10,6 +10,10 @@ import java.util.Optional;
 
 /// Companion object for entity [UserSession].
 ///
+/// A session that was started by Single Sign-On (SSO) has a session identifier ([UserSession#getSid()]), and a session without one is a password session.
+/// [ISsoSessionController] documents what a session identifier must be, and when the platform calls the controller for the sessions that have one.
+/// Of the operations that remove sessions, only [#clearAllWithSid(String)] calls the controller.
+///
 public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<UserSession> {
 
     /// Constructs an updated session for `user`, but only if `authenticator` is valid for `user` and associated with one of the active user sessions.
@@ -18,15 +22,15 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     /// An empty result is returned if the authenticator does not pass validation.
     /// If a stale user session was discovered as part of the validation process, it gets deleted.
-    /// All user sessions get cleared in case of a suspected authenticator theft.
     ///
-    /// A non-empty result contains an updated user session with a new `authenticator`.
-    /// However, authenticator/session pairs get cached for a short period of time (e.g. 2 minutes) for performance reasons.
+    /// A non-empty result contains an updated user session with a new authenticator.
+    ///
+    /// Authenticator/session pairs get cached for a short period of time (e.g. 2 minutes) for performance reasons.
     /// All cached values are considered valid.
     /// Cache hits return the same results without re-generation.
     ///
-    /// Authenticator theft scenario: in case of successful recognition, but unsuccessful authenticator location in the database,
-    /// all sessions for the same user get invalidated.
+    /// All user sessions get cleared in case of a suspected authenticator theft: in case of successful recognition,
+    /// but unsuccessful authenticator location in the database, all sessions for the same user get invalidated.
     ///
     /// @param shouldConsiderTheftScenario  if `true`, authenticator theft scenario is on
     /// @param skipRegeneration  if `true`, a new authenticator will NOT be generated to replace the current one;
@@ -50,7 +54,8 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     /// @param isDeviceTrusted  indicates whether the session is being established from trusted or untrusted devices.
     ///                         This provides hints to the system when establishing long- or short-lived sessions.
-    /// @param sid  a session id for SSO, if any; pass `null` if none is available or required
+    /// @param sid  the session identifier for a session that is started by SSO, which must be unique to the session and unguessable (see [ISsoSessionController]);
+    ///             `null` for a password session
     ///
     UserSession newSession(User user, boolean isDeviceTrusted, @Nullable String sid);
 
@@ -95,12 +100,14 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     void clearExpired();
     
     /// Clears all sessions that match `sid`, both persisted and cached.
+    /// The SSO session identified by `sid` is invalidated first ([ISsoSessionController#invalidate(String)]), whether or not any session matches.
+    /// Nothing is done for `sid` that is `null` or empty.
     ///
     /// Cached sessions are cleared even if clearing persisted sessions ends with an exception, which then propagates.
     /// A session is valid as long as either its persisted or cached copy exists.
     ///
     /// @return the number of deleted persisted sessions matching `sid`
     ///
-    int clearAllWithSid(String sid);
+    int clearAllWithSid(@Nullable String sid);
 
 }

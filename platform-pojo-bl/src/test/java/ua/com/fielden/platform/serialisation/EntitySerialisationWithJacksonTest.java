@@ -2,23 +2,30 @@ package ua.com.fielden.platform.serialisation;
 
 import com.google.inject.Injector;
 import com.google.inject.Module;
+import com.google.inject.ProvisionException;
 import org.junit.Ignore;
 import org.junit.Test;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.AbstractUnionEntity;
+import ua.com.fielden.platform.entity.exceptions.EntityDefinitionException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.proxy.EntityProxyContainer;
 import ua.com.fielden.platform.entity.proxy.IIdOnlyProxiedEntityTypeCache;
+import ua.com.fielden.platform.entity.proxy.StrictProxyException;
 import ua.com.fielden.platform.error.Informative;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.error.Warning;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
+import ua.com.fielden.platform.reflection.AnnotationReflector;
+import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.security.user.UserSecret;
 import ua.com.fielden.platform.serialisation.api.ISerialisationTypeEncoder;
 import ua.com.fielden.platform.serialisation.api.ISerialiserEngine;
 import ua.com.fielden.platform.serialisation.api.SerialiserEngines;
 import ua.com.fielden.platform.serialisation.api.impl.*;
+import ua.com.fielden.platform.serialisation.jackson.EntityType;
 import ua.com.fielden.platform.serialisation.jackson.entities.*;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.types.Money;
@@ -28,9 +35,15 @@ import ua.com.fielden.platform.web.utils.PropertyConflict;
 import java.math.BigDecimal;
 import java.util.*;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
+import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
 import static ua.com.fielden.platform.error.Result.*;
+import static ua.com.fielden.platform.serialisation.jackson.entities.FactoryForTestingEntities.INVISIBLE_VALUE;
+import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
+import static ua.com.fielden.platform.utils.EntityUtils.isCompositeEntity;
 
 /**
  * Unit tests to ensure correct {@link AbstractEntity} descendants serialisation / deserialisation using JACKSON engine.
@@ -39,6 +52,13 @@ import static ua.com.fielden.platform.utils.DefinersExecutor.definersExecutor;
  *
  */
 public class EntitySerialisationWithJacksonTest {
+
+    /// Entity types that are defined incorrectly, with their invisible properties that identify an entity: a key, a key member, a union property.
+    private static final Map<Class<? extends AbstractEntity<?>>, String> TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES = Map.of(
+            EntityWithInvisibleKeyMember.class, "code",
+            EntityWithInvisibleKey.class, "key",
+            UnionEntityWithInvisibleProperty.class, "other");
+
     private final Module module = new CommonEntityTestIocModuleWithPropertyFactory();
     private final Injector injector = new ApplicationInjectorFactory().add(module).getInjector();
     private final Date testingDate = new Date();
@@ -61,6 +81,13 @@ public class EntitySerialisationWithJacksonTest {
                 EntityWithInteger.class,
                 EntityWithString.class,
                 EntityWithMetaProperty.class,
+                EntityWithKeyMemberInvisibleInCentres.class,
+                EntityWithInvisibleDesc.class,
+                EntityWithDescInvisibleInCentres.class,
+                UnionMemberOpen.class,
+                UnionMemberReserved.class,
+                UnionEntityWithCommonProperties.class,
+                UnionEntityWithPropertyInvisibleInCentres.class,
                 EntityWithBoolean.class,
                 EntityWithDate.class,
                 EntityWithOtherEntity.class,
@@ -77,6 +104,7 @@ public class EntitySerialisationWithJacksonTest {
                 SubBaseEntity1.class,
                 SubBaseEntity2.class,
                 EntityWithCompositeKey.class,
+                EntityWithSingleMemberCompositeKey.class,
                 EntityWithMoney.class,
                 EntityWithPolymorphicAEProp.class,
                 PropertyDescriptor.class,
@@ -356,17 +384,6 @@ public class EntitySerialisationWithJacksonTest {
     }
 
     @Test
-    public void entity_with_non_visible_prop_should_be_restored() {
-        final EntityWithString entity = factory.createEntityWithStringNonVisible();
-        final EntityWithString restoredEntity = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(entity), EntityWithString.class);
-
-        assertNotNull("Entity has not been deserialised successfully.", restoredEntity);
-        assertFalse("Restored entity should not be the same entity.", entity == restoredEntity);
-        assertEquals("Incorrect prop.", "okay", restoredEntity.getProp());
-        assertFalse("Incorrect prop visibility.", restoredEntity.getProperty("prop").isVisible());
-    }
-
-    @Test
     public void entity_with_changedFromOriginal_prop_should_be_restored_and_its_original_value_properly_restored_too() {
         final EntityWithSameEntity entity = factory.createEntityWithSameEntityThatIsChangedFromOriginal();
         assertEquals("Incorrect prop.", "key3", entity.getProp().getKey());
@@ -611,13 +628,313 @@ public class EntitySerialisationWithJacksonTest {
     }
 
     @Test
-    public void non_visible_meta_property_that_became_visible_restores() {
-        final AbstractEntity<?> entity = factory.createNonVisibleMetaPropThatBecameVisible();
-        final String value = "Ok";
-        checkMetaValues(entity.getProperty("nonVisibleProp"), null, null, value, value, value, null, value, false, 0, true, true, false, true);
+    public void invisible_property_is_not_serialised_for_an_instrumented_entity() {
+        final EntityWithMetaProperty entity = factory.createEntityWithInvisibleProps(1L);
+        assertEquals(INVISIBLE_VALUE, entity.getInvisibleProp());
 
-        final AbstractEntity<?> restoredEntity = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(entity), AbstractEntity.class);
-        checkMetaValues(restoredEntity.getProperty("nonVisibleProp"), null, null, value, value, value, null, value, false, 0, true, true, false, true);
+        final String json = new String(jacksonSerialiser.serialise(entity), UTF_8);
+        assertFalse("The value of an invisible property should not be serialised.", json.contains(INVISIBLE_VALUE));
+        assertFalse("An invisible property should not be serialised, including its meta-information.", json.contains("invisibleProp"));
+        assertTrue("Other properties should be serialised.", json.contains("\"requiredProp\""));
+    }
+
+    @Test
+    public void invisible_property_is_not_serialised_for_an_uninstrumented_entity() {
+        final EntityWithMetaProperty entity = factory.createUninstrumentedEntityWithInvisibleProps(1L);
+        assertEquals(INVISIBLE_VALUE, entity.getInvisibleProp());
+
+        final String json = new String(jacksonSerialiser.serialise(entity), UTF_8);
+        assertFalse("The value of an invisible property should not be serialised.", json.contains(INVISIBLE_VALUE));
+        assertFalse("An invisible property should not be serialised.", json.contains("invisibleProp"));
+        assertTrue("Other properties should be serialised.", json.contains("\"requiredProp\""));
+    }
+
+    @Test
+    public void property_that_is_invisible_in_centres_only_is_serialised_and_restored() {
+        for (final EntityWithMetaProperty entity : List.of(factory.createEntityWithInvisibleProps(1L), factory.createUninstrumentedEntityWithInvisibleProps(1L))) {
+            final byte[] serialised = jacksonSerialiser.serialise(entity);
+            assertTrue(new String(serialised, UTF_8).contains("\"invisibleInCentresProp\":\"Ok\""));
+
+            final EntityWithMetaProperty restoredEntity = jacksonDeserialiser.deserialise(serialised, EntityWithMetaProperty.class);
+            assertEquals("Ok", restoredEntity.getInvisibleInCentresProp());
+        }
+    }
+
+    @Test
+    public void meta_property_is_not_visible_for_an_invisible_property_and_visible_for_a_property_that_is_invisible_in_centres_only() {
+        final EntityWithMetaProperty entity = factory.createEntityWithInvisibleProps(1L);
+        assertFalse(entity.getProperty("invisibleProp").isVisible());
+        assertTrue(entity.getProperty("invisibleInCentresProp").isVisible());
+    }
+
+    @Test
+    public void invisible_property_of_a_persisted_entity_is_proxied_upon_deserialisation() {
+        for (final EntityWithMetaProperty entity : List.of(factory.createEntityWithInvisibleProps(1L), factory.createUninstrumentedEntityWithInvisibleProps(1L))) {
+            final EntityWithMetaProperty restoredEntity = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(entity), EntityWithMetaProperty.class);
+
+            assertTrue(restoredEntity.proxiedPropertyNames().contains("invisibleProp"));
+            assertThrows(StrictProxyException.class, restoredEntity::getInvisibleProp);
+            assertFalse(restoredEntity.proxiedPropertyNames().contains("invisibleInCentresProp"));
+        }
+    }
+
+    @Test
+    public void invisible_property_of_a_new_entity_has_no_value_upon_deserialisation_and_can_be_assigned() {
+        for (final EntityWithMetaProperty entity : List.of(factory.createEntityWithInvisibleProps(null), factory.createUninstrumentedEntityWithInvisibleProps(null))) {
+            final EntityWithMetaProperty restoredEntity = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(entity), EntityWithMetaProperty.class);
+
+            assertFalse(restoredEntity.proxiedPropertyNames().contains("invisibleProp"));
+            assertNull(restoredEntity.getInvisibleProp());
+            assertEquals("Assigned", restoredEntity.setInvisibleProp("Assigned").getInvisibleProp());
+        }
+    }
+
+    @Test
+    public void value_supplied_for_an_invisible_property_is_ignored_upon_deserialisation() {
+        final String visiblePropWithValue = "\"invisibleInCentresProp\":\"Ok\"";
+        final String suppliedValue = "Supplied";
+        for (final EntityWithMetaProperty entity : List.of(factory.createEntityWithInvisibleProps(null), factory.createUninstrumentedEntityWithInvisibleProps(null),
+                                                         factory.createEntityWithInvisibleProps(1L), factory.createUninstrumentedEntityWithInvisibleProps(1L))) {
+            final String json = new String(jacksonSerialiser.serialise(entity), UTF_8);
+            assertTrue(json.contains(visiblePropWithValue));
+            final String jsonWithSuppliedValue = json.replace(visiblePropWithValue, "\"invisibleProp\":\"%s\",\"invisibleProp@\":{\"_visible\":true},%s".formatted(suppliedValue, visiblePropWithValue));
+
+            final EntityWithMetaProperty restoredEntity = jacksonDeserialiser.deserialise(jsonWithSuppliedValue.getBytes(UTF_8), EntityWithMetaProperty.class);
+            assertEquals("Ok", restoredEntity.getInvisibleInCentresProp());
+            if (restoredEntity.isPersisted()) {
+                assertThrows(StrictProxyException.class, restoredEntity::getInvisibleProp);
+            } else {
+                assertNull(restoredEntity.getInvisibleProp());
+                if (restoredEntity.isInstrumented()) {
+                    assertFalse(restoredEntity.getProperty("invisibleProp").isVisible());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void type_information_for_clients_does_not_include_invisible_properties() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(EntityWithMetaProperty.class.getName());
+        assertNotNull(typeInfo);
+        assertFalse(typeInfo.get_props().containsKey("invisibleProp"));
+        assertTrue(typeInfo.get_props().containsKey("invisibleInCentresProp"));
+        assertTrue(typeInfo.get_props().containsKey("requiredProp"));
+    }
+
+    @Test
+    public void entity_type_with_an_invisible_key_or_key_member_or_union_property_cannot_be_instantiated() {
+        for (final var typeAndProp : TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.entrySet()) {
+            final Class<? extends AbstractEntity<?>> entityType = typeAndProp.getKey();
+            for (final Long id : Arrays.asList(null, 1L)) {
+                // The definition of an entity is verified when Guice provides its meta-property factory, hence the wrapping exception.
+                final var ex = assertThrows(ProvisionException.class, () -> factory.getFactory().newEntity(entityType, id));
+                assertTrue(ex.getCause() instanceof EntityDefinitionException);
+                assertEquals(INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(typeAndProp.getValue(), entityType.getName()), ex.getCause().getMessage());
+            }
+        }
+    }
+
+    /// The verification of every instantiated entity is relaxed without strict model verification, which is the mode of deployment.
+    ///
+    @Test
+    public void entity_type_with_an_invisible_key_or_key_member_or_union_property_can_be_instantiated_without_strict_model_verification() {
+        AbstractEntity.useNonStrictModelVerification();
+        try {
+            for (final var entityType : TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.keySet()) {
+                assertNotNull(factory.getFactory().newEntity(entityType, 1L));
+            }
+        } finally {
+            AbstractEntity.useStrictModelVerification();
+        }
+    }
+
+    /// An entity that is not instrumented has no meta-properties, so its definition is not verified upon instantiation.
+    /// Such entities are serialised too (e.g., the entities of an entity centre), which is why a serialiser verifies the types it is created for.
+    ///
+    @Test
+    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member_or_union_property() {
+        for (final var typeAndProp : TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.entrySet()) {
+            final Class<? extends AbstractEntity<?>> entityType = typeAndProp.getKey();
+            assertNotNull(EntityFactory.newPlainEntity(entityType, 1L));
+            assertSerialiserCannotBeCreated(entityType, typeAndProp.getValue());
+        }
+    }
+
+    /// A serialiser verifies an entity type once, when an application starts, so this does not depend on the mode of model verification.
+    ///
+    @Test
+    public void serialiser_cannot_be_created_for_an_entity_type_with_an_invisible_key_or_key_member_or_union_property_without_strict_model_verification() {
+        AbstractEntity.useNonStrictModelVerification();
+        try {
+            TYPES_WITH_INVISIBLE_IDENTIFYING_PROPERTIES.forEach(this::assertSerialiserCannotBeCreated);
+        } finally {
+            AbstractEntity.useStrictModelVerification();
+        }
+    }
+
+    private void assertSerialiserCannotBeCreated(final Class<? extends AbstractEntity<?>> entityType, final String invisibleKeyProperty) {
+        final var ex = assertThrows(EntityDefinitionException.class, () -> Serialiser.createSerialiserWithJackson(
+                factory.getFactory(),
+                new ProvidedSerialisationClassProvider(entityType),
+                createSerialisationTypeEncoder(),
+                createIdOnlyProxiedEntityTypeCache()));
+        assertEquals(INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(invisibleKeyProperty, entityType.getName()), ex.getMessage());
+    }
+
+    @Test
+    public void key_member_that_is_invisible_in_centres_only_is_part_of_the_composite_key_for_clients_and_is_restored() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(EntityWithKeyMemberInvisibleInCentres.class.getName());
+        assertNotNull(typeInfo);
+        assertEquals(List.of("name", "code"), typeInfo.get_compositeKeyNames());
+        assertTrue(typeInfo.get_props().containsKey("code"));
+
+        final EntityWithKeyMemberInvisibleInCentres entity = factory.getFactory().newEntity(EntityWithKeyMemberInvisibleInCentres.class, 1L);
+        entity.beginInitialising();
+        entity.setName("Name1").setCode("Code1");
+        definersExecutor().execute(entity);
+
+        final var restoredEntity = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(entity), EntityWithKeyMemberInvisibleInCentres.class);
+        assertTrue(restoredEntity.proxiedPropertyNames().isEmpty());
+        assertEquals("Code1", restoredEntity.getCode());
+        // The key of a restored entity is complete, so the entity can be represented, compared and hashed.
+        assertEquals("Name1 Code1", restoredEntity.toString());
+        assertEquals(entity, restoredEntity);
+        assertEquals(entity.hashCode(), restoredEntity.hashCode());
+        assertEquals(0, restoredEntity.compareTo(entity));
+    }
+
+    @Test
+    public void union_property_that_is_invisible_in_centres_only_is_known_to_clients_and_is_restored_as_the_active_one() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(UnionEntityWithPropertyInvisibleInCentres.class.getName());
+        assertNotNull(typeInfo);
+        assertEquals(List.of("open", "reserved"), typeInfo.get_unionProps());
+        assertThat(typeInfo.get_props()).containsKey("reserved");
+
+        final var reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
+        reserved.beginInitialising();
+        reserved.setKey("Reserved1");
+        definersExecutor().execute(reserved);
+        final var union = factory.getFactory().newEntity(UnionEntityWithPropertyInvisibleInCentres.class);
+        union.setUnionProperty(reserved);
+        assertEquals("reserved", union.activePropertyName());
+
+        final var restoredUnion = jacksonDeserialiser.deserialise(jacksonSerialiser.serialise(union), UnionEntityWithPropertyInvisibleInCentres.class);
+        assertEquals("reserved", restoredUnion.activePropertyName());
+        assertEquals(reserved, restoredUnion.activeEntity());
+        // A restored union entity has its active entity, so it can be identified, represented, compared and hashed.
+        assertEquals(Long.valueOf(2L), restoredUnion.getId());
+        assertEquals("Reserved1", restoredUnion.getKey());
+        assertEquals(union, restoredUnion);
+        assertEquals(union.hashCode(), restoredUnion.hashCode());
+    }
+
+    /// A client reads a common property of a union entity from its active entity, which may be of any member type.
+    /// So the type information for a union names only the common properties that every member makes available to clients.
+    ///
+    @Test
+    public void type_information_for_a_union_does_not_include_common_properties_that_are_invisible_in_any_union_member() {
+        // The server-side logic (e.g., EQL) treats all of them as common properties.
+        assertEquals(Set.of("key", "shared", "mixed", "mixedInCentres", "hidden"), AbstractUnionEntity.commonProperties(UnionEntityWithCommonProperties.class));
+
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(UnionEntityWithCommonProperties.class.getName());
+        assertNotNull(typeInfo);
+        assertEquals(List.of("open", "reserved"), typeInfo.get_unionProps());
+        assertEquals(Set.of("key", "shared", "mixedInCentres"), Set.copyOf(typeInfo.get_unionCommonProps()));
+        assertEquals(Set.of("open", "reserved", "key", "shared", "mixedInCentres"), typeInfo.get_props().keySet());
+    }
+
+    @Test
+    public void common_property_that_clients_know_is_available_through_a_restored_union_whichever_member_is_active() {
+        final var open = factory.getFactory().newEntity(UnionMemberOpen.class, 1L);
+        open.beginInitialising();
+        open.setKey("Open1");
+        open.setShared("Shared1").setMixed("Mixed1").setHidden(INVISIBLE_VALUE);
+        definersExecutor().execute(open);
+        final var reserved = factory.getFactory().newEntity(UnionMemberReserved.class, 2L);
+        reserved.beginInitialising();
+        reserved.setKey("Reserved1");
+        reserved.setShared("Shared2").setMixed(INVISIBLE_VALUE).setHidden(INVISIBLE_VALUE);
+        definersExecutor().execute(reserved);
+
+        for (final var activeEntityAndShared : List.of(t2(open, "Shared1"), t2(reserved, "Shared2"))) {
+            final var union = factory.getFactory().newEntity(UnionEntityWithCommonProperties.class);
+            union.setUnionProperty(activeEntityAndShared._1);
+
+            final byte[] serialised = jacksonSerialiser.serialise(union);
+            assertFalse(new String(serialised, UTF_8).contains(INVISIBLE_VALUE));
+            final var restoredUnion = jacksonDeserialiser.deserialise(serialised, UnionEntityWithCommonProperties.class);
+            assertEquals(activeEntityAndShared._1, restoredUnion.activeEntity());
+            assertEquals(activeEntityAndShared._2, restoredUnion.get("shared"));
+        }
+    }
+
+    @Test
+    public void redeclared_desc_that_is_invisible_has_a_meta_property_that_is_not_visible_and_is_not_serialised() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(EntityWithInvisibleDesc.class.getName());
+        assertNotNull(typeInfo);
+        assertFalse(typeInfo.get_props().containsKey("desc"));
+
+        final EntityWithInvisibleDesc entity = factory.getFactory().newEntity(EntityWithInvisibleDesc.class, 1L);
+        entity.beginInitialising();
+        entity.setKey("Key1");
+        entity.setDesc(INVISIBLE_VALUE);
+        definersExecutor().execute(entity);
+
+        assertFalse(entity.getProperty("desc").isVisible());
+        assertTrue(entity.getProperty("key").isVisible());
+
+        final String json = new String(jacksonSerialiser.serialise(entity), UTF_8);
+        assertTrue(json.contains("\"key\":\"Key1\""));
+        assertFalse(json.contains(INVISIBLE_VALUE));
+        assertFalse(json.contains("\"desc\""));
+    }
+
+    @Test
+    public void redeclared_desc_that_is_invisible_in_centres_only_has_a_visible_meta_property_and_is_serialised() {
+        final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(EntityWithDescInvisibleInCentres.class.getName());
+        assertNotNull(typeInfo);
+        assertTrue(typeInfo.get_props().containsKey("desc"));
+
+        final EntityWithDescInvisibleInCentres entity = factory.getFactory().newEntity(EntityWithDescInvisibleInCentres.class, 1L);
+        entity.beginInitialising();
+        entity.setKey("Key1");
+        entity.setDesc("Desc1");
+        definersExecutor().execute(entity);
+
+        assertTrue(entity.getProperty("desc").isVisible());
+        assertTrue(new String(jacksonSerialiser.serialise(entity), UTF_8).contains("\"desc\":\"Desc1\""));
+    }
+
+    /// Attribute `visible` of meta-properties and serialisation are determined by the same predicate, `AnnotationReflector.isInvisible`.
+    /// This test asserts that they agree for every property of entity types with invisible properties, including `key` and `desc`:
+    /// an invisible property has a meta-property that is not visible, and a property with such a meta-property is not known to clients.
+    ///
+    @Test
+    public void visibility_of_meta_properties_agrees_with_invisibility_of_properties_and_with_the_properties_known_to_clients() {
+        final List<Class<? extends AbstractEntity<?>>> entityTypes = List.of(
+                EntityWithMetaProperty.class,
+                EntityWithKeyMemberInvisibleInCentres.class,
+                EntityWithInvisibleDesc.class,
+                EntityWithDescInvisibleInCentres.class,
+                EntityWithCompositeKey.class,
+                EntityWithSingleMemberCompositeKey.class,
+                EntityWithString.class);
+        for (final var entityType : entityTypes) {
+            final EntityType typeInfo = ((TgJackson) jacksonSerialiser).getTypeTable().get(entityType.getName());
+            assertNotNull(typeInfo);
+            final AbstractEntity<?> entity = factory.getFactory().newEntity(entityType, 1L);
+            final boolean hasCompositeKey = isCompositeEntity(entityType);
+            assertFalse(entity.getProperties().isEmpty());
+            entity.getProperties().forEach((name, metaProp) -> {
+                final String prop = "%s.%s".formatted(entityType.getSimpleName(), name);
+                final boolean invisible = AnnotationReflector.isInvisible(Finder.getFieldByName(entityType, name));
+                final boolean compositeKey = AbstractEntity.KEY.equals(name) && hasCompositeKey;
+                assertEquals("Unexpected visibility of the meta-property for [%s].".formatted(prop), !invisible && !compositeKey, metaProp.isVisible());
+                if (!metaProp.isVisible()) {
+                    assertFalse("Property [%s] should not be known to clients.".formatted(prop), typeInfo.get_props().containsKey(name));
+                }
+            });
+        }
     }
 
     @Test

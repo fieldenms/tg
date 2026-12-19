@@ -19,9 +19,11 @@ class InputRule {
     Or a it can be a function, which will be called with the match
     array produced by
     [`RegExp.exec`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/exec),
-    as well as the start and end of the matched range, and which can
-    return a [transaction](https://prosemirror.net/docs/ref/#state.Transaction) that describes the
-    rule's effect, or null to indicate the input was not handled.
+    as well as the start and end of the matched range and the text
+    that was typed to trigger the rule (which won't be in the
+    document yet), and which can return a
+    [transaction](https://prosemirror.net/docs/ref/#state.Transaction) that describes the rule's
+    effect or null to indicate the input was not handled.
     */
     constructor(
     /**
@@ -90,11 +92,13 @@ function inputRules({ rules }) {
 function run(view, from, to, text, rules, plugin) {
     if (view.composing)
         return false;
-    let state = view.state, $from = state.doc.resolve(from);
+    let state = view.state, $from = state.doc.resolve(from), sel = view.state.selection;
     let textBefore = $from.parent.textBetween(Math.max(0, $from.parentOffset - MAX_MATCH), $from.parentOffset, null, "\ufffc") + text;
+    let marks = (from == sel.from && to == sel.to && view.state.storedMarks) ||
+        (from == to ? $from.marks() : $from.marksAcross(state.doc.resolve(to)) || []);
     for (let i = 0; i < rules.length; i++) {
         let rule = rules[i];
-        if (!rule.inCodeMark && $from.marks().some(m => m.type.spec.code))
+        if (!rule.inCodeMark && marks.some(m => m.type.spec.code))
             continue;
         if ($from.parent.type.spec.code) {
             if (!rule.inCode)
@@ -116,7 +120,7 @@ function run(view, from, to, text, rules, plugin) {
             if (hasMark)
                 continue;
         }
-        let tr = rule.handler(state, match, startPos, to);
+        let tr = rule.handler(state, match, startPos, to, text);
         if (!tr)
             continue;
         if (rule.undoable)

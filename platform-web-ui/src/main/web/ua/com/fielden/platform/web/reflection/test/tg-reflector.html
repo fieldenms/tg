@@ -537,6 +537,75 @@
                 done();
             });
 
+            // A common property of a union entity is read from its active entity, which may be of any union type.
+            // So clients know a common property only if none of the union types declares it as invisible (@Invisible).
+            // Properties 'commonInvisibleInUnion2' and 'commonInvisible' are common to TgUnionType1 and TgUnionType2:
+            // the first one is invisible in TgUnionType2 only, the second one is invisible in both.
+
+            test('EntityType.unionCommonProps: union\'s common properties do not include those that are invisible in any union type', function (done) {
+                const commonProps = reflector.getType('ua.com.fielden.platform.sample.domain.TgUnion').unionCommonProps();
+                assert.include(commonProps, 'common');
+                assert.notInclude(commonProps, 'commonInvisibleInUnion2');
+                assert.notInclude(commonProps, 'commonInvisible');
+                done();
+            });
+
+            test('EntityType.prop: union\'s common property that is invisible in any union type is not defined', function (done) {
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnion').prop('commonInvisibleInUnion2'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnion').prop('commonInvisible'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionHolder').prop('union.commonInvisibleInUnion2'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionHolder').prop('union.commonInvisible'));
+                done();
+            });
+
+            test('EntityType.prop: property that is invisible in a union type is defined for the union types that declare it as visible', function (done) {
+                assert.exists(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionType1').prop('commonInvisibleInUnion2'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionType2').prop('commonInvisibleInUnion2'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionType1').prop('commonInvisible'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionType2').prop('commonInvisible'));
+                // a property that is reached through a union property is that of the union type
+                assert.exists(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionHolder').prop('union.union1.commonInvisibleInUnion2'));
+                assert.isNull(reflector.getType('ua.com.fielden.platform.sample.domain.TgUnionHolder').prop('union.union2.commonInvisibleInUnion2'));
+                done();
+            });
+
+            test('Entity.get: union\'s common property is available whichever union property is active', function (done) {
+                const commonVal = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnionCommonType');
+                commonVal.key = 'common val';
+
+                const unionWithUnion1 = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnion');
+                const union1Val = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnionType1');
+                union1Val.key = 'U1';
+                union1Val.common = commonVal;
+                unionWithUnion1.union1 = union1Val;
+                unionWithUnion1.union2 = null;
+                assert.strictEqual(unionWithUnion1.get('common'), commonVal);
+
+                const unionWithUnion2 = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnion');
+                const union2Val = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnionType2');
+                union2Val.key = 'U2';
+                union2Val.common = commonVal;
+                unionWithUnion2.union1 = null;
+                unionWithUnion2.union2 = union2Val;
+                assert.strictEqual(unionWithUnion2.get('common'), commonVal);
+
+                done();
+            });
+
+            test('Entity.get: property that is invisible in a union type is available through the union property that declares it as visible, not as union\'s common property', function (done) {
+                const union = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnion');
+                const union1Val = reflector.newEntity('ua.com.fielden.platform.sample.domain.TgUnionType1');
+                union1Val.key = 'U1';
+                union1Val.commonInvisibleInUnion2 = 'value';
+                union.union1 = union1Val;
+                union.union2 = null;
+
+                assert.strictEqual(union.get('union1.commonInvisibleInUnion2'), 'value');
+                assert.throws(() => union.get('commonInvisibleInUnion2'));
+
+                done();
+            });
+
             test('EntityType.prop: title / desc of key prop of composite entity type without @KeyTitle are defined, but empty', function (done) {
                 assert.strictEqual(reflector.getType(typeName7).prop('key').title(), '');
                 assert.strictEqual(reflector.getType(typeName7).prop('key').desc(), '');

@@ -119,6 +119,49 @@ The state is held in memory per application server, and time is measured with a 
 
 See *Login Lockout and Password Reset Cooldown* in `reference.md` for the exact attempt counting, lockout and reset link rules.
 
+## Values That Stay on the Server
+
+**`@Invisible` properties** — the value of a property annotated with `@Invisible` is not available to clients:
+- it is never serialised (`EntitySerialiser.createCachedProperties`), whether or not the property is fetched, and clients do not know of the property (it is absent from the type information);
+- a value that a client supplies for it is not applied (`EntityResourceUtils.apply`), and is ignored upon deserialisation;
+- it is excluded from entity centres, the Web API and the Domain Explorer (`AbstractDomainTreeRepresentation.isExcluded`);
+- a common property of a union entity is available to clients only if no union member annotates it with `@Invisible`; EQL and fetch models use it as a common property regardless;
+- its audited values are invisible too: the generated audit-property carries the same annotation, so audit centres do not show them.
+  After a change in `@Invisible` of a property that is, or was, audited, rerun `GenAudit`: the application does not start until the audit types agree with the audited type.
+
+Use it for values that only the server should know, e.g. tokens and identifiers that grant access.
+Such a property has no place on an entity master, as clients do not know of it; assign it in the server-side logic.
+An entity that the server does not retrieve again, such as a selected entity of a centre action, has no values for its invisible properties: retrieve it again to read them, by ID if it has one, otherwise by the values that identify it (see *Invisible properties* in `reference.md`).
+`@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres, the Web API and the Domain Explorer, and the property is serialised.
+`AnnotationReflector.isInvisible` tells the two apart.
+
+None of `key`, a composite key member and a union property of a union entity can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
+The key identifies an entity to clients, and its string representation appears in messages.
+Keep a secret that identifies an entity in an invisible `@Unique` property outside of the key.
+`@Invisible(centreOnly = true)` is accepted on all three; on a union property it excludes the paths through that property from entity centres and the Web API, while the entities of that union member remain values of the union entity (e.g., in autocompleters) and the property remains listed in the Domain Explorer.
+
+**Logs** — values that are sufficient to use or to end a session (authenticators, series IDs, SSO session identifiers, tokens) are not written to logs.
+Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of the SHA-256 digest) and `Authenticator.logRef()`, which identify a value across log messages without disclosing it.
+
+**Hash codes** — verify a hash code that was received from outside (e.g., the signature of an authenticator) with `SessionIdentifierGenerator.verifyRFC2104HMAC`, whose comparison takes the same time wherever the values differ, not with `String.equals`.
+
+See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
+
+## SSO Session Contract
+
+`ISsoSessionController` integrates SSO with an OpenID Connect Provider (OP) into the life cycle of application sessions; its Javadoc states the contract.
+
+- **Session identifier** (`UserSession.sid`): unique to a session and unguessable — claim `sid`, or a random value where the OP provides none; never claim `sub`.
+  A session without it is a password session, for which the controller is not called.
+- **`refresh(sid)`** is called when an application session with `sid` is regenerated.
+  Unsuccessful means refused: all application sessions with `sid` are removed.
+  A failure to reach the OP is for the implementation to judge; report outcomes by the result, do not throw.
+- **`invalidate(sid)`** is called only when sessions are removed by `sid` (`clearAllWithSid`: logout, front-channel logout, an unsuccessful refresh).
+  Removing SSO sessions that are left without application sessions by other operations is the responsibility of the implementation.
+- **`tokens(sid)`**: only the ID token is used, as `id_token_hint` upon logout.
+
+See *SSO Session Contract* in `reference.md`.
+
 ## Topic-Specific Gotcha
 
 **Audit security tokens are runtime-generated — do not hand-write them.**

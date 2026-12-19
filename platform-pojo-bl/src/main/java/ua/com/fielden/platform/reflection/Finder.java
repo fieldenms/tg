@@ -864,6 +864,15 @@ public class Finder {
         return findCommonProperties(streamUnionMembers(unionType).toList());
     }
 
+    /// Returns the fields that declare common property `commonProp` in the members of `unionType`, one for each union member.
+    /// Each union member declares a common property on its own, so its annotations may differ from one member to another.
+    ///
+    /// Throws an exception if the field was not found in any of the union members.
+    ///
+    public static Stream<Field> streamUnionCommonPropertyFields(final Class<? extends AbstractUnionEntity> unionType, final CharSequence commonProp) {
+        return streamUnionMembers(unionType).map(memberType -> getFieldByName(memberType, commonProp.toString()));
+    }
+
     /// Returns a list of properties that represent the members of the specified union type.
     ///
     public static List<Field> unionProperties(final Class<? extends AbstractUnionEntity> unionType) {

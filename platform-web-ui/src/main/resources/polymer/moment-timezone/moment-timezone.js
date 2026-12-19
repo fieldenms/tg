@@ -10,7 +10,7 @@ function requireMomentTimezone () {
 	hasRequiredMomentTimezone = 1;
 	(function (module) {
 		//! moment-timezone.js
-		//! version : 0.6.5
+		//! version : 0.6.6
 		//! Copyright (c) JS Foundation and other contributors
 		//! license : MIT
 		//! github.com/moment/moment-timezone
@@ -36,7 +36,7 @@ function requireMomentTimezone () {
 			// 	return moment;
 			// }
 
-			var VERSION = "0.6.5",
+			var VERSION = "0.6.6",
 				zones = {},
 				links = {},
 				countries = {},
@@ -275,6 +275,10 @@ function requireMomentTimezone () {
 				Current Timezone
 			************************************/
 
+			function hasOwnProp(a, b) {
+				return Object.prototype.hasOwnProperty.call(a, b);
+			}
+
 			function OffsetAt(at) {
 				var timeString = at.toTimeString();
 				var abbr = timeString.match(/\([a-z ]+\)/i);
@@ -387,12 +391,12 @@ function requireMomentTimezone () {
 
 				for (i = 0; i < offsetsLength; i++) {
 					offset = offsets[i].offset;
-					if (checkedOffsets.hasOwnProperty(offset)) {
+					if (hasOwnProp(checkedOffsets, offset)) {
 						continue;
 					}
 					guessesOffset = guesses[offset] || {};
 					for (j in guessesOffset) {
-						if (guessesOffset.hasOwnProperty(j)) {
+						if (hasOwnProp(guessesOffset, j)) {
 							filteredGuesses[j] = true;
 						}
 					}
@@ -400,7 +404,7 @@ function requireMomentTimezone () {
 				}
 
 				for (i in filteredGuesses) {
-					if (filteredGuesses.hasOwnProperty(i)) {
+					if (hasOwnProp(filteredGuesses, i)) {
 						out.push(names[i]);
 					}
 				}
@@ -455,7 +459,7 @@ function requireMomentTimezone () {
 			************************************/
 
 			function normalizeName (name) {
-				return (name || '').toLowerCase().replace(/\//g, '_');
+				return (typeof name === 'string' ? name : '').toLowerCase().replace(/\//g, '_');
 			}
 
 			function addZone (packed) {
@@ -479,7 +483,7 @@ function requireMomentTimezone () {
 
 				name = normalizeName(name);
 
-				var zone = zones[name];
+				var zone = hasOwnProp(zones, name) ? zones[name] : undefined;
 				var link;
 
 				if (zone instanceof Zone) {
@@ -493,7 +497,7 @@ function requireMomentTimezone () {
 				}
 
 				// Pass getZone to prevent recursion more than 1 level deep
-				if (links[name] && caller !== getZone && (link = getZone(links[name], getZone))) {
+				if (hasOwnProp(links, name) && caller !== getZone && (link = getZone(links[name], getZone))) {
 					zone = zones[name] = new Zone();
 					zone._set(link);
 					zone.name = names[name];
@@ -507,7 +511,7 @@ function requireMomentTimezone () {
 				var i, out = [];
 
 				for (i in names) {
-					if (names.hasOwnProperty(i) && (zones[i] || zones[links[i]]) && names[i]) {
+					if (hasOwnProp(names, i) && (zones[i] || zones[links[i]]) && names[i]) {
 						out.push(names[i]);
 					}
 				}
@@ -555,8 +559,9 @@ function requireMomentTimezone () {
 			}
 
 			function getCountry (name) {
+				if (typeof name !== 'string') return null;
 				name = name.toUpperCase();
-				return countries[name] || null;
+				return hasOwnProp(countries, name) ? countries[name] : null;
 			}
 
 			function zonesForCountry(country, with_offset) {
@@ -609,7 +614,7 @@ function requireMomentTimezone () {
 					return Object.getOwnPropertyNames(input).length > 0;
 				}
 				for (prop in input) {
-					if (Object.prototype.hasOwnProperty.call(input, prop)) {
+					if (hasOwnProp(input, prop)) {
 						return true;
 					}
 				}

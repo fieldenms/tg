@@ -193,6 +193,7 @@ public class Wagon extends AbstractEntity<String> {
   From this perspective post-conditions can be thought of as definers that define or change the runtime meta-data of an entity instance.
   
   Listing~\ref{lst:PreConditionWagonWagonClassProperty} illustrates the use of two special pre-conditions -- \emph{EntityExists}, which ensures that only persisted instances of \emph{WagonClass} can be assigned to \emph{Wagon}'s property \emph{wagonClass}, and \emph{Required}, which indicates that property \emph{wagonClass} must have a value.
+  Unlike \emph{Required}, pre-condition \emph{EntityExists} does not appear in the declaration -- the platform applies it automatically to properties whose type is a persistent entity, and annotation \emph{SkipEntityExistsValidation} relaxes or disables it for a property.
   Predefined condition handlers have their order of execution, where \emph{Required} has an execution precedence above \emph{EntityExists}, and thus \emph{EntityExists} handler does not need to deal with \texttt{null} property values.
 
   \begin{code}{Pre-condition for property \emph{wagonClass} in Wagon.}{\label{lst:PreConditionWagonWagonClassProperty}}{codebgcolor}
@@ -206,7 +207,6 @@ public class Wagon extends AbstractEntity<String> {
    private WagonClass wagonClass;
 
    @Observable
-   @EntityExists(WagonClass.class)
    public Wagon setWagonClass(final WagonClass wagonClass) {
       this.wagonClass = wagonClass;
       return this;
@@ -673,7 +673,7 @@ public class MakeOtherPropertiesReadonlyWhenInactive
   \begin{description}
     \item[\textbf{isEditable()}] -- indicates whether property is editable; this information is only idicative and should be explicitly reused if to make any impact -- the actual property value can be changed by using its setter regardless\footnote{A remainder, if an entity instance returns an unsuccessful result from its method \emph{isEditable} then the entity sate cannot be changed.}; for example, this meta-data is used by UI logic to make property editors operate in readonly mode; the default property meta-state can be specified as part of its definition by declaring annotation \emph{Readonly}.
     \item[\textbf{isRequired()}] -- indicates whether property is required for an entity instance to be valid, which means that property must have a non-null value assigned to it; the default property meta-state can be specified as part of its definition by declaring annotation \emph{Required}; it can be changed at runtime as part of some logic such as ACE handlers.
-    \item[\textbf{isVisible()}] -- indicates whether property should be visible as part of UI; this information is only idicative and should be explicitly reused if to make any impact (e.g. as part of UI logic one should check if property is visible before constructing a UI element that represents it\footnote{Making a property invisible at runtime after a corresponding UI element has been explicitly added to application UI has no effect.}); the default property meta-state can be specified as part of its definition by declaring annotation \emph{Invisible}; it can be changed at runtime as part of some logic such as ACE handlers.
+    \item[\textbf{isVisible()}] -- indicates whether property is visible, which is determined by its definition and does not change at runtime: a property annotated with \emph{Invisible} (without \emph{centreOnly}) is not visible, and its value is not available to clients; neither is property \emph{key} of an entity with a composite key.
   \end{description}  
 
 

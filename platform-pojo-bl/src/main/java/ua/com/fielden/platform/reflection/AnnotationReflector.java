@@ -252,7 +252,7 @@ public final class AnnotationReflector {
      * @param type
      * @return
      */
-    public static Class<? extends Comparable<?>> getKeyType(@Nullable final Class<?> type) {
+    public static @Nullable Class<? extends Comparable<?>> getKeyType(@Nullable final Class<?> type) {
         final KeyType keyType = getAnnotationForClass(KeyType.class, type);
         return keyType != null ? keyType.value() : null;
     }
@@ -434,4 +434,38 @@ public final class AnnotationReflector {
         }
         return isSecrete;
     }
+
+    /// Returns `true` if `field` is an invisible property: one annotated with [Invisible], unless with `centreOnly = true`.
+    /// The value of an invisible property is not available to clients (see [Invisible]).
+    ///
+    public static boolean isInvisible(final Field field) {
+        final Invisible invisible = getAnnotation(field, Invisible.class);
+        return invisible != null && !invisible.centreOnly();
+    }
+
+    /// Returns `true` if `field` is a property that identifies an entity, and is invisible (see [#isInvisible(Field)]).
+    /// The properties that identify an entity are property `key`, the composite key members, and the union properties of a union entity,
+    /// whose active one determines the `id`, `key` and `desc` of the union entity.
+    /// An entity type with such an invisible property is defined incorrectly: an entity is identified to clients by these properties (see [Invisible]).
+    ///
+    public static boolean isInvisibleIdentifyingProperty(final Field field) {
+        return (AbstractEntity.KEY.equals(field.getName()) || isAnnotationPresent(field, CompositeKeyMember.class) || isUnionProperty(field))
+               && isInvisible(field);
+    }
+
+    /// Returns `true` if `field` is a union property: an entity-typed property declared by a union entity type (as `Finder.unionProperties` defines them).
+    ///
+    private static boolean isUnionProperty(final Field field) {
+        return AbstractUnionEntity.class.isAssignableFrom(field.getDeclaringClass())
+               && AbstractEntity.class.isAssignableFrom(field.getType())
+               && isAnnotationPresent(field, IsProperty.class);
+    }
+
+    /// This predicate is true if the specified property is invisible ([#isInvisible(Field)]).
+    ///
+    public static boolean isInvisibleProperty(final Class<?> entityType, final CharSequence propPath) {
+        final var invisible = getPropertyAnnotation(Invisible.class, entityType, propPath.toString());
+        return invisible != null && !invisible.centreOnly();
+    }
+
 }

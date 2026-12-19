@@ -70,11 +70,41 @@ abort_release() {
 }
 
 
+# Function to compare two versions of dot-separated numbers (e.g., 2.5.14), where a missing number counts as 0.
+# Prints -1, 0 or 1 if the first version is lower than, equal to or greater than the second one.
+compare_versions() {
+  local IFS=.
+  local -a v1=($1) v2=($2)
+  local i n=$(( ${#v1[@]} > ${#v2[@]} ? ${#v1[@]} : ${#v2[@]} ))
+  for (( i = 0; i < n; i++ )); do
+    # 10# forces base 10, so that numbers with leading zeros are not read as octal.
+    local a=$(( 10#${v1[i]:-0} )) b=$(( 10#${v2[i]:-0} ))
+    if (( a < b )); then echo -1; return; fi
+    if (( a > b )); then echo 1; return; fi
+  done
+  echo 0
+}
+
+
 ##########################################
 ####### Pre-release verification #########
 ##########################################
 
-warn "Please make sure the following parameters are suitable for the release:
+VERSION_PATTERN='^[0-9]+(\.[0-9]+)*$'
+if [[ ! "${RELEASE_VERSION}" =~ ${VERSION_PATTERN} ]]; then
+    error "Release version [${RELEASE_VERSION}] must consist of dot-separated numbers (e.g., 2.5.14)."
+    exit 1
+fi
+if [[ "${NEXT_DEVELOPMENT_VERSION}" != *-SNAPSHOT || ! "${NEXT_DEVELOPMENT_VERSION%-SNAPSHOT}" =~ ${VERSION_PATTERN} ]]; then
+    error "Next development version [${NEXT_DEVELOPMENT_VERSION}] must consist of dot-separated numbers followed by -SNAPSHOT (e.g., 2.5.15-SNAPSHOT)."
+    exit 1
+fi
+if [[ "$(compare_versions "${NEXT_DEVELOPMENT_VERSION%-SNAPSHOT}" "${RELEASE_VERSION}")" != 1 ]]; then
+    error "Next development version [${NEXT_DEVELOPMENT_VERSION}] must be newer than release version [${RELEASE_VERSION}]."
+    exit 1
+fi
+
+warn"Please make sure the following parameters are suitable for the release:
 
        RELEASE_VERSION=${RELEASE_VERSION}
        NEXT_DEVELOPMENT_VERSION=${NEXT_DEVELOPMENT_VERSION}

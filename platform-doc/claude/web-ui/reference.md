@@ -467,6 +467,17 @@ Compound.openEdit(OpenAction.class, ENTITY_TITLE, "Edit Entity", dims)
 Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new Entity", dims)
 ```
 
+`CUSTOMISE_COLUMNS_ACTION.mkAction(excludeInsertionPoints, postRequery)` is for a centre with insertion points that do not depend on sorting and page capacity.
+After a change of sorting or page capacity, it queries the results again without refreshing `excludeInsertionPoints`.
+Then it runs `postRequery`, with `self` referencing the centre, unless the server refused the query:
+
+```java
+CUSTOMISE_COLUMNS_ACTION.mkAction(
+    Set.of(SchedulingProfileInsertionPoint.class, OpenSchedulingWorkOrderInsertionPointAction.class),
+    new JsCode("self._getInsertionPoint('top')._element.$.scheduling.updateSchedProfileColours(self);\n")
+)
+```
+
 **Custom actions:**
 ```java
 action(CopyWorkOrderAction.class)
@@ -479,6 +490,18 @@ action(CopyWorkOrderAction.class)
 ```
 
 **Context options:** `.withCurrentEntity()`, `.withSelectedEntities()`, `.withSelectionCrit()`, `.withMasterEntity()`, `.withComputation((entity, context) -> value)`
+
+**Selection criteria in a context** — what `selectionCrit()` holds in a producer or companion depends on where the action is:
+- Actions on the results view (top-level, row, property and insertion point actions) get the criteria of the last run in that browser tab or device, which produced the visible results.
+  Those criteria may have become invalid after the run.
+- Front actions (`addFrontAction`) get the criteria that the user sees: FRESH centre with the edits not yet validated applied.
+  Such edits may be invalid, and FRESH may hold an invalid criterion too.
+- When a front action is opened from a tiny hyperlink, it gets FRESH centre of the user who opens the link, if that user has the configuration, and the default centre otherwise.
+  The edits stored in the link are applied to it, except those of criteria that the centre no longer has, or whose type no longer fits the stored value.
+  These are ignored with a warning in the log.
+
+Creating a query from invalid criteria fails with their validation result, while actions that do not query them work.
+A producer that reads criteria values without a query should check `selectionCrit().isValid()` first.
 
 **Post-actions** — execute JS after action completes:
 ```java
@@ -792,6 +815,20 @@ new MasterWithCentreBuilder<OpenAction>()
 Use sparingly — prefer declarative configuration.
 Typical uses: coordinating refresh between insertion points and parent centres, custom DOM manipulation.
 
+**Entities selected outside of EGI** — an action on entities selected elsewhere, such as on a map in an alternative view, needs its own context holder creator.
+The centre function `createContextHolderWithSelectedEntities(getSelectedEntities)` creates it.
+Its context holders carry everything that the standard ones do, including the criteria of the last run, with selected entities from `getSelectedEntities`.
+Assign it to a centre property in `injectCustomCode`, and bind the `create-context-holder` attribute of the action to that property:
+
+```java
+entityCentre.injectCustomCode(jsCode("""
+    self.createContextHolderForAction = self.createContextHolderWithSelectedEntities(() => self._getSelectedEntitiesForAction());
+    """));
+// The action element (e.g. in a custom toolbar) binds `t2("create-context-holder", "[[createContextHolderForAction]]")`.
+```
+
+Copying the context creation of the centre into an application instead would miss later additions to the context.
+
 ## Query Enhancer Pattern
 
 `IQueryEnhancer` lets a centre configuration mutate the final query after `DynamicQueryBuilder` has finished building it.
@@ -848,3 +885,24 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
   The window governs only refreshes instigated by subsequent SSE events — a pending auto-refresh is not deferred to the new window edge, but cancelled outright by a load (previous bullet).
   Combined effect: an actively working user is never auto-refreshed — each load cancels the pending refresh and pushes the window out for the next one.
   Without it, every SSE event may trigger a refresh (subject to payload `minDelay`/`delay` and the prompt); the load-supersedes-pending cancellation (previous bullet) still applies.
+- Application update notification: upon each (re)connection the server sends an `application-version` event (`EventSourceDispatchingEmitter.APP_VERSION_EVENT_NAME`), whose data has two lines — the version to display and the deployment id to compare.
+  The client compares the deployment id with `deploymentId` from `/app/configuration`, and prompts to reload in the sticky toast (see below) when they differ.
+  `IWebUiConfig.appVersion()` defaults to `title()`; `AbstractWebUiConfig.deploymentId()` combines it with a hash of `checksums.json`, so a release that rebuilds client resources is announced even if the title stays unchanged.
+  An override of `appVersion()` must yield the same value for the lifetime of the server process; override it when the title does not carry the version, as the prompt names `appVersion()` as the new version.
+  An override of `deploymentId()` should add to `super.deploymentId()` (e.g. a build number), as replacing it loses the detection of rebuilt client resources.
+  Neither may contain a line break: `AbstractWebUiConfig` rejects such values, and the version is then not announced.
+  - The announcement needs a working SSE connection, which every client opens, whether or not any centre uses event sources; a reverse proxy must pass `/sse/` requests through.
+    To verify, look for an `application-version` event on the `sse/…` request in the browser developer tools.
+  - Clients loaded from a build that predates this feature have no listener for it, so prompts start with the release that follows the platform upgrade.
+  - All servers of one deployment must run the same build; otherwise `/app/configuration` and SSE report different deployment ids, and a client is prompted upon every reconnect.
+
+## Sticky Toast
+
+`tg-sticky-toast.js` exports `showStickyMessage(message)` and `dismissStickyMessage()`, for messages a user must not miss.
+
+- A sticky message stays until dismissed, sits below transient toasts, and neither replaces them nor gets replaced by them.
+- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]`), `handlers`, and `id` (defaults to `text`).
+- Markup is assigned with `setHtmlOrText`, so a value with restricted tags is displayed as plain text.
+- Messages stack: the most recent is displayed, and `dismissStickyMessage()` (invoked from a `Close` or `Later` handler) reveals the one beneath.
+  A message whose `id` is already displayed or waiting replaces that one in its place, e.g. the update prompt (`id` `application-update`) upon a yet newer deployment.
+- Actions carry class `action` plus `primary` (with `raised` on a `paper-button`) or `secondary`; the calling module imports `paper-button.js` itself.
