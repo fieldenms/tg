@@ -219,6 +219,12 @@ By default, a component is therefore blocked while the master entity is an insta
 A pane covers the component with a message to save or cancel the changes, and the component is made `inert`, so that neither the component nor its actions can be interacted with, including through the shortcuts of the actions.
 `skipBlockingWhenUnsaved()` opts out, for components that display values of the master entity itself, or data that depends on them, such as an embedded centre restricted by a property of the entity, which stay consistent with the entity while it is unsaved.
 
+The same pane covers a component whose content has failed to load after a refresh, with the error in place of the message, and the component is inert as well.
+For example, the pane of `centre/tg-centre-component` shows the refusal to run its centre for a user without the right to read its entities, besides the toast.
+The content reports the error with `tg-error-happened`, as a binder does with the toast, and reports that it has loaded with `data-loaded-and-focused`.
+An embedded centre reports that it has loaded after each run, including a refused one, so the error stays if it was reported since the previous report of loading, and a report without an error since then removes it, as after a successful run.
+Both events stop at the component, so that neither the master nor a dialog or a section of a compound master that holds it takes them as its own.
+
 ### Refreshing
 
 The master asks its components to refresh whenever it retrieves the entity, as when it is opened or its changes are cancelled, and whenever it saves the entity.

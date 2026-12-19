@@ -19,6 +19,11 @@ export const MSG_BLOCKED_FOR_NEW_ENTITY = 'A new entity is being created. Please
 export const MSG_BLOCKED_FOR_UNSAVED_CHANGES = 'Please save or cancel changes.';
 
 /**
+ * The message of the pane while the content of the component has failed to load, if the content reports no details of the error.
+ */
+export const MSG_CONTENT_NOT_LOADED = 'The content could not be loaded.';
+
+/**
  * Determines whether 'element' is in the content of a master component, as are a centre embedded by 'tg-centre-component' and the masters of its views:
  * whether any of the ancestors of 'element', from its parent element or the host of its shadow root on in the flattened tree, including the hosts of shadow roots and the slots of slotted elements,
  * is a master component, which is marked with attribute 'tg-master-component'.
@@ -104,6 +109,17 @@ const componentStyles = `
  * the component is `blocked`: a pane covers it with a message to save or cancel the changes, and it is made `inert`, so that neither the component nor its actions can be interacted with.
  * Changes that are not yet saved are those committed to the master, indicated by `entityModified`, and edits in progress, indicated by `entityEdited`.
  * `blockWhenUnsaved` may change at run time.
+ *
+ * The pane also covers the component while its content has failed to load, and the component is then inert too.
+ * The pane then shows the error, unless the component is blocked, for which it shows the message to save or cancel the changes.
+ * The content reports such an error with `tg-error-happened`, as a binder does when it shows an error in a toast.
+ * An example is an embedded centre whose run is refused, such as for a user without the right to read its entities.
+ * Only errors after a refresh are shown, until the content reports with `data-loaded-and-focused` that it has loaded.
+ * An embedded centre reports it after each run, including a run whose error it has reported.
+ * So, the error stays if the content reported it since its previous report of loading.
+ * A report of loading without an error since the previous one removes the error, such as after a successful run.
+ * The component stops both events of its content, other than those of its property actions.
+ * So, neither the master nor a dialog or a section of a compound master that holds the master takes them as its own.
  *
  * The component has the vertical spacing of editors, a margin of `8px` above and below, which a component may change in its own styles.
  * The component has no height of its own, so that it fills the height of its layout cell, and its least height is `minHeight`, which a component may give a default value by declaring the property with that value.
@@ -301,6 +317,12 @@ const TgMasterComponentBehaviorImpl = {
 
     created: function () {
         this._reflector = new TgReflector();
+        // The content is loading from a refresh until it reports that it has loaded.
+        this._contentLoading = false;
+        // The content has reported an error since its previous report of loading, or since the refresh.
+        this._contentFailedSinceLoaded = false;
+        // The error of loading the content, in HTML, which the pane shows, or `null` without such an error.
+        this._contentError = null;
     },
 
     ready: function () {
@@ -308,6 +330,8 @@ const TgMasterComponentBehaviorImpl = {
         this.addEventListener('keydown', event => this._onMoveFocus(event));
         this.addEventListener('focusin', event => this._reportFocus(event.composedPath()[0]));
         this.addEventListener('focusout', event => this._reportFocus(event.relatedTarget));
+        this.addEventListener('tg-error-happened', event => this._contentFailed(event));
+        this.addEventListener('data-loaded-and-focused', event => this._contentLoaded(event));
         this._propertyActions = [...this.querySelectorAll(':scope > [slot="property-action"]')];
         this._propertyActions.forEach((action, index) => this._setActionVisible(action, index === this.propertyActionIndex));
 
@@ -411,6 +435,8 @@ const TgMasterComponentBehaviorImpl = {
             if (this.entity && !this.blocked) {
                 this._refreshRequested = false;
                 this._refreshedValue = this.propertyName ? this.entity.get(this.propertyName) : undefined;
+                this._contentLoading = true;
+                this._contentFailedSinceLoaded = false;
                 this.refresh();
             }
         });
@@ -428,13 +454,72 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Shows the blocking pane and makes the component inert while it is blocked; the pane exists once the component is ready.
+     * Shows the pane over the component while it is blocked, with the message to save or cancel the changes.
+     * Otherwise, shows the pane while the content of the component has failed to load, with the error.
+     * Makes the component inert while the pane is shown.
+     * The pane exists once the component is ready.
      */
     _renderBlocking: function () {
-        this.inert = this.blocked;
+        const showsError = !this.blocked && !!this._contentError;
+        this.inert = this.blocked || showsError;
         if (this._blockingPane) {
-            this._blockingPane.hidden = !this.blocked;
-            this._blockingPane.textContent = this._blockingMessage || '';
+            this._blockingPane.hidden = !this.blocked && !showsError;
+            if (showsError) {
+                // The error is in HTML, as a binder forms the details of its toast: the message in bold, followed by its causes.
+                this._blockingPane.innerHTML = this._contentError;
+            } else {
+                this._blockingPane.textContent = this._blockingMessage || '';
+            }
+        }
+    },
+
+    /**
+     * Indicates whether `event` comes from the content of the component, which is in its shadow tree.
+     * The property actions, which are slotted into the shadow tree, are not the content in this sense.
+     */
+    _isFromContent: function (event) {
+        const path = event.composedPath();
+        return !!this.shadowRoot && path.includes(this.shadowRoot) && !(this._propertyActions || []).some(action => path.includes(action));
+    },
+
+    /**
+     * Shows the error of loading the content of the component on the pane, if the content reports it after a refresh.
+     * The content reports it with `tg-error-happened`, as a binder does, such as an embedded centre whose run fails.
+     * Any error of the content keeps the error on the pane at its next report of loading, as described in `_contentLoaded`.
+     * The event stops at the component, as it is about the component rather than about the master that holds it.
+     */
+    _contentFailed: function (event) {
+        if (this._isFromContent(event)) {
+            tearDownEvent(event);
+            this._contentFailedSinceLoaded = true;
+            if (this._contentLoading) {
+                this._contentError = event.detail || MSG_CONTENT_NOT_LOADED;
+                this._renderBlocking();
+            }
+        }
+    },
+
+    /**
+     * Ends the loading of the content of the component.
+     * Removes the error of loading the content from the pane, if any.
+     * The error stays if the content has reported an error since its previous report of loading.
+     * The content reports that it has loaded with `data-loaded-and-focused`.
+     * An embedded centre reports it after each run, including a run whose error it has just reported, such as a refused run.
+     * Only the elements at the top of the shadow tree of the component report the content as a whole, such as an embedded centre.
+     * The masters within them, such as the masters of the views of the centre, report only their own loading.
+     * The event stops at the component, as `tg-error-happened` does.
+     */
+    _contentLoaded: function (event) {
+        if (this._isFromContent(event)) {
+            tearDownEvent(event);
+            if (event.composedPath()[0].getRootNode() === this.shadowRoot) {
+                this._contentLoading = false;
+                if (!this._contentFailedSinceLoaded && this._contentError) {
+                    this._contentError = null;
+                    this._renderBlocking();
+                }
+                this._contentFailedSinceLoaded = false;
+            }
         }
     },
 

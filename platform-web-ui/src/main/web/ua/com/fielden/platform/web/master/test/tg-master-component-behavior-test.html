@@ -1,0 +1,192 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-master-component-behavior test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+
+    <test-fixture id="ComponentFixture">
+        <template>
+            <div>
+                <tg-test-master-component>
+                    <button id="propertyAction" slot="property-action">Action</button>
+                </tg-test-master-component>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import { html, PolymerElement } from '/resources/polymer/@polymer/polymer/polymer-element.js';
+        import { mixinBehaviors } from '/resources/polymer/@polymer/polymer/lib/legacy/class.js';
+        import {
+            TgMasterComponentBehavior,
+            MSG_BLOCKED_FOR_UNSAVED_CHANGES,
+            MSG_CONTENT_NOT_LOADED
+        } from '/resources/master/tg-master-component-behavior.js';
+
+        // A view in the content of the component, with a shadow tree of its own, as the master of a view of an embedded centre.
+        class TgTestComponentView extends PolymerElement {
+            static get template() {
+                return html`<div id="viewContent"></div>`;
+            }
+        }
+        customElements.define('tg-test-component-view', TgTestComponentView);
+
+        // A master component whose content is the element at the top of its shadow tree, as an embedded centre is.
+        // A view is nested in the content, and the property actions are slotted into the shadow tree.
+        // The component counts its refreshes.
+        class TgTestMasterComponent extends mixinBehaviors([TgMasterComponentBehavior], PolymerElement) {
+
+            static get template() {
+                return html`
+                    <div id="content" tabindex="0">
+                        <tg-test-component-view id="view"></tg-test-component-view>
+                    </div>
+                    <slot name="property-action"></slot>
+                `;
+            }
+
+            ready() {
+                super.ready();
+                this.refreshCount = 0;
+            }
+
+            refresh() {
+                this.refreshCount++;
+            }
+        }
+        customElements.define('tg-test-master-component', TgTestMasterComponent);
+
+        // A saved entity of a persistent type, with what the behaviour asks of an entity.
+        const savedEntity = {
+            type: () => ({ isPersistent: () => true }),
+            isPersisted: () => true,
+            get: () => null
+        };
+
+        // Fires event `type` from `node` as Polymer fires events, through the shadow roots on the way.
+        const fire = (node, type, detail) => node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+
+        // Waits for the refresh, which the component performs at microtask timing.
+        const tick = () => new Promise(resolve => setTimeout(resolve));
+
+        suite('error pane of master components', function () {
+            let host, component, pane, content, nestedContent, propertyAction, eventsAbove;
+
+            setup(function () {
+                host = fixture('ComponentFixture');
+                component = host.querySelector('tg-test-master-component');
+                pane = component.shadowRoot.querySelector('.tg-component-blocking-pane');
+                content = component.shadowRoot.querySelector('#content');
+                nestedContent = component.shadowRoot.querySelector('#view').shadowRoot.querySelector('#viewContent');
+                propertyAction = component.querySelector('#propertyAction');
+                // The events that reach the element that holds the component, as the master does.
+                eventsAbove = [];
+                ['tg-error-happened', 'data-loaded-and-focused'].forEach(type => host.addEventListener(type, () => eventsAbove.push(type)));
+                component.entity = savedEntity;
+            });
+
+            // Asks the component to refresh, as the master does, and waits for the refresh.
+            const refresh = async function () {
+                component.requestRefresh();
+                await tick();
+            };
+
+            const assertPaneShows = function (message) {
+                assert.isFalse(pane.hidden, 'The pane should cover the component.');
+                assert.equal(pane.textContent, message);
+                assert.isTrue(component.inert, 'The component should be inert while the pane covers it.');
+            };
+
+            const assertNoPane = function () {
+                assert.isTrue(pane.hidden, 'The pane should not cover the component.');
+                assert.isFalse(component.inert, 'The component should not be inert.');
+            };
+
+            test('an error of the content after a refresh is shown on the pane and stops at the component', async function () {
+                await refresh();
+                assert.equal(component.refreshCount, 1, 'The component should be refreshed.');
+                fire(content, 'tg-error-happened', '<b>Permission denied.</b>');
+                assertPaneShows('Permission denied.');
+                assert.isNotNull(pane.querySelector('b'), 'The error should be shown as HTML.');
+                assert.deepEqual(eventsAbove, [], 'The error should stop at the component.');
+            });
+
+            test('the error stays when the content reports that it has loaded right after it, as for a refused run', async function () {
+                await refresh();
+                fire(content, 'tg-error-happened', 'Permission denied.');
+                fire(content, 'data-loaded-and-focused');
+                assertPaneShows('Permission denied.');
+                assert.deepEqual(eventsAbove, [], 'Both events should stop at the component.');
+            });
+
+            test('a later refresh after which the content loads without an error removes the error', async function () {
+                await refresh();
+                fire(content, 'tg-error-happened', 'Permission denied.');
+                fire(content, 'data-loaded-and-focused');
+                await refresh();
+                fire(content, 'data-loaded-and-focused');
+                assertNoPane();
+            });
+
+            test('an error of the content without a refresh is not shown, but stops at the component', async function () {
+                fire(content, 'tg-error-happened', 'Server error.');
+                assertNoPane();
+                assert.deepEqual(eventsAbove, [], 'The error should stop at the component.');
+            });
+
+            test('an error of the content after it has loaded, as when paging through a centre, is not shown', async function () {
+                await refresh();
+                fire(content, 'data-loaded-and-focused');
+                fire(content, 'tg-error-happened', 'Server error.');
+                assertNoPane();
+                assert.deepEqual(eventsAbove, [], 'Both events should stop at the component.');
+            });
+
+            test('a view nested in the content neither ends the loading of the content nor removes its error', async function () {
+                await refresh();
+                fire(nestedContent, 'data-loaded-and-focused');
+                fire(nestedContent, 'tg-error-happened', 'The view could not be loaded.');
+                assertPaneShows('The view could not be loaded.');
+                fire(nestedContent, 'data-loaded-and-focused');
+                assertPaneShows('The view could not be loaded.');
+                assert.deepEqual(eventsAbove, [], 'The events of the nested view should stop at the component.');
+            });
+
+            test('the events of the property actions are not those of the content', async function () {
+                await refresh();
+                fire(propertyAction, 'tg-error-happened', 'The action failed.');
+                assertNoPane();
+                assert.deepEqual(eventsAbove, ['tg-error-happened'], 'The error of a property action should not stop at the component.');
+            });
+
+            test('the blocked component shows the message to save or cancel the changes, and the error once unblocked', async function () {
+                component.blockWhenUnsaved = true;
+                await refresh();
+                fire(content, 'tg-error-happened', 'Permission denied.');
+                assertPaneShows('Permission denied.');
+                component.entityModified = true;
+                assertPaneShows(MSG_BLOCKED_FOR_UNSAVED_CHANGES);
+                component.entityModified = false;
+                assertPaneShows('Permission denied.');
+            });
+
+            test('an error without details is shown with the default message', async function () {
+                await refresh();
+                fire(content, 'tg-error-happened');
+                assertPaneShows(MSG_CONTENT_NOT_LOADED);
+            });
+        });
+    </script>
+</body>
+</html>
