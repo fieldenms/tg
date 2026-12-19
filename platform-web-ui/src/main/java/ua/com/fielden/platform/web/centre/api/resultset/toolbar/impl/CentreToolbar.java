@@ -170,6 +170,32 @@ public class CentreToolbar implements IToolbarConfig {
                 .attr("tooltip-text", "Refresh, F5");
     }
 
+    /// The toggle that shows and hides the labels of map features, for the toolbar of a centre with a map in an alternative view.
+    /// The GIS component of the map shows and hides its labels as the toggle is switched, with `initiateShowLabelsAction`.
+    /// It finds the toggle by class `toggle-button`.
+    /// Its styles are `mapLabelsToggleStyles()`.
+    /// The labels toggle of map components in masters, `TgMapComponent`, looks and behaves the same.
+    ///
+    public static DomElement mapLabelsToggleButton() {
+        return new DomElement("paper-icon-button")
+            .attr("slot", "entity-specific-action")
+            .attr("class", "toggle-button")
+            .attr("icon", "icons:label")
+            .attr("toggles", true)
+            .attr("active", true)
+            .attr("tooltip-text", "Show / hide map labels.");
+    }
+
+    /// The styles of `mapLabelsToggleButton()`, which are added to the styles of the toolbar.
+    /// The toggle is round, with a border while the labels are shown.
+    ///
+    public static CssElement[] mapLabelsToggleStyles() {
+        return new CssElement[] {
+            new CssElement(".toggle-button").setStyle("border-radius", "50%").setStyle("margin-left", "7px"),
+            new CssElement(".toggle-button[active]").setStyle("border", "2px solid")
+        };
+    }
+
     @Override
     public int getSwitchViewButtonWidth() {
         return switchViewButtonWidth;

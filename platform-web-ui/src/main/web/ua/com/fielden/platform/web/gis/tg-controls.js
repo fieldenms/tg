@@ -8,6 +8,20 @@ import { fitToBounds } from '/resources/gis/tg-gis-utils.js';
 
 export { leafletStylesName, leafletDrawStylesName, leafletControlloadingStylesName, leafletEasybuttonStylesName };
 
+/// Adds the controls that the maps of centres and masters have in common, in the same positions.
+/// At the top left, these are a Fit to bounds button, which calls `fit`, and the zoom buttons below it.
+/// At the bottom left, this is a metric scale.
+///
+/// Returns the zoom control, to which other controls can be attached.
+///
+export const addStandardControls = function (map, fit) {
+    const zoomControl = L.control.zoom({ position: 'topleft' });
+    map.addControl(easyButton('fa-compress', fit, 'Fit to bounds'));
+    map.addControl(zoomControl);
+    map.addControl(L.control.scale({ imperial: false, position: 'bottomleft' }));
+    return zoomControl;
+};
+
 export const Controls = function (_map, _markersClusterGroup, _baseLayers, _overlays, _editableArcGisOverlay, ... customControls) {
     const self = this;
 
@@ -27,22 +41,8 @@ export const Controls = function (_map, _markersClusterGroup, _baseLayers, _over
         map
     );*/
 
-    // fitToBounds control
-    const fitToBoundsControl = easyButton(
-        'fa-compress',
-        function () {
-            fitToBounds(self._map, self._markersClusterGroup);
-        },
-        'Fit to bounds',
-        self._map
-    );
-    self._map.addControl(fitToBoundsControl);
-
-    // add zoom control manually in top-left position
-    const zoomControl = L.control.zoom({
-        position: 'topleft'
-    });
-    self._map.addControl(zoomControl);
+    // Fit to bounds and zoom controls at the top left, and the scale at the bottom left, as for maps of masters.
+    const zoomControl = addStandardControls(self._map, () => fitToBounds(self._map, self._markersClusterGroup));
 
     // add loading control slightly below and pass zoom control to attach to it
     const loadingControl = controlLoading({
@@ -51,13 +51,6 @@ export const Controls = function (_map, _markersClusterGroup, _baseLayers, _over
         zoomControl: zoomControl
     });
     self._map.addControl(loadingControl);
-
-    // scale control on the left bottom of the map
-    const scaleControl = L.control.scale({
-        imperial: false,
-        position: 'bottomleft'
-    });
-    self._map.addControl(scaleControl);
 
 //    // leaflet draw controls
 //    const drawControl = new LeafletDraw({

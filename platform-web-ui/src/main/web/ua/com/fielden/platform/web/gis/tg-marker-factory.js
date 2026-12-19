@@ -51,6 +51,14 @@ MarkerFactory.prototype.createClusterIcon = function (htmlString) {
     return this._iconFactory.createClusterIcon(htmlString);
 }
 
+/// Creates the marker of a point that the user picks on the map with `pickCoordinates` of a GIS component.
+/// By default, it is the circle marker.
+/// Subclasses create the markers of their entities, such as the default location marker for the coordinates of a location.
+///
+MarkerFactory.prototype.createPreliminaryMarker = function (latlng) {
+    return new this.CircleMarker(latlng);
+};
+
 /**
  * Creates default marker for GeoJSON Point features.
  * Creates arrow for features with 'vectorSpeed' > 0 (and possibly with specific angle, if present).
