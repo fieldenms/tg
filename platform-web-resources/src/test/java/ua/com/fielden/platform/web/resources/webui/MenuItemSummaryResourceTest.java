@@ -155,14 +155,13 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
     }
 
     @Test
-    public void last_run_and_the_rest_of_the_saved_state_are_left_as_they_are() {
+    public void saved_state_with_unsaved_changes_of_criteria_is_left_as_it_is() {
         open(user, empty());
         saveAsWithRoles(user, "Mine", "ROLE_1");
         changeRoles(user, FRESH_CENTRE_NAME, of("Mine"), "ROLE_*");
-        changeRoles(user, PREVIOUSLY_RUN_CENTRE_NAME, of("Mine"), "ROLE_2");
         final var savedState = savedState();
-        // The last run differs from the criteria that the values are computed for.
-        assertThat(isFreshCentreChanged(centre(user, PREVIOUSLY_RUN_CENTRE_NAME, of("Mine")), centre(user, FRESH_CENTRE_NAME, of("Mine")))).isTrue();
+        // The saved configuration differs from the criteria that the values are computed for.
+        assertThat(isFreshCentreChanged(centre(user, FRESH_CENTRE_NAME, of("Mine")), centre(user, SAVED_CENTRE_NAME, of("Mine")))).isTrue();
 
         assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(3);
 

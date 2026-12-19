@@ -58,7 +58,7 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesir
 /// Provides the values for the Home card of a main menu item: the number of entities that match the criteria of its centre, and the summaries of the centre that are marked for Home.
 ///
 /// The values are computed for the configuration that the centre would open with, see [PreferredCentreReader].
-/// Neither the entities are retrieved, nor any of the saved state of the centre is changed, including its last run.
+/// Neither the entities are retrieved, nor any of the saved state of the centre is changed.
 /// Requests are independent of each other and idempotent, so a client may repeat and abandon them, and may issue several at a time.
 /// The values are not cached by the server.
 ///

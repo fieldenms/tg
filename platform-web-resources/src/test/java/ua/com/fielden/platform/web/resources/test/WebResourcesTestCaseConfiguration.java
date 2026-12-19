@@ -1,8 +1,10 @@
 package ua.com.fielden.platform.web.resources.test;
 
 import com.google.inject.Injector;
+import com.google.inject.Module;
 import com.google.inject.binder.AnnotatedBindingBuilder;
 import ua.com.fielden.platform.audit.AuditingMode;
+import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.ioc.AbstractPlatformIocModule;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
 import ua.com.fielden.platform.ioc.IModuleWithInjector;
@@ -20,13 +22,23 @@ public final class WebResourcesTestCaseConfiguration implements IDomainDrivenTes
 
     private final Injector injector;
 
+    /// Creates the configuration with [TestDataFilter] bound as the data filter, [IFilter].
+    ///
     public WebResourcesTestCaseConfiguration(final Properties properties) {
+        this(properties, binder -> binder.bind(IFilter.class).to(TestDataFilter.class));
+    }
+
+    /// Creates the configuration with `additionalModules` added to the injector.
+    /// They bind the data filter, [IFilter], if there is to be one.
+    ///
+    WebResourcesTestCaseConfiguration(final Properties properties, final Module... additionalModules) {
         final var appDomainProvider = new WebResourcesTestDomainTypes();
         final var appProperties = getProperties(properties);
         injector = new ApplicationInjectorFactory()
                 .add(new WebResourcesTestIocModule(appDomainProvider, appDomainProvider.entityTypes(), appProperties))
                 .add(new WebIocModule(appProperties))
                 .add(new NewUserEmailNotifierTestIocModule())
+                .add(additionalModules)
                 .getInjector();
     }
 

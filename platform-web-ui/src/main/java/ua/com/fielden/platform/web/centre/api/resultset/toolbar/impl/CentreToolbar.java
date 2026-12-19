@@ -81,10 +81,10 @@ public class CentreToolbar implements IToolbarConfig {
         return new DomElement("paper-icon-button")
                 .attr("slot", "standart-action")
                 .attr("shortcut", "ctrl+e")
-                .attr("style$", "[[computeConfigButtonStyle(criteriaIndication)]]")
+                .attr("style$", "[[computeConfigButtonStyle(criteriaIndication, _customiseColumnsOpen)]]")
                 .attr("icon", "icons:filter-list")
                 .attr("on-tap", "_activateSelectionCriteriaView")
-                .attr("disabled$", "[[isRunning]]")
+                .attr("disabled$", "[[_computeConfigButtonDisabled(isRunning, _customiseColumnsOpen)]]")
                 .attr("hidden$", "[[isSelectionCriteriaEmpty]]")
                 .attr("tooltip-text$", "[[computeConfigButtonTooltip(criteriaIndication)]]");
     }

@@ -27,6 +27,7 @@ import ua.com.fielden.platform.web_api.IWebApi;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.StreamSupport;
@@ -40,6 +41,8 @@ import static ua.com.fielden.platform.entity.AbstractEntity.VERSION;
 import static ua.com.fielden.platform.security.SecurityTokenInfoUtils.shortDesc;
 import static ua.com.fielden.platform.serialisation.api.SerialiserEngines.JACKSON;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
+import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.PREVIOUSLY_RUN_DIFF_STRING;
+import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.PREVIOUSLY_RUN_DIFF_STRING_KEY;
 
 /// A test case for authorisation of requests to run, page and refresh a centre in the main menu.
 ///
@@ -58,6 +61,10 @@ public class CentreAuthorisationTest extends AbstractEntityCentreConfigTestCase 
     @Inject private Injector injector;
     @Inject private ISerialiser serialiser;
     @Inject private ISecurityTokenProvider securityTokenProvider;
+
+    /// The diff string of the last run, which a client keeps and sends with refresh and navigate, see [#send(Map)].
+    ///
+    private String previouslyRunDiffString;
 
     @Before
     public void useDesktop() {
@@ -158,10 +165,15 @@ public class CentreAuthorisationTest extends AbstractEntityCentreConfigTestCase 
     }
 
     /// Sends a request with `customObject` to the default configuration of the centre, and returns the result.
+    /// As a client does, it sends the diff string of the last run with refresh and navigate, and keeps the one that a run returns.
     ///
     private JsonNode send(final Map<String, Object> customObject) {
+        final var customObjectWithLastRun = new HashMap<>(customObject);
+        if (previouslyRunDiffString != null && !"run".equals(customObject.get("@@action"))) {
+            customObjectWithLastRun.put(PREVIOUSLY_RUN_DIFF_STRING_KEY, previouslyRunDiffString);
+        }
         final var contextHolder = new_(CentreContextHolder.class)
-                .setCustomObject(customObject)
+                .setCustomObject(customObjectWithLastRun)
                 .setModifHolder(Map.of(VERSION, 0, "@@metaValues", Map.of()));
         final var request = new Request(
                 Method.PUT,
@@ -173,11 +185,17 @@ public class CentreAuthorisationTest extends AbstractEntityCentreConfigTestCase 
 
         new CriteriaResourceFactory(webUiConfig, injector).handle(request, response);
 
+        final JsonNode result;
         try {
-            return new ObjectMapper().readTree(new GZIPInputStream(response.getEntity().getStream()));
+            result = new ObjectMapper().readTree(new GZIPInputStream(response.getEntity().getStream()));
         } catch (final IOException ex) {
             throw new IllegalStateException(ex);
         }
+        final var returnedDiffString = result.path("instance").path(1).path(PREVIOUSLY_RUN_DIFF_STRING);
+        if (returnedDiffString.isTextual()) {
+            previouslyRunDiffString = returnedDiffString.asText();
+        }
+        return result;
     }
 
     /// The names of the roles in a successful result, whose instance is a list with the criteria entity, the custom object with result entities, and those entities again.

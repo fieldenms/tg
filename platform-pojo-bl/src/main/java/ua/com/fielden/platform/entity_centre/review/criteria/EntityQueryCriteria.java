@@ -78,6 +78,12 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
     private Optional<User> createdByUserConstraint = Optional.empty();
     private final List<List<DynamicColumnForExport>> dynamicProperties = new ArrayList<>();
     private AbstractEntity<?> critOnlySinglePrototype;
+    /// Runs whenever a query is created from these criteria, before it is created.
+    /// For the criteria of an action context, `CentreResourceUtils` sets it to validate them.
+    /// It also logs a warning there if FRESH criteria are queried in place of a missing last run.
+    /// So actions that do not query the criteria are not affected, even if the criteria are invalid.
+    ///
+    private Runnable beforeQuerying = () -> {};
     private final IDates dates;
     public final Supplier<List<QueryProperty>> queryProperties;
 
@@ -149,6 +155,12 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         this.createdByUserConstraint = Optional.of(user);
     }
 
+    /// Makes `beforeQuerying` run whenever a query is created from these criteria (see [#beforeQuerying]).
+    ///
+    public void setBeforeQuerying(final Runnable beforeQuerying) {
+        this.beforeQuerying = beforeQuerying;
+    }
+
     /// Enhances this criteria entity with a custom query enhancer and its optional centre context,
     /// which extends the query based on the selected criteria conditions.
     ///
@@ -176,6 +188,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
     /// which can then be conveniently extended with custom yield instructions.
     ///
     public ICompleted<T> createQuery() {
+        beforeQuerying.run();
         return createCompletedQuery(maybeMiType(), getEntityClass(), getManagedType(), queryProperties.get(), additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates);
     }
 
@@ -311,6 +324,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
     /// Generates a query and a corresponding summary query for this entity query criteria.
     ///
     private Pair<QueryExecutionModel<T, EntityResultQueryModel<T>>, QueryExecutionModel<T, EntityResultQueryModel<T>>> generateQueryWithSummaries() {
+        beforeQuerying.run();
         final Class<?> root = getEntityClass();
         final IAddToResultTickManager resultTickManager = getCentreDomainTreeMangerAndEnhancer().getSecondTick();
         final IDomainTreeEnhancer enhancer = getCentreDomainTreeMangerAndEnhancer().getEnhancer();
@@ -454,6 +468,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
     }
 
     private QueryExecutionModel<T, EntityResultQueryModel<T>> generateQuery() {
+        beforeQuerying.run();
         final Class<?> root = getEntityClass();
         final IAddToResultTickManager resultTickManager = getCentreDomainTreeMangerAndEnhancer().getSecondTick();
         final IDomainTreeEnhancer enhancer = getCentreDomainTreeMangerAndEnhancer().getEnhancer();
