@@ -39,6 +39,9 @@ public interface SecurityRoleAssociationCo extends IEntityDao<SecurityRoleAssoci
 
     /// Returns the map between security tokens and set of associated user roles.
     ///
+    /// Associations with tokens that do not exist, e.g., those of removed menu items, are deleted.
+    /// The name of each such token is logged, followed by the keys of its roles, so that the associations can be restored.
+    ///
     Map<Class<? extends ISecurityToken>, Set<UserRole>> findAllAssociations();
 
     /// Returns a total number of active user roles associated with the token.

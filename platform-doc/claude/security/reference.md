@@ -174,6 +174,8 @@ The tokens are generated once the Web UI is configured:
 - If an application declares a token class with the name of an item's token, that class is used, and no token is generated for the item.
 - An item without a view has no token, and so is never shown.
 - Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script.
+- Removing an item, or renaming its type without such a script, leaves grants of a token that does not exist.
+  `SecurityRoleAssociationCo.findAllAssociations()`, which runs whenever the Security Matrix is opened, deletes such grants, and logs the name of each token followed by the keys of its roles (`MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS`), from which they can be restored.
 
 Processes without the Web UI, such as DAO tests, do not have these tokens.
 They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a database with menu-item grants, as it deletes the associations with tokens that are not registered.
