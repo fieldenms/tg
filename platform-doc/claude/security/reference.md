@@ -159,6 +159,7 @@ The tokens are generated once the Web UI is configured:
    During development, `AppIndexResource` does the same after it reloads the configuration.
 2. The menu builders provide a `MainMenuItemTokenSpec` per menu item: the type that identifies the item, its title and the parent token.
 3. `ISecurityTokenProvider.registerMainMenuItemTokens(...)` generates the tokens with `ISecurityTokenGenerator.generateMainMenuItemToken(...)` and adds them to the tokens it serves.
+   `SecurityTokenProvider` keeps its tokens by name, by simple name and as a tree in one immutable record, which a registration replaces with one write, so a request served meanwhile sees all tokens of either the previous registration or the new one.
 
 | | |
 |---|---|
