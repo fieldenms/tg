@@ -5,6 +5,16 @@ const isInput = function (element) {
     return element.tagName === 'INPUT' || element.nodeName === 'INPUT' || element.tagName === 'TEXTAREA' || element.nodeName === 'TEXTAREA';
 }
 
+/**
+ * Determines whether 'element' is in the content of a master component within 'container'.
+ * An example is a centre embedded by 'tg-centre-component'.
+ * Master components are marked with attribute 'tg-master-component'.
+ */
+const isInMasterComponentWithin = function (element, container) {
+    const componentOrContainer = getFlattenedParentAnd(element, current => current === container || current.hasAttribute('tg-master-component'));
+    return !!componentOrContainer && componentOrContainer !== container;
+};
+
 export const TgShortcutProcessingBehavior = {
 
     /**
@@ -66,12 +76,20 @@ export const TgShortcutProcessingBehavior = {
      * Finds visible and enabled action element with concrete 'shortcut' attribute with concrete tag name 'elementTag'.
      *
      * Returns 'null' if not found, 'disabled' string if found but disabled.
+     *
+     * The actions of the search target itself are preferred to those in the content of its master components.
+     * An example of such content is an embedded centre.
+     * This way, a shortcut of a master runs its own action, even if an action in one of its components has the same shortcut.
+     * Such an action would otherwise be found first, as the components of a master precede its actions.
+     * If the component were blocked, that action would also be disabled, and the shortcut would do nothing.
      */
     _findVisibleEnabledActionElement: function (elementTag, shortcut, customKeyEventTarget) {
         const whereToSearch = customKeyEventTarget || this.keyEventTarget || this;
         const searchSelector = elementTag + '[shortcut~="' + shortcut + '"]';
         const matchingElements = queryElements(whereToSearch, searchSelector); // find all tag-matching elements with concrete 'shortcut'
-        for (let matchingElement of matchingElements) {
+        const isInComponent = element => isInMasterComponentWithin(element, whereToSearch);
+        const ownElementsFirst = [...matchingElements.filter(element => !isInComponent(element)), ...matchingElements.filter(isInComponent)];
+        for (let matchingElement of ownElementsFirst) {
             if (matchingElement && matchingElement.offsetParent !== null) { // find visible element (offsetParent should be defined)
                 return (this._isEnabled(matchingElement, elementTag)) ? matchingElement : 'disabled'; // return found element if it is enabled or 'disabled' string if not
             }

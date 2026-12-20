@@ -217,6 +217,7 @@ The configuration is validated as it is declared, except for an element name der
 A component is visible as soon as the master is loaded, so, unlike a section of a compound master, nothing would prevent interaction with it while the entity is unsaved.
 By default, a component is therefore blocked while the master entity is an instance of a persistent type that is new or has changes that are not yet saved, including edits in progress.
 A pane covers the component with a message to save or cancel the changes, and the component is made `inert`, so that neither the component nor its actions can be interacted with, including through the shortcuts of the actions.
+A shortcut of the master runs the master's own action rather than an action with the same shortcut in a component, whether the component is blocked or not.
 `skipBlockingWhenUnsaved()` opts out, for components that display values of the master entity itself, or data that depends on them, such as an embedded centre restricted by a property of the entity, which stay consistent with the entity while it is unsaved.
 
 The same pane covers a component whose content has failed to load after a refresh, with the error in place of the message, and the component is inert as well.
