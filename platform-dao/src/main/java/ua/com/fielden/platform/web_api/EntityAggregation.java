@@ -179,7 +179,7 @@ public class EntityAggregation {
                 final Class<? extends AbstractEntity<?>> entityType,
                 final DataFetchingEnvironment environment)
         {
-            return addYields(addGroupBy(select(entityType).where().condition(EntityCondToEqlCompiler.compile(environment)),
+            return addYields(addGroupBy(select(entityType).where().condition(EntityCondToEqlCompiler.compile(environment, EntityCondValidator.DEFAULT_PARAMETERS)),
                                         environment),
                              environment)
                     .modelAsAggregate();

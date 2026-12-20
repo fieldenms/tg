@@ -29,12 +29,17 @@ class EntityCondToEqlCompiler extends AbstractEntityCondVisitor<Optional<Conditi
             ERR_IN_DOES_NOT_PERMIT_EMPTY_LISTS = "Condition `in` does not permit empty lists.",
             ERR_NOT_IN_DOES_NOT_PERMIT_EMPTY_LISTS = "Condition `notIn` does not permit empty lists.";
 
-    /// Compiles an EQL condition.
+    /// Compiles an EQL condition, once it has been validated against the limits on conditions.
     ///
     /// @param env  environment associated with a root entity field that has argument [FluentConditions#WHERE]
     ///             whose value is the condition object to be compiled
+    /// @param parameters  validation parameters (see [EntityCondValidator#DEFAULT_PARAMETERS])
     ///
-    public static ConditionModel compile(final DataFetchingEnvironment env) {
+    public static ConditionModel compile(final DataFetchingEnvironment env, final EntityCondValidator.Parameters parameters) {
+        final var errors = EntityCondValidator.validate(env, parameters);
+        if (!errors.isEmpty()) {
+            throw new WebApiException("Invalid entity conditions:\n" + String.join("\n", errors));
+        }
         return ofNullable(env.<Map<String, Object>>getArgument(WHERE))
                 .flatMap(object -> new EntityCondToEqlCompiler((GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType())
                                     .rootEntityCond(object))
