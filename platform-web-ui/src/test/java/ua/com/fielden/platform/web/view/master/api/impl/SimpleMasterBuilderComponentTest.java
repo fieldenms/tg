@@ -436,6 +436,12 @@ public class SimpleMasterBuilderComponentTest {
     }
 
     @Test
+    public void attribute_value_cannot_contain_a_backslash() {
+        assertConfigurationError(ERR_UNRENDERABLE_TEXT.formatted("value of attribute [mode]", ENTITY_COMPONENT_DESC, "C:\\users"),
+                () -> master().addComponent(ENTITY_COMPONENT).withAttr("mode", "C:\\users"));
+    }
+
+    @Test
     public void binding_expression_in_attribute_value_must_have_balanced_square_brackets() {
         assertConfigurationError(ERR_UNBALANCED_BINDING.formatted("centre-uuid", ENTITY_COMPONENT_DESC, "[[centreUuid]"),
                 () -> master().addComponent(ENTITY_COMPONENT).withAttr("centre-uuid", "[[centreUuid]"));

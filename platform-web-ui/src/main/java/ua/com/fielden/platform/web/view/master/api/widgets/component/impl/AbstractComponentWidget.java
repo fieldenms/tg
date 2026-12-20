@@ -48,7 +48,8 @@ import static ua.com.fielden.platform.utils.CollectionUtil.setOf;
 /// The configuration is validated as it is declared, except for an element name derived from the import path, which is validated when the master is built, as a declared element name may replace it.
 /// Errors are reported with [EntityMasterConfigurationException].
 /// Attributes and texts are rendered into a single-quoted attribute of the master template, which is a JavaScript template literal,
-/// so a straight single quote, a backtick and `${` cannot be rendered and are rejected.
+/// so a straight single quote, a backtick, `${` and a backslash cannot be rendered and are rejected.
+/// A backslash starts an escape sequence, which changes the text or, if invalid, stops the master from loading.
 ///
 public abstract class AbstractComponentWidget extends AbstractWidget {
 
@@ -63,7 +64,7 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         ERR_HEIGHT_LESS_THAN_MIN_HEIGHT = "The height [%s] of %s is less than its minimum height [%s].",
         ERR_NULL_REFRESH_CONDITION = "The refresh condition of %s is null.",
         ERR_NULL_TEXT = "The %s of %s is null.",
-        ERR_UNRENDERABLE_TEXT = "The %s of %s contains a straight single quote, a backtick or ${, which cannot be rendered: [%s].";
+        ERR_UNRENDERABLE_TEXT = "The %s of %s contains a straight single quote, a backtick, ${ or a backslash, which cannot be rendered: [%s].";
 
     private static final Pattern IMPORT_PATH = Pattern.compile("[\\w@.-]+(/[\\w@.-]+)*");
     private static final Pattern ELEMENT_NAME = Pattern.compile("[a-z][a-z0-9._]*-[a-z0-9._-]*");
@@ -211,7 +212,7 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         if (text == null) {
             throw new EntityMasterConfigurationException(ERR_NULL_TEXT.formatted(what, description()));
         }
-        if (text.contains("'") || text.contains("`") || text.contains("${")) {
+        if (text.contains("'") || text.contains("`") || text.contains("${") || text.contains("\\")) {
             throw new EntityMasterConfigurationException(ERR_UNRENDERABLE_TEXT.formatted(what, description(), text));
         }
     }

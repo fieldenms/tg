@@ -210,7 +210,7 @@ The configuration is validated as it is declared, except for an element name der
 - the property of `asComponent` and of `withPropAttr` must exist;
 - attribute names must be in lowercase dash-case, and the attributes that the platform renders, such as `id`, `entity`, `prop-title`, `height` and `block-when-unsaved`, cannot be declared;
 - binding expressions must be balanced, heights must be positive, and the height cannot be less than the minimum height;
-- titles, descriptions and attribute values cannot be null or contain a straight single quote, a backtick or `${`, which cannot be rendered, and a refresh condition cannot be null.
+- titles, descriptions and attribute values cannot be null or contain a straight single quote, a backtick, `${` or a backslash, which cannot be rendered, and a refresh condition cannot be null.
 
 ### Blocking
 
