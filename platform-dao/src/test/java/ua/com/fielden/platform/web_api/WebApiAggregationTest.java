@@ -18,6 +18,7 @@ import ua.com.fielden.platform.security.tokens.persistent.TgVehicleModel_CanRead
 import ua.com.fielden.platform.security.tokens.persistent.TgVehicleModel_CanRead_Token;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociation;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociationCo;
+import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 import ua.com.fielden.platform.types.Money;
 
@@ -32,6 +33,7 @@ import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.from;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.CollectionUtil.listOf;
 import static ua.com.fielden.platform.utils.CollectionUtil.mapOf;
+import static ua.com.fielden.platform.web_api.EntityAggregationValidator.*;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.*;
 import static ua.com.fielden.platform.web_api.GraphQLScalars.createDateRepr;
 import static ua.com.fielden.platform.web_api.WebApiUtils.*;
@@ -254,13 +256,6 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     }
 
     @Test
-    public void avg_of_a_non_numeric_property_is_an_error() {
-        final var result = webApi.execute(input("{ tgWebApiEntity_agg { avg { key } } }"));
-
-        assertThat(errors(result)).isNotEmpty();
-    }
-
-    @Test
     public void min_and_max_are_computed_for_numeric_properties() {
         final var rows = queryAgg("{ tgWebApiEntity_agg { min { intProp bigDecimalProp moneyProp } max { intProp bigDecimalProp moneyProp } } }");
 
@@ -370,23 +365,6 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     }
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-    // : Collectional properties
-    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-
-    @Test
-    public void a_collectional_property_can_be_neither_grouped_by_nor_aggregated() {
-        final var result = webApi.execute(input("""
-          { byRole: user_agg { groupBy { activeRoles { userRole { key } } } count }
-            maxRole: user_agg { max { activeRoles { userRole { key } } } }
-            total: user_agg { count } }
-          """));
-
-        assertThat(errors(result)).extracting(error -> (Object) ((Map<?, ?>) error).get("path"))
-                .containsExactlyInAnyOrder(List.of("byRole"), List.of("maxRole"));
-        assertThat(listAt(data(result), "total")).hasSize(1);
-    }
-
-    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     // : Selection shapes
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
@@ -427,6 +405,97 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
         final var rows = queryAgg("{ tgWebApiEntity_agg { ... on TgWebApiEntity_Agg { count } } }");
 
         assertThat(rows).containsExactly(Map.of("count", 4));
+    }
+
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+    // : Validation
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+    @Test
+    public void sum_and_avg_of_non_numeric_properties_are_rejected() {
+        assertRejected("{ tgWebApiEntity_agg { sum { key active dateProp hyperlinkProp colourProp } } }", ROOT,
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.key"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.active"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.dateProp"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.hyperlinkProp"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.colourProp"));
+        assertRejected("{ tgWebApiEntity_agg { avg { key active dateProp hyperlinkProp colourProp } } }", ROOT,
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("avg.key"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("avg.active"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("avg.dateProp"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("avg.hyperlinkProp"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("avg.colourProp"));
+    }
+
+    @Test
+    public void sum_of_a_non_numeric_property_at_the_end_of_a_path_is_rejected() {
+        assertRejected("{ tgWebApiEntity_agg { sum { model { key } } } }", ROOT, ERR_NON_NUMERIC_AGGREGATE.formatted("sum.model.key"));
+    }
+
+    @Test
+    public void sum_of_a_numeric_property_at_the_end_of_a_path_is_computed() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { sum { model { id } } } }");
+
+        assertThat(rows).hasSize(1);
+        assertThat(((Number) at(rows.getFirst(), "sum.model.id")).longValue()).isEqualTo(2 * modelId("316") + modelId("A4"));
+    }
+
+    @Test
+    public void a_collectional_property_cannot_be_selected_in_an_aggregation_query() {
+        final var root = rootFieldNameForAggEntity(User.class);
+        assertRejected("{ %s { groupBy { activeRoles { userRole { key } } } } }".formatted(root), root,
+                       ERR_COLLECTIONAL_IN_AGGREGATION.formatted("groupBy.activeRoles"));
+        assertRejected("{ %s { max { activeRoles { userRole { key } } } } }".formatted(root), root,
+                       ERR_COLLECTIONAL_IN_AGGREGATION.formatted("max.activeRoles"));
+        // The fields under a collectional property are not validated, so non-numeric `key` is not reported.
+        assertRejected("{ %s { sum { activeRoles { userRole { key } } } } }".formatted(root), root,
+                       ERR_COLLECTIONAL_IN_AGGREGATION.formatted("sum.activeRoles"));
+    }
+
+    @Test
+    public void order_cannot_be_used_in_an_aggregation_query() {
+        assertRejected("{ tgWebApiEntity_agg { groupBy { key(order: ASC_1) } } }", ROOT, ERR_ORDER_IN_AGGREGATION.formatted("groupBy.key"));
+        assertRejected("{ tgWebApiEntity_agg { sum { intProp(order: DESC_1) } } }", ROOT, ERR_ORDER_IN_AGGREGATION.formatted("sum.intProp"));
+        assertRejected("{ tgWebApiEntity_agg { max { model { key(order: ASC_1) } } } }", ROOT, ERR_ORDER_IN_AGGREGATION.formatted("max.model.key"));
+    }
+
+    @Test
+    public void order_null_is_permitted_in_an_aggregation_query() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { groupBy { active(order: null) } count } }");
+
+        assertThat(rowsBy(rows, "groupBy.active", "count"))
+                .containsExactlyInAnyOrderEntriesOf(mapOf(t2(true, 2), t2(false, 2)));
+    }
+
+    @Test
+    public void fields_selected_through_fragments_are_validated() {
+        assertRejected("""
+          { tgWebApiEntity_agg { ...Sums } }
+          fragment Sums on TgWebApiEntity_Agg { sum { ...Key } }
+          fragment Key on TgWebApiEntity { key }
+          """, ROOT, ERR_NON_NUMERIC_AGGREGATE.formatted("sum.key"));
+    }
+
+    @Test
+    public void all_errors_of_an_aggregation_query_are_reported() {
+        assertRejected("{ tgWebApiEntity_agg { groupBy { key(order: ASC_1) } sum { dateProp } } }", ROOT,
+                       ERR_ORDER_IN_AGGREGATION.formatted("groupBy.key"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.dateProp"));
+    }
+
+    @Test
+    public void an_ordered_non_numeric_field_under_sum_is_reported_for_both() {
+        assertRejected("{ tgWebApiEntity_agg { sum { key(order: ASC_1) } } }", ROOT,
+                       ERR_ORDER_IN_AGGREGATION.formatted("sum.key"),
+                       ERR_NON_NUMERIC_AGGREGATE.formatted("sum.key"));
+    }
+
+    @Test
+    public void an_invalid_aggregation_query_fails_only_its_own_root_field() {
+        final var result = webApi.execute(input("{ invalid: tgWebApiEntity_agg { sum { key } } valid: tgWebApiEntity_agg { count } }"));
+
+        assertThat(errors(result)).extracting(error -> (Object) ((Map<?, ?>) error).get("path")).containsExactly(List.of("invalid"));
+        assertThat(listAt(data(result), "valid")).containsExactly(Map.of("count", 4));
     }
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -475,6 +544,23 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
         final var result = webApi.execute(input(query));
         assertNoErrors(result);
         return listAt(data(result), rootField);
+    }
+
+    /// Asserts that `query` fails with a single error, for root field `rootField`, which reports exactly `expectedErrors` of [EntityAggregationValidator].
+    /// The message of the error lists them one per line, after the first line.
+    ///
+    private void assertRejected(final String query, final String rootField, final String... expectedErrors) {
+        final var result = webApi.execute(input(query));
+
+        assertThat(errors(result)).hasSize(1);
+        final var error = (Map<?, ?>) errors(result).getFirst();
+        assertThat(error.get("path")).isEqualTo(List.of(rootField));
+        assertThat(((String) error.get("message")).lines().skip(1)).containsExactlyInAnyOrder(expectedErrors);
+        assertThat(data(result).get(rootField)).isNull();
+    }
+
+    private Long modelId(final String key) {
+        return co(TgVehicleModel.class).findByKey(key).getId();
     }
 
     private List<String> queryRootFieldNames() {

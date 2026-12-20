@@ -29,6 +29,11 @@ The root field for `E_Agg` has no arguments.
 A query selects a property under a field of `E_Agg` by selecting the fields for the properties on its path, the last of them without sub-fields.
 E.g., `groupBy { costCentre { key } }` selects property `costCentre.key` under `groupBy`.
 
+A query is rejected with an error for its root field if a field selected under a field of `E_Agg`, at any depth:
+- is for a collectional property;
+- has argument `order` with a value other than `null`;
+- is under `sum` or `avg`, and its type is a scalar other than `Int`, `Long`, `BigDecimal` and `Money`.
+
 Selecting fields through fragments is not supported.
 
 ## 4. Compilation to EQL
@@ -73,7 +78,5 @@ select(WorkOrder.class)
 
 The value of the root field has an element for each row of the result of the EQL query, in no particular order.
 In an element, `count` has the value yielded as `count`, and property `p` selected under field `f` the value yielded as `f.p`.
-
-Argument `order` of the fields selected under the fields of `E_Agg` has no effect.
 
 The precision of an average is up to the database, including whether an average of integers is rounded or truncated to an integer.

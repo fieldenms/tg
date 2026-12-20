@@ -441,13 +441,13 @@ type E_Agg {
  
 * `avg` -- specifies the properties of `E` for which an average is computed within each group.
   Computation of an average ignores null values.
-  It is an error to specify a non-numeric property.
+  Only numeric properties, of types `Int`, `Long`, `BigDecimal` and `Money`, can be averaged: specifying any other property is an error.
   The type of each resulting value matches the selected property's type, so the average of an integer property is an integer.
   Whether it is rounded or truncated, and the precision of other averages, depend on the database.
  
 * `sum` -- specifies the properties of `E` for which a sum is computed within each group.
   Computation of a sum ignores null values.
-  It is an error to specify a non-numeric property.
+  Only numeric properties, of types `Int`, `Long`, `BigDecimal` and `Money`, can be summed: specifying any other property is an error.
   The type of each resulting value matches the selected property's type.
  
 * `max` -- specifies the properties of `E` for which a maximum is computed within each group.
@@ -456,10 +456,12 @@ type E_Agg {
 * `min` -- specifies the properties of `E` for which a minimum is computed within each group.
   Computation of a minimum ignores null values.
  
+A collectional property can be neither grouped by nor aggregated: selecting it under `groupBy`, `avg`, `sum`, `max` or `min` is an error.
+Neither can argument `order` be used under these fields.
+
 Fragments are not supported in aggregation queries.
 
 An aggregation root field has no arguments: its rows are neither paginated nor ordered, so all groups are returned.
-Argument `order` of the fields selected under `groupBy`, `avg`, `sum`, `max` and `min` has no effect.
 Without `groupBy`, the result is a single row, even if there are no entities (`count` is then 0); with `groupBy`, it has no rows in that case.
 
 ### Example

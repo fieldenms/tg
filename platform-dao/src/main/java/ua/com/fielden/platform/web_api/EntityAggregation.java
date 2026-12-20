@@ -17,6 +17,7 @@ import ua.com.fielden.platform.entity.query.model.AggregatedResultQueryModel;
 import ua.com.fielden.platform.entity.query.model.ExpressionModel;
 import ua.com.fielden.platform.utils.CharSequenceEnum;
 import ua.com.fielden.platform.utils.ImmutableListUtils;
+import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
 import java.util.List;
 import java.util.function.Function;
@@ -44,7 +45,7 @@ import static ua.com.fielden.platform.web_api.RootEntityUtils.QUERY_TYPE_NAME;
 @Singleton
 public class EntityAggregation {
 
-    private enum Fields implements CharSequenceEnum {
+    enum Fields implements CharSequenceEnum {
         groupBy, count, avg, sum, max, min;
     }
 
@@ -149,6 +150,10 @@ public class EntityAggregation {
 
         @Override
         public List<EntityAggregates> get(final DataFetchingEnvironment environment) {
+            final var errors = EntityAggregationValidator.validate(environment.getSelectionSet());
+            if (!errors.isEmpty()) {
+                throw new WebApiException("Invalid aggregation query:\n" + String.join("\n", errors));
+            }
             final var query = buildQuery(entityType, environment);
             return coFinder.find(EntityAggregates.class, true).getAllEntities(from(query).model());
         }
