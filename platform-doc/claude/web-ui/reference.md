@@ -202,6 +202,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
   Titles that have the query as it was typed go before those that have its words apart, and matches in other places follow.
 - `*` and `%` stand for any characters, e.g. `ord*line` finds *Purchase Order Line*.
   Unlike in the filters of the Security Matrix, they do not need to cover the whole title.
+- What matches the query has the background of matches in the autocompleter of entity editors, collectional editors and the Security Matrix: `--tg-search-match-background`, which `tg-highlighter.js` defines on the document, and `SEARCH_MATCH_BACKGROUND` for styles assigned in code.
 - An item that is in several places of the menu is listed once, with its first place.
   An action that several modules have is listed once, under the first of them in the order of the user.
   Actions are the same if they have the same element, title and description, so actions that do different things should have different titles or descriptions.

@@ -1,5 +1,26 @@
+import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
+
 /**
- * Escapes the special RegExp characters to convert the specified string 
+ * The background of the parts of texts that match what a user has typed, in the autocompleter of entity editors, collectional editors, the palette and the Security Matrix.
+ * It is defined on the document, so that it reaches elements in any shadow root.
+ */
+const searchMatchStyle = html`
+    <custom-style>
+        <style>
+            html {
+                --tg-search-match-background: #ffff46;
+            }
+        </style>
+    </custom-style>`;
+document.head.appendChild(searchMatchStyle.content);
+
+/**
+ * The background of matched parts, for styles that are assigned in code, e.g. `element.style.backgroundColor = SEARCH_MATCH_BACKGROUND`.
+ */
+export const SEARCH_MATCH_BACKGROUND = 'var(--tg-search-match-background)';
+
+/**
+ * Escapes the special RegExp characters to convert the specified string
  * to a form, suitable for matching 'as is'.
  *
  * This enables usage of characters like +([. to be used for exact matching.

@@ -131,8 +131,8 @@
 
             const titleIn = row => textIn(row, '.token-title').join();
 
-            /** The parts in bold by the titles of tokens on the screen. Titles without such parts are left out. */
-            const highlights = () => Object.fromEntries(displayedRows().map(row => [titleIn(row), textIn(row, '.token-title b')]).filter(([_, parts]) => parts.length > 0));
+            /** The highlighted parts by the titles of tokens on the screen. Titles without such parts are left out. */
+            const highlights = () => Object.fromEntries(displayedRows().map(row => [titleIn(row), textIn(row, '.token-title .matched')]).filter(([_, parts]) => parts.length > 0));
 
             /** The numbers next to the titles of tokens on the screen. Titles without a number are left out. */
             const numbers = () => Object.fromEntries(displayedRows().map(row => [titleIn(row), textIn(row, '.token-count').join()]).filter(([_, number]) => number));
@@ -237,6 +237,10 @@
                     'Order Can Save': ['Order', 'Save'],
                     'Store Can Save': ['Save']
                 });
+                const parts = displayedRows().flatMap(row => [...row.querySelectorAll('tg-tree-table-content .token-title span')]);
+                const backgrounds = matched => [...new Set(parts.filter(part => part.classList.contains('matched') === matched).map(part => getComputedStyle(part).backgroundColor))];
+                assert.deepEqual(backgrounds(true), ['rgb(255, 255, 70)'], 'Matched parts have the background of other searches.');
+                assert.deepEqual(backgrounds(false), ['rgba(0, 0, 0, 0)']);
 
                 matrix.filterTokens('purchasing');
                 await rendered();

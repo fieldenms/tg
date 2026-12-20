@@ -239,6 +239,7 @@
                 assert.equal(content(), 'Menu items: [Work Orders] Causes Actions: New Work Order');
                 assert.deepEqual($$('.matched').map(element => element.closest('.title, .location').className), ['title', 'location', 'location', 'title', 'location']);
                 assert.deepEqual([...new Set($$('.matched').map(element => element.textContent))], ['Work']);
+                assert.deepEqual([...new Set($$('.matched').map(element => getComputedStyle(element).backgroundColor))], ['rgb(255, 255, 70)'], 'The background of matches in other searches.');
                 assert.equal($$('.mark').at(-1).icon, 'icons:add');
             });
 
