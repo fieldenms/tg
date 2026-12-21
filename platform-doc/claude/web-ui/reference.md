@@ -1114,7 +1114,8 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 `tg-sticky-toast.js` exports `showStickyMessage(message)` and `dismissStickyMessage()`, for messages a user must not miss.
 
 - A sticky message stays until dismissed, sits below transient toasts, and neither replaces them nor gets replaced by them.
-- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]`), `handlers`, and `id` (defaults to `text`).
+- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]` with the tap event and that element), `handlers`, and `id` (defaults to `text`).
+- A handler that stops the page, such as a reload with the confirmation of the browser, waits for `rippleFaded(element)` of `tg-polymer-utils.js`, as the ripple of its action would otherwise freeze midway; `Reload` of the update prompt does so.
 - Markup is assigned with `setHtmlOrText`, so a value with restricted tags is displayed as plain text.
 - Messages stack: the most recent is displayed, and `dismissStickyMessage()` (invoked from a `Close` or `Later` handler) reveals the one beneath.
   A message whose `id` is already displayed or waiting replaces that one in its place, e.g. the update prompt (`id` `application-update`) upon a yet newer deployment.

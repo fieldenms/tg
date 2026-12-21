@@ -158,6 +158,27 @@
                 assert.isFalse(isOpen(), 'The handler should have dismissed the message.');
             });
 
+            test('a handler receives the tap event and the element with data-tap, which was tapped inside', function () {
+                const received = [];
+                showStickyMessage({
+                    text: RESET_TEXT,
+                    actions: '<span class="action secondary" data-tap="close"><b>Close</b></span>',
+                    handlers: {
+                        close: (event, element) => {
+                            received.push({ event, element });
+                            dismissStickyMessage();
+                        }
+                    }
+                });
+                const close = part('messageActions').querySelector('[data-tap="close"]');
+
+                tapClose();
+
+                assert.lengthOf(received, 1, 'The handler should be invoked once.');
+                assert.instanceOf(received[0].event, Event);
+                assert.strictEqual(received[0].element, close, 'The handler should receive the element with data-tap, rather than the one tapped inside it.');
+            });
+
         });
     </script>
 </body>

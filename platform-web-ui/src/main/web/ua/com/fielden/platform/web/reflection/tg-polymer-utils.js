@@ -608,3 +608,38 @@ export const rewriteHistoryEntryUri = function (uri) {
     window.history.replaceState(window.history.state, '', uri);
     window.dispatchEvent(new CustomEvent('location-changed', { detail: { avoidStateAdjusting: true } }));
 };
+/**
+ * The longest time that `rippleFaded` waits for a ripple, in milliseconds.
+ * A ripple that is held down, as on keyboard focus of elements with `PaperInkyFocusBehavior`, does not fade until it is released.
+ */
+const RIPPLE_FADE_LIMIT = 1000;
+
+/**
+ * Returns a promise that resolves once the ripple of `element`, e.g. a `paper-button` that has just been tapped, has faded, or after `RIPPLE_FADE_LIMIT`, whichever comes first.
+ * It resolves at once if `element` has no ripple that is animating.
+ *
+ * An action that stops the page, such as a reload with the confirmation of the browser, should wait for it, as the ripple would otherwise freeze midway while the page is stopped.
+ * The ripple of `PaperRippleBehavior` fires `transitionend` once it has faded.
+ *
+ * @param {Element} element - an element that may have a ripple, as `PaperRippleBehavior` provides
+ */
+export const rippleFaded = function (element) {
+    const ripple = element && typeof element.hasRipple === 'function' && element.hasRipple() ? element.getRipple() : null;
+    if (!ripple || !ripple.animating) {
+        return Promise.resolve();
+    }
+    return new Promise(resolve => {
+        const finish = () => {
+            clearTimeout(limit);
+            ripple.removeEventListener('transitionend', faded);
+            resolve();
+        };
+        const faded = () => {
+            if (!ripple.animating) {
+                finish();
+            }
+        };
+        const limit = setTimeout(finish, RIPPLE_FADE_LIMIT);
+        ripple.addEventListener('transitionend', faded);
+    });
+};
