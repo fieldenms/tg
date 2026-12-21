@@ -177,6 +177,7 @@ Ordering modules, groups and items, collapsing groups, starring items, reorderin
           A section that returns to the default order and is not collapsed has no record.
     \item \emph{Step \ref{wf:saved}.}
           If the server refuses a change, or cannot be reached, the error is reported, and the model is recomputed from the model as the server has it, followed by the changes still being saved.
+          The menu is then loaded again, as the tab may show an item that is no longer accessible, which then disappears.
 \end{itemize}
 A tab loads the menu again (step~\ref{wf:menu}) once another tab of the user on the device has saved a setting, at once if it is shown, and once it is shown otherwise.
 It learns that from a \texttt{storage} event of key \code{<user>_menuSettingSaved}, which the tab that has saved the setting writes and removes at once.

@@ -145,11 +145,15 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
         signIn(USER_OF_ROLES);
         assertThat(order(menu(DESKTOP))).isEqualTo("Users[MiUserRole], Vehicles[]");
 
+        // Entries are named by their titles, and a key that is not in the menu by itself.
         assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", null, "CustomViewInMainMenu", "MiUserRole", "MiUnknown")),
-                     MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("[CustomViewInMainMenu, MiUnknown]", "Users"));
+                     MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("Users", "Custom View, MiUnknown"));
+        // Only the mobile menu has vehicle models, first in module `Users on Mobile`.
+        assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", null, "TgVehicleModel", "MiUserRole")),
+                     MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("Users", "Vehicle Model on Mobile"));
         // Module `Vehicles` has no accessible items, and neither has group `Home Cards`.
         assertFailed(save(MenuOrderSaveAction.class, orderParams(null, null, "Vehicles", "Users")),
-                     MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("[Vehicles]", "*"));
+                     MenuOrderSaveActionCo.ERR_NO_MODULES.formatted("Vehicles"));
         assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", "Home Cards", "MiTgVehicle")),
                      MenuOrderSaveActionCo.ERR_NO_SECTION.formatted("Users > Home Cards"));
         assertFailed(save(MenuOrderSaveAction.class, orderParams("Unknown", null, "MiUserRole")),

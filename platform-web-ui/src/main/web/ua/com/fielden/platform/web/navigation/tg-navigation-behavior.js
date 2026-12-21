@@ -592,8 +592,9 @@ export const TgNavigationBehavior = {
      * Shows the model that results from `change`, a function from a model to the changed one, and saves the change with the action.
      *
      * If this fails, the model returns to what the server has, followed by the other changes that are yet to be saved.
-     * Both are known here, as changes are saved in the order they were made, which the retained functions are applied in.
-     * This is preferred to loading the settings again, which is not possible without a connection, one of the reasons for a failure.
+     * Both are known here, as changes are saved in the order they were made, which the retained functions are applied in, so this works without a connection too, one of the reasons for a failure.
+     * The menu is then loaded again, see `_reloadMenu`, as a change can be refused because the tab shows what is no longer accessible, e.g. an item whose token has been revoked since the tab was loaded.
+     * This way, the item disappears, and the change can be made again without it.
      */
     _changeNavigation: function (change, actionType, values) {
         this._unsavedChanges.push(change);
@@ -609,6 +610,7 @@ export const TgNavigationBehavior = {
             () => {
                 this._unsavedChanges.shift();
                 this.navigation = this._unsavedChanges.reduce((navigation, change) => change(navigation), this._savedNavigation);
+                this._reloadMenu();
             });
     },
 

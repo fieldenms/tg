@@ -31,7 +31,7 @@ The notice that a setting has been saved & \code{<user>_menuSettingSaved} & a us
 The configuration of the application & \code{app_configuration} & a device & until replaced & Used only if \code{/app/configuration} cannot be loaded (step~\ref{wf:config}). \\
 \midrule
 \multicolumn{5}{l}{\emph{Memory of a tab}} \\*
-The navigation model & \code{tg-app-template.navigation} & a tab & until the application is loaded again & Created from the menu when the application is loaded (step~\ref{wf:recentread}), and from the menu loaded again after another tab has saved a setting, or when the tab is shown after being hidden for a minute or more, except for the choice of navigation; changed by the user's own changes, which are shown before they are saved. \\
+The navigation model & \code{tg-app-template.navigation} & a tab & until the application is loaded again & Created from the menu when the application is loaded (step~\ref{wf:recentread}), and from the menu loaded again after another tab has saved a setting, after a change has been refused, or when the tab is shown after being hidden for a minute or more, except for the choice of navigation; changed by the user's own changes, which are shown before they are saved. \\
 The model as the server has it, and the changes being saved & \code{_savedNavigation}, \code{_unsavedChanges} & a tab & until the application is loaded again & A refused change is undone by applying the remaining changes to the saved model (step~\ref{wf:saved}). \\
 The paths of a selected item & \code{_pendingMenuSearchPath}, \code{_pendingRunPath} & a tab & until the next change of the route of a module page & Taken and cleared by \code{_updatePage}, whether they match or not (step~\ref{wf:uuid}). \\
 The configuration loaded last for each page & \code{centreConfigInfo} of \code{tg-view-with-menu} & a tab & until the application is loaded again & Updated by the events of centres when a configuration is loaded. \\
@@ -48,12 +48,12 @@ The route, e.g.\ \code{#/Module/Group/Item/<uuid>?...} & the address & a tab & a
 \section*{Where pieces of state meet}
 
 \paragraph*{A token is revoked while a tab shows the item.}
-The tab keeps its model, so the item remains in its panels, on Home and in the palette until the tab loads the menu again: once it is shown after being hidden for a minute or more, once another tab of the device has saved a setting, or when the application is loaded again.
+The tab keeps its model, so the item remains in its panels, on Home and in the palette until the tab loads the menu again: once it is shown after being hidden for a minute or more, once another tab of the device has saved a setting, once a change of a setting has been refused, or when the application is loaded again.
 The server decides anew at each request:
 running, refreshing and paging the centre are denied (steps~\ref{wf:run} and~\ref{wf:refresh}), and so are queries of actions that use the criteria of the last run (step~\ref{wf:context});
 the card of the item shows \emph{Access is denied} (reason \texttt{ACCESS\_DENIED});
 a custom view that is loaded again is refused with status 403;
-the item cannot be added to favourites, and an order of its section that includes it is refused, so in that tab the section cannot be reordered until the tab loads the menu again.
+the item cannot be added to favourites, and an order of its section that includes it is refused with a message that names it by its title; either refusal makes the tab load the menu again, after which the section can be reordered.
 Once the menu is loaded again, the item is gone from it, and with it from favourites and recent items that are shown.
 
 \paragraph*{A favourite or a recent item becomes inaccessible.}

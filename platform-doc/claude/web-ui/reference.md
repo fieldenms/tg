@@ -401,6 +401,7 @@ A request needs neither a preceding retrieval nor a context: a `SavingInfoHolder
 ```
 
 As for any other action, a failure is an unsuccessful result with status 200, e.g. an attempt to use an item that is not accessible.
+An order that has entries which are no longer accessible is refused as a whole (`ERR_NO_ENTRIES`, or `ERR_NO_MODULES` for the order of modules), and the message names them by their titles (`AccessibleMenuProvider.entryTitles`), which the client has shown.
 
 A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
 The order of modules, groups and items is therefore shared by the desktop and the mobile menus for as long as their modules and groups have the same titles.
@@ -411,6 +412,7 @@ A module with another title in the mobile menu has an order of its own.
 - once another tab of the user on the device has saved a setting: at once if the tab is shown, and once it is shown otherwise.
   The tab that has saved the setting writes the key `<user>_menuSettingSaved` of the local storage and removes it at once, and the browser reports that with `storage` events to the other tabs.
 - whenever the tab is shown after being hidden for a minute or more (`MENU_RELOAD_AFTER_HIDDEN`), which brings settings saved on other devices, and changes of access, such as revoked tokens.
+- once a change of the tab has been refused and undone, as the tab may show what is no longer accessible, e.g. an item whose token has been revoked, which then disappears, so that the change can be made again without it.
 
 The menu loaded again replaces the items, favourites, order and collapsed groups of the navigation model, and the changes of the tab that are still being saved are applied to it again (`withMenu` of `tg-navigation-model.js`).
 It can remove items, e.g. those whose tokens have been revoked, but adds none: the pages of modules are created from `menuConfig` when the application is loaded, so a tab has no page for an item that has become accessible since, and such an item, with its favourite, appears once the application is loaded again.

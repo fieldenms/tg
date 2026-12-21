@@ -8,6 +8,7 @@ import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.security.tokens.Template;
 import ua.com.fielden.platform.web.interfaces.DeviceProfile;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,6 +69,22 @@ public class AccessibleMenuProvider {
                 .flatMap(menu -> entryKeys(menu, section))
                 .collect(toCollection(LinkedHashSet::new));
         return List.copyOf(keys);
+    }
+
+    /// Returns the titles of the entries of the menu with `keys`, see [#entryKey(ModuleMenuItem)], in the order of `keys`, whether or not they are accessible to the current user.
+    /// They are for messages about entries that a client still shows, but that are no longer accessible, so the client has had their titles.
+    ///
+    /// The key of an item is its type, and its title is that of the item in the desktop menu, or in the mobile menu if only the latter has it.
+    /// Modules and groups are identified by their titles, and so is a key that is not in the menu.
+    ///
+    public List<String> entryTitles(final Collection<String> keys) {
+        final Map<String, String> titlesByType = new HashMap<>();
+        Stream.of(DeviceProfile.DESKTOP, DeviceProfile.MOBILE)
+                .map(menuRetriever::getMenuEntity)
+                .flatMap(AccessibleMenuProvider::items)
+                .filter(item -> item.getItemType() != null)
+                .forEach(item -> titlesByType.putIfAbsent(item.getItemType(), item.getKey()));
+        return keys.stream().map(key -> titlesByType.getOrDefault(key, key)).toList();
     }
 
     private static Stream<String> entryKeys(final Menu menu, final MenuSection section) {

@@ -197,6 +197,26 @@
                 assert.isTrue(application._newNavigation);
             });
 
+            test('a tab whose change is refused loads the menu again, so that an item that is no longer accessible disappears', async function () {
+                create();
+                fire('order-changed', { module: 'Work', group: 'Set Up', entryKeys: ['MiAction', 'MiCause'] });
+                await settled();
+                assert.equal(application.menuRequests.length, 0, 'The menu should not be loaded while the change is being saved.');
+                application.requests[0].respond({ ex: {}, message: 'The order of [Work > Set Up] cannot be saved, as these entries are no longer accessible to you: Actions.' });
+                await settled();
+                assert.deepEqual(application.errors, ['The order of [Work > Set Up] cannot be saved, as these entries are no longer accessible to you: Actions.']);
+                assert.equal(application.menuRequests.length, 1);
+
+                const withoutActions = { ...menu(), menu: [
+                    module('Work', 0, [item('Work Orders', 'MiWorkOrder', 0), { key: 'Set Up', position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0)] }]),
+                    module('Stores', 1, [item('Stock', 'MiStock', 0)])
+                ] };
+                application.menuRequests[0].respond(withoutActions);
+                await settled();
+                assert.isFalse(application.navigation.items.has('MiAction'), 'The item that is no longer accessible should disappear.');
+                assert.isTrue(application.navigation.items.has('MiCause'));
+            });
+
             /** Responds to the request at `index`, with an error if `message` is specified. */
             const respond = async (index, message) => {
                 application.requests[index].respond(message ? { ex: {}, message } : {});

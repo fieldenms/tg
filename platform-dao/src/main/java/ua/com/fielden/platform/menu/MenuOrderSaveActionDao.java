@@ -42,7 +42,8 @@ public class MenuOrderSaveActionDao extends CommonEntityDao<MenuOrderSaveAction>
             }
             final var inaccessibleKeys = action.getEntryKeys().stream().filter(key -> !accessibleKeys.contains(key)).toList();
             if (!inaccessibleKeys.isEmpty()) {
-                throw failuref(ERR_NO_ENTRIES, inaccessibleKeys, section);
+                final var titles = String.join(", ", accessibleMenuProvider.entryTitles(inaccessibleKeys));
+                throw section.maybeModule().isEmpty() ? failuref(ERR_NO_MODULES, titles) : failuref(ERR_NO_ENTRIES, section, titles);
             }
             // The whole order is saved, so that entries retain their places until the user changes the order again.
             final var savedSection = co$Section.findSections(getUser()).get(section.toString());
