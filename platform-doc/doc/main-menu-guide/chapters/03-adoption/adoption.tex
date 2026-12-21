@@ -50,7 +50,7 @@ Register nothing: the entities belong to the platform domain.
 
 \paragraph*{Step 4. Dropping \texttt{WEBMENUITEMINVISIBILITY\_}.}
 Menu item invisibility per user is removed from the platform, and so is its entity, but not its table.
-Drop the table once its content is no longer needed for step~2; until then, its rows may prevent deletion of the users they refer to.
+Drop the table once its content is no longer needed for step~2, with \texttt{20261221-\#2915-stage2-mssql.sql} or \texttt{20261221-\#2915-stage2-postgre.sql} of module \texttt{platform-db-evolution} as a script of stage 2, applied once the release is accepted.
 Code of the application that used it no longer compiles, and is removed.
 
 \paragraph*{Step 5. The optional parts.}

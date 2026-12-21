@@ -207,8 +207,7 @@ An authorisation model that accesses external information should override this m
 2. Grant the menu-item tokens to roles in a release script, e.g. from the menu items that were visible to the users of each role.
    A menu-item token lets a role run the centre, so grant it only where the role may read the entity.
    Without grants, the menus of all users are empty, including the Security Matrix.
-3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG.
-   Until then, its rows may prevent deletion of the users they refer to.
+3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG, with script `20261221-#2915-stage2-mssql.sql` or `20261221-#2915-stage2-postgre.sql` of `platform-db-evolution`, once the release is accepted and the grants of step 2 no longer need it.
 4. Regenerate the vulcanised web resources, as they contain the type information of the menu and of the actions that save its settings.
    With outdated resources, the main menu does not load in the `deployment` workflow.
 5. Create the tables for the menu settings of users with script `20261213-#2915-mssql.sql` or `20261213-#2915-postgre.sql` of `platform-db-evolution`.
