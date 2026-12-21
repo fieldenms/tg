@@ -5,7 +5,18 @@ import '/resources/images/tg-icons.js';
 import { addListener } from '/resources/polymer/@polymer/polymer/lib/utils/gestures.js';
 import { TgDoubleTapHandlerBehavior } from '/resources/components/tg-double-tap-handler-behavior.js';
 import { TgElementSelectorBehavior, queryElements } from '/resources/components/tg-element-selector-behavior.js';
-import { deepestActiveElement, isInHierarchy, isInFlattenedHierarchy, tearDownEvent, localStorageKey, getRelativePos, getFlattenedParentAnd, isInert, FOCUSABLE_ELEMENTS_SELECTOR } from '/resources/reflection/tg-polymer-utils.js';
+import {
+    deepestActiveElement,
+    isInHierarchy,
+    isInFlattenedHierarchy,
+    tearDownEvent,
+    localStorageKey,
+    getRelativePos,
+    getFlattenedParentAnd,
+    isInert,
+    FOCUSABLE_ELEMENTS_SELECTOR,
+    setHtmlOrText
+} from '/resources/reflection/tg-polymer-utils.js';
 import { TgReflector } from '/app/tg-reflector.js';
 
 /**
@@ -466,7 +477,9 @@ const TgMasterComponentBehaviorImpl = {
             this._blockingPane.hidden = !this.blocked && !showsError;
             if (showsError) {
                 // The error is in HTML, as a binder forms the details of its toast: the message in bold, followed by its causes.
-                this._blockingPane.innerHTML = this._contentError;
+                // Its messages come from the server and may contain values entered by users, such as the keys of entities.
+                // So, it is assigned as the toast assigns it, as text if it contains restricted tags, rather than rendered.
+                setHtmlOrText(this._blockingPane, this._contentError);
             } else {
                 this._blockingPane.textContent = this._blockingMessage || '';
             }

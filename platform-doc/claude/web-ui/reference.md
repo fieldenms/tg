@@ -221,6 +221,7 @@ A shortcut of the master runs the master's own action rather than an action with
 `skipBlockingWhenUnsaved()` opts out, for components that display values of the master entity itself, or data that depends on them, such as an embedded centre restricted by a property of the entity, which stay consistent with the entity while it is unsaved.
 
 The same pane covers a component whose content has failed to load after a refresh, with the error in place of the message, and the component is inert as well.
+The error is shown as HTML, as in the toast, unless it contains restricted tags, such as `<img`, in which case it is shown as text (`setHtmlOrText`).
 For example, the pane of `centre/tg-centre-component` shows the refusal to run its centre for a user without the right to read its entities, besides the toast.
 The content reports the error with `tg-error-happened`, as a binder does with the toast, and reports that it has loaded with `data-loaded-and-focused`.
 An embedded centre reports that it has loaded after each run, including a refused one, so the error stays if it was reported since the previous report of loading, and a report without an error since then removes it, as after a successful run.

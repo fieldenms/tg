@@ -122,6 +122,14 @@
                 assert.deepEqual(eventsAbove, [], 'The error should stop at the component.');
             });
 
+            test('an error with restricted tags, as with an entity key that contains markup, is shown as text', async function () {
+                await refresh();
+                const error = '<b>Tool [<img alt="injected">] exists, but is not active.</b>';
+                fire(content, 'tg-error-happened', error);
+                assertPaneShows(error);
+                assert.isNull(pane.querySelector('img'), 'The error should not be rendered as HTML.');
+            });
+
             test('the error stays when the content reports that it has loaded right after it, as for a refused run', async function () {
                 await refresh();
                 fire(content, 'tg-error-happened', 'Permission denied.');
