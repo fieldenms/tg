@@ -153,6 +153,8 @@ final int count = QueryTimeBudget.callWithin(Duration.ofSeconds(10), () -> co(Ve
   Each is executed with the remaining time as its JDBC statement time-out, upon which the database cancels it.
 - A query that is cancelled, or has no time left to be executed, fails with `QueryTimeBudgetExceededException`, which may be wrapped by the caller of the query (check the causal chain).
 - The time-out is in whole seconds, so a block may take up to a second longer than its budget.
+- A JDBC driver times a query until its first results arrive: with PostgreSQL, all rows of a list and the first batch of a stream; with SQL Server (adaptive response buffering by default), the first packet of the response.
+  A count, or another query that yields a single row of aggregates, is therefore timed to its end, as the database computes the row before it responds.
 - Use a budget only for reading: it does not apply to statements that change data, but it does to the queries that saving makes, and their failure would roll back the transaction.
 
 ## Existence Checks: `exists` over `count`

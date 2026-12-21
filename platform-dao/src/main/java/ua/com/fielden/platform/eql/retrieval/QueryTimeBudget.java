@@ -20,6 +20,10 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 /// The time of queries that are executed outside such blocks is not limited.
 ///
 /// JDBC time-outs are in whole seconds, so the remaining time is rounded up, and a block may take up to a second longer than its budget.
+/// A JDBC driver times a query until its first results arrive.
+/// With PostgreSQL, these are all rows of a list, and the first batch of a stream.
+/// With SQL Server, whose responses are buffered adaptively by default, this is the first packet of the response.
+/// Hence, a count, or another query that yields a single row of aggregates, is timed to its end, as the database computes the row before it responds.
 /// The budget does not cover the time spent outside of the execution of queries, e.g., waiting for a database connection, which is limited by the connection pool.
 ///
 public final class QueryTimeBudget {
