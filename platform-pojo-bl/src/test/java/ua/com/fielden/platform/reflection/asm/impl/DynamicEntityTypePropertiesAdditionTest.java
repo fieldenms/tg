@@ -42,7 +42,6 @@ import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.DESC;
 import static ua.com.fielden.platform.reflection.Finder.*;
 import static ua.com.fielden.platform.reflection.asm.api.test_utils.NewPropertyTestUtils.assertAnnotationsEquals;
-import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader.startModification;
 import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityTypeTestUtils.*;
 
 /**
@@ -109,7 +108,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     @Test
     public void properties_can_be_added() throws Exception {
         // 1. add a single property
-        final Class<? extends AbstractEntity<String>> newType1 = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType1 = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npBool)
                 .endModification();
 
@@ -126,7 +125,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
 
         // 2. add multiple properties at once
         final Set<NewProperty> newProperties = Set.of(npBool, np1, np2);
-        final Class<? extends AbstractEntity<String>> newType2 = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType2 = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(newProperties)
                 .endModification();
 
@@ -146,7 +145,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
 
 
         // 3. add multiple properties sequentially
-        final TypeMaker<? extends AbstractEntity<String>> builder = startModification(DEFAULT_ORIG_TYPE);
+        final TypeMaker<? extends AbstractEntity<String>> builder = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE);
         newProperties.forEach(builder::addProperties);
         final Class<? extends AbstractEntity<String>> newType3 = builder.endModification();
 
@@ -168,7 +167,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     @Test
     public void added_properties_are_annotated_with_Generated() throws Exception {
         final Set<NewProperty> newProperties = Set.of(np1, npBool, npRawList, npParamPropDescriptor);
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(newProperties)
                 .endModification();
         
@@ -183,7 +182,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     @Test
     public void generated_types_can_be_renamed_after_adding_new_properties() throws Exception {
         final String newTypeName = DynamicTypeNamingService.nextTypeName(DEFAULT_ORIG_TYPE.getName());
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np1)
                 .modifyTypeName(newTypeName)
                 .endModification();
@@ -199,14 +198,14 @@ public class DynamicEntityTypePropertiesAdditionTest {
 
     @Test
     public void only_distinct_properties_are_added() throws Exception {
-        final Class<? extends AbstractEntity<String>> newType1 = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType1 = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np1, np1, np1)
                 .endModification(); 
 
         assertEquals("Incorrect number of properties in the generated type.", 
                 Finder.findProperties(DEFAULT_ORIG_TYPE).size() + 1, Finder.findProperties(newType1).size());
 
-        final Class<? extends AbstractEntity<String>> newType2 = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType2 = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np1)
                 .addProperties(np1)
                 .addProperties(np1)
@@ -226,7 +225,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
      */
     @Test
     public void for_each_modified_property_generated_type_contains_a_field_and_acessor_and_setter_methods() throws Exception {
-        final Class<? extends Entity> newType = startModification(Entity.class)
+        final Class<? extends Entity> newType = DynamicEntityClassLoader.getDefault().startModification(Entity.class)
                 .addProperties(np1)
                 .endModification();
         
@@ -249,7 +248,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void adding_a_property_with_the_same_name_as_one_declared_by_the_original_type_has_no_effect() throws Exception {
         // property with name "money" is already present in Entity
         final NewProperty<Money> existingProp = NewProperty.create("money", Money.class, "title", "desc");
-        final Class<? extends Entity> newType = startModification(Entity.class)
+        final Class<? extends Entity> newType = DynamicEntityClassLoader.getDefault().startModification(Entity.class)
                 .addProperties(existingProp) // should be ignored
                 .endModification();
         
@@ -259,13 +258,13 @@ public class DynamicEntityTypePropertiesAdditionTest {
     @Test
     public void adding_a_property_with_the_same_name_as_one_inherited_by_the_original_type_has_no_effect() throws Exception {
         // let's add a genuinely new property
-        final Class<? extends Entity> newType1 = startModification(Entity.class)
+        final Class<? extends Entity> newType1 = DynamicEntityClassLoader.getDefault().startModification(Entity.class)
                 .addProperties(np1)
                 .endModification();
 
         // and now try to add a property, which exists in Entity, to the generated type that is based on Entity
         final NewProperty<Money> existingProp = NewProperty.create("money", Money.class, "title", "desc");
-        final Class<? extends Entity> newType2 = startModification(newType1)
+        final Class<? extends Entity> newType2 = DynamicEntityClassLoader.getDefault().startModification(newType1)
                 .addProperties(existingProp) // should be ignored
                 .endModification();
         
@@ -275,10 +274,10 @@ public class DynamicEntityTypePropertiesAdditionTest {
 
     @Test
     public void properties_can_be_added_to_enhanced_types() throws Exception {
-        final Class<? extends AbstractEntity<String>> newType1 = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType1 = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np1)
                 .endModification();
-        final Class<? extends AbstractEntity<String>> newType2 = startModification(newType1)
+        final Class<? extends AbstractEntity<String>> newType2 = DynamicEntityClassLoader.getDefault().startModification(newType1)
                 .addProperties(np2)
                 .endModification();
 
@@ -302,7 +301,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
         final NewProperty<Double> npExplicitInit = NewProperty.create("newPropWithInitializedValue", Double.class, 
                 "title", "desc").setValueSupplier(() -> value);
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npExplicitInit)
                 .endModification();
 
@@ -317,7 +316,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void added_list_property_has_unique_empty_ArrayList_as_value_in_every_instance() throws Exception {
         final var newPropName = "newPropList";
         final var newProp = NewProperty.create(newPropName, List.class, "title", "desc", new IsPropertyAnnotation(String.class, "--stub-link-property--").newInstance());
-        final var newType = startModification(DEFAULT_ORIG_TYPE).addProperties(newProp).endModification();
+        final var newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE).addProperties(newProp).endModification();
 
         final var field = Finder.getFieldByName(newType, newProp.getName());
         assertNotNull(field);
@@ -335,7 +334,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void added_set_property_has_unique_empty_HashSet_as_value_in_every_instance() throws Exception {
         final var newPropName = "newPropSet";
         final var newProp = NewProperty.create(newPropName, Set.class, "title", "desc", new IsPropertyAnnotation(String.class, "--stub-link-property--").newInstance());
-        final var newType = startModification(DEFAULT_ORIG_TYPE).addProperties(newProp).endModification();
+        final var newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE).addProperties(newProp).endModification();
 
         final var field = Finder.getFieldByName(newType, newProp.getName());
         assertNotNull(field);
@@ -353,7 +352,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void added_concrete_collectional_property_has_unique_empty_concrete_collection_as_value_in_every_instance() throws Exception {
         final var newPropName = "newPropLinkedHashSet";
         final var newProp = NewProperty.create(newPropName, LinkedHashSet.class, "title", "desc", new IsPropertyAnnotation(String.class, "--stub-link-property--").newInstance());
-        final var newType = startModification(DEFAULT_ORIG_TYPE).addProperties(newProp).endModification();
+        final var newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE).addProperties(newProp).endModification();
 
         final var field = Finder.getFieldByName(newType, newProp.getName());
         assertNotNull(field);
@@ -369,7 +368,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
 
     @Test
     public void MetaProperty_can_be_obtained_for_an_added_property() throws Exception {
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np1)
                 .endModification();
 
@@ -384,7 +383,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
 
     @Test
     public void setter_is_observed_for_an_added_property() throws Exception {
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np1)
                 .endModification();
 
@@ -417,7 +416,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void the_type_of_added_raw_PropertyDescriptor_property_is_parameterized_with_the_value_of_IsProperty() throws Exception {
         final Function<String, String> formatter = MiscUtilities.stringFormatter(npRawPropDescriptor.getName());
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npRawPropDescriptor)
                 .endModification();
 
@@ -457,7 +456,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void the_type_of_added_parameterized_PropertyDescriptor_property_is_parameterized_with_provided_type_arguments() throws Exception {
         final Function<String, String> formatter = MiscUtilities.stringFormatter(npParamPropDescriptor.getName());
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npParamPropDescriptor)
                 .endModification();
 
@@ -499,7 +498,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void the_type_of_added_raw_collectional_property_is_parameterized_with_the_value_of_IsProperty() throws Exception {
         final Function<String, String> formatter = MiscUtilities.stringFormatter(npRawList.getName());
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npRawList)
                 .endModification();
 
@@ -539,7 +538,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void the_type_of_added_parameterized_collectional_property_is_parameterized_with_provided_type_arguments() throws Exception {
         final Function<String, String> formatter = MiscUtilities.stringFormatter(npParamList.getName());
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npParamList)
                 .endModification();
 
@@ -571,7 +570,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void added_collectional_properties_are_initialized_by_default() throws Exception {
         // test both raw collectional properties and parameterized ones
         for (final NewProperty<? extends Collection> np: List.of(npRawList, npParamList)) {
-            final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+            final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                     .addProperties(np)
                     .endModification();
 
@@ -595,7 +594,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
                 final Class<? extends Collection> collectionType = pair.getKey();
                 final Collection<String> expectedInitValue = pair.getValue();
 
-                final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+                final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                         .addProperties(np.changeType(collectionType))
                         .endModification();
 
@@ -623,7 +622,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
                 final Class<? extends Collection> collectionType = pair.getKey();
                 final Collection<String> expectedValue = pair.getValue();
 
-                final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+                final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                         .addProperties(np.changeType(collectionType))
                         .endModification();
 
@@ -642,7 +641,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
         for (final NewProperty<? extends Collection> np: List.of(npRawList, npParamList)) {
             final Function<String, String> formatter = MiscUtilities.stringFormatter(np.getName());
 
-            final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+            final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                     .addProperties(np)
                     .endModification();
 
@@ -676,7 +675,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
         for (final NewProperty<? extends Collection> np: List.of(npRawList, npParamList)) {
             final Function<String, String> formatter = MiscUtilities.stringFormatter(np.getName());
 
-            final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+            final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                     .addProperties(np)
                     .endModification();
 
@@ -716,7 +715,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
         for (final NewProperty<? extends Collection> np: List.of(npRawList, npParamList)) {
             final Function<String, String> formatter = MiscUtilities.stringFormatter(np.getName());
 
-            final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+            final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                     .addProperties(np)
                     .endModification();
 
@@ -763,7 +762,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
         final BeforeChange bc = new BeforeChangeAnnotation(handlers).newInstance();
         final NewProperty<String> np = NewProperty.create("testPropertyWithBCE", String.class, "title", "desc", bc);
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(np)
                 .endModification();
 
@@ -798,7 +797,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
                 "One2Many Special Case Association Property", "One2Many Special Case Association Property Description",
                 atIsProperty);
 
-        final var newType = startModification(MasterEntityWithOneToManyAssociation.class)
+        final var newType = DynamicEntityClassLoader.getDefault().startModification(MasterEntityWithOneToManyAssociation.class)
                 .addProperties(np)
                 .endModification();
 
@@ -817,7 +816,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
                 "One2Many Collectional Association Property", "One2Many Collectional Association Property Description",
                 atIsProperty);
 
-        final var newType = startModification(MasterEntityWithOneToManyAssociation.class)
+        final var newType = DynamicEntityClassLoader.getDefault().startModification(MasterEntityWithOneToManyAssociation.class)
                 .addProperties(np)
                 .endModification();
 
@@ -835,7 +834,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     public void test_to_ensure_that_property_name_with_dangerous_character_works() throws Exception {
         final String propName = "//firstProperty//";
         final NewProperty<String> exoticProperty = NewProperty.create(propName, String.class, "title", "desc");
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(exoticProperty)
                 .endModification();
         try {
@@ -848,7 +847,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
     @Test
     public void class_annotations_can_be_added_after_adding_properties() throws Exception {
         final DescTitle atDescTitle = new DescTitleAnnotation("Title", "Description").newInstance();
-        final Class<? extends TopLevelEntity> newType = startModification(TopLevelEntity.class)
+        final Class<? extends TopLevelEntity> newType = DynamicEntityClassLoader.getDefault().startModification(TopLevelEntity.class)
                 .addProperties(np1)
                 .addClassAnnotations(atDescTitle)
                 .endModification();
@@ -877,7 +876,7 @@ public class DynamicEntityTypePropertiesAdditionTest {
                 "Collectional Property", "Collectional Property Description", new IsPropertyAnnotation(String.class).newInstance())
                 .setValueSupplier(() -> new TreeSet<String>());
 
-        final Class<? extends AbstractEntity<String>> newType = startModification(DEFAULT_ORIG_TYPE)
+        final Class<? extends AbstractEntity<String>> newType = DynamicEntityClassLoader.getDefault().startModification(DEFAULT_ORIG_TYPE)
                 .addProperties(npParamSet)
                 .endModification();
 
