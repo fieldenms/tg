@@ -139,8 +139,8 @@
                 assert.equal(locate.location, 'Work Orders');
             });
 
-            test('without a query, favourites are followed by those recent items that are not favourites', function () {
-                assert.equal(describe(resultsFor(navigation(['MiAsset', 'MiCause', 'MiRevoked', 'MiDiagram']), ' ')), 'Favourites: Workshops, Causes | Recent menu items: Assets, Network Diagram');
+            test('without a query, favourites are followed by all recent items, favourites included, as on Home and in the Recent panel', function () {
+                assert.equal(describe(resultsFor(navigation(['MiAsset', 'MiCause', 'MiRevoked', 'MiDiagram']), ' ')), 'Favourites: Workshops, Causes | Recent menu items: Assets, Causes, Network Diagram');
                 assert.deepEqual(resultsFor(createNavigation({ ...menu(), favourites: [] }, []), ''), []);
             });
         });

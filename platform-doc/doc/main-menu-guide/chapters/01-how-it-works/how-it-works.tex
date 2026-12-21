@@ -206,7 +206,7 @@ Another tab or device receives the settings when it next loads the menu (step~\r
           F3, Ctrl+K and Cmd+K are bound by \texttt{tg-app-template}, and the search buttons of the title bar and of the toolbars fire \texttt{tg-palette-requested}.
           The palette opens over the page and its dialogs, and takes focus.
     \item The palette searches only the navigation model on the device.
-          Without a query, it shows favourites, then recent items that are not favourites, then recent records.
+          Without a query, it shows favourites, then recent items, favourites included, as the Recent panel and Home do, then recent records.
           With a query, it shows menu items, then the tile actions of the modules that have items for the user, each listed once, then recent records; within each, titles that start with the query go first, then those where another word starts with it, then those that contain it, then those with all words of the query, and then matches by location or description (\texttt{tg-palette-model.js}).
     \item \emph{Step \ref{wf:chosen}.}
           The choice is reported only once the palette has closed, so that a dialog opens over the page rather than under the palette: an item and a record continue as in steps~\ref{wf:select} and~\ref{wf:recordselected}, and an action with \texttt{tg-navigation-action-selected}.

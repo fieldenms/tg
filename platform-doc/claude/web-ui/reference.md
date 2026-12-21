@@ -193,6 +193,7 @@ It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of th
 On phones, it takes the whole screen above the keyboard, and the button at its top left closes it.
 
 - Without a query, it shows favourites, and then recent items and records.
+  Recent items include favourites, as in the Recent panel and on Home, so a favourite opened recently is listed in both sections.
 - Menu items are followed by actions, and then by recent records.
   In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
   Favourites precede other items that match equally well, and the rest is in the order of titles.
