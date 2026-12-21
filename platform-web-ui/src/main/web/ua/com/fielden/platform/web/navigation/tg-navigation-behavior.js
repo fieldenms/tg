@@ -357,8 +357,12 @@ export const TgNavigationBehavior = {
         });
     },
 
+    /**
+     * Changes recent records with `change`, see `_changeOnDevice`, and removes the details of those that are no longer recent.
+     */
     _changeRecords: function (change) {
         this._changeOnDevice(RECENT_RECORDS, parseRecentRecords, change, navigation => navigation.records);
+        this._recentRecords.retain(this.navigation.records);
     },
 
     // What is kept on the device
@@ -408,6 +412,7 @@ export const TgNavigationBehavior = {
             this._changeBoth(navigation => withRecent(navigation, parseRecent(event.newValue)));
         } else if (event.key === localStorageKey(RECENT_RECORDS)) {
             this._changeBoth(navigation => withRecords(navigation, parseRecentRecords(event.newValue)));
+            this._recentRecords.retain(this.navigation.records);
         }
     },
 

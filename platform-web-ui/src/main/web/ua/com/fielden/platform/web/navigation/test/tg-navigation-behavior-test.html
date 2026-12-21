@@ -442,6 +442,20 @@
                 assert.deepEqual(application.errors, []);
             });
 
+            test('details of a record that is no longer recent are removed at once, also while Recent is not shown', async function () {
+                create();
+                showRecord(WORK_ORDER, 1);
+                await requestRecords();
+                await respondWithRecords(0, { instance: [entity(WORK_ORDER, 1, 'WO1', 'Fix')] });
+                for (let id = 1; id <= 10; id++) {
+                    showRecord(VEHICLE, id);
+                }
+                assert.notInclude(records(), 'WorkOrder 1');
+                assert.isFalse(application._recentRecords.details.has(`${WORK_ORDER}/1`), 'The details should not stay in memory.');
+                assert.isFalse(application.navigation.recordDetails.has(`${WORK_ORDER}/1`));
+                assert.equal(application.recordRequests.length, 1, 'Nothing should be requested while Recent is not shown.');
+            });
+
             test('details remain when a change is undone', async function () {
                 create();
                 showRecord(WORK_ORDER, 1);
@@ -814,6 +828,17 @@
                     } finally {
                         Storage.prototype.setItem = setItem;
                     }
+                });
+
+                test('details of a record that another tab no longer keeps are removed at once', async function () {
+                    create();
+                    showRecord(WORK_ORDER, 1);
+                    showRecord(WORK_ORDER, 2);
+                    await requestRecords();
+                    await respondWithRecords(0, { instance: [entity(WORK_ORDER, 1, 'WO1', 'Fix'), entity(WORK_ORDER, 2, 'WO2', 'Replace')] });
+                    storageChanged(RECORDS_KEY, JSON.stringify([{ type: WORK_ORDER, id: 2 }]));
+                    assert.isFalse(application.navigation.recordDetails.has(`${WORK_ORDER}/1`));
+                    assert.isTrue(application.navigation.recordDetails.has(`${WORK_ORDER}/2`));
                 });
 
                 test('recent items and records that another tab keeps are shown at once, unlike those of another user', function () {

@@ -245,7 +245,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | `tg-watermark-behavior.js` | `TgWatermarkBehavior` of the title bar and of the toolbars of the classic navigation: hides the watermark of the application where the title or a button needs its place, as the style of the watermark usually fixes it in the middle of the window. |
 | `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
 | `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. `ageOf(time, now)` words the age of values. |
-| `tg-recent-records.js` | `RecentRecords`: when the details of recent records are requested, and for how long they are kept, without dependencies on elements. |
+| `tg-recent-records.js` | `RecentRecords`: when the details of recent records are requested, and that they are kept only for records that are recent, without dependencies on elements. |
 | `tg-recent-records-behavior.js` | `TgRecentRecordsBehavior` of the elements that show recent records: the panel, Home and the palette. |
 | `tg-record-mark.js` | The mark of a record, which takes the place of the glyph of a module: two letters of the title of its type. |
 | `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |
@@ -349,6 +349,7 @@ Keys and descriptions are not, as they may change, and may be confidential.
 - Only the records whose details are older than a minute, or that have been opened or saved since, are requested.
   The former details are shown meanwhile.
 - Records that are not available to the user are removed, also from the local storage, so they do not take places.
+- Details are kept in the memory of the tab only for records that are recent: those of records that are no longer recent are removed as soon as the recent records change, whether in this tab or in another one of the device, and those of records that are not available once the server has said so.
 - If the request fails, nothing is removed, and *Records* has a note with *Try again*, without a toast.
 - A record that the server refuses to open, e.g. because its producer does not let the user edit it, is marked as *not accessible*.
   The mark remains until the record is opened successfully, or is replaced by more recent ones.

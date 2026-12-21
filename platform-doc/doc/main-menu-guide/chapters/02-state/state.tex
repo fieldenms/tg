@@ -37,7 +37,7 @@ The paths of a selected item & \code{_pendingMenuSearchPath}, \code{_pendingRunP
 The configuration loaded last for each page & \code{centreConfigInfo} of \code{tg-view-with-menu} & a tab & until the application is loaded again & Updated by the events of centres when a configuration is loaded. \\
 The last run of a centre & the diff string of \code{tg-selection-criteria} & a tab & until the next run & Sent with refreshing, paging and actions, and authorised again by the server (step~\ref{wf:refresh}). \\
 Values of Home cards & \code{HomeSummaries} & a tab & a minute, unless outdated, or the item is opened & Requested again when Home is shown after a minute, or on SSE events (step~\ref{wf:sse}). \\
-Keys and descriptions of recent records & \code{RecentRecords} & a tab & a minute, unless the record is opened or saved & Requested when Recent is shown (step~\ref{wf:recentrecords}). \\
+Keys and descriptions of recent records & \code{RecentRecords} & a tab & while the record is among the recent ones & Requested when Recent is shown, again once they are a minute old or the record has been opened or saved (step~\ref{wf:recentrecords}); removed with the records that are no longer recent, or that the server no longer provides. \\
 \midrule
 \multicolumn{5}{l}{\emph{Address and history of a tab}} \\*
 The route, e.g.\ \code{#/Module/Group/Item/<uuid>?...} & the address & a tab & an entry of the history & \code{tg-app-template} numbers the entries it records (\code{history.state.currIndex}) to tell Back and Forward from new transitions (step~\ref{wf:route}). \\

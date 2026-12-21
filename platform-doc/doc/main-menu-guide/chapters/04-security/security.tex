@@ -79,5 +79,5 @@ Grants of tokens that the server does not know, such as those of removed menu it
 
 \paragraph*{What stays on the device.}
 The local storage holds the types of recent menu items, the types and identifiers of recent records with the times of opening, and the state of the panel, under keys prefixed with the name of the user.
-Keys and descriptions of records are not stored, as they may change, and may be confidential; they are held in the memory of the tab for a minute.
+Keys and descriptions of records are not stored, as they may change, and may be confidential; they are held in the memory of the tab only while the record is among the recent ones, and are requested again when Recent is shown once they are a minute old.
 Signing out does not clear the local storage.

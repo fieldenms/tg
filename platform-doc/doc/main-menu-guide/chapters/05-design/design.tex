@@ -65,7 +65,7 @@ The client files are in \texttt{platform-web-ui/src/main/web/ua/com/fielden/plat
           It shows a module, Favourites or Recent, and reorders its rows with \texttt{TgReorderingBehavior}, as the strip does.
     \item \texttt{tg-app-menu} is the page of route \texttt{\#/menu}: Home in the new navigation, and the tiles in the classic one.
           Each module has a page, \texttt{tg-app-view}, whose \texttt{tg-view-with-menu} selects the page of an item, and has the toolbar and the drawer of the module in the classic navigation.
-    \item Panels, Home and the palette show recent records with \texttt{TgRecentRecordsBehavior}, which asks for their details when they become visible; \texttt{RecentRecords} of \texttt{tg-recent-records.js} decides which details to request, and for how long they are kept.
+    \item Panels, Home and the palette show recent records with \texttt{TgRecentRecordsBehavior}, which asks for their details when they become visible; \texttt{RecentRecords} of \texttt{tg-recent-records.js} decides which details to request and when to request them again, and keeps them only for records that are recent.
     \item \texttt{HomeSummaries} of \texttt{tg-home-summaries.js} decides when the values of cards are requested and for how long they are kept, independently of elements.
     \item The title bar and the toolbars of the classic navigation hide the watermark of the application where the title or a button needs its place (\texttt{TgWatermarkBehavior}).
 \end{itemize}
