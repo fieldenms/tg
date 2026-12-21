@@ -154,7 +154,7 @@ Polymer({
                     centre._selectedView = 0;
                     centre.queryPart = queryPart;
                     centre.configUuid = unknownSubpath;
-                    this._loadCentre.bind(this)(centre, false, run);
+                    this._loadCentre.bind(this)(centre, run);
                 });
                 if (centre._criteriaLoaded && centre.configUuid === '') { // for fully loaded default configuration we intercept loading with special invisible CentreConfigLoadAction
                     if (!centre.loadActionFromUri) { // create it if not yet created
@@ -220,7 +220,7 @@ Polymer({
     /**
      * Loads criteria entity for the centre and initiates running for autoRun / link centres, and for any other one if `run`.
      */
-    _loadCentre: function (centre, isFirstTime, run) {
+    _loadCentre: function (centre, run) {
         const self = this;
         const oldPostRetrieved = centre.postRetrieved;
         centre.postRetrieved = function (entity, bindingEntity, customObject) {
@@ -231,9 +231,6 @@ Polymer({
             if (centre.autoRun || centre.queryPart || run) {
                 self._run(centre);
                 centre.queryPart = null;
-            }
-            if (isFirstTime) {
-                self.fire("menu-item-view-loaded", self.menuItem);
             }
             centre.postRetrieved = oldPostRetrieved;
         };
@@ -247,11 +244,9 @@ Polymer({
         const self = this;
         if (e.target === this.shadowRoot.querySelector("#elementToLoad")) {
             if (this._isCentre(this.menuItem)) {
-                self._loadCentre.bind(this)(detail, true, this._runOnceLoaded);
+                self._loadCentre.bind(this)(detail, this._runOnceLoaded);
             } else if (this.menuItem.view.viewType === 'master') {
-                detail.postRetrieved = function (entity, bindingEntity, customObject) {
-                    self.fire("menu-item-view-loaded", self.menuItem);
-                };
+                detail.postRetrieved = function (entity, bindingEntity, customObject) {};
                 detail.postValidated = function (validatedEntity, bindingEntity, customObject) {};
                 detail.postSaved = function (potentiallySavedOrNewEntity, newBindingEntity) {};
                 detail.retrieve().then(function(ironRequest) {
@@ -260,8 +255,6 @@ Polymer({
                     }
                     return Promise.resolve(ironRequest); // retrieval promise; resolves immediately
                 }).catch(error => {});
-            } else {
-                self.fire("menu-item-view-loaded", self.menuItem);
             }
         }
     },
