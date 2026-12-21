@@ -146,6 +146,9 @@ Restrict access to such entities with `IFilter` if their keys and descriptions a
 
 `CanRead` of the entity type does not matter here, as it does not for masters.
 
+A request may have at most 50 records (`RecentRecordsResource.MAX_RECORDS`), while clients keep 10.
+Each identifier is a parameter of a query, and SQL Server allows about 2,100 of them, so a request with more is refused with status 400 before any query is executed.
+
 ## Main Menu Item Access
 
 Access to the items of the main menu is granted per role, by a security token per menu item.

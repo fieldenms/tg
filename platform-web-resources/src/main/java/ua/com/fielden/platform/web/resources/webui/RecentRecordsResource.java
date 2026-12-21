@@ -3,6 +3,7 @@ package ua.com.fielden.platform.web.resources.webui;
 import org.restlet.Context;
 import org.restlet.Request;
 import org.restlet.Response;
+import org.restlet.data.Status;
 import org.restlet.representation.Representation;
 import org.restlet.resource.Post;
 import ua.com.fielden.platform.companion.IEntityReader;
@@ -33,6 +34,7 @@ import java.util.stream.Stream;
 import static java.util.stream.Collectors.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
+import static ua.com.fielden.platform.error.Result.failuref;
 import static ua.com.fielden.platform.reflection.ClassesRetriever.findClass;
 import static ua.com.fielden.platform.web.resources.RestServerUtil.ERR_INVALID_REQUEST_BODY;
 import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesiredExceptions;
@@ -54,9 +56,19 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesir
 ///
 /// If the request fails, including when its queries exceed their time budget, the result is unsuccessful, and it tells nothing about the records.
 ///
+/// A request may have at most [#MAX_RECORDS] records, as each identifier is a parameter of a query, and databases limit their number.
+/// A request with more is refused with status `400 Bad Request`, without any queries.
+///
 public class RecentRecordsResource extends AbstractWebResource {
 
     public static final String KEY_RECORDS = "records", KEY_TYPE = "type", KEY_ID = "id";
+
+    /// The number of records that a request may have.
+    /// Clients keep fewer recent records, see `MAX_RECENT_RECORDS` in `tg-navigation-model.js`.
+    ///
+    public static final int MAX_RECORDS = 50;
+
+    public static final String ERR_TOO_MANY_RECORDS = "A request for recent records may have at most %s records.";
 
     /// The name of the producer method that is annotated with [Authorise] to guard opening of a compound master, see [AbstractProducerForOpenEntityMasterAction].
     ///
@@ -99,6 +111,10 @@ public class RecentRecordsResource extends AbstractWebResource {
     public Representation findRecords(final Representation envelope) {
         return handleUndesiredExceptions(getResponse(), () -> {
             final var recordIds = restoreRecordIds(envelope);
+            if (recordIds.size() > MAX_RECORDS) {
+                getResponse().setStatus(Status.CLIENT_ERROR_BAD_REQUEST);
+                return restUtil.errorJSONRepresentation(failuref(ERR_TOO_MANY_RECORDS, MAX_RECORDS));
+            }
             return restUtil.listJsonRepresentation(QueryTimeBudget.callWithin(queryTimeBudget, () -> findAvailable(recordIds)));
         }, restUtil);
     }

@@ -56,6 +56,8 @@ import static ua.com.fielden.platform.web.app.config.WebUiBuilder.ERR_RECENT_REC
 import static ua.com.fielden.platform.web.resources.RestServerUtil.ERR_INVALID_REQUEST_BODY;
 import static ua.com.fielden.platform.web.resources.test.TestDataFilter.HIDDEN_ROLE;
 import static ua.com.fielden.platform.web.resources.webui.ApplicationConfigurationResource.buildConfiguration;
+import static ua.com.fielden.platform.web.resources.webui.RecentRecordsResource.ERR_TOO_MANY_RECORDS;
+import static ua.com.fielden.platform.web.resources.webui.RecentRecordsResource.MAX_RECORDS;
 import static ua.com.fielden.platform.web.view.master.EntityMaster.noUiFunctionalMaster;
 import static ua.com.fielden.platform.web.view.master.api.compound.Compound.openEdit;
 
@@ -204,6 +206,19 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
                 });
     }
 
+    @Test
+    public void request_with_more_records_than_allowed_fails_rather_than_leaves_records_out() {
+        final var role = role("ROLE_A");
+        final var allowed = send(body(records(role, MAX_RECORDS)), webUiConfig);
+        assertThat(describe(allowed.instance())).containsExactly("UserRole ROLE_A: Role A");
+
+        final var reply = send(body(records(role, MAX_RECORDS + 1)), webUiConfig);
+
+        assertThat(reply.status()).isEqualTo(Status.CLIENT_ERROR_BAD_REQUEST);
+        assertThat(reply.result().path("message").asText()).isEqualTo(ERR_TOO_MANY_RECORDS.formatted(MAX_RECORDS));
+        assertThat(reply.result().path("instance").isArray()).isFalse();
+    }
+
     ////////////////////////////////// Included types //////////////////////////////////
 
     /// A test for [IWebUiBuilder#includeIntoRecentRecords(Set)].
@@ -277,6 +292,12 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
 
     private static String body(final String... records) {
         return Stream.of(records).collect(joining(", ", "{\"records\": [", "]}"));
+    }
+
+    /// Returns `count` records: `entity`, followed by records of its type that do not exist.
+    ///
+    private static String[] records(final AbstractEntity<?> entity, final int count) {
+        return Stream.iterate(entity.getId(), id -> id + 1_000_000).limit(count).map(id -> json(entity.getType().getName(), id)).toArray(String[]::new);
     }
 
     private static String json(final AbstractEntity<?> entity) {

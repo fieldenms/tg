@@ -341,6 +341,7 @@ Keys and descriptions are not, as they may change, and may be confidential.
 - There is one query per entity type.
   The queries of a request together are limited to 10 seconds, or the value of the application property `recent.records.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
 - A failure, such as exceeding this limit, is an unsuccessful result with an error status, and tells nothing about the records.
+- A request may have at most 50 records (`RecentRecordsResource.MAX_RECORDS`), and one with more fails with status 400, see *Recent records* in `security/reference.md`.
 
 **On the client**, the details are requested when Recent becomes visible, and when a record is added while it is visible:
 
