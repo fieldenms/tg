@@ -405,6 +405,19 @@ As for any other action, a failure is an unsuccessful result with status 200, e.
 A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
 The order of modules, groups and items is therefore shared by the desktop and the mobile menus for as long as their modules and groups have the same titles.
 A module with another title in the mobile menu has an order of its own.
+
+**Other tabs and devices.** A tab shows the settings saved elsewhere once it loads the menu again (`TgNavigationBehavior._reloadMenu`), as `tg-app-template` does when the application is loaded:
+
+- once another tab of the user on the device has saved a setting: at once if the tab is shown, and once it is shown otherwise.
+  The tab that has saved the setting writes the key `<user>_menuSettingSaved` of the local storage and removes it at once, and the browser reports that with `storage` events to the other tabs.
+- whenever the tab is shown after being hidden for a minute or more (`MENU_RELOAD_AFTER_HIDDEN`), which brings settings saved on other devices, and changes of access, such as revoked tokens.
+
+The menu loaded again replaces the items, favourites, order and collapsed groups of the navigation model, and the changes of the tab that are still being saved are applied to it again (`withMenu` of `tg-navigation-model.js`).
+It can remove items, e.g. those whose tokens have been revoked, but adds none: the pages of modules are created from `menuConfig` when the application is loaded, so a tab has no page for an item that has become accessible since, and such an item, with its favourite, appears once the application is loaded again.
+The choice of the classic or the new navigation is not taken from it: a tab keeps the navigation that it was loaded with until the application is loaded again, so that people can compare the two navigations side by side.
+`menuConfig`, from which `tg-app-template` creates the pages of modules, is not replaced, so the classic menus of module pages keep the items that they were loaded with.
+A menu that cannot be loaded, e.g. without a connection, leaves the tab as it is, and is loaded once the tab is shown again; the menu of another user, as when another user has signed in on the device in another tab, is disregarded.
+Recent items and records, which tabs keep in the local storage, are shown by other tabs of the device at once, as `storage` events report them too.
 An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 
 **Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:

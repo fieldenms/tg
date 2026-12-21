@@ -1,6 +1,6 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
-import { areModulesReordered, createNavigation, locate, parseRecent, parseRecentRecords, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withoutRecentRecords, withRecentItem, withRecentRecord, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
+import { areModulesReordered, createNavigation, locate, parseRecent, parseRecentRecords, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withMenu, withOrder, withoutRecentRecords, withRecent, withRecentItem, withRecentRecord, withRecordDetails, withRecords, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
 import { RecentRecords } from '/resources/navigation/tg-recent-records.js';
 import { addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
@@ -18,6 +18,16 @@ const RECENT_ITEMS = 'recentMenuItems';
  * The subject of the local storage key for recently opened records.
  */
 const RECENT_RECORDS = 'recentRecords';
+
+/**
+ * The subject of the local storage key that a tab writes, and removes at once, once it has saved a setting, so that other tabs of the user on the device load the menu again.
+ */
+const SETTING_SAVED = 'menuSettingSaved';
+
+/**
+ * How long a tab is to be hidden, in milliseconds, for it to load the menu again once it is shown, so that it receives settings saved on other devices, and changes of access.
+ */
+export const MENU_RELOAD_AFTER_HIDDEN = 60 * 1000;
 
 /**
  * The names of the entity types that the application includes into recent records.
@@ -51,6 +61,12 @@ const typesOfRecentRecords = () => window.TG_APP && window.TG_APP.typesIncludedI
  * A change is shown at once, and saved by one of the actions described in *Menu settings of a user* of `platform-doc/claude/web-ui/reference.md`.
  * If it cannot be saved, the error is reported, and the change is undone, see `_changeNavigation`.
  * Recently opened items and records are kept in the local storage of the device.
+ *
+ * Settings saved elsewhere reach a tab when it loads the menu again, see `_reloadMenu`.
+ * It does so when another tab of the user on the device saves a setting, at once if it is shown, and once it is shown otherwise.
+ * It also does so when it is shown after being hidden for `MENU_RELOAD_AFTER_HIDDEN`, which brings the settings saved on other devices, and changes of access.
+ * Recent items and records that other tabs of the device keep are shown at once, see `_storageChanged`.
+ * The choice of the classic or the new navigation is an exception: a tab keeps it until the application is loaded again, so that the two can be compared side by side.
  *
  * Records are reported by dialogs with events `tg-record-shown` and `tg-record-refused`, see `tg-custom-action-dialog`.
  * Dialogs are outside of `tg-app-template`, and so these events are listened to on `window`.
@@ -173,6 +189,13 @@ export const TgNavigationBehavior = {
         this._unsavedChanges = [];
         this._recordShown = this._recordShown.bind(this);
         this._recordRefused = this._recordRefused.bind(this);
+        this._storageChanged = this._storageChanged.bind(this);
+        this._visibilityChanged = this._visibilityChanged.bind(this);
+        // When the tab was hidden, by `performance.now()`, and whether the menu is to be loaded again once it is shown, see `_reloadMenu`.
+        this._hiddenSince = null;
+        this._menuOutdated = false;
+        this._menuReloading = null;
+        this._menuReloadRequested = false;
         this._recentRecords = new RecentRecords({
             request: records => this._requestRecordDetails(records),
             changed: () => this._changeBoth(navigation => withRecordDetails(navigation, this._recentRecords.details, this._recentRecords.state)),
@@ -184,11 +207,15 @@ export const TgNavigationBehavior = {
     attached: function () {
         window.addEventListener('tg-record-shown', this._recordShown);
         window.addEventListener('tg-record-refused', this._recordRefused);
+        window.addEventListener('storage', this._storageChanged);
+        document.addEventListener('visibilitychange', this._visibilityChanged);
     },
 
     detached: function () {
         window.removeEventListener('tg-record-shown', this._recordShown);
         window.removeEventListener('tg-record-refused', this._recordRefused);
+        window.removeEventListener('storage', this._storageChanged);
+        document.removeEventListener('visibilitychange', this._visibilityChanged);
     },
 
     // The model
@@ -357,6 +384,31 @@ export const TgNavigationBehavior = {
     _changeBoth: function (change) {
         this._savedNavigation = change(this._savedNavigation);
         this.navigation = change(this.navigation);
+    },
+
+    /**
+     * Follows what other tabs of the user on this device change, which the browser reports with `storage` events to all tabs but the one that has made the change.
+     * Recent items and records are shown at once, and a saved setting makes this tab load the menu again: at once if the tab is shown, and once it is shown otherwise.
+     * Keys include the name of the user, so the changes of another user who has signed in on the device are disregarded.
+     */
+    _storageChanged: function (event) {
+        if (!this._savedNavigation || event.storageArea !== localStorage) {
+            return;
+        }
+        if (event.key === localStorageKey(SETTING_SAVED)) {
+            // The key is removed right after it is written, which is reported too.
+            if (event.newValue !== null) {
+                if (document.hidden) {
+                    this._menuOutdated = true;
+                } else {
+                    this._reloadMenu();
+                }
+            }
+        } else if (event.key === localStorageKey(RECENT_ITEMS)) {
+            this._changeBoth(navigation => withRecent(navigation, parseRecent(event.newValue)));
+        } else if (event.key === localStorageKey(RECENT_RECORDS)) {
+            this._changeBoth(navigation => withRecords(navigation, parseRecentRecords(event.newValue)));
+        }
     },
 
     // Title
@@ -547,7 +599,13 @@ export const TgNavigationBehavior = {
         this._unsavedChanges.push(change);
         this.navigation = change(this.navigation);
         this._saveSetting(actionType, values).then(
-            () => this._savedNavigation = this._unsavedChanges.shift()(this._savedNavigation),
+            () => {
+                this._savedNavigation = this._unsavedChanges.shift()(this._savedNavigation);
+                // Other tabs keep the navigation that they were loaded with, see `withMenu`.
+                if (actionType !== 'MenuNavigationAction') {
+                    this._announceSettingSaved();
+                }
+            },
             () => {
                 this._unsavedChanges.shift();
                 this.navigation = this._unsavedChanges.reduce((navigation, change) => change(navigation), this._savedNavigation);
@@ -562,6 +620,78 @@ export const TgNavigationBehavior = {
         const saved = this._settingsSaved.then(() => this._runAction(`${ACTION_PACKAGE}.${actionType}`, values));
         this._settingsSaved = saved.catch(() => {});
         return saved;
+    },
+
+    /**
+     * Makes other tabs of the user on this device load the menu again, see `_storageChanged`.
+     * The key is removed at once, as only the event of writing it matters, and its value differs each time, so that each write is reported.
+     */
+    _announceSettingSaved: function () {
+        const key = localStorageKey(SETTING_SAVED);
+        localStorage.setItem(key, `${Date.now()}-${Math.random()}`);
+        localStorage.removeItem(key);
+    },
+
+    /**
+     * Loads the menu again once the tab is shown, if another tab has saved a setting meanwhile, or if the tab has been hidden for `MENU_RELOAD_AFTER_HIDDEN`.
+     */
+    _visibilityChanged: function () {
+        if (document.hidden) {
+            this._hiddenSince = performance.now();
+        } else {
+            const hiddenLong = this._hiddenSince !== null && performance.now() - this._hiddenSince >= MENU_RELOAD_AFTER_HIDDEN;
+            this._hiddenSince = null;
+            if (this._savedNavigation && (this._menuOutdated || hiddenLong)) {
+                this._reloadMenu();
+            }
+        }
+    },
+
+    /**
+     * Loads the menu again, and shows it with the changes of this tab that are yet to be saved, see `withMenu`.
+     *
+     * One request is made at a time, and a reload that is requested meanwhile follows it.
+     * If the menu cannot be loaded, e.g. without a connection, the tab keeps what it shows, and loads the menu once it is shown again.
+     * The menu of another user, e.g. when another user has signed in on the device in another tab, is not shown.
+     */
+    _reloadMenu: function () {
+        this._menuOutdated = false;
+        if (this._menuReloading) {
+            this._menuReloadRequested = true;
+            return;
+        }
+        this._menuReloading = this._requestMenu().then(
+            menu => {
+                if (menu.userName === this.menuConfig.userName) {
+                    this._savedNavigation = withMenu(this._savedNavigation, menu, this.menuConfig.menu);
+                    this.navigation = this._unsavedChanges.reduce((navigation, change) => change(navigation), this._savedNavigation);
+                }
+            },
+            () => this._menuOutdated = true
+        ).then(() => {
+            this._menuReloading = null;
+            if (this._menuReloadRequested) {
+                this._menuReloadRequested = false;
+                this._reloadMenu();
+            }
+        });
+    },
+
+    /**
+     * Requests the menu as `tg-app-template` does when the application is loaded, without the toasts of a failure, and returns a promise of entity `Menu`.
+     */
+    _requestMenu: function () {
+        const retriever = this.$.menuRetriever;
+        retriever.url = `/entity/${ACTION_PACKAGE}.Menu/new`;
+        retriever.body = JSON.stringify(this._serialiser().serialise(this._reflector().createContextHolder(null, null, null, null, null, null, null)));
+        return retriever.generateRequest().completes.then(({ response }) => {
+            const result = this._serialiser().deserialise(response);
+            // There is no result if the response is something else, e.g. the login page.
+            if (!result || this._reflector().isError(result)) {
+                throw new Error('The menu could not be loaded.');
+            }
+            return result.instance[0];
+        });
     },
 
     _runAction: function (actionType, values) {

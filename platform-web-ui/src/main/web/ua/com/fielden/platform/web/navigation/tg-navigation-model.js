@@ -139,6 +139,51 @@ export const createNavigation = function (menu, recent, records = [], recordsInc
 };
 
 /**
+ * Returns the types of the items of `entity`, a module or a group, including those in groups.
+ */
+const typesOf = entity => entity.menu.flatMap(entry => hasItems(entry) ? typesOf(entry) : [entry.itemType]);
+
+/**
+ * Returns `entity`, a module or a group, with only those of its items whose types are among `types`, and without groups that are left without items.
+ */
+const restrictedTo = (entity, types) => ({
+    ...entity,
+    menu: entity.menu
+        .map(entry => hasItems(entry) ? restrictedTo(entry, types) : entry)
+        .filter(entry => hasItems(entry) || types.has(entry.itemType))
+});
+
+/**
+ * Returns the model of `menu`, which has been loaded again, e.g. after a setting has been saved in another tab: its favourites, order and collapsed groups, and its items, of which some may no longer be accessible.
+ *
+ * Items that the application was not loaded with, e.g. those that have become accessible since, are left out, together with their favourites:
+ * the pages of modules are created from the menu that the application was loaded with, so this tab has no page for them, and they appear once the application is loaded again.
+ *
+ * What the device keeps stays as it is in `navigation`: recent items and records, and the details of records.
+ * So does the choice of the classic or the new navigation, which a tab keeps until the application is loaded again, so that the two can be compared side by side.
+ *
+ * @param modules - the `ModuleMenu` entities of the menu that the application was loaded with.
+ *   They are the sources of modules, as their tile actions have been prepared to run in this tab, and elements tell modules apart by them.
+ *   Tile actions do not depend on access, so they are the same.
+ */
+export const withMenu = function (navigation, menu, modules) {
+    const sources = new Map(modules.map(entity => [entity.key, entity]));
+    const restricted = {
+        ...menu,
+        menu: menu.menu.map(entity => sources.has(entity.key) ? restrictedTo(entity, new Set(typesOf(sources.get(entity.key)))) : { ...entity, menu: [] })
+    };
+    const loaded = createNavigation(restricted, navigation.recent, navigation.records, navigation.recordsIncluded);
+    return {
+        ...loaded,
+        modules: loaded.modules.map(module => ({ ...module, source: sources.get(module.key) })),
+        favourites: loaded.favourites.filter(type => loaded.items.has(type)),
+        recordDetails: navigation.recordDetails,
+        recordsState: navigation.recordsState,
+        classicNavigation: navigation.classicNavigation
+    };
+};
+
+/**
  * Returns the items for `types`, without those that are not in the menu, such as items that the user can no longer access.
  */
 export const itemsByTypes = (navigation, types) => types.map(type => navigation.items.get(type)).filter(item => item);
@@ -271,6 +316,16 @@ export const withRecentItem = (navigation, recent, type) => ({
     ...navigation,
     recent: [type, ...recent.filter(other => other !== type && navigation.items.has(other))].slice(0, MAX_RECENT_ITEMS)
 });
+
+/**
+ * Returns a model with `recent` items, as another tab has kept them on the device.
+ */
+export const withRecent = (navigation, recent) => ({ ...navigation, recent: [...recent] });
+
+/**
+ * Returns a model with recent `records`, as another tab has kept them on the device, which are disregarded unless the application includes any types.
+ */
+export const withRecords = (navigation, records) => ({ ...navigation, records: navigation.recordsIncluded ? [...records] : [] });
 
 const isSameRecord = (record1, record2) => record1.type === record2.type && record1.id === record2.id;
 

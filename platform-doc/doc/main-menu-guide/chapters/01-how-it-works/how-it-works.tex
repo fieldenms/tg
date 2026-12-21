@@ -178,7 +178,12 @@ Ordering modules, groups and items, collapsing groups, starring items, reorderin
     \item \emph{Step \ref{wf:saved}.}
           If the server refuses a change, or cannot be reached, the error is reported, and the model is recomputed from the model as the server has it, followed by the changes still being saved.
 \end{itemize}
-Another tab or device receives the settings when it next loads the menu (step~\ref{wf:menu}), i.e., when the application is loaded again.
+A tab loads the menu again (step~\ref{wf:menu}) once another tab of the user on the device has saved a setting, at once if it is shown, and once it is shown otherwise.
+It learns that from a \texttt{storage} event of key \code{<user>_menuSettingSaved}, which the tab that has saved the setting writes and removes at once.
+A tab also loads the menu again whenever it is shown after being hidden for a minute or more, which brings the settings saved on other devices.
+The items, favourites, order and collapsed groups of the menu loaded again replace those of the navigation model, and the changes still being saved are applied to it again (\texttt{withMenu}).
+Items can only be removed in this way: a tab has pages only for the items that it was loaded with, so an item that has become accessible since appears once the application is loaded again.
+The choice of navigation is not taken from it: a tab keeps the navigation that it was loaded with until the application is loaded again, so that the two navigations can be compared side by side.
 
 \paragraph*{Recent records.}
 \begin{itemize}

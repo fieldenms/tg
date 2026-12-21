@@ -23,7 +23,7 @@
         import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
         import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
-        import { TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
+        import { MENU_RELOAD_AFTER_HIDDEN, TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
         import { recordsOf } from '/resources/navigation/tg-navigation-model.js';
         import { localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
 
@@ -44,7 +44,7 @@
          * Stands for `tg-app-template`: requests for saving are collected in `requests`, where the test completes them.
          */
         Polymer({
-            _template: html`<div id="menuSettingSaver"></div><div id="recordRetriever"></div><div id="palette"></div><div id="selectedActions" actions="[[_selectedActions]]"></div><div class="action"></div><div class="action"></div>`,
+            _template: html`<div id="menuSettingSaver"></div><div id="recordRetriever"></div><div id="menuRetriever"></div><div id="palette"></div><div id="selectedActions" actions="[[_selectedActions]]"></div><div class="action"></div><div class="action"></div>`,
 
             is: 'tg-navigation-test-application',
 
@@ -66,6 +66,11 @@
                 this.$.recordRetriever.generateRequest = () => ({
                     completes: new Promise((resolve, reject) => this.recordRequests.push({ body: JSON.parse(this.$.recordRetriever.body), respond: response => resolve({ response }), reject }))
                 });
+                this.menuRequests = [];
+                this.$.menuRetriever.generateRequest = () => {
+                    const { url, body } = this.$.menuRetriever;
+                    return { completes: new Promise((resolve, reject) => this.menuRequests.push({ url, body: JSON.parse(body), respond: menu => resolve({ response: { instance: [menu, null] } }), reject })) };
+                };
                 this.$.menuSettingSaver.generateRequest = () => {
                     const { url, body } = this.$.menuSettingSaver;
                     return { completes: new Promise(resolve => this.requests.push({ url, body: JSON.parse(body), respond: response => resolve({ response }) })) };
@@ -74,7 +79,7 @@
 
             _serialiser: () => ({ serialise: entity => entity, deserialise: response => response }),
 
-            _reflector: () => ({ newEntity: type => ({ type }), createSavingInfoHolder: (originallyProducedEntity, modifHolder) => ({ modifHolder }), isError: result => !!result.ex }),
+            _reflector: () => ({ newEntity: type => ({ type }), createSavingInfoHolder: (originallyProducedEntity, modifHolder) => ({ modifHolder }), createContextHolder: () => ({ context: 'menu' }), isError: result => !!result.ex }),
 
             notifyResize: function () {},
 
@@ -653,6 +658,154 @@
                 assert.deepEqual(title(), ['', 'Work', '']);
                 application.set('_route.path', '/menu');
                 assert.deepEqual(title(), ['', 'Home', '']);
+            });
+
+            suite('settings saved elsewhere', function () {
+
+                const SETTING_KEY = localStorageKey('menuSettingSaved');
+
+                /** Reports a change of the local storage, as the browser does to all tabs but the one that has made it. */
+                const storageChanged = (key, newValue) => window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }));
+
+                const settingSavedInAnotherTab = () => storageChanged(SETTING_KEY, `${Math.random()}`);
+
+                let hidden = false;
+
+                const show = () => {
+                    hidden = false;
+                    document.dispatchEvent(new Event('visibilitychange'));
+                };
+
+                const hide = () => {
+                    hidden = true;
+                    document.dispatchEvent(new Event('visibilitychange'));
+                };
+
+                /** The menu as loaded again: the user has added Actions to favourites and moved Stores first in another tab, and has chosen the classic navigation there. */
+                const reloaded = () => ({ ...menu(true), favourites: ['MiStock', 'MiAction'], menu: menu().menu.map(module => ({ ...module, position: module.key === 'Stores' ? 0 : 1 })) });
+
+                const modules = () => application.navigation.modules.map(module => module.key).join();
+
+                setup(function () {
+                    hidden = false;
+                    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+                });
+
+                teardown(function () {
+                    delete document.hidden;
+                    localStorage.removeItem(SETTING_KEY);
+                });
+
+                test('a shown tab loads the menu again once another tab has saved a setting, with its own changes that are yet to be saved, and keeps its navigation', async function () {
+                    create();
+                    fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                    await settled();
+                    settingSavedInAnotherTab();
+                    assert.equal(application.menuRequests.length, 1);
+                    assert.equal(application.menuRequests[0].url, '/entity/ua.com.fielden.platform.menu.Menu/new');
+                    assert.deepEqual(application.menuRequests[0].body, { context: 'menu' });
+
+                    application.menuRequests[0].respond(reloaded());
+                    await settled();
+                    assert.equal(modules(), 'Stores,Work');
+                    assert.deepEqual(application.navigation.favourites, ['MiStock', 'MiAction', 'MiCause'], 'The change of this tab that is being saved should remain.');
+                    assert.isTrue(application._newNavigation, 'The tab should keep the navigation that it was loaded with.');
+                    assert.deepEqual(application.navigation.modules.map(module => module.source), [application.menuConfig.menu[1], application.menuConfig.menu[0]], 'Modules should keep the entities of the menu that the application was loaded with.');
+
+                    await respond(0);
+                    assert.deepEqual(application.navigation.favourites, ['MiStock', 'MiAction', 'MiCause']);
+                    assert.deepEqual(application.errors, []);
+                });
+
+                test('a hidden tab loads the menu once it is shown, and so does a tab that has been hidden for a while', async function () {
+                    create();
+                    hide();
+                    settingSavedInAnotherTab();
+                    assert.equal(application.menuRequests.length, 0, 'A hidden tab should not load the menu.');
+                    show();
+                    assert.equal(application.menuRequests.length, 1);
+                    application.menuRequests[0].respond(reloaded());
+                    await settled();
+
+                    hide();
+                    show();
+                    assert.equal(application.menuRequests.length, 1, 'A tab that has been hidden briefly should not load the menu.');
+
+                    hide();
+                    application._hiddenSince -= MENU_RELOAD_AFTER_HIDDEN;
+                    show();
+                    assert.equal(application.menuRequests.length, 2);
+                });
+
+                test('the menu of another user, and a menu that cannot be loaded, are not shown, and the latter is loaded once the tab is shown again', async function () {
+                    create();
+                    settingSavedInAnotherTab();
+                    application.menuRequests[0].respond({ ...reloaded(), userName: 'ANOTHER_USER' });
+                    await settled();
+                    assert.equal(modules(), 'Work,Stores');
+                    assert.deepEqual(application.navigation.favourites, ['MiStock']);
+
+                    settingSavedInAnotherTab();
+                    application.menuRequests[1].reject({ request: {}, error: new Error('No connection.') });
+                    await settled();
+                    assert.equal(modules(), 'Work,Stores');
+                    hide();
+                    show();
+                    assert.equal(application.menuRequests.length, 3);
+                    assert.deepEqual(application.errors, [], 'Loading the menu again should not report errors.');
+                });
+
+                test('one request is made at a time, and a reload requested meanwhile follows it', async function () {
+                    create();
+                    settingSavedInAnotherTab();
+                    settingSavedInAnotherTab();
+                    assert.equal(application.menuRequests.length, 1);
+                    application.menuRequests[0].respond(menu());
+                    await settled();
+                    assert.equal(application.menuRequests.length, 2);
+                    application.menuRequests[1].respond(reloaded());
+                    await settled();
+                    assert.equal(modules(), 'Stores,Work');
+                });
+
+                test('a tab tells other tabs once it has saved a setting, other than the choice of navigation, by writing a key that it removes at once', async function () {
+                    const writes = [];
+                    const setItem = Storage.prototype.setItem;
+                    Storage.prototype.setItem = function (key, value) {
+                        writes.push(key);
+                        return setItem.call(this, key, value);
+                    };
+                    try {
+                        create();
+                        fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                        await settled();
+                        assert.notInclude(writes, SETTING_KEY, 'Nothing should be told before the setting is saved.');
+                        await respond(0);
+                        assert.deepEqual(writes.filter(key => key === SETTING_KEY), [SETTING_KEY]);
+                        assert.isNull(localStorage.getItem(SETTING_KEY));
+
+                        fire('favourite-changed', { menuItem: 'MiCause', favourite: false });
+                        await settled();
+                        await respond(1, 'No access.');
+                        fire('switched', { classicNavigation: true });
+                        await settled();
+                        await respond(2);
+                        assert.deepEqual(writes.filter(key => key === SETTING_KEY), [SETTING_KEY], 'Neither a refused change nor the choice of navigation should be told.');
+                    } finally {
+                        Storage.prototype.setItem = setItem;
+                    }
+                });
+
+                test('recent items and records that another tab keeps are shown at once, unlike those of another user', function () {
+                    create();
+                    storageChanged(RECENT_KEY, JSON.stringify(['MiCause', 'MiStock']));
+                    assert.deepEqual(recent(), ['MiCause', 'MiStock']);
+                    storageChanged(RECORDS_KEY, JSON.stringify([{ type: WORK_ORDER, id: 7 }]));
+                    assert.deepEqual(application.navigation.records, [{ type: WORK_ORDER, id: 7 }]);
+                    storageChanged('ANOTHER_USER_recentMenuItems', JSON.stringify(['MiAction']));
+                    assert.deepEqual(recent(), ['MiCause', 'MiStock']);
+                    assert.equal(application.menuRequests.length, 0);
+                });
             });
         });
     </script>
