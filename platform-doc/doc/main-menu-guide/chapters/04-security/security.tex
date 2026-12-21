@@ -1,0 +1,83 @@
+{\let\clearpage\relax\chapter{Security\label{ch:security}}}
+
+This chapter states what the menu-item tokens authorise, and what else guards the menu, Home and recent records.
+It is written for security reviewers, and for developers who change the main menu.
+\emph{Main Menu Item Access} and \emph{Recent records} of \texttt{platform-doc/claude/security/reference.md} have the details.
+
+\paragraph*{Where menu-item tokens are checked.}
+A menu-item token is checked in five places, and nowhere else: the menu served to a user (\texttt{AccessibleMenuProvider}), the centres in the main menu (\texttt{TokenUtils.authoriseCentreReading}), custom views (\texttt{CustomViewResource}), Home cards (\texttt{MenuItemSummaryResource}), and adding favourites (\texttt{MenuFavouriteActionDao}); ordering entries and collapsing groups check access through \texttt{AccessibleMenuProvider}.
+Each check is made at the request, so a grant or a revocation takes effect at the next request, also in a browser tab that was opened before (\autoref{ch:state}).
+
+\begin{center}
+\small
+\begin{longtable}{L{0.22\textwidth}p{0.72\textwidth}}
+\toprule
+What & Rule \\
+\midrule
+\endhead
+The menu &
+An item is served if its token is granted to at least one active role of the user.
+Groups without accessible items are left out; modules without accessible items are served without items, and the classic navigation shows them as grey tiles that do not open.
+Tile actions are not filtered: an action that the user may not run fails when it is run, by its own token, as everywhere in TG. \\
+A centre in the main menu &
+Running, refreshing, paging and exporting it, and the actions that use its criteria, are authorised by the token of its menu item alone: \code{CanRead} of its entity type is neither needed nor sufficient.
+Criteria of properties guarded with \code{@Authorise} are authorised in addition.
+The check is made by \code{CriteriaResource} for running, refreshing and paging, and again for every query of a centre (\code{EntityQueryCriteriaUtils.createCompletedQuery}).
+Refreshing and paging restore the last run from the diff string that the tab sends, and authorise it again (since \#2875).
+Retrieving the criteria of a centre (\code{GET /criteria/...}) is not authorised: a user can load the criteria of a centre by its address, but cannot run it. \\
+Navigation between records &
+A dialog opened from the grid of a centre moves between the records of the page that the grid holds in the tab.
+Each record is retrieved by the action that opens its master, and so is authorised by the tokens of the master; the page itself was authorised when it was retrieved. \\
+Any other centre, e.g.\ an embedded one &
+\code{CanRead} of its entity type, and for a centre embedded in a compound master, the token of the menu item of the master as before.
+A centre whose menu item type is also in the main menu follows the rule for centres in the main menu. \\
+A master in the main menu &
+Authorised by its own tokens, as before; the menu-item token decides only whether the item is in the menu. \\
+A custom view in the main menu &
+\code{CustomViewResource} responds with status 403 unless the token of the item is granted.
+A custom view outside the main menu has no token, and is not checked. \\
+A Home card &
+The token of the item, whatever the item opens.
+For a centre, the checks of running it, on the configuration that it would open with, including criteria of guarded properties.
+Summaries of columns that the user may not read, i.e.\ of properties guarded with \code{@Authorise}, such as by tokens of template \emph{Can Read property}, are left out, as the centre shows no summaries for them.
+A denial is reason \code{ACCESS_DENIED} for the card to show no values, not an error.
+An item that is not in the main menu is answered with status 404. \\
+Recent records &
+\code{RecentRecordsResource} returns the key and the description of a record only if the type is included into recent records, the user may open its master by the token that opening it checks, and the data filter of the application (\code{IFilter}) lets the record through.
+Further restrictions of the producers are not checked, so the key and the description of a record can be provided to a user whom only the code of a producer does not let open it; the master then refuses to open, and the record is marked as \emph{not accessible}.
+\code{CanRead} of the entity type does not matter, as it does not for masters.
+The device keeps only the types and the identifiers of records. \\
+Menu settings &
+Every user may change their own settings, so the five actions have no tokens of their own, and take the user from the session.
+Entries can be ordered, groups collapsed and items added to favourites only if they are accessible to the user; favourites can be removed regardless.
+The persistent entities of the settings have no masters, and are not available through the Web API (\code{@DenyIntrospection}). \\
+The Web API &
+Menu-item tokens have no effect on it, as it does not use the authorisation of centres. \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\paragraph*{Granting a menu-item token.}
+A granted token lets a role run the centre of the item and see all entities that match it, within the data filter, whether or not the role holds \texttt{CanRead} of the entity type.
+So the token is granted only where the role may read the entity (\autoref{ch:adoption}, step~2).
+The Security Matrix tells the tokens of menu items from the others by their template, \emph{Can Access · main menu}.
+Grants of tokens that the server does not know, such as those of removed menu items, are deleted when the Security Matrix is opened, and the log names each token with the keys of its roles (\autoref{ch:state}).
+
+\paragraph*{Limits on queries and requests.}
+\begin{itemize}
+    \item The queries of a Home card share a time budget of 10 seconds by default (\texttt{home.summaries.queryTimeBudgetInSeconds}), and those of a request for recent records another (\texttt{recent.records.queryTimeBudgetInSeconds}).
+          Each query is executed with the time that remains as its time-out, upon which the database cancels it; JDBC time-outs are whole seconds, so a block may take up to a second longer (\texttt{QueryTimeBudget}).
+          A JDBC driver times a query until its first results arrive, and each query of a Home card yields a single row of aggregates, which the database computes before it responds, so it is timed to its end.
+          The budget does not cover waiting for a database connection, which the connection pool limits.
+    \item A Home card computes only the count and the summaries it shows, with one query if the centre declares \texttt{COUNT(SELF)} and two otherwise, and retrieves no entities.
+          Clients send at most two requests for cards at a time.
+    \item A request for recent records may have at most 50 records (\texttt{RecentRecordsResource.MAX\_RECORDS}); one with more is refused with status 400 before any query, as each identifier is a parameter of a query, and SQL Server allows about 2,100 of them.
+          Clients keep 10, and send one request at a time.
+          The resource runs one query per entity type.
+    \item The tokens of all items of a menu are authorised with one query per 500 tokens (\texttt{SecurityTokenController}), so loading the menu does not query once per item.
+\end{itemize}
+
+\paragraph*{What stays on the device.}
+The local storage holds the types of recent menu items, the types and identifiers of recent records with the times of opening, and the state of the panel, under keys prefixed with the name of the user.
+Keys and descriptions of records are not stored, as they may change, and may be confidential; they are held in the memory of the tab for a minute.
+Signing out does not clear the local storage.

@@ -1,0 +1,61 @@
+% The server types of menu-item tokens, the menu and the menu settings, with their dependencies.
+% See design-macros.tex.
+% Labels are beside the lines that they label, on a side that is free, so that they hide neither lines nor boxes.
+\begin{tikzpicture}[cd diagram]
+    % Tokens, on the left.
+    \node[cd type, cd platform] (webui) at (2.5,0)
+        {\cdname[interface]{IWebUiConfig}\cdtext the desktop and the mobile menus; specifies a token for each item (\texttt{MainMenuItemTokenSpec})};
+    \node[cd type, cd pojo] (provider) at (2.5,-4.2)
+        {\cdname[interface]{ISecurityTokenProvider}\cdtext the tokens of the application by name, and their tree; \texttt{SecurityTokenProvider} generates the missing tokens of menu items};
+    \node[cd type, cd pojo] (generator) at (2.5,-8.4)
+        {\cdname[interface]{ISecurityTokenGenerator}\cdtext a token class at runtime, named after the type of the item};
+
+    % The menu, in the middle.
+    \node[cd type, cd pojo] (producer) at (10.2,0)
+        {\cdname{MenuProducer}\cdtext the menu of the current user and device profile, with the settings of the user};
+    \node[cd type, cd pojo] (accessible) at (10.2,-4.2)
+        {\cdname{AccessibleMenuProvider}\cdtext the accessible items of a menu (\texttt{menuFor}), and the accessible entries of a section (\texttt{entryKeys})};
+    \node[cd type, cd pojo] (auth) at (10.2,-8.4)
+        {\cdname[interface]{IAuthorisationModel}\cdtext \texttt{authorise(token)}, \texttt{authorised(tokens)}; \texttt{ServerAuthorisationModel} for the current user};
+    \node[cd type, cd dao] (controller) at (10.2,-12.6)
+        {\cdname{SecurityTokenController}\cdtext the tokens granted to the active roles of a user, 500 per query};
+
+    % The settings, on the right.
+    \node[cd type, cd dao] (sectionco) at (16.7,-2.9)
+        {\cdname{UserMenuSectionCo}\cdtext the order of a section, and whether a group is collapsed};
+    \node[cd type, cd dao] (favco) at (16.7,-5.65)
+        {\cdname{UserFavouriteMenuItemCo}\cdtext favourites and their order; seeding};
+    \node[cd type, cd dao] (settingsco) at (16.7,-8.4)
+        {\cdname{UserMenuSettingsCo}\cdtext the choice of navigation};
+    \node[draw=black!45, dashed, rounded corners=2pt, fit=(sectionco) (favco) (settingsco), inner sep=5pt] (companions) {};
+    \node[cd type, cd dao] (actions) at (16.7,-12.6)
+        {\cdname{Menu\ldots ActionDao}\cdtext the companions of the five actions that save a change for the current user};
+
+    % Tokens: the vertical lines run along the left side of the boxes, which leaves room for their labels.
+    \draw[cd uses] (0.6,0 |- webui.south) -- node[cd label, anchor=west, pos=0.62] {registerMainMenuItemTokens} (0.6,0 |- provider.north);
+    \draw[cd uses] (0.6,0 |- provider.south) -- node[cd label, anchor=west] {generateMainMenuItemToken} (0.6,0 |- generator.north);
+
+    % The menu.
+    \draw[cd uses] (producer) -- node[cd label, anchor=east] {menuFor} (accessible);
+    \draw[cd uses] (producer.east) -| node[cd label, anchor=west, pos=0.78] {findSections,\\findFavourites,\\isClassicNavigation} (companions.north);
+    \draw[cd uses] (8.6,0 |- accessible.north) |- node[cd label, anchor=south, pos=0.75] {getMenuEntity} (4.1,-1.75) -- (4.1,0 |- webui.south);
+    \draw[cd uses] (accessible.west) -- node[cd label, anchor=south] {getTokenByName} (provider.east);
+    \draw[cd uses] (accessible) -- node[cd label, anchor=east] {authorised} (auth);
+    \draw[cd uses] (auth) -- node[cd label, anchor=east] {accessible} (controller);
+
+    % The settings.
+    \draw[cd uses] (15.7,0 |- actions.north) -- node[cd label, anchor=west, align=left] {save\ldots, add\ldots,\\remove\ldots, reorder\ldots} (15.7,0 |- companions.south);
+    \draw[cd uses] ([yshift=2.5mm]actions.west) -| node[cd label, anchor=east, pos=0.89] {entryKeys} (13.55,-4.5) -- (accessible.east |- 0,-4.5);
+    \draw[cd uses] ([yshift=-2.5mm]actions.west) -| node[cd label, anchor=east, pos=0.82] {authorise} (13.1,0 |- auth.east) -- (auth.east);
+
+    % Legend.
+    \begin{scope}[shift={(0.1,-14.8)}]
+        \node[draw=black!70, fill=cdpojo, minimum width=5mm, minimum height=3.2mm] at (0.25,0) {};
+        \node[cd legend] at (0.6,0) {\texttt{platform-pojo-bl}};
+        \node[draw=black!70, fill=cddao, minimum width=5mm, minimum height=3.2mm] at (4.25,0) {};
+        \node[cd legend] at (4.6,0) {\texttt{platform-dao}};
+        \node[draw=black!70, fill=cdplatform, minimum width=5mm, minimum height=3.2mm] at (7.85,0) {};
+        \node[cd legend] at (8.2,0) {\texttt{platform-web-ui}};
+        \draw[cd uses] (12.0,0) -- ++(0.9,0) node[cd legend] {calls, with the methods called};
+    \end{scope}
+\end{tikzpicture}

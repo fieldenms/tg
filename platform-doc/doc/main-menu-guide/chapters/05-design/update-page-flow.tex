@@ -1,0 +1,64 @@
+% The decisions of tg-view-with-menu._updatePage, and of tg-menu-item-view._retrieveCentreWithParams that it leads to.
+% See design-macros.tex.
+\begin{tikzpicture}[rf diagram]
+    % The route, on the left.
+    \node[rf start] (start) at (2.4,0) {The route of the module page changes: \texttt{\_updatePage}};
+    \node[rf decision] (module) at (2.4,-2.3) {Is it the module of this page?};
+    \node[rf outcome] (ignored) at (5.6,-2.3) {nothing};
+    \node[rf step] (take) at (2.4,-4.6) {Takes the paths recorded on \texttt{tg-app-template}, and clears them};
+    \node[rf step] (run) at (2.4,-6.9) {The centre is to be run if this was carried over, or if the path is the recorded run path};
+    \node[rf decision] (params) at (2.4,-9.3) {Does the route have criteria (\texttt{?\ldots})?};
+    \node[rf decision] (loaded) at (2.4,-11.9) {Was a configuration loaded for the page in this tab, and is it not in the route?};
+    \node[rf decision] (pending) at (2.4,-14.6) {Is the path the recorded menu path?};
+    \node[rf step] (rewrite) at (2.4,-17.3) {Rewrites the entry of the history with the configuration, and carries the run over};
+
+    % The page, in the middle.
+    \node[rf step] (menu) at (8.9,-4.6) {\texttt{\_selectMenu}: the route of a module alone shows its menu, the drawer or the pinned panel};
+    \node[rf step] (page) at (8.9,-6.9) {\texttt{\_selectPage}: selects the page of the item};
+    \node[rf decision] (centre) at (8.9,-9.3) {Has this tab loaded the centre of the page?};
+    \node[rf decision] (reload) at (8.9,-11.9) {Criteria in the route, another configuration, or criteria not loaded?};
+    \node[rf decision] (again) at (8.9,-14.6) {Is the centre to be run?};
+
+    % Outcomes, on the right.
+    \node[rf confirmed, text width=2.5cm] (later) at (13.4,-9.3) {the view is loaded once its page is shown; a centre is run then, if to be run};
+    \node[rf confirmed, text width=2.5cm] (loadagain) at (13.4,-11.9) {loaded again; run if it runs automatically, has criteria, or is to be run};
+    \node[rf confirmed, text width=2.5cm] (runagain) at (13.4,-14.6) {run again, unless running, or its grid is being edited};
+    \node[rf kept, text width=2.5cm] (asleft) at (8.9,-17.3) {shown as the user left it};
+
+    % The route.
+    \draw[rf flow] (start) -- (module);
+    \draw[rf flow] (module) -- node[rf label, above] {no} (ignored);
+    \draw[rf flow] (module) -- node[rf label, right, pos=0.4] {yes} (take);
+    \draw[rf flow] (take) -- (run);
+    \draw[rf flow] (run) -- (params);
+    \draw[rf flow] (params) -- node[rf label, right, pos=0.4] {no} (loaded);
+    \draw[rf flow] (loaded) -- node[rf label, right, pos=0.4] {yes} (pending);
+    \draw[rf flow] (pending) -- node[rf label, right, pos=0.4] {yes} (rewrite);
+    \draw[rf flow] (rewrite.west) -- ++(-0.45,0) |- node[rf label, left, pos=0.25] {the route\\changes} (start.west);
+
+    % All ways to the page join one line.
+    \coordinate (bus) at (6.05,-4.6);
+    \draw[rf flow] (bus) -- (menu);
+    \draw[rf flow, -] (params.east) -- node[rf label, above, pos=0.5] {yes} (params.east -| bus) node[rf joint] {};
+    \draw[rf flow, -] (loaded.east) -- node[rf label, above, pos=0.5] {no} (loaded.east -| bus) node[rf joint] {};
+    \draw[rf flow, -] (pending.east) -- node[rf label, above, pos=0.5] {no} (pending.east -| bus) -- (bus);
+
+    % The page.
+    \draw[rf flow] (menu) -- (page);
+    \draw[rf flow] (page) -- (centre);
+    \draw[rf flow] (centre) -- node[rf label, above] {no} (later);
+    \draw[rf flow] (centre) -- node[rf label, right, pos=0.4] {yes} (reload);
+    \draw[rf flow] (reload) -- node[rf label, above] {yes} (loadagain);
+    \draw[rf flow] (reload) -- node[rf label, right, pos=0.4] {no} (again);
+    \draw[rf flow] (again) -- node[rf label, above] {yes} (runagain);
+    \draw[rf flow] (again) -- node[rf label, right, pos=0.4] {no} (asleft);
+
+    % Notes.
+    \node[rf note, anchor=north west, text width=6.2cm] at (11.15,-2.0) {%
+        \textbf{The recorded paths} are \texttt{\_pendingMenuSearchPath} and \texttt{\_pendingRunPath}.
+        \texttt{TgNavigationBehavior.\_openItem} records them before it changes the route (step~\ref{wf:select}).
+        Back, Forward, links, edited addresses and the drawer of a module in the classic navigation record none.
+        A path left over by a change of the route that did not reach this page does not match a later one.};
+    \node[rf note, anchor=north west, text width=6.2cm] at (11.15,-16.35) {%
+        \textbf{A centre that is not loaded} in this tab is loaded once its page has been selected, by \texttt{tg-menu-item-view}.};
+\end{tikzpicture}

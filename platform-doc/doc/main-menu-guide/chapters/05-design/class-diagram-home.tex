@@ -1,0 +1,59 @@
+% The server types of Home, recent records and the authorisation of centres, with their dependencies.
+% See design-macros.tex.
+% Labels are beside the lines that they label, on a side that is free, so that they hide neither lines nor boxes.
+\begin{tikzpicture}[cd diagram]
+    % Home, on the left.
+    \node[cd type, cd web] (summary) at (2.5,0)
+        {\cdname{MenuItemSummaryResource}\cdtext \texttt{GET /menu\_item\_summary/}\\\texttt{<itemType>}: the values of a Home card};
+    \node[cd type, cd platform] (preferred) at (2.5,-3.5)
+        {\cdname{PreferredCentreReader}\cdtext the configuration that a centre would open with; saves nothing};
+    \node[cd type, cd platform] (centre) at (2.5,-7.0)
+        {\cdname{EntityCentre}\cdtext \texttt{homeSummaries}: the summaries of a card (\texttt{HomeSummary})};
+
+    % The time budget, and the authorisation of centres, in the middle.
+    \node[cd type, cd dao] (budget) at (9.3,0)
+        {\cdname{QueryTimeBudget}\cdtext \texttt{callWithin}: a time budget for the queries of a block};
+    \node[cd type, cd web] (criteria) at (9.3,-3.5)
+        {\cdname{CriteriaResource}\cdtext running, refreshing and paging a centre; \texttt{authoriseCriteriaEntity}};
+    \node[cd type, cd pojo] (queries) at (9.3,-7.0)
+        {\cdname{EntityQueryCriteriaUtils}\cdtext \texttt{createCompletedQuery}: every query of a centre};
+    \node[cd type, cd pojo] (tokenutils) at (9.3,-10.5)
+        {\cdname{TokenUtils}\cdtext \texttt{authoriseCentreReading}, \texttt{authoriseOpening}, \texttt{findToken}};
+
+    % Recent records and custom views, on the right.
+    \node[cd type, cd web] (records) at (16.1,0)
+        {\cdname{RecentRecordsResource}\cdtext \texttt{POST /recent\_records}: keys and descriptions of recent records};
+    \node[cd type, cd web] (customview) at (16.1,-3.5)
+        {\cdname{CustomViewResource}\cdtext \texttt{/custom\_view/<name>}: status 403 without the token of the view};
+    \node[cd type, cd pojo] (auth) at (16.1,-7.0)
+        {\cdname[interface]{IAuthorisationModel}\cdtext \texttt{authorise(token)}};
+
+    % Home.
+    \draw[cd uses] (summary.east) -- node[cd label, anchor=south] {callWithin} (budget.west);
+    \draw[cd uses] (1.5,0 |- summary.south) -- node[cd label, anchor=west] {readPreferredCentre} (1.5,0 |- preferred.north);
+    \draw[cd uses] (summary.west) -- ++(-0.35,0) |- node[cd label, anchor=west, pos=0.375] {homeSummaries} (centre.west);
+    \draw[cd uses] ([yshift=-3.5mm]summary.east) -| node[cd label, anchor=west, pos=0.75] {authoriseCriteriaEntity} (6.25,0 |- criteria.west) -- (criteria.west);
+
+    % Centres.
+    \draw[cd uses] ([yshift=-3mm]criteria.west) -| node[cd label, anchor=east, pos=0.94] {authoriseCentreReading} (5.45,-10.2) -- (tokenutils.west |- 0,-10.2);
+    \draw[cd uses] (queries) -- node[cd label, anchor=west] {authoriseCentreReading} (tokenutils);
+    \draw[cd uses] ([yshift=2.5mm]tokenutils.east) -| node[cd label, anchor=west, pos=0.75] {authorise} (auth.south);
+
+    % Recent records and custom views.
+    \draw[cd uses] (records.west) -- node[cd label, anchor=south] {callWithin} (budget.east);
+    \draw[cd uses] (customview) -- node[cd label, anchor=east] {authorise} (auth);
+    \draw[cd uses] ([yshift=-3mm]records.east) -| node[cd label, anchor=east, pos=0.87] {authorise} (18.98,0 |- auth.east) -- (auth.east);
+    \draw[cd uses] ([yshift=3mm]records.east) -| (19.48,-10.75) -- node[cd label, anchor=north] {authoriseOpening} ([yshift=-2.5mm]tokenutils.east);
+
+    % Legend.
+    \begin{scope}[shift={(0.1,-12.6)}]
+        \node[draw=black!70, fill=cdweb, minimum width=5mm, minimum height=3.2mm] at (0.25,0) {};
+        \node[cd legend] at (0.6,0) {\texttt{platform-web-resources}};
+        \node[draw=black!70, fill=cdplatform, minimum width=5mm, minimum height=3.2mm] at (5.25,0) {};
+        \node[cd legend] at (5.6,0) {\texttt{platform-web-ui}};
+        \node[draw=black!70, fill=cdpojo, minimum width=5mm, minimum height=3.2mm] at (9.05,0) {};
+        \node[cd legend] at (9.4,0) {\texttt{platform-pojo-bl}};
+        \node[draw=black!70, fill=cddao, minimum width=5mm, minimum height=3.2mm] at (13.05,0) {};
+        \node[cd legend] at (13.4,0) {\texttt{platform-dao}};
+    \end{scope}
+\end{tikzpicture}

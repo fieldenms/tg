@@ -1,0 +1,45 @@
+% The workflow of the main menu, part 1: startup, and loading the application.
+% See workflow-macros.tex.
+\begin{tikzpicture}[wf diagram]
+    \wfparticipants
+
+    \wfphasestart{A. Startup of the server}
+
+    \wfsteplabel{wf:init}
+    \wfstep[0.75]{\wfxA}{5.4}{builds the desktop and the mobile menus}
+    \wfsteplabel{wf:specs}
+    \wfstep[0.85]{\wfxA}{5.4}{specifies a token for each item with a view: its type, title and parent token}
+    \wfsteplabel{wf:generate}
+    \wfstep[0.95]{\wfxA}{5.4}{generates the missing tokens, and rebuilds the tree of tokens; fails for types with the same simple name}
+
+    \wfadv{0.2}
+    \wfphaseend
+
+    \wfphasestart{B. Loading the application in a browser tab}
+
+    \wfsteplabel{wf:config}
+    \wfmsg[0.9]{wf back}{\wfxT}{\wfxA}{\texttt{GET /app/configuration}}{by the loader of the application}
+    \wfsteplabel{wf:configreply}
+    \wfmsg[1.2]{wf back, wf reply}{\wfxA}{\wfxT}{the configuration}{the types of recent records,\\the background of Home}
+    \wfsteplabel{wf:menu}
+    \wfmsg[1.3]{wf back}{\wfxT}{\wfxA}{retrieves entity \texttt{Menu}}{header \texttt{Device-Profile}}
+    \wfsteplabel{wf:grants}
+    \wfmsg[1.2]{wf db}{\wfxA}{\wfxD}{the granted tokens of all items}{\texttt{SECURITYROLEASSOCIATION\_}}
+    \wfnote[0.9]{\wfxA}{5.4}{removes inaccessible items and empty groups}
+    \wfsteplabel{wf:settings}
+    \wfmsg[1.3]{wf db}{\wfxA}{\wfxD}{the active roles and the settings}{\texttt{USERMENUSECTION\_},\\\texttt{USERFAVOURITEMENUITEM\_},\\\texttt{USERMENUSETTINGS\_}}
+    \wfnote[1.25]{\wfxA}{5.4}{positions of entries from the saved order}
+    \wfsteplabel{wf:menureply}
+    \wfmsg[1.05]{wf back, wf reply}{\wfxA}{\wfxT}{the menu, in the default order}{with \texttt{position}, \texttt{collapsed},\\\texttt{favourites}, \texttt{classicNavigation},\\\texttt{roles}}
+    \wfsteplabel{wf:recentread}
+    \wfmsg[1.75]{wf storage, wf reply}{\wfxS}{\wfxT}{recent items and records of the user}{\texttt{<user>\_recentMenuItems},\\\texttt{<user>\_recentRecords}}
+    \wfnote[0.95]{\wfxT}{4.0}{creates the navigation model}
+    \wfsteplabel{wf:bind}
+    \wfmsg[1.0]{wf front}{\wfxT}{\wfxE}{the model, by binding}{title bar, strip or drawer, Home;\\or tiles}
+    \wfsteplabel{wf:panelread}
+    \wfmsg[1.3]{wf storage, wf reply}{\wfxS}{\wfxE}{the state of the panel}{\texttt{<user>\_navigationPanel}}
+
+    \wfadv{0.1}
+    \wfphaseend
+    \wffinish
+\end{tikzpicture}

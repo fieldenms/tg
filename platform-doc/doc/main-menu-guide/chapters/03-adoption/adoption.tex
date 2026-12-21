@@ -1,0 +1,96 @@
+{\let\clearpage\relax\chapter{Adoption in an application\label{ch:adoption}}}
+
+This chapter is for developers who move a TG-based application onto the version of the platform with the new main menu.
+The excerpts are from the \texttt{WebUiConfig} of Ports.
+The builder methods and their options are described in \emph{Main menu and security tokens}, \emph{Module icons and glyphs}, \emph{Navigation}, \emph{Home cards} and \emph{Recent records} of \texttt{platform-doc/claude/web-ui/reference.md}.
+
+Until the menu-item tokens are granted to roles, the menus of all users are empty, including the item of the Security Matrix, where the tokens would be granted.
+So steps~1 and~2 go into the same release.
+
+\paragraph*{Step 1. Module tokens.}
+Declare the module token of each menu module with \texttt{.securityToken(\ldots)}, after \texttt{.description(\ldots)}.
+The tokens of the items of the module are generated as subclasses of that token, so they are listed under it in the Security Matrix, which can show only the tokens of template \emph{Can Access · main menu} (\emph{Security Matrix} in \texttt{security/reference.md}).
+A group whose items belong to a module token of their own declares that token, which then takes the place of the token of the module for its items, and leaves the title of the group out of their titles.
+In Ports, module \emph{Equipment / Fleet \& Facilities} covers four module tokens:
+
+\begin{lstlisting}
+.addModule(Modules.ASSET.title)
+    .description(Modules.ASSET.desc)
+    // Covers the top-level items and those groups that do not declare a module token of their own.
+    .securityToken(Modules.ASSET.topSecurityToken)
+    .glyph("tg-glyphs:cube")
+    ...
+    .menu()
+        .addMenuItem(Modules.EQUIPMENT.title).description(Modules.EQUIPMENT.desc).securityToken(Modules.EQUIPMENT.topSecurityToken)
+        ...
+\end{lstlisting}
+
+A module without \texttt{.securityToken(\ldots)} places the tokens of its items at the top level of the Security Matrix.
+The tokens are named after the types that identify the items, e.g.\ \texttt{fielden.security.tokens.main\_menu.MiWorkOrder\_MainMenuCanAccess\_Token} in Ports, whose \texttt{tokens.package} is \texttt{fielden.security.tokens}; that of the Security Matrix, a master in the menu, is \texttt{\ldots main\_menu.SecurityMatrixInsertionPoint\_MainMenuCanAccess\_Token}.
+Startup fails if two items are identified by different types with the same simple name (\autoref{ch:how}).
+
+\paragraph*{Step 2. Grants of menu-item tokens to roles.}
+A release script inserts the associations of the menu-item tokens with roles into \texttt{SECURITYROLEASSOCIATION\_}, by the full names of the token classes.
+The tokens exist only in the running application, so the script lists their names, which follow from the types of the items.
+\begin{itemize}
+    \item A menu-item token lets a role run the centre of the item without \texttt{CanRead} of its entity type (\autoref{ch:security}), so grant it only to roles that may read the entity.
+          The access that roles had before is the natural starting point: an item for which a role holds \texttt{CanRead} of the entity, or, for a master or a custom view, its own token.
+    \item Applications that hid items per user (\texttt{WEBMENUITEMINVISIBILITY\_}) can narrow that down by the items that were visible to the users of each role, where base users correspond to roles.
+    \item Grant the item of the Security Matrix, and those of users and roles, to the roles of administrators.
+\end{itemize}
+The script covers the items of both the desktop and the mobile menus, and runs before users start the new version.
+Tokens of items that are later renamed need their associations renamed by a script of that release (\autoref{ch:state}).
+
+\paragraph*{Step 3. Tables of the menu settings.}
+Add the statements of \texttt{20261213-\#2915-mssql.sql} or \texttt{20261213-\#2915-postgre.sql} of module \texttt{platform-db-evolution} to a migration script.
+They create the tables of \texttt{UserMenuSettings}, \texttt{UserMenuSection} and \texttt{UserFavouriteMenuItem}, with their keys, indices and foreign keys, and can be run repeatedly, as each object is created only if it does not exist.
+Register nothing: the entities belong to the platform domain.
+
+\paragraph*{Step 4. Dropping \texttt{WEBMENUITEMINVISIBILITY\_}.}
+Menu item invisibility per user is removed from the platform, and so is its entity, but not its table.
+Drop the table once its content is no longer needed for step~2; until then, its rows may prevent deletion of the users they refer to.
+Code of the application that used it no longer compiles, and is removed.
+
+\paragraph*{Step 5. The optional parts.}
+\begin{itemize}
+    \item \texttt{.glyph(\ldots)} on each module, desktop and mobile, for the strip; without it, the strip shows the illustration of the module.
+          The platform provides glyphs, e.g.\ \texttt{tg-glyphs:clipboard-wrench}.
+    \item \texttt{.showOnHome()} after the summaries that a Home card should show, where the first three do not represent the centre.
+          For example:
+\begin{lstlisting}
+.withSummary("total_count_", "COUNT(SELF)", format("Count:The total number of matching %ss.", WholeLifeCost.ENTITY_TITLE)).showOnHome().also()
+\end{lstlisting}
+    \item \texttt{IWebUiBuilder.includeIntoRecentRecords(\ldots)} with the persistent types whose records people return to; without it, Recent has only menu items.
+    \item \texttt{IWebUiBuilder.withHomeBackground(image, colour, cssImage)}, all optional.
+          For example, with the illustration and the colour of the first module on Home, followed by the types included into recent records:
+\begin{lstlisting}
+.withHomeBackground(of("/resources/images_menu/Equipment.svg"), of("#4485B1"), of("top:16px;right:60px;height:204px;background-position:right;background-size:contain"))
+.includeIntoRecentRecords(Set.of(
+        WorkOrder.class, PmRoutine.class, Project.class,
+        Equipment.class, Vehicle.class, Building.class, Tool.class, Rotable.class,
+        PurchaseOrder.class, Invoice.class, Supplier.class,
+        Inventory.class, InventoryPart.class, Stocktake.class, RotableStocktake.class,
+        Person.class, Document.class))
+\end{lstlisting}
+    \item Favourites for users who have none, with \texttt{UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)}, e.g.\ by role or from the items that each user opens most, which can be called repeatedly.
+\end{itemize}
+
+\paragraph*{Step 6. Application properties.}
+Two optional properties limit the time of the queries of one request, in seconds; both default to 10, and must be positive, or the server does not start:
+\texttt{home.summaries.queryTimeBudgetInSeconds} for a Home card, and \texttt{recent.records.queryTimeBudgetInSeconds} for recent records.
+
+\paragraph*{Step 7. Vulcanisation.}
+Regenerate the vulcanised web resources of the application with the release.
+In the deployment workflow, they are the only source of the generated client code of entity types, centres and masters, which includes the types of the menu and of the actions that save its settings (\autoref{ch:state}).
+The image of \texttt{withHomeBackground} is given its checksum by vulcanisation too, without which the service worker does not provide it.
+
+\paragraph*{Copies of client code.}
+\texttt{tg/CLAUDE.md} asks to search applications for copies of changed client functions by their unchanged lines, as a copy that lacks a newly added line breaks silently.
+Issue \#2875, which the new menu builds on, is an example: it added lines to the platform's context of actions, which send the last run of the browser tab with the criteria (\autoref{ch:how}, step~\ref{wf:context}).
+Copies of that code in JavaScript generated from Java lack the new lines, and lose the last run of a tab.
+The platform provides replacements for two kinds of such copies:
+\begin{itemize}
+    \item A Customise Columns action of a centre's own, with a copy of the code that runs the centre again, is replaced by \texttt{CUSTOMISE\_COLUMNS\_ACTION.mkAction(\ldots)}, which names the insertion points that are not to run again, and the code to run afterwards.
+    \item A \texttt{\_createContextHolderForAction} of a view's own, which takes the selected entities from the view, e.g.\ from a map, is replaced by \texttt{createContextHolder\allowbreak WithSelectedEntities} of \texttt{tg-entity-centre-behavior}, which takes the selected entities from a function, and keeps everything else of the platform's context.
+\end{itemize}
+The new menu changed \texttt{tg-app-template}, \texttt{tg-app-menu}, \texttt{tg-app-view}, \texttt{tg-view-with-menu} and \texttt{tg-menu-item-view}, and removed \texttt{tg-menu-list} and \texttt{tg-menu-search-input}; an application with copies of any of their functions has to replace them in the same way.

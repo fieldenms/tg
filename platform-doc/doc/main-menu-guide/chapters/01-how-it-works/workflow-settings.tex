@@ -1,0 +1,59 @@
+% The workflow of the main menu, part 4: menu settings, recent records, and the palette.
+% See workflow-macros.tex.
+\begin{tikzpicture}[wf diagram]
+    \wfparticipants
+
+    \wfphasestart{F. Changing a menu setting}
+
+    \wfsteplabel{wf:gesture}
+    \wfmsg[1.1]{wf front}{\wfxE}{\wfxT}{e.g. \texttt{tg-navigation-favourite-changed}}{a star, a drop, a group, the user menu}
+    \wfnote[0.95]{\wfxT}{5.8}{shows the changed model at once}
+    \wfsteplabel{wf:save}
+    \wfmsg[1.3]{wf back}{\wfxT}{\wfxA}{saves an action, e.g. \texttt{MenuFavouriteAction}}{\texttt{POST /entity/<action>/new}}
+    \wfnote[1.0]{\wfxA}{5.4}{for the current user; entries must be accessible to be ordered, collapsed or starred}
+    \wfsteplabel{wf:savedb}
+    \wfmsg[1.5]{wf db}{\wfxA}{\wfxD}{saves the setting, or deletes a default one}{\texttt{USERMENUSECTION\_}, \texttt{USERFAVOURITEMENUITEM\_}, \texttt{USERMENUSETTINGS\_}}
+    \wfsteplabel{wf:saved}
+    \wfmsg[1.55]{wf back, wf reply}{\wfxA}{\wfxT}{the result}{a failure is reported, and the change undone}
+
+    \wfadv{0.2}
+    \wfphaseend
+
+    \wfphasestart{G. Recent records}
+
+    \wfsteplabel{wf:recordshown}
+    \wfmsg[1.1]{wf front}{\wfxE}{\wfxT}{\texttt{tg-record-shown}: \texttt{type}, \texttt{id}}{a dialog shows or saves a persisted entity}
+    \wfsteplabel{wf:recordkept}
+    \wfmsg[1.3]{wf storage}{\wfxT}{\wfxS}{a record of an included type becomes the latest}{\texttt{<user>\_recentRecords}}
+    \wfsteplabel{wf:recordsneeded}
+    \wfmsg[1.2]{wf front}{\wfxE}{\wfxT}{\texttt{tg-navigation-records-needed}}{Recent becomes visible}
+    \wfsteplabel{wf:recentrecords}
+    \wfmsg[1.2]{wf back}{\wfxT}{\wfxA}{\texttt{POST /recent\_records}}{types and ids of records without fresh details}
+    \wfnote[1.0]{\wfxA}{5.4}{at most 50 records; included types whose masters the user may open}
+    \wfsteplabel{wf:recordquery}
+    \wfmsg[1.3]{wf db}{\wfxA}{\wfxD}{keys and descriptions}{one query per type, with the data filter}
+    \wfsteplabel{wf:recordreply}
+    \wfmsg[1.3]{wf back, wf reply}{\wfxA}{\wfxT}{the available records}{in the order of the request}
+    \wfsteplabel{wf:recorddropped}
+    \wfmsg[1.2]{wf storage}{\wfxT}{\wfxS}{removes records that are not available}{}
+    \wfsteplabel{wf:recordselected}
+    \wfmsg[1.0]{wf front}{\wfxE}{\wfxT}{\texttt{tg-navigation-record-selected}}{a dialog over the page; the route remains}
+    \wfsteplabel{wf:recordrefused}
+    \wfmsg[1.3]{wf storage}{\wfxT}{\wfxS}{marks a record that was refused}{after \texttt{tg-record-refused}}
+
+    \wfadv{0.2}
+    \wfphaseend
+
+    \wfphasestart{H. The palette}
+
+    \wfsteplabel{wf:palette}
+    \wfstep[0.85]{\wfxT}{5.8}{opens the palette upon F3, Ctrl+K, Cmd+K, or \texttt{tg-palette-requested}}
+    \wfsteplabel{wf:chosen}
+    \wfmsg[1.2]{wf front}{\wfxE}{\wfxT}{once the palette has closed: the choice}{steps~\ref{wf:select} and~\ref{wf:recordselected}, or \texttt{tg-navigation-action-selected}}
+    \wfsteplabel{wf:action}
+    \wfstep[1.2]{\wfxT}{5.8}{runs the tile action, as a tile does}
+
+    \wfadv{0.2}
+    \wfphaseend
+    \wffinish
+\end{tikzpicture}
