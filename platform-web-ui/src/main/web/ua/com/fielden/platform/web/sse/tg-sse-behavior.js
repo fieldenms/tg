@@ -127,7 +127,6 @@ export const TgSseBehavior = {
     calcSseDelay: function (msg) {
         const minDelay = msg.minDelay ? msg.minDelay : 0;
         const rndDelay = msg.delay ? random(msg.delay) + 1 : 1;
-        console.log("min delay: ", minDelay, " rnd delay: ", rndDelay);
         return minDelay + rndDelay;
     },
 
