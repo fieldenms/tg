@@ -65,11 +65,11 @@ Grants of tokens that the server does not know, such as those of removed menu it
 
 \paragraph*{Limits on queries and requests.}
 \begin{itemize}
-    \item The queries of a Home card share a time budget of 10 seconds by default (\texttt{home.summaries.queryTimeBudgetInSeconds}), and those of a request for recent records another (\texttt{recent.records.queryTimeBudgetInSeconds}).
+    \item The queries that compute the count and the summaries of a Home card share a time budget of 10 seconds by default (\texttt{home.summaries.queryTimeBudgetInSeconds}), and the queries of a request for recent records another (\texttt{recent.records.queryTimeBudgetInSeconds}).
           Each query is executed with the time that remains as its time-out, upon which the database cancels it; JDBC time-outs are whole seconds, so a block may take up to a second longer (\texttt{QueryTimeBudget}).
           A JDBC driver times a query until its first results arrive, and each query of a Home card yields a single row of aggregates, which the database computes before it responds, so it is timed to its end.
           The budget does not cover waiting for a database connection, which the connection pool limits.
-    \item A Home card computes only the count and the summaries it shows, with one query if the centre declares \texttt{COUNT(SELF)} and two otherwise, and retrieves no entities.
+    \item A Home card computes only the count and the summaries it shows, with one query if the centre declares \texttt{COUNT(SELF)} or has no summaries to show, and two otherwise, and retrieves no entities.
           Clients send at most two requests for cards at a time.
     \item A request for recent records may have at most 50 records (\texttt{RecentRecordsResource.MAX\_RECORDS}); one with more is refused with status 400 before any query, as each identifier is a parameter of a query, and SQL Server allows about 2,100 of them.
           Clients keep 10, and send one request at a time.

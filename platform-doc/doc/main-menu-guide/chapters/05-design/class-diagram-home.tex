@@ -21,11 +21,11 @@
         {\cdname{TokenUtils}\cdtext \texttt{authoriseCentreReading}, \texttt{authoriseOpening}, \texttt{findToken}};
 
     % Recent records and custom views, on the right.
-    \node[cd type, cd web] (records) at (16.1,0)
+    \node[cd type, cd web] (records) at (16.7,0)
         {\cdname{RecentRecordsResource}\cdtext \texttt{POST /recent\_records}: keys and descriptions of recent records};
-    \node[cd type, cd web] (customview) at (16.1,-3.5)
+    \node[cd type, cd web] (customview) at (16.7,-3.5)
         {\cdname{CustomViewResource}\cdtext \texttt{/custom\_view/<name>}: status 403 without the token of the view};
-    \node[cd type, cd pojo] (auth) at (16.1,-7.0)
+    \node[cd type, cd pojo] (auth) at (16.7,-7.0)
         {\cdname[interface]{IAuthorisationModel}\cdtext \texttt{authorise(token)}};
 
     % Home.
@@ -33,6 +33,9 @@
     \draw[cd uses] (1.5,0 |- summary.south) -- node[cd label, anchor=west] {readPreferredCentre} (1.5,0 |- preferred.north);
     \draw[cd uses] (summary.west) -- ++(-0.35,0) |- node[cd label, anchor=west, pos=0.375] {homeSummaries} (centre.west);
     \draw[cd uses] ([yshift=-3.5mm]summary.east) -| node[cd label, anchor=west, pos=0.75] {authoriseCriteriaEntity} (6.25,0 |- criteria.west) -- (criteria.west);
+    % Over the top, and down the middle of the gap between the middle and the right column.
+    \draw[cd uses] (summary.north) -- (2.5,1.3) -- (12.6,1.3) -- (12.6,0 |- auth.west) -- (auth.west);
+    \node[cd label, anchor=west] at (12.6,-5.25) {authorise};
 
     % Centres.
     \draw[cd uses] ([yshift=-3mm]criteria.west) -| node[cd label, anchor=east, pos=0.94] {authoriseCentreReading} (5.45,-10.2) -- (tokenutils.west |- 0,-10.2);
@@ -40,10 +43,10 @@
     \draw[cd uses] ([yshift=2.5mm]tokenutils.east) -| node[cd label, anchor=west, pos=0.75] {authorise} (auth.south);
 
     % Recent records and custom views.
-    \draw[cd uses] (records.west) -- node[cd label, anchor=south] {callWithin} (budget.east);
+    \draw[cd uses] (records.west) -- node[cd label, anchor=south east, pos=0, xshift=-0.5mm] {callWithin} (budget.east);
     \draw[cd uses] (customview) -- node[cd label, anchor=east] {authorise} (auth);
-    \draw[cd uses] ([yshift=-3mm]records.east) -| node[cd label, anchor=east, pos=0.87] {authorise} (18.98,0 |- auth.east) -- (auth.east);
-    \draw[cd uses] ([yshift=3mm]records.east) -| (19.48,-10.75) -- node[cd label, anchor=north] {authoriseOpening} ([yshift=-2.5mm]tokenutils.east);
+    \draw[cd uses] ([yshift=-3mm]records.east) -| node[cd label, anchor=east, pos=0.87] {authorise} (19.58,0 |- auth.east) -- (auth.east);
+    \draw[cd uses] ([yshift=3mm]records.east) -| (20.08,-10.75) -- node[cd label, anchor=north] {authoriseOpening} ([yshift=-2.5mm]tokenutils.east);
 
     % Legend.
     \begin{scope}[shift={(0.1,-12.6)}]
@@ -55,5 +58,6 @@
         \node[cd legend] at (9.4,0) {\texttt{platform-pojo-bl}};
         \node[draw=black!70, fill=cddao, minimum width=5mm, minimum height=3.2mm] at (13.05,0) {};
         \node[cd legend] at (13.4,0) {\texttt{platform-dao}};
+        \draw[cd uses] (16.0,0) -- ++(0.9,0) node[cd legend] {calls, with the methods called};
     \end{scope}
 \end{tikzpicture}

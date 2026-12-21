@@ -14,7 +14,7 @@
     \node[cd type, cd pojo] (producer) at (10.2,0)
         {\cdname{MenuProducer}\cdtext the menu of the current user and device profile, with the settings of the user};
     \node[cd type, cd pojo] (accessible) at (10.2,-4.2)
-        {\cdname{AccessibleMenuProvider}\cdtext the accessible items of a menu (\texttt{menuFor}), and the accessible entries of a section (\texttt{entryKeys})};
+        {\cdname{AccessibleMenuProvider}\cdtext the accessible items of a menu (\texttt{menuFor}), the accessible entries of a section (\texttt{entryKeys}), and the titles of entries (\texttt{entryTitles})};
     \node[cd type, cd pojo] (auth) at (10.2,-8.4)
         {\cdname[interface]{IAuthorisationModel}\cdtext \texttt{authorise(token)}, \texttt{authorised(tokens)}; \texttt{ServerAuthorisationModel} for the current user};
     \node[cd type, cd dao] (controller) at (10.2,-12.6)
@@ -22,11 +22,11 @@
 
     % The settings, on the right.
     \node[cd type, cd dao] (sectionco) at (16.7,-2.9)
-        {\cdname{UserMenuSectionCo}\cdtext the order of a section, and whether a group is collapsed};
+        {\cdname{UserMenuSectionDao}\cdtext the order of a section, and whether a group is collapsed};
     \node[cd type, cd dao] (favco) at (16.7,-5.65)
-        {\cdname{UserFavouriteMenuItemCo}\cdtext favourites and their order; seeding};
+        {\cdname{UserFavouriteMenuItemDao}\cdtext favourites and their order; seeding};
     \node[cd type, cd dao] (settingsco) at (16.7,-8.4)
-        {\cdname{UserMenuSettingsCo}\cdtext the choice of navigation};
+        {\cdname{UserMenuSettingsDao}\cdtext the choice of navigation};
     \node[draw=black!45, dashed, rounded corners=2pt, fit=(sectionco) (favco) (settingsco), inner sep=5pt] (companions) {};
     \node[cd type, cd dao] (actions) at (16.7,-12.6)
         {\cdname{Menu\ldots ActionDao}\cdtext the companions of the five actions that save a change for the current user};
@@ -44,8 +44,8 @@
     \draw[cd uses] (auth) -- node[cd label, anchor=east] {accessible} (controller);
 
     % The settings.
-    \draw[cd uses] (15.7,0 |- actions.north) -- node[cd label, anchor=west, align=left] {save\ldots, add\ldots,\\remove\ldots, reorder\ldots} (15.7,0 |- companions.south);
-    \draw[cd uses] ([yshift=2.5mm]actions.west) -| node[cd label, anchor=east, pos=0.89] {entryKeys} (13.55,-4.5) -- (accessible.east |- 0,-4.5);
+    \draw[cd uses] (15.7,0 |- actions.north) -- node[cd label, anchor=west, align=left] {save\ldots, add\ldots,\\remove\ldots, reorder\ldots,\\resetOrder, findSections} (15.7,0 |- companions.south);
+    \draw[cd uses] ([yshift=2.5mm]actions.west) -| node[cd label, anchor=east, align=right, pos=0.89] {entryKeys,\\entryTitles} (13.55,-4.5) -- (accessible.east |- 0,-4.5);
     \draw[cd uses] ([yshift=-2.5mm]actions.west) -| node[cd label, anchor=east, pos=0.82] {authorise} (13.1,0 |- auth.east) -- (auth.east);
 
     % Legend.

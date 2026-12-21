@@ -20,8 +20,8 @@ Elements request what they need from \texttt{tg-app-template} with events, which
           Items with the same type share a token, whose title and parent are those of the first of them; a token class that the application declares with that name is used instead of a generated one.
           The provider then builds a new tree of tokens, which the Security Matrix shows, and replaces its tokens and their tree with one write, so that a request served meanwhile sees all tokens of either the former registration or the new one.
 \end{itemize}
-Startup fails if two items are identified by different types with the same simple name, as they would need tokens with the same name (\texttt{ERR\_AMBIGUOUS\_MAIN\_MENU\_ITEM\_TOKEN}).
-During development, outside of the deployment workflow and with a debugger attached, loading the page of the application configures the Web UI again, and registers the tokens again (\texttt{AppIndexResource}).
+Startup fails if two items are identified by different types with the same simple name, as they would need tokens with the same name (\texttt{ERR\_AMBIGUOUS\_MAIN\_MENU\_ITEM\_TOKEN}), and if an item is identified by a type without a simple name, e.g.\ an anonymous class (\texttt{ERR\_ITEM\_TYPE\_WITHOUT\_NAME}).
+During development, outside of the deployment and the vulcanizing workflows, in debug mode (a JVM started with the JDWP agent), loading the page of the application by a signed-in user configures the Web UI again, and registers the tokens again (\texttt{AppIndexResource}).
 
 \paragraph*{Loading the application.}
 \begin{itemize}
@@ -94,7 +94,7 @@ All of them fire \texttt{tg-navigation-item-selected} with the item (step~\ref{w
 \end{itemize}
 In the classic navigation, a tile changes the route to the module, whose drawer then opens.
 An item chosen in the drawer of a module is added to the route together with the identifier of the configuration last loaded for it in this tab, without steps~\ref{wf:select} and~\ref{wf:uuid}.
-In the new navigation, the route of a module alone (\texttt{\#/Module}) pins its panel, and, if the module shows a page already, the route is rewritten to that page.
+In the new navigation, the route of a module alone (\texttt{\#/Module/\_}) shows the panel of the module, pinned beside the strip or in the drawer, and, if the module shows a page already, the route is rewritten to that page.
 
 \paragraph*{Running a centre.}
 Since \#2875, the client keeps the last run of a centre as a diff string, in the browser tab, and the server restores the last run from it for refreshing and paging; the menu-item token is checked at each of these requests.
@@ -127,7 +127,7 @@ Each favourite is a card on Home, and the card of an item that opens a centre sh
 \begin{itemize}
     \item \emph{Step \ref{wf:homeshown}.}
           Once Home is active and has been rendered, \texttt{tg-home} asks \texttt{HomeSummaries} for the values of the favourites that open centres, in the order of the cards.
-          Values requested less than a minute ago are not requested again, except those of an item that has been opened since, as its criteria may have changed.
+          Values obtained less than a minute ago are not requested again, except those of an item that has been opened since, as its criteria may have changed.
     \item \emph{Step \ref{wf:summary}.}
           Requests are sent two at a time.
           \texttt{MenuItemSummaryResource} first finds the item in the desktop and the mobile menus, and responds with status 404 if there is none.
@@ -138,7 +138,7 @@ Each favourite is a card on Home, and the card of an item that opens a centre sh
           Unlike opening the centre, this saves nothing.
           The criteria are then validated and authorised as for running the centre; reasons \texttt{INVALID\_CRITERIA} and \texttt{ACCESS\_DENIED} report a failure.
     \item \emph{Step \ref{wf:count}.}
-          The summaries to show are chosen by \texttt{HomeSummary}: those marked with \texttt{.showOnHome()}, or else the first three, leaving out those of columns that the user may not read.
+          The summaries to show are chosen by \texttt{HomeSummary}: of the summaries of columns that the user may read, those marked with \texttt{.showOnHome()}, or else the first three.
           The count and the summaries are computed within the time budget of the card (\texttt{home.summaries.queryTimeBudgetInSeconds}, 10 seconds by default, \texttt{QueryTimeBudget}); when it is spent, reason \texttt{TIME\_BUDGET\_EXCEEDED} is returned.
           No page of data is retrieved.
     \item \emph{Step \ref{wf:values}.}
@@ -174,7 +174,7 @@ Ordering modules, groups and items, collapsing groups, starring items, reorderin
           Their companions apply the change to the current user, and check that an entry to be ordered, a group to be collapsed and an item to be added to favourites are accessible to the user.
     \item \emph{Step \ref{wf:savedb}.}
           An order is saved as the whole order of the section, in which the entries of the new order take the places that they held together, and other entries, such as those that only the desktop menu has, stay in their places (\texttt{MenuOrder.rearrange}).
-          A section that returns to the default order and is not collapsed has no record.
+          A section whose order has been reset, and that is not collapsed, has no record.
     \item \emph{Step \ref{wf:saved}.}
           If the server refuses a change, or cannot be reached, the error is reported, and the model is recomputed from the model as the server has it, followed by the changes still being saved.
           The menu is then loaded again, as the tab may show an item that is no longer accessible, which then disappears.

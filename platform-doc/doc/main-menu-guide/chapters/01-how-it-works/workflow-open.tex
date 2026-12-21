@@ -6,17 +6,17 @@
     \wfphasestart{C. Opening a menu item}
 
     \wfsteplabel{wf:select}
-    \wfmsg[1.1]{wf front}{\wfxE}{\wfxT}{\texttt{tg-navigation-item-selected}: \texttt{item}, \texttt{run}}{a panel, the drawer, Home, a card, the palette, a list}
-    \wfnote[1.15]{\wfxT}{5.8}{records \texttt{\_pendingMenuSearchPath}, and \texttt{\_pendingRunPath} if \texttt{run}}
+    \wfmsg[1.1]{wf front}{\wfxE}{\wfxT}{\texttt{tg-navigation-\allowbreak item-selected}: \texttt{item}, \texttt{run}}{a panel, the drawer, Home, a card, the palette, a list}
+    \wfnote[1.15]{\wfxT}{3.7}{records \texttt{\_pendingMenu\allowbreak SearchPath}, and \texttt{\_pendingRunPath} if \texttt{run}}
     \wfsteplabel{wf:route}
-    \wfstep[1.15]{\wfxT}{5.8}{changes the route to \texttt{\#/Module/Group/Item}: a new entry of the history}
+    \wfstep[1.15]{\wfxT}{3.7}{changes the route to \texttt{\#/Module/Group/Item}: a new entry of the history}
     \wfsteplabel{wf:page}
-    \wfstep[1.05]{\wfxT}{5.8}{selects the module page, which selects the page of the item (\texttt{\_updatePage})}
+    \wfstep[1.25]{\wfxT}{3.7}{selects the module page, which selects the page of the item (\texttt{\_updatePage})}
     \wfsteplabel{wf:uuid}
-    \wfstep[1.15]{\wfxT}{5.8}{adds to the route the configuration last loaded for the item in this tab, if the path was recorded}
+    \wfstep[1.45]{\wfxT}{3.7}{adds to the route the configuration last loaded for the item in this tab, if the path was recorded}
     \wfsteplabel{wf:load}
-    \wfmsg[1.45]{wf back}{\wfxT}{\wfxA}{retrieves the criteria of the centre}{the first time in this tab: \texttt{/criteria/<miType>}}
-    \wfnote[1.1]{\wfxT}{5.8}{runs a centre that runs automatically, has criteria in the URI, or is to be run}
+    \wfmsg[1.6]{wf back}{\wfxT}{\wfxA}{retrieves the criteria of the centre}{unless loaded, or for criteria or another configuration in the route: \texttt{/criteria/<miType>}}
+    \wfnote[1.65]{\wfxT}{3.7}{runs a centre that runs automatically, has criteria in the URI, or is to be run}
     \wfsteplabel{wf:recentitem}
     \wfmsg[1.35]{wf storage}{\wfxT}{\wfxS}{the item becomes the latest recent item}{\texttt{<user>\_recentMenuItems}}
     \wfsteplabel{wf:panelfollows}
@@ -29,19 +29,19 @@
 
     \wfsteplabel{wf:run}
     \wfmsg[1.0]{wf back}{\wfxE}{\wfxA}{run: the criteria of the centre}{\texttt{CriteriaResource}}
-    \wfnote[1.0]{\wfxA}{5.4}{validates the criteria; authorises the centre by the token of its menu item if it has one, otherwise by \texttt{CanRead}}
+    \wfnote[1.25]{\wfxA}{3.7}{validates the criteria; authorises the centre by the token of its menu item if it has one, otherwise by \texttt{CanRead}}
     \wfsteplabel{wf:query}
-    \wfmsg[1.45]{wf db}{\wfxA}{\wfxD}{the page, the count and the summaries}{each query authorised again}
+    \wfmsg[1.8]{wf db}{\wfxA}{\wfxD}{the page, the count and the summaries}{each query authorised again}
     \wfsteplabel{wf:results}
     \wfmsg[1.3]{wf back, wf reply}{\wfxA}{\wfxE}{the page, and the diff string of this run}{kept by the centre in this tab}
     \wfsteplabel{wf:refresh}
     \wfmsg[1.3]{wf back}{\wfxE}{\wfxA}{refresh or another page, with the diff string of the last run}{}
-    \wfnote[0.85]{\wfxA}{5.4}{restores the last run; validates and authorises it again}
+    \wfnote[0.85]{\wfxA}{3.7}{restores the last run; validates and authorises it again}
     \wfsteplabel{wf:context}
     \wfmsg[1.3]{wf back}{\wfxE}{\wfxA}{an action, or a master opened from the grid}{context with the criteria and the diff string}
-    \wfnote[1.05]{\wfxA}{5.4}{queries from the last run authorised as above; masters by their own tokens}
+    \wfnote[1.15]{\wfxA}{3.7}{queries from the last run authorised as above; masters by their own tokens}
 
-    \wfadv{0.2}
+    \wfadv{0.45}
     \wfphaseend
     \wffinish
 \end{tikzpicture}

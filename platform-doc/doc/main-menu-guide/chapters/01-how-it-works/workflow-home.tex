@@ -9,12 +9,12 @@
     \wfstep[0.85]{\wfxE}{3.8}{Home has been rendered: the favourites that open centres}
     \wfsteplabel{wf:summary}
     \wfmsg[1.2]{wf back}{\wfxE}{\wfxA}{\texttt{GET /menu\_item\_summary/<itemType>}}{two at a time, in the order of cards}
-    \wfnote[1.0]{\wfxA}{5.4}{authorises the token of the item; no values for a view other than a centre, or for generated data}
+    \wfnote[1.15]{\wfxA}{3.7}{authorises the token of the item; no values for a view other than a centre, or for generated data}
     \wfsteplabel{wf:preferred}
-    \wfmsg[1.45]{wf db}{\wfxA}{\wfxD}{the configuration the centre would open with}{\texttt{ENTITY\_CENTRE\_CONFIG}; nothing saved}
-    \wfnote[1.25]{\wfxA}{5.4}{validates and authorises the criteria as for running the centre (step~\ref{wf:run})}
+    \wfmsg[1.75]{wf db}{\wfxA}{\wfxD}{the configuration the centre would open with}{\texttt{ENTITY\_CENTRE\_CONFIG}; nothing saved}
+    \wfnote[1.35]{\wfxA}{3.7}{validates and authorises the criteria as for running the centre (step~\ref{wf:run})}
     \wfsteplabel{wf:count}
-    \wfmsg[1.45]{wf db}{\wfxA}{\wfxD}{the count and the summaries}{within the time budget}
+    \wfmsg[1.7]{wf db}{\wfxA}{\wfxD}{the count and the summaries}{within the time budget}
     \wfsteplabel{wf:values}
     \wfmsg[1.3]{wf back, wf reply}{\wfxA}{\wfxE}{the count and the summaries, or the reason for no values}{\texttt{noValuesReason}, \texttt{noValuesMessage}}
     \wfnote[1.05]{\wfxE}{3.8}{keeps the values for a minute; leaving Home aborts the requests}
@@ -27,7 +27,7 @@
     \wfpartend
 
     \wfsteplabel{wf:cardtap}
-    \wfmsg[1.2]{wf front}{\wfxE}{\wfxT}{a tap on a card: \texttt{tg-navigation-item-selected}}{with \texttt{run} if the card shows values; step~\ref{wf:select}}
+    \wfmsg[1.2]{wf front}{\wfxE}{\wfxT}{a tap on a card: \texttt{tg-navigation-\allowbreak item-selected}}{with \texttt{run} if the card shows values; step~\ref{wf:select}}
 
     \wfadv{0.2}
     \wfphaseend

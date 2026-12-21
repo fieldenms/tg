@@ -372,7 +372,7 @@ Entries are identified by keys:
 - Modules and groups are identified by their titles.
   A renamed module or group is treated as a new one: it goes last in a saved order, and its own contents return to the default order.
 
-**Reading.** The settings are served with the menu by `MenuProducer`, which is the only place that reconciles them with the menu.
+**Reading.** The settings are served with the menu by `MenuProducer`, which is the only place that applies them to the menu that is served.
 Modules, groups and items are in the default order, which is the order of the classic menu, and the settings are provided by additional properties:
 
 - `position` of each `ModuleMenu` and `ModuleMenuItem`: its place among its siblings in the order of the user, starting from 0.
@@ -454,9 +454,9 @@ Mark the summaries to show on the card with `.showOnHome()`, which follows the d
 `MenuItemSummaryResource` provides the values for a card: `GET /menu_item_summary/<itemType>`, e.g. `/menu_item_summary/MiPurchaseOrder`.
 
 - The values are computed for the configuration that the centre would open with on the device profile of the request, including unsaved changes of criteria (`PreferredCentreReader`).
-- Only the number of matching entities and the summaries are computed, with one query if the centre declares a summary `COUNT(SELF)`, whether or not it is shown, and two otherwise.
+- Only the number of matching entities and the summaries are computed, with one query if the centre declares a summary `COUNT(SELF)`, whether or not it is shown, or has no summaries to show, and two otherwise.
   Entities are not retrieved, and no saved state of the centre is changed.
-- The queries of a card together are limited to 10 seconds, or the value of the application property `home.summaries.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
+- The queries that compute the count and the summaries of a card together are limited to 10 seconds, or the value of the application property `home.summaries.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
 - The values are not cached by the server.
   Requests are independent and idempotent, so a client may cache the values, and repeat or abandon requests.
 
@@ -485,7 +485,7 @@ Errors are reported as by other resources, with an unsuccessful result and an er
 
 - Requests are sent once Home has been rendered, two at a time, in the order of cards.
   They are aborted when the user leaves Home.
-- Values that are older than a minute are computed again when the user returns to Home from another page, or to the browser tab with Home.
+- Values that were obtained over a minute ago are computed again when the user returns to Home from another page, or to the browser tab with Home.
   The values of an item that has been opened meanwhile are forgotten, as its criteria or configuration may have changed.
 - The values for a centre with an event source (`.hasEventSource(...)`) are refreshed when an event tells that its data have changed, without a prompt and only while Home is visible.
   Otherwise, they are refreshed upon returning to Home.

@@ -42,14 +42,31 @@
 
     % The strip with panels, and the drawer.
     \path let \p1=(tb.south), \p2=(ta.south), \p3=(pp.south) in ({4pt},{min(\y1,\y2,\y3)-0.3cm-4pt}) coordinate (row2);
+    % The strip and the panel are drawn with what they contain in both; their behaviours are given once, in tg-navigation.
     \cmhead{nav}{(row2)}{tg-navigation}{TgPanelStateBehavior; beside the page in wide windows}
-    \node[cm leaf] (nav-strip) at ($(nav-beh.south west)+(0,-0.1)$) {tg-navigation-strip\\\itshape TgReorderingBehavior};
-    \node[cm leaf] (nav-panel) at ($(nav-strip.north east)+(0.2,0)$) {tg-navigation-panel {\itshape on hover, pinned}\\\itshape TgReorderingBehavior,\\\itshape TgRecentRecordsBehavior};
-    \cmcontent{nav}{(nav-name)(nav-beh)(nav-strip)(nav-panel)}
+    \cmhead{navs}{($(nav-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-navigation-strip}{TgReorderingBehavior}
+    \node[cm leaf] (navs-glyph) at ($(navs-beh.south west)+(0,-0.1)$) {tg-module-glyph};
+    \cmcontent{navs}{(navs-name)(navs-beh)(navs-glyph)}
+    \cmhead[text width=3.7cm]{navp}{($(navs-c.north east)+(0.3cm+8pt,0)$)}{tg-navigation-panel}{on hover, pinned; TgReorderingBehavior, TgRecentRecordsBehavior}
+    \node[cm leaf] (navp-ta) at ($(navp-beh.south west)+(0,-0.1)$) {tg-tile-actions};
+    \node[cm leaf] (navp-mark) at ($(navp-ta.south west)+(0,-0.15)$) {tg-record-mark};
+    \cmcontent{navp}{(navp-name)(navp-beh)(navp-ta)(navp-mark)}
+    \path let \p1=(navs-c.south), \p2=(navp-c.south) in (0,{min(\y1,\y2)}) coordinate (navrow);
+    \cmframe{navs}{cm2}{(navs-c)(navs-c.west |- navrow)}
+    \cmframe{navp}{cm2}{(navp-c)(navp-c.west |- navrow)}
+    \cmcontent{nav}{(nav-name)(nav-beh)(navs)(navp)}
     \cmhead[text width=8.1cm]{dr}{(9.3cm+4pt,0 |- row2)}{tg-navigation-drawer}{IronOverlayBehavior, TgPanelStateBehavior; on phones and in narrow windows}
-    \node[cm leaf] (dr-strip) at ($(dr-beh.south west)+(0,-0.1)$) {tg-navigation-strip};
-    \node[cm leaf] (dr-panel) at ($(dr-strip.north east)+(0.2,0)$) {tg-navigation-panel};
-    \cmcontent{dr}{(dr-name)(dr-beh)(dr-strip)(dr-panel)}
+    \node[cm name] (drs-name) at ($(dr-beh.south west)+(4pt,-0.1cm-4pt)$) {tg-navigation-strip};
+    \node[cm leaf] (drs-glyph) at ($(drs-name.south west)+(0,-0.1)$) {tg-module-glyph};
+    \cmcontent{drs}{(drs-name)(drs-glyph)}
+    \node[cm name] (drp-name) at ($(drs-c.north east)+(0.3cm+8pt,0)$) {tg-navigation-panel};
+    \node[cm leaf] (drp-ta) at ($(drp-name.south west)+(0,-0.1)$) {tg-tile-actions};
+    \node[cm leaf] (drp-mark) at ($(drp-ta.north east)+(0.2,0)$) {tg-record-mark};
+    \cmcontent{drp}{(drp-name)(drp-ta)(drp-mark)}
+    \path let \p1=(drs-c.south), \p2=(drp-c.south) in (0,{min(\y1,\y2)}) coordinate (drrow);
+    \cmframe{drs}{cm2}{(drs-c)(drs-c.west |- drrow)}
+    \cmframe{drp}{cm2}{(drp-c)(drp-c.west |- drrow)}
+    \cmcontent{dr}{(dr-name)(dr-beh)(drs)(drp)}
     \path let \p1=(nav-c.south), \p2=(dr-c.south) in (0,{min(\y1,\y2)}) coordinate (row2b);
     \cmframe{nav}{cm1}{(nav-c)(nav-c.west |- row2b)(8.9cm-4pt,0 |- nav-c.north)}
     \cmframe{dr}{cm1}{(dr-c)(dr-c.west |- row2b)(edge4 |- dr-c.north)}
@@ -58,12 +75,15 @@
     \path let \p1=(nav.south) in ({4pt},{\y1-0.3cm-4pt}) coordinate (row3);
     \cmhead{am}{(row3)}{tg-app-menu}{TgWatermarkBehavior; the page of route \texttt{\#/menu}}
     \cmhead{home}{($(am-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-home}{TgRecentRecordsBehavior; Home, in the new navigation}
-    \node[cm leaf] (home-card) at ($(home-beh.south west)+(0,-0.1)$) {tg-home-card\\\itshape per favourite\\\itshape TgSseBehavior};
-    \node[cm leaf] (home-glyph) at ($(home-card.north east)+(0.2,0)$) {tg-module-glyph};
-    \node[cm leaf] (home-mark) at ($(home-glyph.north east)+(0.2,0)$) {tg-record-mark};
-    \node[cm leaf] (home-ta) at ($(home-card.south west)+(0,-0.15)$) {tg-tile-actions {\itshape per module with actions}};
+    \cmhead{hc}{($(home-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-home-card}{per favourite; TgSseBehavior}
+    \node[cm leaf] (hc-glyph) at ($(hc-beh.south west)+(0,-0.1)$) {tg-module-glyph};
+    \cmcontent{hc}{(hc-name)(hc-beh)(hc-glyph)}
+    \cmframe{hc}{background}{(hc-c)}
+    \node[cm leaf] (home-glyph) at ($(hc.north east)+(0.3,0)$) {tg-module-glyph};
+    \node[cm leaf] (home-mark) at ($(home-glyph.south west)+(0,-0.15)$) {tg-record-mark};
+    \node[cm leaf] (home-ta) at ($(hc.south west)+(0,-0.15)$) {tg-tile-actions {\itshape per module with actions}};
     \node[cm behaviours, text width=7.9cm] (home-note) at ($(home-ta.south west)+(0,-0.05)$) {cards, recent menu items, recent records and actions in up to three columns; \texttt{HomeSummaries} decides when values are requested};
-    \cmcontent{home}{(home-name)(home-beh)(home-card)(home-glyph)(home-mark)(home-ta)(home-note)}
+    \cmcontent{home}{(home-name)(home-beh)(hc)(home-glyph)(home-mark)(home-ta)(home-note)}
     \cmframe{home}{cm2}{(home-c)(8.9cm-8pt,0 |- home-c.north)}
     \cmhead{tiles}{($(home.south west)+(4pt,-0.3cm-4pt)$)}{tiles}{the classic navigation}
     \node[cm leaf] (tiles-ta) at ($(tiles-beh.south west)+(0,-0.1)$) {tg-tile-actions {\itshape per tile}};

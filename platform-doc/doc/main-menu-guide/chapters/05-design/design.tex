@@ -4,7 +4,7 @@
 
 This chapter is for developers who maintain the main menu, or who need to know what is behind the workflow of \autoref{ch:how}.
 It shows the types of the server with their dependencies, the web components and their events, and the decisions that are made when the route of a module page changes.
-Signatures, builder options and the properties of entities are described in \texttt{platform-doc/claude}: \emph{Main menu and security tokens}, \emph{Navigation}, \emph{Recent records}, \emph{Menu settings of a user} and \emph{Home cards} of \texttt{web-ui/reference.md}, and \emph{Main Menu Item Access} and \emph{Recent records} of \texttt{security/reference.md}.\\
+Signatures, builder options and the properties of entities are described in \texttt{platform-doc/claude}: \emph{Main menu and security tokens}, \emph{Navigation}, \emph{Recent records}, \emph{Menu settings of a user} and \emph{Home cards} of \texttt{web-ui/reference.md}, and \emph{Main Menu Item Access} and \emph{Recent records} of \texttt{security/reference.md}.
 
 \paragraph*{Tokens, the menu and its settings.}
 \autoref{fig:class-diagram-menu} shows the types that generate the tokens of menu items, serve the menu, and save the settings of users.
@@ -13,8 +13,8 @@ Signatures, builder options and the properties of entities are described in \tex
           The Web UI configuration knows the menus, and so specifies the tokens (\texttt{MainMenuItemTokenSpec}); the token provider, which exists before the configuration, generates them with \texttt{ISecurityTokenGenerator} when they are registered, and keeps them with the tokens of the application.
           The type that identifies an item names its token, is the key of the item in the settings of users (\texttt{ModuleMenuItem.itemType}), and identifies the item in requests for the values of its card.
     \item \emph{The menu}, in the middle.
-          \texttt{AccessibleMenuProvider} is the only type that decides which items a user can access, with one call of \texttt{IAuthorisationModel.authorised} for all items of a menu.
-          \texttt{MenuProducer} is the only type that reconciles the settings of a user with the menu: modules, groups and items stay in their default order, and the order of the user is conveyed by positions, computed with \texttt{MenuOrder.reconcile}.
+          \texttt{AccessibleMenuProvider} is the only type that decides which items the menu of a user has, with one call of \texttt{IAuthorisationModel.authorised} for all items of a menu.
+          \texttt{MenuProducer} is the only type that applies the settings of a user to the menu that is served: modules, groups and items stay in their default order, and the order of the user is conveyed by positions, computed with \texttt{MenuOrder.reconcile}.
           A section of the menu (the strip, a module, or a group) is identified by \texttt{MenuSection}, which is stored as a string such as \texttt{Work Orders > Administration}.
     \item \emph{The settings}, on the right.
           Each change is saved by a functional entity without a key, whose companion applies the change to the current user, checks access with \texttt{AccessibleMenuProvider} or \texttt{IAuthorisationModel}, and stores it with the companions of the three persistent entities.
@@ -22,7 +22,7 @@ Signatures, builder options and the properties of entities are described in \tex
 \end{itemize}
 Records \texttt{MainMenuItemTokenSpec} and \texttt{MenuSection}, class \texttt{MenuOrder}, and the entities \texttt{Menu}, \texttt{ModuleMenu} and \texttt{ModuleMenuItem}, which the types pass to one another, are left out of the diagram.
 
-\begin{figure}[!p]
+\begin{figure}[tbp]
     \centering
     \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
         \input{chapters/05-design/class-diagram-menu}
@@ -45,7 +45,7 @@ Records \texttt{MainMenuItemTokenSpec} and \texttt{MenuSection}, class \texttt{M
           \texttt{CustomViewResource} responds with status 403 to a custom view in the main menu whose token is not granted.
 \end{itemize}
 
-\begin{figure}[!p]
+\begin{figure}[tbp]
     \centering
     \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
         \input{chapters/05-design/class-diagram-home}
@@ -83,13 +83,13 @@ Elements request changes with events that bubble up to \texttt{tg-app-template},
 Dialogs are outside of \texttt{tg-app-template}, and report records with events on \texttt{window}.
 \begin{center}
 \footnotesize
-\begin{longtable}{L{0.3\textwidth}L{0.24\textwidth}L{0.24\textwidth}L{0.13\textwidth}}
+\begin{longtable}{L{0.28\textwidth}L{0.24\textwidth}L{0.23\textwidth}L{0.15\textwidth}}
 \toprule
 Event & Fired by & Handled by & Detail \\
 \midrule
 \endhead
 \code{tg-navigation-item-selected} & \code{tg-navigation-panel}, \code{tg-home}, \code{tg-home-card}, \code{tg-palette} & \code{_openItem}; panels close & \code{item}, \code{run} \\
-\code{tg-navigation-record-selected} & \code{TgRecentRecordsBehavior}, \code{tg-palette} & \code{_openRecord}; panels close & \code{record} \\
+\code{tg-navigation-record-selected} & \texttt{TgRecentRecords\allowbreak Behavior}, \code{tg-palette} & \code{_openRecord}; panels close & \code{record} \\
 \code{tg-navigation-records-needed} & \code{TgRecentRecordsBehavior} & \code{_loadRecordDetails} & \\
 \code{tg-navigation-action-selected} & \code{tg-palette} & \code{_runTileAction} & \code{action} \\
 \code{tg-navigation-home-tapped} & \code{tg-navigation-strip} & \code{_showMainMenu}; \code{tg-navigation} and the drawer hide their panels & \\
@@ -101,7 +101,7 @@ Event & Fired by & Handled by & Detail \\
 \code{tg-navigation-order-changed} & \code{tg-navigation-strip}, \code{tg-navigation-panel} & \code{_changeOrder} & \code{module}, \code{group}, \code{entryKeys} \\
 \code{tg-navigation-order-reset} & \code{tg-navigation-panel}, \code{tg-user-menu} & \code{_resetOrder} & \code{module} \\
 \code{tg-navigation-group-collapsed} & \code{tg-navigation-panel} & \code{_collapseGroup} & \code{module}, \code{group}, \code{collapsed} \\
-\code{tg-navigation-switched} & \code{tg-user-menu} & \code{_switchNavigation} & \code{classicNavigation} \\
+\code{tg-navigation-switched} & \code{tg-user-menu} & \code{_switchNavigation} & \texttt{classic\allowbreak Navigation} \\
 \code{tg-navigation-resized} & \code{tg-navigation} & \code{_navigationResized} & \\
 \code{tg-module-menu-requested} & \code{tg-view-with-menu} & \code{_pinModule} & \code{module} \\
 \code{tg-page-title-changed} & \code{tg-view-with-menu} & \code{_pageTitleChanged} & \code{module}, \code{page}, \code{title}, \code{desc} \\
@@ -133,10 +133,10 @@ The events of the second group stay within the elements that show panels and Hom
           The rewritten route changes \texttt{selectedSubmodule} again, so \texttt{\_updatePage} runs once more, with the configuration in the route; whether the centre is to be run is carried over to that second pass.
     \item \emph{The page}, in the middle.
           The page of the item is selected, and a centre that this tab has loaded already is loaded again, run again, or shown as it was left.
-          A centre that has not been loaded in this tab is loaded when its page is shown, with the configuration of the route, and is run then if it is to be run.
+          A centre that has not been loaded in this tab is loaded when its page is shown, with the configuration of the route, and is run then if it runs automatically, has criteria in the route, or is to be run.
 \end{itemize}
 
-\begin{figure}[!p]
+\begin{figure}[tbp]
     \centering
     \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
         \input{chapters/05-design/update-page-flow}

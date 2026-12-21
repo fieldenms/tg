@@ -6,7 +6,7 @@ The steps refer to the workflow of \autoref{ch:how}.
 
 \begin{center}
 \scriptsize
-\begin{longtable}{L{0.17\textwidth}L{0.19\textwidth}L{0.11\textwidth}L{0.15\textwidth}L{0.29\textwidth}}
+\begin{longtable}{L{0.16\textwidth}L{0.20\textwidth}L{0.10\textwidth}L{0.14\textwidth}L{0.27\textwidth}}
 \toprule
 State & Where & Applies to & Lifetime & Kept consistent by \\
 \midrule
@@ -17,10 +17,16 @@ The tokens of menu items, and the tree of all tokens & \code{SecurityTokenProvid
 The types included into recent records & \code{IWebUiConfig} & all users & the process & Served with \code{/app/configuration} (step~\ref{wf:configreply}). \\
 \midrule
 \multicolumn{5}{l}{\emph{Database}} \\*
-Grants of menu-item tokens to roles & \texttt{SECURITYROLE\allowbreak ASSOCIATION\_} & a role & until changed in the Security Matrix & Kept by the name of the token class. Associations with tokens that the server does not know are read as a placeholder token. \code{SecurityRoleAssociationCo.findAllAssociations}, which runs whenever the Security Matrix is opened, deletes them, and logs the name of each token with the keys of its roles. \\
+Grants of menu-item tokens to roles & \texttt{SECURITYROLE\allowbreak ASSOCIATION\_} & a role & until changed in the Security Matrix & Kept by the name of the token class.
+    Associations with tokens that the server does not know are read as a placeholder token.
+    \code{SecurityRoleAssociationCo.findAllAssociations}, which runs whenever the Security Matrix is opened, deletes them, and logs the name of each token with the keys of its roles. \\
 The choice of navigation & \code{USERMENUSETTINGS_} & a user, all devices & until changed; deleted with the user & No record for a user who has not chosen; the new navigation is the default. \\
-The order of a section, and whether a group is collapsed & \code{USERMENUSECTION_} & a user, all devices & until changed or reset; deleted with the user & Keys of modules and groups are titles, and keys of items are their types. \code{MenuProducer} disregards keys that are no longer in the menu, and puts entries missing from the order last (step~\ref{wf:settings}). A new order of a section is saved as the whole order of its accessible entries, which drops keys of inaccessible ones (step~\ref{wf:savedb}). A section with the default settings has no record. \\
-Favourites, with their order & \texttt{USERFAVOURITE\allowbreak MENUITEM\_} & a user, all devices & until removed; deleted with the user & Keyed by the type of the item. \code{MenuProducer} serves only those in the served menu (step~\ref{wf:settings}); the others remain stored, and return when the item is accessible again. \\
+The order of a section, and whether a group is collapsed & \code{USERMENUSECTION_} & a user, all devices & until changed or reset; deleted with the user & Keys of modules and groups are titles, and keys of items are their types.
+    \code{MenuProducer} disregards keys that are no longer in the menu, and puts entries missing from the order last (step~\ref{wf:settings}).
+    A new order of a section is saved as the whole order of its accessible entries, which drops keys of inaccessible ones (step~\ref{wf:savedb}).
+    A section whose order has been reset, and that is not collapsed, has no record. \\
+Favourites, with their order & \texttt{USERFAVOURITE\allowbreak MENUITEM\_} & a user, all devices & until removed; deleted with the user & Keyed by the type of the item.
+    \code{MenuProducer} serves only those in the served menu (step~\ref{wf:settings}); the others remain stored, and return when the item is accessible again. \\
 Preferred centre configurations & \code{ENTITY_CENTRE_CONFIG} & a user, a device profile & as before \#2915 & Read by Home cards without being changed (step~\ref{wf:preferred}). \\
 \midrule
 \multicolumn{5}{l}{\emph{Local storage of the device}} \\*
@@ -33,7 +39,7 @@ The configuration of the application & \code{app_configuration} & a device & unt
 \multicolumn{5}{l}{\emph{Memory of a tab}} \\*
 The navigation model & \code{tg-app-template.navigation} & a tab & until the application is loaded again & Created from the menu when the application is loaded (step~\ref{wf:recentread}), and from the menu loaded again after another tab has saved a setting, after a change has been refused, or when the tab is shown after being hidden for a minute or more, except for the choice of navigation; changed by the user's own changes, which are shown before they are saved. \\
 The model as the server has it, and the changes being saved & \code{_savedNavigation}, \code{_unsavedChanges} & a tab & until the application is loaded again & A refused change is undone by applying the remaining changes to the saved model (step~\ref{wf:saved}). \\
-The paths of a selected item & \code{_pendingMenuSearchPath}, \code{_pendingRunPath} & a tab & until the next change of the route of a module page & Taken and cleared by \code{_updatePage}, whether they match or not (step~\ref{wf:uuid}). \\
+The paths of a selected item & \texttt{\_pendingMenu\allowbreak SearchPath},\newline \code{_pendingRunPath} & a tab & until the next change of the route of a module page & Taken and cleared by \code{_updatePage}, whether they match or not (step~\ref{wf:uuid}). \\
 The configuration loaded last for each page & \code{centreConfigInfo} of \code{tg-view-with-menu} & a tab & until the application is loaded again & Updated by the events of centres when a configuration is loaded. \\
 The last run of a centre & the diff string of \code{tg-selection-criteria} & a tab & until the next run & Sent with refreshing, paging and actions, and authorised again by the server (step~\ref{wf:refresh}). \\
 Values of Home cards & \code{HomeSummaries} & a tab & a minute, unless outdated, or the item is opened & Requested again when Home is shown after a minute, or on SSE events (step~\ref{wf:sse}). \\
@@ -52,7 +58,7 @@ The tab keeps its model, so the item remains in its panels, on Home and in the p
 The server decides anew at each request:
 running, refreshing and paging the centre are denied (steps~\ref{wf:run} and~\ref{wf:refresh}), and so are queries of actions that use the criteria of the last run (step~\ref{wf:context});
 the card of the item shows \emph{Access is denied} (reason \texttt{ACCESS\_DENIED});
-a custom view that is loaded again is refused with status 403;
+a custom view that this tab has not loaded yet is refused with status 403 when its page is shown, while one that it has loaded stays as it is;
 the item cannot be added to favourites, and an order of its section that includes it is refused with a message that names it by its title; either refusal makes the tab load the menu again, after which the section can be reordered.
 Once the menu is loaded again, the item is gone from it, and with it from favourites and recent items that are shown.
 
@@ -71,11 +77,12 @@ Another tab of the user on the device loads the menu again once a setting has be
 The menu loaded again brings the items, favourites, order and collapsed groups, and the changes that the tab is still saving are applied to it again.
 It can remove items but adds none, as a tab has pages only for the items that it was loaded with; an item that has become accessible since appears once the application is loaded again.
 The choice of navigation is not taken from it: a tab keeps the navigation that it was loaded with until the application is loaded again, so that the two navigations can be compared side by side.
-The classic menus of module pages are created when the application is loaded, and keep their items until it is loaded again.
-Changes do not overwrite one another wholesale: an order is saved by rearranging the stored order around the entries that were moved (\texttt{MenuOrder.rearrange}), favourites are added and removed one at a time, and favourites are reordered without affecting those that are not listed.
+The drawers of modules in the classic navigation are created when the application is loaded, and keep their items until it is loaded again.
+An order is saved by rearranging the stored order around the entries that the tab shows (\texttt{MenuOrder.rearrange}), so entries that only another menu has keep their places, while of the orders of a section that are saved from tabs showing the same entries, the last one remains.
+Favourites are added and removed one at a time, and reordered without affecting those that are not listed.
 The choice of navigation is last-write-wins.
 Tabs on the same device share recent items and records through the local storage, which each tab reads anew before it changes them, and show the changes of other tabs at once, as the browser reports them with \texttt{storage} events.
-The state of the panel is shared through the local storage too, but a tab shows the changes of other tabs only after its own next change, or after a reload.
+The state of the panel is kept in the local storage too, but a tab reads it only when the application is loaded: it does not show the changes of other tabs, and the tab that changes it last decides what a tab that is loaded afterwards shows.
 
 \paragraph*{The desktop and the mobile menus.}
 A user has one set of settings for both menus.

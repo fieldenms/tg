@@ -11,13 +11,15 @@ So steps~1 and~2 go into the same release.
 Declare the module token of each menu module with \texttt{.securityToken(\ldots)}, after \texttt{.description(\ldots)}.
 The tokens of the items of the module are generated as subclasses of that token, so they are listed under it in the Security Matrix, which can show only the tokens of template \emph{Can Access · main menu} (\emph{Security Matrix} in \texttt{security/reference.md}).
 A group whose items belong to a module token of their own declares that token, which then takes the place of the token of the module for its items, and leaves the title of the group out of their titles.
+The items of the desktop menu are registered before those of the mobile menu, so an item that both menus have is placed under the module token of the desktop menu, and the module tokens of the mobile menu place only the items that only it has.
 In Ports, module \emph{Equipment / Fleet \& Facilities} covers four module tokens:
 
 \begin{lstlisting}
-.addModule(Modules.ASSET.title)
-    .description(Modules.ASSET.desc)
+.addModule(Modules.EQUIPMENT.title + " / " + Modules.FLEET.title + " & " + Modules.FACILITIES.title)
+    .description(...)
     // Covers the top-level items and those groups that do not declare a module token of their own.
     .securityToken(Modules.ASSET.topSecurityToken)
+    ...
     .glyph("tg-glyphs:cube")
     ...
     .menu()
@@ -26,7 +28,7 @@ In Ports, module \emph{Equipment / Fleet \& Facilities} covers four module token
 \end{lstlisting}
 
 A module without \texttt{.securityToken(\ldots)} places the tokens of its items at the top level of the Security Matrix.
-The tokens are named after the types that identify the items, e.g.\ \texttt{fielden.security.tokens.main\_menu.MiWorkOrder\_MainMenuCanAccess\_Token} in Ports, whose \texttt{tokens.package} is \texttt{fielden.security.tokens}; that of the Security Matrix, a master in the menu, is \texttt{\ldots main\_menu.SecurityMatrixInsertionPoint\_MainMenuCanAccess\_Token}.
+The tokens are named after the types that identify the items, e.g.\ \texttt{fielden.security.tokens.main\_menu.MiReWorkOrder\_MainMenuCanAccess\_Token} in Ports, whose \texttt{tokens.package} is \texttt{fielden.security.tokens}; that of the Security Matrix, a master in the menu, is \texttt{\ldots main\_menu.SecurityMatrixInsertionPoint\_MainMenuCanAccess\_Token}.
 Startup fails if two items are identified by different types with the same simple name (\autoref{ch:how}).
 
 \paragraph*{Step 2. Grants of menu-item tokens to roles.}
@@ -76,21 +78,22 @@ Code of the application that used it no longer compiles, and is removed.
 \end{itemize}
 
 \paragraph*{Step 6. Application properties.}
-Two optional properties limit the time of the queries of one request, in seconds; both default to 10, and must be positive, or the server does not start:
-\texttt{home.summaries.queryTimeBudgetInSeconds} for a Home card, and \texttt{recent.records.queryTimeBudgetInSeconds} for recent records.
+Two optional properties limit the time of queries, in seconds; both default to 10, and must be positive, or the server does not start:
+\texttt{home.summaries.queryTimeBudgetInSeconds} for the count and the summaries of a Home card, and \texttt{recent.records.queryTimeBudgetInSeconds} for the queries of a request for recent records.
 
 \paragraph*{Step 7. Vulcanisation.}
-Regenerate the vulcanised web resources of the application with the release.
+Regenerate the vulcanised web resources of the application with the release; without them, the main menu does not load in the deployment workflow.
 In the deployment workflow, they are the only source of the generated client code of entity types, centres and masters, which includes the types of the menu and of the actions that save its settings (\autoref{ch:state}).
 The image of \texttt{withHomeBackground} is given its checksum by vulcanisation too, without which the service worker does not provide it.
 
 \paragraph*{Copies of client code.}
 \texttt{tg/CLAUDE.md} asks to search applications for copies of changed client functions by their unchanged lines, as a copy that lacks a newly added line breaks silently.
-Issue \#2875, which the new menu builds on, is an example: it added lines to the platform's context of actions, which send the last run of the browser tab with the criteria (\autoref{ch:how}, step~\ref{wf:context}).
+Issue \#2875, which the new main menu builds on, is an example: it added lines to the platform's context of actions, which send the last run of the browser tab with the criteria (\autoref{ch:how}, step~\ref{wf:context}).
 Copies of that code in JavaScript generated from Java lack the new lines, and lose the last run of a tab.
 The platform provides replacements for two kinds of such copies:
 \begin{itemize}
     \item A Customise Columns action of a centre's own, with a copy of the code that runs the centre again, is replaced by \texttt{CUSTOMISE\_COLUMNS\_ACTION.mkAction(\ldots)}, which names the insertion points that are not to run again, and the code to run afterwards.
     \item A \texttt{\_createContextHolderForAction} of a view's own, which takes the selected entities from the view, e.g.\ from a map, is replaced by \texttt{createContextHolder\allowbreak WithSelectedEntities} of \texttt{tg-entity-centre-behavior}, which takes the selected entities from a function, and keeps everything else of the platform's context.
 \end{itemize}
-The new menu changed \texttt{tg-app-template}, \texttt{tg-app-menu}, \texttt{tg-app-view}, \texttt{tg-view-with-menu} and \texttt{tg-menu-item-view}, and removed \texttt{tg-menu-list} and \texttt{tg-menu-search-input}; an application with copies of any of their functions has to replace them in the same way.
+The new main menu changed, among other client files, \texttt{tg-app-template}, \texttt{tg-app-menu}, \texttt{tg-app-view}, \texttt{tg-view-with-menu}, \texttt{tg-menu-item-view}, \texttt{tg-custom-action-dialog} and \texttt{tg-ui-action}, and removed \texttt{tg-menu-list} and \texttt{tg-menu-search-input}.
+An application with copies of functions of any changed file has to update them, as \texttt{git diff} of the release shows; e.g.\ a copy of a function of \texttt{tg-custom-action-dialog} that lacks the new lines no longer records recent records.
