@@ -206,8 +206,8 @@ export class TgResponsiveToolbar extends mixinBehaviors([IronResizableBehavior, 
     }
 
     /**
-     * Consumes the key, such as Esc, that closed the dropdown, while the document captures it, so that it does not reach the focused element and the elements around the toolbar,
-     * such as a master component, which moves the focus out of its content on Esc.
+     * Consumes the key, such as Esc, that closed the dropdown, while the document captures it.
+     * So, the key closes only the dropdown, and does not reach the focused element and the elements around the toolbar.
      */
     _dropdownCanceled (event) {
         if (event.detail instanceof KeyboardEvent) {

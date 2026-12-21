@@ -43,17 +43,23 @@
         customElements.define('tg-test-component-view', TgTestComponentView);
 
         // A master component whose content is the element at the top of its shadow tree, as an embedded centre is.
-        // A view is nested in the content, and the property actions are slotted into the shadow tree.
+        // The component is focused as a whole at that element, which holds a focusable element and a nested view.
+        // The property actions are slotted into the shadow tree.
         // The component counts its refreshes.
         class TgTestMasterComponent extends mixinBehaviors([TgMasterComponentBehavior], PolymerElement) {
 
             static get template() {
                 return html`
                     <div id="content" tabindex="0">
+                        <button id="contentButton">Content</button>
                         <tg-test-component-view id="view"></tg-test-component-view>
                     </div>
                     <slot name="property-action"></slot>
                 `;
+            }
+
+            component() {
+                return this.$.content;
             }
 
             ready() {
@@ -193,6 +199,61 @@
                 await refresh();
                 fire(content, 'tg-error-happened');
                 assertPaneShows(MSG_CONTENT_NOT_LOADED);
+            });
+        });
+
+        suite('Esc in the content of master components', function () {
+            let host, component, content, contentButton, nestedContent, keysAbove;
+
+            setup(function () {
+                host = fixture('ComponentFixture');
+                component = host.querySelector('tg-test-master-component');
+                content = component.shadowRoot.querySelector('#content');
+                contentButton = component.shadowRoot.querySelector('#contentButton');
+                nestedContent = component.shadowRoot.querySelector('#view').shadowRoot.querySelector('#viewContent');
+                // The keys that reach the element that holds the component, as they do the master.
+                keysAbove = [];
+                host.addEventListener('keydown', event => keysAbove.push(event.key));
+                component.entity = savedEntity;
+                contentButton.focus();
+            });
+
+            // Presses Esc at the focused element of the content.
+            // If `overlayElement` is given, the key cancels an overlay there.
+            // Polymer cancels the topmost overlay so, while the document captures the key.
+            const pressEsc = function (overlayElement) {
+                const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+                if (overlayElement) {
+                    const cancelOverlay = () => fire(overlayElement, 'iron-overlay-canceled', event);
+                    document.addEventListener('keydown', cancelOverlay, { capture: true, once: true });
+                }
+                contentButton.dispatchEvent(event);
+            };
+
+            const focusedElement = () => component.shadowRoot.activeElement;
+
+            test('Esc in the content moves the focus back to the component as a whole and stops there', function () {
+                pressEsc();
+                assert.strictEqual(focusedElement(), content, 'The focus should move back to the component.');
+                assert.deepEqual(keysAbove, [], 'The key should stop at the component.');
+            });
+
+            test('Esc that cancels an overlay outside the component, such as a toast, leaves the focus in the content', function () {
+                pressEsc(host);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay in the content.');
+                assert.deepEqual(keysAbove, ['Escape'], 'The key should not stop at the component.');
+            });
+
+            test('Esc that cancels an overlay in the content, such as the view switch of a centre, leaves the focus in the content', function () {
+                pressEsc(nestedContent);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay in the content.');
+                assert.deepEqual(keysAbove, ['Escape'], 'The key should not stop at the component.');
+            });
+
+            test('the next Esc after one that cancels an overlay moves the focus back to the component', function () {
+                pressEsc(host);
+                pressEsc();
+                assert.strictEqual(focusedElement(), content, 'The focus should move back to the component.');
             });
         });
     </script>

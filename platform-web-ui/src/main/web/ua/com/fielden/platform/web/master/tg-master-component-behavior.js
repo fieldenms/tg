@@ -20,6 +20,19 @@ import {
 import { TgReflector } from '/app/tg-reflector.js';
 
 /**
+ * The key events, such as Esc, that have cancelled an overlay.
+ * Such overlays are dropdowns, the result lists of autocompleters and toasts, for example.
+ * Polymer cancels the topmost overlay on Esc while the document captures the key, before the key reaches a master component.
+ * The cancellation is captured in turn, before any handler of the overlay can stop it.
+ */
+const overlayCancellingKeyEvents = new WeakSet();
+document.addEventListener('iron-overlay-canceled', event => {
+    if (event.detail instanceof KeyboardEvent) {
+        overlayCancellingKeyEvents.add(event.detail);
+    }
+}, true);
+
+/**
  * The message of the blocking pane while the master entity is new, as for sections of a compound master.
  */
 export const MSG_BLOCKED_FOR_NEW_ENTITY = 'A new entity is being created. Please save or cancel your changes.';
@@ -169,8 +182,11 @@ const componentStyles = `
  * such as the property actions in the caption of an embedded centre, but not into its content.
  * Enter moves the focus from that element to the first focusable element of its content, where Tab and Shift+Tab move the focus among the focusable elements of the content only,
  * going round from the last to the first and from the first to the last, and Esc moves the focus back to that element.
- * An overlay opened from the content, such as the result list of an autocompleter or the dropdown of a responsive toolbar, consumes the Esc that closes it,
- * so that the Esc closes only the overlay, and the next Esc moves the focus back.
+ * An Esc that cancels an overlay does not move the focus back, whether the overlay consumes the Esc or not.
+ * Examples are the result list of an autocompleter and the dropdown of a responsive toolbar.
+ * The view switch of an embedded centre is another one.
+ * A toast is such an overlay too, although it is not opened from the content.
+ * So, the Esc closes only the overlay, and the next Esc moves the focus back.
  * A click on an element of the content focuses it, as it does an element of a rich text editor.
  * The master moves the focus over the component, as described in `TgEntityMasterBehavior`, so it knows its first and last focusable elements also when a component comes first or last,
  * and Tab moves on from the last of them as from the last editor, such as to the title bar of a dialog, rather than out of the master.
@@ -683,6 +699,7 @@ const TgMasterComponentBehaviorImpl = {
      * Enter moves it from the element returned by `component()` to the first focusable element of its content,
      * Tab and Shift+Tab move it among the focusable elements of the content, going round from the last to the first and from the first to the last,
      * and Esc moves it from the content back to the element returned by `component()`.
+     * An Esc that has cancelled an overlay does not move it, as described for `TgMasterComponentBehavior`.
      * The focus is moved among the elements of the content here rather than by the browser, which would move it out of the content from its first and last elements.
      * From the element returned by `component()`, the master moves the focus, as described in `TgEntityMasterBehavior`.
      */
@@ -702,8 +719,10 @@ const TgMasterComponentBehaviorImpl = {
             }
         } else if (isInFlattenedHierarchy(component, focusedElement)) {
             if (event.key === 'Escape') {
-                component.focus();
-                tearDownEvent(event);
+                if (!overlayCancellingKeyEvents.has(event)) {
+                    component.focus();
+                    tearDownEvent(event);
+                }
             } else if (event.key === 'Tab') {
                 const elements = this._getContentFocusableElements();
                 const index = elements.indexOf(focusedElement);
