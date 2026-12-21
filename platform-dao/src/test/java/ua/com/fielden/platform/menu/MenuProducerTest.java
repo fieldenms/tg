@@ -52,6 +52,7 @@ public class MenuProducerTest extends AbstractDaoTestCase {
             USER_WITH_ALL_ITEMS = "USER_WITH_ALL_ITEMS",
             USER_WITHOUT_ROLES = "USER_WITHOUT_ROLES",
             USER_WITH_INACTIVE_ROLE = "USER_WITH_INACTIVE_ROLE",
+            USER_WITH_INACTIVE_ASSOCIATION = "USER_WITH_INACTIVE_ASSOCIATION",
             USER_WITH_SEVERAL_ROLES = "USER_WITH_SEVERAL_ROLES";
 
     private static final String NO_ACCESSIBLE_ITEMS = "Assets[], Work[]";
@@ -140,6 +141,13 @@ public class MenuProducerTest extends AbstractDaoTestCase {
         assertThat(produceMenuFor(USER_OF_ASSETS).getRoles()).containsExactly("ASSETS");
         assertThat(produceMenuFor(USER_WITH_SEVERAL_ROLES).getRoles()).containsExactly("ALL", "ASSETS", "WORK");
         assertThat(produceMenuFor(USER_WITH_INACTIVE_ROLE).getRoles()).isEmpty();
+    }
+
+    @Test
+    public void role_whose_association_with_the_user_is_not_active_is_not_among_the_roles_and_contributes_no_items() {
+        final var menu = produceMenuFor(USER_WITH_INACTIVE_ASSOCIATION);
+        assertThat(menu.getRoles()).containsExactly("ASSETS");
+        assertThat(describe(menu)).isEqualTo(describe(produceMenuFor(USER_OF_ASSETS)));
     }
 
     ////////////////////////////////// Settings of the user //////////////////////////////////
@@ -258,6 +266,9 @@ public class MenuProducerTest extends AbstractDaoTestCase {
         // Neither the order in which roles were created, nor the order in which they were assigned, is the alphabetical one.
         createUser(USER_WITH_SEVERAL_ROLES, work, inactive, assets, all);
         save(co$(UserRole.class).findByKey(inactive.getKey()).setActive(false));
+        // An active role, whose association with the user is not active.
+        final var userWithInactiveAssociation = createUser(USER_WITH_INACTIVE_ASSOCIATION, assets, work);
+        save(co$(UserAndRoleAssociation.class).findByKey(userWithInactiveAssociation, work).setActive(false));
     }
 
     private UserRole createRole(final String key, final Class<?>... accessibleItemTypes) {
@@ -271,9 +282,10 @@ public class MenuProducerTest extends AbstractDaoTestCase {
         return role;
     }
 
-    private void createUser(final String key, final UserRole... roles) {
+    private User createUser(final String key, final UserRole... roles) {
         final var user = save(new_(User.class, key).setBase(true).setEmail(key + "@unit-test.software").setActive(true));
         Stream.of(roles).forEach(role -> save(new_composite(UserAndRoleAssociation.class, user, role)));
+        return user;
     }
 
     private Menu produceMenuFor(final String username) {

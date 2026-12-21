@@ -48,6 +48,7 @@ public class Menu extends AbstractEntity<String> {
     private String userName;
 
     /// The titles of the active roles of the current user, in the alphabetical order.
+    /// Only roles whose association with the user is active too are included, as only those authorise the user.
     ///
     @IsProperty(String.class)
     @Title(value = "Roles", desc = "The active roles of the current user.")

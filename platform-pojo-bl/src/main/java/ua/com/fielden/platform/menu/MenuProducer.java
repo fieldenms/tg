@@ -77,6 +77,7 @@ public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
         final var query = select(UserRole.class).where()
                 .prop(ACTIVE).eq().val(true).and()
                 .exists(select(UserAndRoleAssociation.class).where()
+                                .prop(ACTIVE).eq().val(true).and()
                                 .prop(USER).eq().val(user).and()
                                 .prop(USER_ROLE).eq().extProp(ID)
                                 .model())
