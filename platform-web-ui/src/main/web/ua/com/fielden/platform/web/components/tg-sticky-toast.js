@@ -164,7 +164,7 @@ class TgStickyToast extends mixinBehaviors([TgToastBehavior], PolymerElement) {
      * Markup is assigned with `setHtmlOrText`, so a value carrying restricted tags is displayed as plain text instead.
      *
      * An element in any of the above becomes actionable by carrying a `data-tap` attribute.
-     * Its value identifies the handler function in `message.handlers`.
+     * Its value identifies the handler function in `message.handlers`, which is invoked with the tap event and that element.
      *
      * An action carries class `action`, and one of `primary` or `secondary`.
      * `primary` is what the message prompts for, such as `Reload`, and `secondary` dismisses it, such as `Close`.
@@ -265,6 +265,7 @@ class TgStickyToast extends mixinBehaviors([TgToastBehavior], PolymerElement) {
 
     /**
      * Invokes the handler for the tapped element, identified by its `data-tap` attribute, if there is such a handler.
+     * The handler receives the element too, e.g. to wait for its ripple to fade with `rippleFaded`.
      */
     _handleMessageTap (e) {
         const path = e.composedPath();
@@ -275,7 +276,7 @@ class TgStickyToast extends mixinBehaviors([TgToastBehavior], PolymerElement) {
         if (actionElement) {
             const handler = this._messageHandlers[actionElement.getAttribute('data-tap')];
             if (handler) {
-                handler(e);
+                handler(e, actionElement);
             }
         }
     }

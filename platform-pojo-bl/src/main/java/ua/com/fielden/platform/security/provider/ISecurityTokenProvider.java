@@ -51,6 +51,7 @@ public interface ISecurityTokenProvider {
     /// A token is generated only for an item without one.
     /// Hence, an application can declare a token class for an item, following the class-name format of the template.
     /// This method may also be called repeatedly, e.g., when the Web UI configuration is reloaded during development.
+    /// A request served while it runs sees all tokens either before or after the registration.
     ///
     /// @param specs  the specifications of tokens in the order of the menu items
     ///

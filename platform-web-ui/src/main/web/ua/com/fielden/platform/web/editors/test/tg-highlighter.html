@@ -15,7 +15,7 @@
 <body>
     <script type="module">
 
-        import { filterRegExp, splitByMatches, searchRegExp, matchedParts } from '/resources/editors/tg-highlighter.js';
+        import { SEARCH_MATCH_BACKGROUND, filterRegExp, splitByMatches, searchRegExp, matchedParts } from '/resources/editors/tg-highlighter.js';
 
         const TITLES = [
             'Main Menu: Work Orders Can Access',
@@ -143,6 +143,19 @@
 
             test('empty title has no parts', function () {
                 assert.deepEqual(splitByMatches('', filterRegExp('*')), []);
+            });
+
+            test('matched parts have the background of the highlighter, which reaches into shadow roots', function () {
+                const host = document.createElement('div');
+                const part = document.createElement('span');
+                part.style.backgroundColor = SEARCH_MATCH_BACKGROUND;
+                host.attachShadow({ mode: 'open' }).append(part);
+                document.body.append(host);
+                try {
+                    assert.equal(getComputedStyle(part).backgroundColor, 'rgb(255, 255, 70)');
+                } finally {
+                    host.remove();
+                }
             });
 
         });

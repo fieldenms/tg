@@ -7,7 +7,7 @@ import '/resources/components/tg-tree-table.js';
 import '/resources/egi/tg-property-column.js';
 import '/resources/components/security-tree-table/tg-security-checkbox.js';
 
-import { filterRegExp, splitByMatches } from '/resources/editors/tg-highlighter.js';
+import { SEARCH_MATCH_BACKGROUND, filterRegExp, splitByMatches } from '/resources/editors/tg-highlighter.js';
 
 import {Polymer} from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
 import {html} from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
@@ -211,15 +211,20 @@ Polymer({
     },
 
     /**
-     * Displays the title of `token` in `element`, with the parts matched by the token filter in bold.
+     * Displays the title of `token` in `element`, with the parts matched by the token filter highlighted as in other searches.
      * While tokens are filtered by title or template, the title is followed by the number of tokens shown under `token`, if there are any.
      */
     _renderTitle: function (element, token) {
         const title = document.createElement("span");
         title.className = "token-title";
         title.append(...splitByMatches(token.key, this._tokenRegExp).map(({ part, matched }) => {
-            const partElement = document.createElement(matched ? "b" : "span");
+            const partElement = document.createElement("span");
             partElement.textContent = part;
+            if (matched) {
+                // The element is in the shadow root of the tree table, hence the style of its own.
+                partElement.className = "matched";
+                partElement.style.backgroundColor = SEARCH_MATCH_BACKGROUND;
+            }
             return partElement;
         }));
         element.replaceChildren(title);

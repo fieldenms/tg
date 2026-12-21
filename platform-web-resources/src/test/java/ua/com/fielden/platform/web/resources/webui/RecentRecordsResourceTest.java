@@ -4,6 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.google.inject.Injector;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.junit.Before;
 import org.junit.Test;
 import org.restlet.Request;
@@ -37,6 +42,7 @@ import ua.com.fielden.security.tokens.open_simple_master.UserAndRoleAssociationM
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -44,6 +50,8 @@ import java.util.stream.StreamSupport;
 import java.util.zip.GZIPInputStream;
 
 import static java.util.stream.Collectors.joining;
+import static org.apache.logging.log4j.LogManager.getContext;
+import static org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY;
 import static org.apache.commons.lang3.StringUtils.substringAfterLast;
 import static org.apache.commons.lang3.StringUtils.substringBefore;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +64,7 @@ import static ua.com.fielden.platform.web.app.config.WebUiBuilder.ERR_RECENT_REC
 import static ua.com.fielden.platform.web.resources.RestServerUtil.ERR_INVALID_REQUEST_BODY;
 import static ua.com.fielden.platform.web.resources.test.TestDataFilter.HIDDEN_ROLE;
 import static ua.com.fielden.platform.web.resources.webui.ApplicationConfigurationResource.buildConfiguration;
+import static ua.com.fielden.platform.web.resources.webui.RecentRecordsResource.*;
 import static ua.com.fielden.platform.web.view.master.EntityMaster.noUiFunctionalMaster;
 import static ua.com.fielden.platform.web.view.master.api.compound.Compound.openEdit;
 
@@ -204,6 +213,35 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
                 });
     }
 
+    @Test
+    public void what_is_wrong_with_a_malformed_request_is_logged_without_its_content() {
+        final var logged = messagesLoggedByRecentRecordsResource(() -> Stream.of(
+                "{}",
+                "{\"records\": \"fielden.Secret\"}",
+                body("{\"type\": \"fielden.Secret\", \"id\": \"1\"}"),
+                body(json("fielden.Unknown", 1L), "{\"type\": \"fielden.Secret\"}")
+        ).forEach(request -> assertThat(send(request, webUiConfig).status()).as(request).isEqualTo(Status.CLIENT_ERROR_BAD_REQUEST)));
+
+        assertThat(logged).containsExactly(
+                WARN_NO_LIST_OF_RECORDS.formatted(KEY_RECORDS),
+                WARN_NO_LIST_OF_RECORDS.formatted(KEY_RECORDS),
+                WARN_INVALID_RECORD.formatted(0, KEY_TYPE, KEY_ID),
+                WARN_INVALID_RECORD.formatted(1, KEY_TYPE, KEY_ID));
+    }
+
+    @Test
+    public void request_with_more_records_than_allowed_fails_rather_than_leaves_records_out() {
+        final var role = role("ROLE_A");
+        final var allowed = send(body(records(role, MAX_RECORDS)), webUiConfig);
+        assertThat(describe(allowed.instance())).containsExactly("UserRole ROLE_A: Role A");
+
+        final var reply = send(body(records(role, MAX_RECORDS + 1)), webUiConfig);
+
+        assertThat(reply.status()).isEqualTo(Status.CLIENT_ERROR_BAD_REQUEST);
+        assertThat(reply.result().path("message").asText()).isEqualTo(ERR_TOO_MANY_RECORDS.formatted(MAX_RECORDS));
+        assertThat(reply.result().path("instance").isArray()).isFalse();
+    }
+
     ////////////////////////////////// Included types //////////////////////////////////
 
     /// A test for [IWebUiBuilder#includeIntoRecentRecords(Set)].
@@ -275,8 +313,43 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
         return co(TgVehicleMake.class).findByKey(key);
     }
 
+    /// Returns the messages that [RecentRecordsResource] logs at level `WARN` and above while `action` runs.
+    /// Tests log the platform at level `ERROR` only, so the resource has a logger configuration of its own meanwhile.
+    ///
+    private static List<String> messagesLoggedByRecentRecordsResource(final Runnable action) {
+        final var loggerName = RecentRecordsResource.class.getName();
+        final var messages = new ArrayList<String>();
+        final var appender = new AbstractAppender(RecentRecordsResourceTest.class.getSimpleName(), null, null, true, EMPTY_ARRAY) {
+            @Override
+            public void append(final LogEvent event) {
+                messages.add(event.getMessage().getFormattedMessage());
+            }
+        };
+        appender.start();
+        final var context = (LoggerContext) getContext(false);
+        final var configuration = context.getConfiguration();
+        final var loggerConfig = new LoggerConfig(loggerName, Level.WARN, false);
+        loggerConfig.addAppender(appender, null, null);
+        configuration.addLogger(loggerName, loggerConfig);
+        context.updateLoggers();
+        try {
+            action.run();
+        } finally {
+            configuration.removeLogger(loggerName);
+            context.updateLoggers();
+            appender.stop();
+        }
+        return messages;
+    }
+
     private static String body(final String... records) {
         return Stream.of(records).collect(joining(", ", "{\"records\": [", "]}"));
+    }
+
+    /// Returns `count` records: `entity`, followed by records of its type that do not exist.
+    ///
+    private static String[] records(final AbstractEntity<?> entity, final int count) {
+        return Stream.iterate(entity.getId(), id -> id + 1_000_000).limit(count).map(id -> json(entity.getType().getName(), id)).toArray(String[]::new);
     }
 
     private static String json(final AbstractEntity<?> entity) {

@@ -15,7 +15,9 @@
 <body>
     <script type="module">
 
-        import { resultMessages, rewriteHistoryEntryUri, isHistoryEntryNumbered } from '/resources/reflection/tg-polymer-utils.js';
+        import '/resources/polymer/@polymer/paper-button/paper-button.js';
+
+        import { resultMessages, rewriteHistoryEntryUri, isHistoryEntryNumbered, rippleFaded } from '/resources/reflection/tg-polymer-utils.js';
 
         suite('polymer utils', function() {
 
@@ -155,6 +157,65 @@
             test("isHistoryEntryNumbered: a non-numeric 'currIndex' does not count as numbered", function (done) {
                 assert.isFalse(isHistoryEntryNumbered({ currIndex: '2' }));
                 done();
+            });
+
+        });
+
+        suite('rippleFaded', function () {
+
+            let button;
+
+            /**
+             * Settles with 'faded' if `rippleFaded` resolves before the next task, and with 'waiting' otherwise.
+             */
+            const fadedAtOnce = element => Promise.race([
+                rippleFaded(element).then(() => 'faded'),
+                new Promise(resolve => setTimeout(() => resolve('waiting'), 0))
+            ]);
+
+            setup(function () {
+                button = document.createElement('paper-button');
+                button.textContent = 'Reload';
+                document.body.appendChild(button);
+            });
+
+            teardown(function () {
+                if (button.hasRipple()) {
+                    button.getRipple().holdDown = false;
+                }
+                button.remove();
+            });
+
+            test('rippleFaded: resolves once the ripple of a pressed element has faded', async function () {
+                const ripple = button.getRipple();
+                ripple.downAction();
+                ripple.upAction();
+                assert.isTrue(ripple.animating, 'The ripple should be animating after a press.');
+
+                await rippleFaded(button);
+
+                assert.isFalse(ripple.animating, 'The ripple should have faded.');
+            });
+
+            test('rippleFaded: resolves at once for an element with a ripple that is not animating, or without a ripple', async function () {
+                assert.equal(await fadedAtOnce(button), 'faded', 'A button that has not been pressed has no ripple.');
+                button.getRipple();
+                assert.equal(await fadedAtOnce(button), 'faded', 'The ripple of a button that has not been pressed is not animating.');
+                assert.equal(await fadedAtOnce(document.createElement('div')), 'faded');
+                assert.equal(await fadedAtOnce(null), 'faded');
+            });
+
+            test('rippleFaded: resolves after a second if the ripple is held down', async function () {
+                this.timeout(5000);
+                const ripple = button.getRipple();
+                ripple.holdDown = true;
+                assert.isTrue(ripple.animating, 'The ripple should be animating while it is held down.');
+                const start = performance.now();
+
+                await rippleFaded(button);
+
+                assert.isAtLeast(performance.now() - start, 900, 'The ripple should have been waited for.');
+                assert.isTrue(ripple.animating, 'The ripple should still be held down.');
             });
 
         });

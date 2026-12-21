@@ -45,7 +45,7 @@ import { TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavi
 import { titlesOf } from '/resources/navigation/tg-navigation-model.js';
 import { PALETTE_KEYS } from '/resources/navigation/tg-palette.js';
 import { InsertionPointManager } from '/resources/centre/tg-insertion-point-manager.js';
-import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, isMacOs, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
+import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, isMacOs, rewriteHistoryEntryUri, rippleFaded } from '/resources/reflection/tg-polymer-utils.js';
 import { isExternalURL, processURL, checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
 
 import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
@@ -86,6 +86,7 @@ const template = html`
     <iron-ajax id="entityReconstructor" headers="[[_headers]]" method="GET" handle-as="json" reject-with-request></iron-ajax>
     <iron-ajax id="menuSettingSaver" headers="[[_headers]]" method="POST" handle-as="json" reject-with-request></iron-ajax>
     <iron-ajax id="recordRetriever" url="/recent_records" headers="[[_headers]]" method="POST" content-type="application/json" handle-as="json" reject-with-request></iron-ajax>
+    <iron-ajax id="menuRetriever" headers="[[_headers]]" method="PUT" handle-as="json" reject-with-request></iron-ajax>
     <!-- A strip with a pinned panel would take over a third of a window of this width. -->
     <iron-media-query query="(max-width: 900px)" query-matches="{{_narrow}}"></iron-media-query>
     <template is="dom-if" if="[[_newNavigation]]">
@@ -916,7 +917,8 @@ Polymer({
                 actions: '<paper-button class="action secondary" data-tap="later">Later</paper-button>'
                     + '<paper-button raised class="action primary" data-tap="reload">Reload</paper-button>',
                 handlers: {
-                    reload: () => window.location.reload(),
+                    // The confirmation of the browser (see `_checkWhetherCanLeave`) stops the page, so the ripple of the button fades first.
+                    reload: (_, button) => rippleFaded(button).then(() => window.location.reload()),
                     later: () => dismissStickyMessage()
                 }
             });

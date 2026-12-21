@@ -16,7 +16,7 @@
         import {
             FAILED, LOADING,
             areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moduleOf, moved, noteOnRecords, parseRecent, parseRecentRecords, recordsOf, titlesOf,
-            withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withOrder, withoutRecentRecords, withRecentItem, withRecentRecord, withRecordDetails, withRefusedRecord
+            withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withMenu, withOrder, withoutRecentRecords, withRecent, withRecentItem, withRecentRecord, withRecords, withRecordDetails, withRefusedRecord
         } from '/resources/navigation/tg-navigation-model.js';
 
         /** An item of the menu, in the form of entity `ModuleMenuItem`. */
@@ -252,6 +252,68 @@
             test('a stored value that is not a list of types stands for no recent items', function () {
                 [null, undefined, '', 'not JSON', '{"a": 1}', '5', 'null'].forEach(value => assert.deepEqual(parseRecent(value), [], String(value)));
                 assert.deepEqual(parseRecent('["MiOrder", 5, null, "MiTerms"]'), ['MiOrder', 'MiTerms']);
+            });
+        });
+
+        suite('navigation model: a menu loaded again', function () {
+
+            /** The menu as loaded again: Terms are no longer accessible, Audit in a module that had no items is, the user has changed favourites, the order and a collapsed group, and a new deployment has added a module. */
+            const reloaded = () => ({
+                menu: [
+                    module('Purchasing', 0, [item('Orders', 'MiOrder', 0), group('Set Up', 1, false, [item('Suppliers & Contacts', 'MiSupplier', 0)])]),
+                    module('No Access', 1, [item('Audit', 'MiAudit', 0)]),
+                    module('Work', 2, [item('Work Orders', 'MiWorkOrder', 0), item('Orders', 'MiOrder', 1)]),
+                    module('New', 3, [item('Fresh', 'MiFresh', 0)])
+                ],
+                favourites: ['MiOrder', 'MiAudit'],
+                classicNavigation: false
+            });
+
+            test('favourites, the order and collapsed groups are those of the menu loaded again, and so are items that are no longer accessible', function () {
+                const loaded = menu();
+                const result = withMenu(createNavigation(loaded, []), reloaded(), loaded.menu);
+                assert.equal(order(result), 'Purchasing[MiOrder, Set Up[MiSupplier]], Work[MiWorkOrder, MiOrder]');
+                assert.isFalse(find(result, 'Purchasing').entries[1].collapsed);
+                assert.isFalse(result.items.has('MiTerms'));
+            });
+
+            test('items, groups and modules that the application was not loaded with are left out, and so are their favourites, as the tab has no pages for them', function () {
+                const loaded = menu();
+                const result = withMenu(createNavigation(loaded, []), reloaded(), loaded.menu);
+                assert.isFalse(result.items.has('MiAudit'), 'An item that has become accessible should not be added.');
+                assert.isFalse(result.items.has('MiFresh'), 'An item of a module that the application was not loaded with should not be added.');
+                assert.deepEqual(keys(result.modules), ['Purchasing', 'Work']);
+                assert.deepEqual(result.favourites, ['MiOrder']);
+
+                const withNewGroup = { ...reloaded(), menu: reloaded().menu.map(entity => entity.key === 'Work' ? { ...entity, menu: [...entity.menu, group('Reports', 2, false, [item('Costs', 'MiCosts', 0)])] } : entity) };
+                assert.equal(order(withMenu(createNavigation(loaded, []), withNewGroup, loaded.menu)), 'Purchasing[MiOrder, Set Up[MiSupplier]], Work[MiWorkOrder, MiOrder]', 'A group with only new items should be left out.');
+            });
+
+            test('recent items and records, their details and the choice of navigation stay as the tab has them', function () {
+                const loaded = menu();
+                const details = new Map([['Order/1', { title: 'WO1', desc: '', location: 'Work Order' }]]);
+                const current = withRecordDetails(withClassicNavigation(createNavigation(loaded, ['MiOrder'], [{ type: 'Order', id: 1 }]), true), details, FAILED);
+                const result = withMenu(current, reloaded(), loaded.menu);
+                assert.deepEqual(result.recent, ['MiOrder']);
+                assert.deepEqual(result.records, [{ type: 'Order', id: 1 }]);
+                assert.strictEqual(result.recordDetails, current.recordDetails);
+                assert.equal(result.recordsState, FAILED);
+                assert.isTrue(result.classicNavigation, 'The tab should keep the navigation that it was loaded with.');
+                assert.isTrue(result.recordsIncluded);
+            });
+
+            test('modules keep the entities that the application was loaded with', function () {
+                const loaded = menu();
+                const result = withMenu(createNavigation(loaded, []), reloaded(), loaded.menu);
+                assert.strictEqual(find(result, 'Work').source, loaded.menu[2]);
+                assert.strictEqual(find(result, 'Purchasing').source, loaded.menu[0]);
+            });
+
+            test('recent items and records kept by another tab replace those of the model, and records only if the application includes any types', function () {
+                const current = createNavigation(menu(), ['MiOrder'], [{ type: 'Order', id: 1 }]);
+                assert.deepEqual(withRecent(current, ['MiTerms', 'MiOrder']).recent, ['MiTerms', 'MiOrder']);
+                assert.deepEqual(withRecords(current, [{ type: 'Order', id: 2 }]).records, [{ type: 'Order', id: 2 }]);
+                assert.deepEqual(withRecords(createNavigation(menu(), [], [], false), [{ type: 'Order', id: 2 }]).records, []);
             });
         });
 

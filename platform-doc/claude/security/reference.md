@@ -146,6 +146,9 @@ Restrict access to such entities with `IFilter` if their keys and descriptions a
 
 `CanRead` of the entity type does not matter here, as it does not for masters.
 
+A request may have at most 50 records (`RecentRecordsResource.MAX_RECORDS`), while clients keep 10.
+Each identifier is a parameter of a query, and SQL Server allows about 2,100 of them, so a request with more is refused with status 400 before any query is executed.
+
 ## Main Menu Item Access
 
 Access to the items of the main menu is granted per role, by a security token per menu item.
@@ -159,6 +162,7 @@ The tokens are generated once the Web UI is configured:
    During development, `AppIndexResource` does the same after it reloads the configuration.
 2. The menu builders provide a `MainMenuItemTokenSpec` per menu item: the type that identifies the item, its title and the parent token.
 3. `ISecurityTokenProvider.registerMainMenuItemTokens(...)` generates the tokens with `ISecurityTokenGenerator.generateMainMenuItemToken(...)` and adds them to the tokens it serves.
+   `SecurityTokenProvider` keeps its tokens by name, by simple name and as a tree in one immutable record, which a registration replaces with one write, so a request served meanwhile sees all tokens of either the previous registration or the new one.
 
 | | |
 |---|---|
@@ -173,6 +177,8 @@ The tokens are generated once the Web UI is configured:
 - If an application declares a token class with the name of an item's token, that class is used, and no token is generated for the item.
 - An item without a view has no token, and so is never shown.
 - Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script.
+- Removing an item, or renaming its type without such a script, leaves grants of a token that does not exist.
+  `SecurityRoleAssociationCo.findAllAssociations()`, which runs whenever the Security Matrix is opened, deletes such grants, and logs the name of each token followed by the keys of its roles (`MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS`), from which they can be restored.
 
 Processes without the Web UI, such as DAO tests, do not have these tokens.
 They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a database with menu-item grants, as it deletes the associations with tokens that are not registered.
@@ -241,6 +247,7 @@ Both filters match titles, ignoring case:
 - Every other character matches itself.
 
 `filterRegExp` in `tg-highlighter.js` converts the text of a filter to a regular expression, which both selects the tokens and highlights the matched parts of their titles.
+The matched parts have the background of matches in other searches, `SEARCH_MATCH_BACKGROUND` of the same file, assigned to each part, as the titles are in the shadow root of the tree table.
 The palette and the editors have a syntax of their own, see `searchRegExp` in the same file.
 
 ### Ticking

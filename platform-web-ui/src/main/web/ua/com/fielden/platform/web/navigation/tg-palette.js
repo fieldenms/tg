@@ -16,6 +16,7 @@ import { IronOverlayBehavior, IronOverlayBehaviorImpl } from '/resources/polymer
 
 import { isFavourite, keyOfRecord, noteOnRecords } from '/resources/navigation/tg-navigation-model.js';
 import { RECORDS, highlightedParts, resultsFor } from '/resources/navigation/tg-palette-model.js';
+import '/resources/editors/tg-highlighter.js'; // for --tg-search-match-background
 import { TgRecentRecordsBehavior } from '/resources/navigation/tg-recent-records-behavior.js';
 import { hideTooltip } from '/resources/components/tg-tooltip-behavior.js';
 import { deepestActiveElement, isInHierarchy, isMobileApp, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
@@ -148,8 +149,7 @@ const template = html`
             color: var(--paper-grey-700);
         }
         .matched {
-            font-weight: 500;
-            color: var(--paper-light-blue-800);
+            background-color: var(--tg-search-match-background);
         }
         .mark {
             flex: none;

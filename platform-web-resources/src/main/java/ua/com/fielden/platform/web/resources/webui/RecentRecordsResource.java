@@ -1,8 +1,11 @@
 package ua.com.fielden.platform.web.resources.webui;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.restlet.Context;
 import org.restlet.Request;
 import org.restlet.Response;
+import org.restlet.data.Status;
 import org.restlet.representation.Representation;
 import org.restlet.resource.Post;
 import ua.com.fielden.platform.companion.IEntityReader;
@@ -23,16 +26,19 @@ import ua.com.fielden.platform.web.app.IWebUiConfig;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 import ua.com.fielden.platform.web.resources.RestServerUtil;
 import ua.com.fielden.platform.web.resources.exceptions.InvalidRequestBodyException;
+import ua.com.fielden.platform.web.utils.WebUiResourceUtils;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 import ua.com.fielden.platform.web.view.master.MasterInfoProvider;
 
 import java.time.Duration;
 import java.util.*;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
+import static ua.com.fielden.platform.error.Result.failuref;
 import static ua.com.fielden.platform.reflection.ClassesRetriever.findClass;
 import static ua.com.fielden.platform.web.resources.RestServerUtil.ERR_INVALID_REQUEST_BODY;
 import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesiredExceptions;
@@ -54,9 +60,28 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesir
 ///
 /// If the request fails, including when its queries exceed their time budget, the result is unsuccessful, and it tells nothing about the records.
 ///
+/// A request may have at most [#MAX_RECORDS] records, as each identifier is a parameter of a query, and databases limit their number.
+/// A request with more is refused with status `400 Bad Request`, without any queries.
+///
+/// A request whose body is not as described above is refused with status `400 Bad Request` too.
+/// What is wrong with it is logged, without the content of the body, and the client receives a generic message.
+///
 public class RecentRecordsResource extends AbstractWebResource {
 
+    private static final Logger LOGGER = LogManager.getLogger(RecentRecordsResource.class);
+
     public static final String KEY_RECORDS = "records", KEY_TYPE = "type", KEY_ID = "id";
+
+    /// The number of records that a request may have.
+    /// Clients keep fewer recent records, see `MAX_RECENT_RECORDS` in `tg-navigation-model.js`.
+    ///
+    public static final int MAX_RECORDS = 50;
+
+    public static final String ERR_TOO_MANY_RECORDS = "A request for recent records may have at most %s records.";
+
+    public static final String
+            WARN_NO_LIST_OF_RECORDS = "The body of a request for recent records has no list [%s].",
+            WARN_INVALID_RECORD = "Record [%s] of a request for recent records, counted from 0, is not an object with a string [%s] and a number [%s].";
 
     /// The name of the producer method that is annotated with [Authorise] to guard opening of a compound master, see [AbstractProducerForOpenEntityMasterAction].
     ///
@@ -99,22 +124,34 @@ public class RecentRecordsResource extends AbstractWebResource {
     public Representation findRecords(final Representation envelope) {
         return handleUndesiredExceptions(getResponse(), () -> {
             final var recordIds = restoreRecordIds(envelope);
+            if (recordIds.size() > MAX_RECORDS) {
+                getResponse().setStatus(Status.CLIENT_ERROR_BAD_REQUEST);
+                return restUtil.errorJSONRepresentation(failuref(ERR_TOO_MANY_RECORDS, MAX_RECORDS));
+            }
             return restUtil.listJsonRepresentation(QueryTimeBudget.callWithin(queryTimeBudget, () -> findAvailable(recordIds)));
         }, restUtil);
     }
 
     private List<RecordId> restoreRecordIds(final Representation envelope) {
         if (restUtil.restoreJsonMap(envelope).get(KEY_RECORDS) instanceof List<?> records) {
-            return records.stream().map(RecentRecordsResource::toRecordId).toList();
+            return IntStream.range(0, records.size()).mapToObj(index -> toRecordId(records.get(index), index)).toList();
         }
-        throw new InvalidRequestBodyException(ERR_INVALID_REQUEST_BODY);
+        throw invalidBody(WARN_NO_LIST_OF_RECORDS.formatted(KEY_RECORDS));
     }
 
-    private static RecordId toRecordId(final Object record) {
+    private static RecordId toRecordId(final Object record, final int index) {
         if (record instanceof Map<?, ?> map && map.get(KEY_TYPE) instanceof String type && map.get(KEY_ID) instanceof Number id) {
             return new RecordId(type, id.longValue());
         }
-        throw new InvalidRequestBodyException(ERR_INVALID_REQUEST_BODY);
+        throw invalidBody(WARN_INVALID_RECORD.formatted(index, KEY_TYPE, KEY_ID));
+    }
+
+    /// Logs `reason`, and returns an exception for the invalid body of a request, whose message for the client is generic.
+    /// [WebUiResourceUtils#handleUndesiredExceptions] responds to the exception without logging it again.
+    ///
+    private static InvalidRequestBodyException invalidBody(final String reason) {
+        LOGGER.warn(reason);
+        return new InvalidRequestBodyException(ERR_INVALID_REQUEST_BODY);
     }
 
     /// Finds the records that are available to the current user, in the order of `recordIds`.

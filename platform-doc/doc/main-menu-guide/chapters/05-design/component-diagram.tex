@@ -1,0 +1,121 @@
+% The web components of the main menu: which element contains which, with their behaviours.
+% See design-macros.tex.
+%
+% An element is drawn as its name, its behaviours below it, and the elements that it contains below them.
+% Its frame is fitted around all of them, on a layer behind them, so that the padding is the same on every side, and nothing sticks out.
+% The frames of a row extend to the lowest of them, and those of a column to the right edge of the column, which for the right column is that of the first row.
+\pgfsetlayers{cm0,cm1,cm2,background,main}
+%
+% \cmhead[options of the behaviours]{id}{position}{name}{behaviours}: the name of an element at the top left corner of its content, and its behaviours below it.
+\newcommand{\cmhead}[5][]{%
+    \node[cm name] (#2-name) at #3 {#4};
+    \node[cm behaviours, #1] (#2-beh) at (#2-name.south west) {#5};
+}
+% \cmcontent{id}{nodes}: the content of an element, which its frame is then fitted around.
+\newcommand{\cmcontent}[2]{\node[fit={#2}, inner sep=0pt] (#1-c) {};}
+% \cmframe[options]{id}{layer}{nodes}: the frame of an element, fitted around nodes.
+\newcommand{\cmframe}[4][]{\begin{pgfonlayer}{#3}\node[cm frame, fit={#4}, #1] (#2) {};\end{pgfonlayer}}
+%
+% The padding of a frame is 4pt, and frames are 0.3 cm apart.
+% So the content of the next element in a row starts 0.3 cm + 8pt after the content of the former one,
+% and the content of an element starts 4pt to the right of the name of the element that contains it.
+\begin{tikzpicture}[cm diagram]
+    \cmhead{app}{(0,0)}{tg-app-template}{TgNavigationBehavior: the model, the events, the settings, recent items and records}
+
+    % The title bar, the palette, and what runs the actions chosen in the palette.
+    \cmhead{tb}{($(app-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-title-bar}{TgWatermarkBehavior}
+    \node[cm leaf] (tb-user) at ($(tb-beh.south west)+(0,-0.1)$) {tg-user-menu};
+    \cmcontent{tb}{(tb-name)(tb-beh)(tb-user)}
+    \cmhead{pal}{($(tb-c.north east)+(0.3cm+8pt,0)$)}{tg-palette}{IronOverlayBehavior, TgRecentRecordsBehavior}
+    \node[cm leaf] (pal-glyph) at ($(pal-beh.south west)+(0,-0.1)$) {tg-module-glyph};
+    \node[cm leaf] (pal-mark) at ($(pal-glyph.north east)+(0.2,0)$) {tg-record-mark};
+    \cmcontent{pal}{(pal-name)(pal-beh)(pal-glyph)(pal-mark)}
+    \node[cm leaf] (ta) at ($(pal-c.north east)+(0.3cm+4pt,4pt)$) {tg-tile-actions\\\itshape actions chosen in the palette};
+    \node[cm leaf] (pp) at ($(ta.north east)+(0.3,0)$) {paper-progress\\\itshape actions without dialogs};
+    \path let \p1=(tb-c.south), \p2=(pal-c.south) in (0,{min(\y1,\y2)}) coordinate (row1);
+    \cmframe{tb}{cm1}{(tb-c)(tb-c.west |- row1)}
+    \cmframe{pal}{cm1}{(pal-c)(pal-c.west |- row1)}
+    % The right edge of the right column: that of the first row, unless the columns need more.
+    \path let \p1=(pp.east) in ({max(\x1,18cm)},0) coordinate (edge);
+    \coordinate (edge4) at ($(edge)+(-4pt,0)$);
+    \coordinate (edge8) at ($(edge)+(-8pt,0)$);
+
+    % The strip with panels, and the drawer.
+    \path let \p1=(tb.south), \p2=(ta.south), \p3=(pp.south) in ({4pt},{min(\y1,\y2,\y3)-0.3cm-4pt}) coordinate (row2);
+    % The strip and the panel are drawn with what they contain in both; their behaviours are given once, in tg-navigation.
+    \cmhead{nav}{(row2)}{tg-navigation}{TgPanelStateBehavior; beside the page in wide windows}
+    \cmhead{navs}{($(nav-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-navigation-strip}{TgReorderingBehavior}
+    \node[cm leaf] (navs-glyph) at ($(navs-beh.south west)+(0,-0.1)$) {tg-module-glyph};
+    \cmcontent{navs}{(navs-name)(navs-beh)(navs-glyph)}
+    \cmhead[text width=3.7cm]{navp}{($(navs-c.north east)+(0.3cm+8pt,0)$)}{tg-navigation-panel}{on hover, pinned; TgReorderingBehavior, TgRecentRecordsBehavior}
+    \node[cm leaf] (navp-ta) at ($(navp-beh.south west)+(0,-0.1)$) {tg-tile-actions};
+    \node[cm leaf] (navp-mark) at ($(navp-ta.south west)+(0,-0.15)$) {tg-record-mark};
+    \cmcontent{navp}{(navp-name)(navp-beh)(navp-ta)(navp-mark)}
+    \path let \p1=(navs-c.south), \p2=(navp-c.south) in (0,{min(\y1,\y2)}) coordinate (navrow);
+    \cmframe{navs}{cm2}{(navs-c)(navs-c.west |- navrow)}
+    \cmframe{navp}{cm2}{(navp-c)(navp-c.west |- navrow)}
+    \cmcontent{nav}{(nav-name)(nav-beh)(navs)(navp)}
+    \cmhead[text width=8.1cm]{dr}{(9.3cm+4pt,0 |- row2)}{tg-navigation-drawer}{IronOverlayBehavior, TgPanelStateBehavior; on phones and in narrow windows}
+    \node[cm name] (drs-name) at ($(dr-beh.south west)+(4pt,-0.1cm-4pt)$) {tg-navigation-strip};
+    \node[cm leaf] (drs-glyph) at ($(drs-name.south west)+(0,-0.1)$) {tg-module-glyph};
+    \cmcontent{drs}{(drs-name)(drs-glyph)}
+    \node[cm name] (drp-name) at ($(drs-c.north east)+(0.3cm+8pt,0)$) {tg-navigation-panel};
+    \node[cm leaf] (drp-ta) at ($(drp-name.south west)+(0,-0.1)$) {tg-tile-actions};
+    \node[cm leaf] (drp-mark) at ($(drp-ta.north east)+(0.2,0)$) {tg-record-mark};
+    \cmcontent{drp}{(drp-name)(drp-ta)(drp-mark)}
+    \path let \p1=(drs-c.south), \p2=(drp-c.south) in (0,{min(\y1,\y2)}) coordinate (drrow);
+    \cmframe{drs}{cm2}{(drs-c)(drs-c.west |- drrow)}
+    \cmframe{drp}{cm2}{(drp-c)(drp-c.west |- drrow)}
+    \cmcontent{dr}{(dr-name)(dr-beh)(drs)(drp)}
+    \path let \p1=(nav-c.south), \p2=(dr-c.south) in (0,{min(\y1,\y2)}) coordinate (row2b);
+    \cmframe{nav}{cm1}{(nav-c)(nav-c.west |- row2b)(8.9cm-4pt,0 |- nav-c.north)}
+    \cmframe{dr}{cm1}{(dr-c)(dr-c.west |- row2b)(edge4 |- dr-c.north)}
+
+    % The page of the main menu: Home or tiles.
+    \path let \p1=(nav.south) in ({4pt},{\y1-0.3cm-4pt}) coordinate (row3);
+    \cmhead{am}{(row3)}{tg-app-menu}{TgWatermarkBehavior; the page of route \texttt{\#/menu}}
+    \cmhead{home}{($(am-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-home}{TgRecentRecordsBehavior; Home, in the new navigation}
+    \cmhead{hc}{($(home-beh.south west)+(4pt,-0.1cm-4pt)$)}{tg-home-card}{per favourite; TgSseBehavior}
+    \node[cm leaf] (hc-glyph) at ($(hc-beh.south west)+(0,-0.1)$) {tg-module-glyph};
+    \cmcontent{hc}{(hc-name)(hc-beh)(hc-glyph)}
+    \cmframe{hc}{background}{(hc-c)}
+    \node[cm leaf] (home-glyph) at ($(hc.north east)+(0.3,0)$) {tg-module-glyph};
+    \node[cm leaf] (home-mark) at ($(home-glyph.south west)+(0,-0.15)$) {tg-record-mark};
+    \node[cm leaf] (home-ta) at ($(hc.south west)+(0,-0.15)$) {tg-tile-actions {\itshape per module with actions}};
+    \node[cm behaviours, text width=7.9cm] (home-note) at ($(home-ta.south west)+(0,-0.05)$) {cards, recent menu items, recent records and actions in up to three columns; \texttt{HomeSummaries} decides when values are requested};
+    \cmcontent{home}{(home-name)(home-beh)(hc)(home-glyph)(home-mark)(home-ta)(home-note)}
+    \cmframe{home}{cm2}{(home-c)(8.9cm-8pt,0 |- home-c.north)}
+    \cmhead{tiles}{($(home.south west)+(4pt,-0.3cm-4pt)$)}{tiles}{the classic navigation}
+    \node[cm leaf] (tiles-ta) at ($(tiles-beh.south west)+(0,-0.1)$) {tg-tile-actions {\itshape per tile}};
+    \node[cm leaf] (tiles-user) at ($(tiles-ta.north east)+(0.2,0)$) {tg-user-menu};
+    \node[cm leaf] (tiles-lists) at ($(tiles-ta.south west)+(0,-0.15)$) {tg-navigation-lists\\\itshape Favourites and Recent, each with a tg-navigation-panel};
+    \cmcontent{tiles}{(tiles-name)(tiles-beh)(tiles-ta)(tiles-user)(tiles-lists)}
+    \cmframe{tiles}{cm2}{(tiles-c)(8.9cm-8pt,0 |- tiles-c.north)}
+    \cmcontent{am}{(am-name)(am-beh)(home)(tiles)}
+    \cmframe{am}{cm1}{(am-c)(8.9cm-4pt,0 |- am-c.north)}
+
+    % A page for each module.
+    \node[cm name] (av-name) at (9.3cm+4pt,0 |- row3) {tg-app-view {\mdseries\itshape per module}};
+    \cmhead{vwm}{($(av-name.south west)+(4pt,-0.1cm-4pt)$)}{tg-view-with-menu}{TgWatermarkBehavior; \texttt{\_updatePage}}
+    \node[cm leaf] (vwm-view) at ($(vwm-beh.south west)+(0,-0.1)$) {tg-menu-item-view {\itshape per item: loads and runs its centre}};
+    \node[cm leaf] (vwm-lists) at ($(vwm-view.south west)+(0,-0.15)$) {tg-navigation-lists {\itshape in the toolbar of the classic navigation}};
+    \node[cm behaviours, text width=7.9cm] (vwm-note) at ($(vwm-lists.south west)+(0,-0.05)$) {the drawer of the module, with stars, in the classic navigation};
+    \cmcontent{vwm}{(vwm-name)(vwm-beh)(vwm-view)(vwm-lists)(vwm-note)}
+    \cmframe{vwm}{cm2}{(vwm-c)(edge8 |- vwm-c.north)}
+    \cmcontent{av}{(av-name)(vwm)}
+    \cmframe{av}{cm1}{(av-c)(edge4 |- av-c.north)}
+
+    \cmcontent{app}{(app-name)(app-beh)(tb)(pal)(ta)(pp)(nav)(dr)(am)(av)}
+    \cmframe[line width=0.8pt, fill=black!3]{app}{cm0}{(app-c)}
+
+    % Outside of tg-app-template: the dialog that reports records, and the modules that are not elements.
+    \node[cm leaf] (dialog) at ($(app.south west)+(0,-0.35)$) {tg-custom-action-dialog {\itshape outside of tg-app-template}\\\itshape fires \texttt{tg-record-shown} and \texttt{tg-record-refused} on \texttt{window}};
+    \draw[cm uses] (dialog.east) -- ++(0.6,0) node[cm behaviours, anchor=west, align=left] {handled by\\TgNavigationBehavior};
+    \node[cm module, anchor=north west, text width=7.6cm] at ($(dialog.south west)+(0,-0.3)$) {%
+        \textbf{Modules without elements}\\
+        \texttt{tg-navigation-model.js}: the model, and its changes\\
+        \texttt{tg-palette-model.js}: the results of the palette\\
+        \texttt{tg-home-summaries.js}: \texttt{HomeSummaries}\\
+        \texttt{tg-recent-records.js}: \texttt{RecentRecords}\\
+        \texttt{tg-swipe.js}: the swipe that opens the drawer};
+\end{tikzpicture}

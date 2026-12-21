@@ -104,10 +104,10 @@
             test('opens with focus in the search, and shows favourites and recent items', async function () {
                 await create();
                 assert.equal(deepestActiveElement(), input());
-                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock');
-                assert.deepEqual($$('.location').map(element => element.textContent), ['Work › Set Up', 'Work', 'Stores']);
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock Causes');
+                assert.deepEqual($$('.location').map(element => element.textContent), ['Work › Set Up', 'Work', 'Stores', 'Work › Set Up']);
                 assert.equal($$('tg-module-glyph')[0].glyph, 'tg-glyphs:wrench');
-                assert.deepEqual($$('.mark').map(mark => mark.icon), ['icons:star', 'icons:star', '']);
+                assert.deepEqual($$('.mark').map(mark => mark.icon), ['icons:star', 'icons:star', '', 'icons:star'], 'A favourite among recent items should be marked as one too.');
             });
 
             const noteOnRecords = () => $$('#recordsNote').map(element => element.innerText.replace(/\s+/g, ' ').trim()).join();
@@ -116,14 +116,14 @@
                 await create();
                 palette.navigation = withRecords(palette.navigation);
                 await rendered();
-                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock Recent records: WO1Fix <b>hose</b> CAR2');
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock Causes Recent records: WO1Fix <b>hose</b> CAR2');
                 const [order, vehicle] = $$('.result').slice(-2);
                 assert.equal(order.querySelector('.location').innerText, 'Work Order · not accessible');
                 assert.equal(vehicle.querySelector('.location').innerText, 'Vehicle');
                 assert.deepEqual([order, vehicle].map(result => result.hasAttribute('refused')), [true, false]);
                 assert.equal(order.getAttribute('tooltip-text'), 'WO1: Fix &lt;b&gt;hose&lt;/b&gt;<br><br>This record was not accessible when it was last opened.');
                 assert.deepEqual($$('tg-record-mark').map(mark => mark.entityTitle), ['Work Order', 'Vehicle']);
-                assert.equal($$('tg-module-glyph').length, 3);
+                assert.equal($$('tg-module-glyph').length, 4);
 
                 await type('hose');
                 assert.equal(content(), 'Recent records: [WO1Fix <b>hose</b>]');
@@ -138,7 +138,7 @@
                 palette.navigation = withRecords(palette.navigation);
                 palette.navigation = { ...palette.navigation, records: palette.navigation.records.map(record => ({ ...record, time: Date.now() - 3 * 60 * 1000 - 1000 })) };
                 await rendered();
-                assert.deepEqual($$('.time').map(element => element.textContent), ['', '', '', '', '3 min ago']);
+                assert.deepEqual($$('.time').map(element => element.textContent), ['', '', '', '', '', '3 min ago']);
                 const [result] = $$('.result').slice(-1);
                 assert.isAbove(result.querySelector('.time').getBoundingClientRect().left, result.querySelector('.location').getBoundingClientRect().right - 1);
             });
@@ -191,6 +191,7 @@
                 assert.equal(selected().querySelector('.title').textContent, 'Work Orders');
                 press('ArrowDown');
                 press('ArrowDown');
+                press('ArrowDown');
                 assert.equal(selected().querySelector('.key').textContent, 'WO1');
                 palette.navigation = withRecordDetails({ ...palette.navigation, records: [...palette.navigation.records].reverse() }, palette.navigation.recordDetails, null);
                 await rendered();
@@ -239,6 +240,7 @@
                 assert.equal(content(), 'Menu items: [Work Orders] Causes Actions: New Work Order');
                 assert.deepEqual($$('.matched').map(element => element.closest('.title, .location').className), ['title', 'location', 'location', 'title', 'location']);
                 assert.deepEqual([...new Set($$('.matched').map(element => element.textContent))], ['Work']);
+                assert.deepEqual([...new Set($$('.matched').map(element => getComputedStyle(element).backgroundColor))], ['rgb(255, 255, 70)'], 'The background of matches in other searches.');
                 assert.equal($$('.mark').at(-1).icon, 'icons:add');
             });
 
@@ -249,8 +251,10 @@
                 assert.equal(input().getAttribute('aria-activedescendant'), selected().id);
                 press('ArrowUp');
                 press('ArrowUp');
-                assert.equal(selected().querySelector('.title').textContent, 'Stock');
+                assert.equal(selected(), $$('.result').at(-1), 'Up on the first result should select the last one.');
+                assert.equal(selected().querySelector('.title').textContent, 'Causes');
                 press('ArrowDown');
+                assert.equal(selected(), $$('.result')[0], 'Down on the last result should select the first one.');
                 assert.equal(selected().querySelector('.title').textContent, 'Causes');
 
                 press('ArrowDown');
@@ -345,7 +349,7 @@
                 await rendered();
                 palette.navigation = createNavigation(menu(), []);
                 await rendered();
-                assert.equal(palette.shadowRoot.querySelectorAll('.result').length, 3);
+                assert.equal(palette.shadowRoot.querySelectorAll('.result').length, 4);
             });
 
             test('focus is in the search at once, as iOS does not show the keyboard otherwise, and stays there until it returns', async function () {
@@ -496,7 +500,7 @@
                 palette.open();
                 await rendered();
                 assert.equal(input().value, '');
-                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock');
+                assert.equal(content(), 'Favourites: [Causes] Work Orders Recent menu items: Stock Causes');
             });
         });
     </script>

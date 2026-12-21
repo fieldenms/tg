@@ -150,16 +150,15 @@ export const actionsOf = function (navigation) {
  * A result needs to have all words of the query, each in its title, its location or, for a record, its description.
  * Wildcards `*` and `%` stand for any characters within a word or between words.
  *
- * Without a query, the results are favourites, and recently opened items and records.
+ * Without a query, the results are favourites, then recently opened items, favourites included, as the Recent panel and Home show them, and then recent records.
  */
 export const resultsFor = function (navigation, query) {
     const text = query.trim();
     const records = recordsOf(navigation).map(recordResult);
     if (!text) {
-        const recent = navigation.recent.filter(type => !isFavourite(navigation, type));
         return [
             ...itemsByTypes(navigation, navigation.favourites).map(item => itemResult('Favourites', navigation, item)),
-            ...itemsByTypes(navigation, recent).map(item => itemResult(navigation.recordsIncluded ? 'Recent menu items' : 'Recent', navigation, item)),
+            ...itemsByTypes(navigation, navigation.recent).map(item => itemResult(navigation.recordsIncluded ? 'Recent menu items' : 'Recent', navigation, item)),
             ...records
         ];
     }

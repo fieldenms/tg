@@ -1,0 +1,145 @@
+{\let\clearpage\relax\chapter{Design\label{ch:design}}}
+
+\input{chapters/05-design/design-macros}
+
+This chapter is for developers who maintain the main menu, or who need to know what is behind the workflow of \autoref{ch:how}.
+It shows the types of the server with their dependencies, the web components and their events, and the decisions that are made when the route of a module page changes.
+Signatures, builder options and the properties of entities are described in \texttt{platform-doc/claude}: \emph{Main menu and security tokens}, \emph{Navigation}, \emph{Recent records}, \emph{Menu settings of a user} and \emph{Home cards} of \texttt{web-ui/reference.md}, and \emph{Main Menu Item Access} and \emph{Recent records} of \texttt{security/reference.md}.
+
+\paragraph*{Tokens, the menu and its settings.}
+\autoref{fig:class-diagram-menu} shows the types that generate the tokens of menu items, serve the menu, and save the settings of users.
+\begin{itemize}
+    \item \emph{Tokens}, on the left.
+          The Web UI configuration knows the menus, and so specifies the tokens (\texttt{MainMenuItemTokenSpec}); the token provider, which exists before the configuration, generates them with \texttt{ISecurityTokenGenerator} when they are registered, and keeps them with the tokens of the application.
+          The type that identifies an item names its token, is the key of the item in the settings of users (\texttt{ModuleMenuItem.itemType}), and identifies the item in requests for the values of its card.
+    \item \emph{The menu}, in the middle.
+          \texttt{AccessibleMenuProvider} is the only type that decides which items the menu of a user has, with one call of \texttt{IAuthorisationModel.authorised} for all items of a menu.
+          \texttt{MenuProducer} is the only type that applies the settings of a user to the menu that is served: modules, groups and items stay in their default order, and the order of the user is conveyed by positions, computed with \texttt{MenuOrder.reconcile}.
+          A section of the menu (the strip, a module, or a group) is identified by \texttt{MenuSection}, which is stored as a string such as \texttt{Work Orders > Administration}.
+    \item \emph{The settings}, on the right.
+          Each change is saved by a functional entity without a key, whose companion applies the change to the current user, checks access with \texttt{AccessibleMenuProvider} or \texttt{IAuthorisationModel}, and stores it with the companions of the three persistent entities.
+          The companions of the persistent entities save what they are given; that the menu contains only accessible entries, whatever is saved, is ensured by \texttt{MenuProducer}.
+\end{itemize}
+Records \texttt{MainMenuItemTokenSpec} and \texttt{MenuSection}, class \texttt{MenuOrder}, and the entities \texttt{Menu}, \texttt{ModuleMenu} and \texttt{ModuleMenuItem}, which the types pass to one another, are left out of the diagram.
+
+\begin{figure}[tbp]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/05-design/class-diagram-menu}
+    \end{adjustbox}
+    \caption{The server types of menu-item tokens, the menu and the menu settings, and their dependencies.}\label{fig:class-diagram-menu}
+\end{figure}
+
+\paragraph*{Home, recent records and centres.}
+\autoref{fig:class-diagram-home} shows the resources of Home and of recent records, and where centres are authorised.
+\begin{itemize}
+    \item \emph{Home}, on the left.
+          \texttt{MenuItemSummaryResource} authorises the token of the item itself, and then applies the checks of running a centre (\texttt{CriteriaResource.authoriseCriteriaEntity}) to the configuration read by \texttt{PreferredCentreReader}.
+          \texttt{HomeSummary} is the only place that decides which summaries a card shows and how they are labelled.
+    \item \emph{Centres}, in the middle.
+          \texttt{TokenUtils.authoriseCentreReading} holds the rule for centres: the token of the menu item decides if the centre has one, and \texttt{CanRead} of the entity type otherwise.
+          It is applied twice: by \texttt{CriteriaResource}, which reports a denial with the criteria entity, and by \texttt{EntityQueryCriteriaUtils.createCompletedQuery}, which guards every query of a centre, whatever request it serves.
+          \texttt{QueryTimeBudget} binds a deadline to the current thread with a scoped value, and EQL retrieval (\texttt{EntityContainerFetcherImpl}) executes each query with the remaining time as its time-out.
+    \item \emph{Recent records and custom views}, on the right.
+          \texttt{RecentRecordsResource} checks the token that opening the master of a type would check: that of \texttt{TokenUtils.authoriseOpening} for a simple master, or that of \texttt{@Authorise} on the producer of a compound master.
+          \texttt{CustomViewResource} responds with status 403 to a custom view in the main menu whose token is not granted.
+\end{itemize}
+
+\begin{figure}[tbp]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/05-design/class-diagram-home}
+    \end{adjustbox}
+    \caption{The server types of Home, recent records and the authorisation of centres, and their dependencies.}\label{fig:class-diagram-home}
+\end{figure}
+
+\paragraph*{Web components.}
+\autoref{fig:component-diagram} shows which element contains which, with the behaviours that they share.
+The client files are in \texttt{platform-web-ui/src/main/web/ua/com/fielden/platform/web/}: those of the navigation in \texttt{navigation/}, the pages in \texttt{views/}, and \texttt{tg-app-template} in \texttt{app/}.
+\begin{itemize}
+    \item \texttt{tg-app-template} holds the only navigation model, with \texttt{TgNavigationBehavior}, and passes it to the other elements by binding.
+          The model is never changed in place, and the functions of \texttt{tg-navigation-model.js} return changed copies, so every element can compare what it receives with what it had.
+    \item The strip with its panels, \texttt{tg-navigation}, and the drawer, \texttt{tg-navigation-drawer}, take the place of one another as the window becomes narrow or wide, and share the state of the panel (\texttt{TgPanelStateBehavior}).
+          Both are created only once the new navigation is used.
+    \item \texttt{tg-navigation-panel} is the same element wherever a panel is shown: on hover, pinned, in the drawer, or in a dropdown of the classic navigation (\texttt{tg-navigation-lists}).
+          It shows a module, Favourites or Recent, and reorders its rows with \texttt{TgReorderingBehavior}, as the strip does.
+    \item \texttt{tg-app-menu} is the page of route \texttt{\#/menu}: Home in the new navigation, and the tiles in the classic one.
+          Each module has a page, \texttt{tg-app-view}, whose \texttt{tg-view-with-menu} selects the page of an item, and has the toolbar and the drawer of the module in the classic navigation.
+    \item Panels, Home and the palette show recent records with \texttt{TgRecentRecordsBehavior}, which asks for their details when they become visible; \texttt{RecentRecords} of \texttt{tg-recent-records.js} decides which details to request and when to request them again, and keeps them only for records that are recent.
+    \item \texttt{HomeSummaries} of \texttt{tg-home-summaries.js} decides when the values of cards are requested and for how long they are kept, independently of elements.
+    \item The title bar and the toolbars of the classic navigation hide the watermark of the application where the title or a button needs its place (\texttt{TgWatermarkBehavior}).
+\end{itemize}
+
+\begin{figure}[!p]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/05-design/component-diagram}
+    \end{adjustbox}
+    \caption{The web components of the main menu: which element contains which, with their behaviours.}\label{fig:component-diagram}
+\end{figure}
+
+\paragraph*{Events.}
+Elements request changes with events that bubble up to \texttt{tg-app-template}, where \texttt{TgNavigationBehavior} handles them; the elements that show panels handle a few of them too, to close or hide what is shown.
+Dialogs are outside of \texttt{tg-app-template}, and report records with events on \texttt{window}.
+\begin{center}
+\footnotesize
+\begin{longtable}{L{0.28\textwidth}L{0.24\textwidth}L{0.23\textwidth}L{0.15\textwidth}}
+\toprule
+Event & Fired by & Handled by & Detail \\
+\midrule
+\endhead
+\code{tg-navigation-item-selected} & \code{tg-navigation-panel}, \code{tg-home}, \code{tg-home-card}, \code{tg-palette} & \code{_openItem}; panels close & \code{item}, \code{run} \\
+\code{tg-navigation-record-selected} & \texttt{TgRecentRecords\allowbreak Behavior}, \code{tg-palette} & \code{_openRecord}; panels close & \code{record} \\
+\code{tg-navigation-records-needed} & \code{TgRecentRecordsBehavior} & \code{_loadRecordDetails} & \\
+\code{tg-navigation-action-selected} & \code{tg-palette} & \code{_runTileAction} & \code{action} \\
+\code{tg-navigation-home-tapped} & \code{tg-navigation-strip} & \code{_showMainMenu}; \code{tg-navigation} and the drawer hide their panels & \\
+\code{tg-navigation-panel-toggled} & \code{tg-title-bar} & \code{_togglePanel} & \\
+\code{tg-navigation-back-tapped} & \code{tg-title-bar} & \code{_goBack} & \\
+\code{tg-palette-requested} & \code{tg-title-bar}, \code{tg-app-menu}, \code{tg-view-with-menu} & \code{_openPalette} & \\
+\code{tg-navigation-favourite-changed} & \code{tg-navigation-panel}, \code{tg-home}, \code{tg-home-card}, \code{tg-view-with-menu} & \code{_changeFavourite} & \code{menuItem}, \code{favourite} \\
+\code{tg-navigation-favourites-reordered} & \code{tg-navigation-panel} & \code{_reorderFavourites} & \code{menuItems} \\
+\code{tg-navigation-order-changed} & \code{tg-navigation-strip}, \code{tg-navigation-panel} & \code{_changeOrder} & \code{module}, \code{group}, \code{entryKeys} \\
+\code{tg-navigation-order-reset} & \code{tg-navigation-panel}, \code{tg-user-menu} & \code{_resetOrder} & \code{module} \\
+\code{tg-navigation-group-collapsed} & \code{tg-navigation-panel} & \code{_collapseGroup} & \code{module}, \code{group}, \code{collapsed} \\
+\code{tg-navigation-switched} & \code{tg-user-menu} & \code{_switchNavigation} & \texttt{classic\allowbreak Navigation} \\
+\code{tg-navigation-resized} & \code{tg-navigation} & \code{_navigationResized} & \\
+\code{tg-module-menu-requested} & \code{tg-view-with-menu} & \code{_pinModule} & \code{module} \\
+\code{tg-page-title-changed} & \code{tg-view-with-menu} & \code{_pageTitleChanged} & \code{module}, \code{page}, \code{title}, \code{desc} \\
+\code{tg-action-spinner-changed} & \code{tg-ui-action} & \code{_actionSpinnerChanged} & \code{active} \\
+\code{tg-record-shown} & \code{tg-custom-action-dialog}, on \code{window} & \code{_recordShown} & \code{type}, \code{id} \\
+\code{tg-record-refused} & \code{tg-custom-action-dialog}, on \code{window} & \code{_recordRefused} & \code{action} \\
+\midrule
+\code{tg-navigation-view-tapped}, \code{-view-entered}, \code{-view-left} & \code{tg-navigation-strip} & \code{tg-navigation}, \code{tg-navigation-drawer} & \code{view} \\
+\code{tg-navigation-panel-mode-tapped} & \code{tg-navigation-panel} & \code{tg-navigation} & \code{mode}, \code{view} \\
+\code{tg-navigation-panel-drag-ended} & \code{tg-navigation-panel} & \code{tg-navigation} & \code{x}, \code{y} \\
+\code{tg-navigation-action-tapped} & \code{tg-navigation-panel} & \code{tg-navigation}, \code{tg-navigation-drawer} & \\
+\code{tg-home-card-reload-requested} & \code{tg-home-card} & \code{tg-home} & \code{menuItem} \\
+\code{tg-home-card-outdated} & \code{tg-home-card} & \code{tg-home} & \code{menuItem}, \code{delay} \\
+\midrule
+\code{menu-item-selected} & \code{tg-app-menu}, a tile & \code{_showView} of \code{tg-app-template} & the module \\
+\code{main-menu} & \code{tg-view-with-menu} & \code{_showMainMenu} of \code{tg-app-template} & \\
+\bottomrule
+\end{longtable}
+\end{center}
+The events of the first group are handled by \texttt{TgNavigationBehavior}, whose methods the third column names; ``panels close'' stands for \texttt{tg-navigation}, \texttt{tg-navigation-drawer} and \texttt{tg-navigation-lists}, which hide or close what they show.
+The events of the second group stay within the elements that show panels and Home, and those of the third group belong to the classic navigation, which existed before.
+
+\paragraph*{Changing the route of a module page.}
+\autoref{fig:update-page-flow} shows how \texttt{tg-view-with-menu.\_updatePage} decides what to show when the route of its module changes (step~\ref{wf:page}), and how \texttt{tg-menu-item-view.\_retrieveCentreWithParams} then decides whether to load and run the centre of the page (step~\ref{wf:load}).
+\begin{itemize}
+    \item \emph{The route}, on the left.
+          The path of an item does not identify a configuration of its centre, while the route of a page that was loaded with a configuration does.
+          The configuration last loaded for the item in this tab is added to the route only for a selection that was recorded in step~\ref{wf:select}: Back, Forward, links, edited addresses, and the actions of a centre that change the route themselves take the configuration from the route as it is.
+          The rewritten route changes \texttt{selectedSubmodule} again, so \texttt{\_updatePage} runs once more, with the configuration in the route; whether the centre is to be run is carried over to that second pass.
+    \item \emph{The page}, in the middle.
+          The page of the item is selected, and a centre that this tab has loaded already is loaded again, run again, or shown as it was left.
+          A centre that has not been loaded in this tab is loaded when its page is shown, with the configuration of the route, and is run then if it runs automatically, has criteria in the route, or is to be run.
+\end{itemize}
+
+\begin{figure}[tbp]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/05-design/update-page-flow}
+    \end{adjustbox}
+    \caption{The decisions of \texttt{\_updatePage} and of loading the centre of a page.}\label{fig:update-page-flow}
+\end{figure}

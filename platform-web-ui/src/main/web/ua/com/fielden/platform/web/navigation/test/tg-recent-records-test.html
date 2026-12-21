@@ -139,6 +139,47 @@
                 assert.deepEqual(dropped, ['Order/2']);
             });
 
+            test('details of records that are no longer recent are removed once details are loaded, and are requested again if the records become recent again', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                states.length = 0;
+                recentRecords.load([VEHICLE_1]);
+                assert.equal(titles(), 'Vehicle/1: CAR1');
+                assert.deepEqual(states, [null], 'The removal should be told.');
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1'], 'Nothing should be requested, as the details of the recent record are fresh.');
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1', 'Order/1'], 'A record that is recent again should be requested again.');
+            });
+
+            test('retaining recent records removes the details of other records, and tells only if it has removed any', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                states.length = 0;
+                recentRecords.retain([ORDER_1, VEHICLE_1]);
+                assert.deepEqual(states, []);
+                recentRecords.retain([VEHICLE_1]);
+                assert.equal(titles(), 'Vehicle/1: CAR1');
+                assert.deepEqual(states, [null]);
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1'], 'Retaining should request nothing.');
+            });
+
+            test('a record that stops being recent while it is being requested gets no details from the response', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                recentRecords.retain([VEHICLE_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                assert.equal(titles(), 'Vehicle/1: CAR1');
+            });
+
+            test('details of records that the server no longer provides are removed', async function () {
+                recentRecords.load([ORDER_1, ORDER_2]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(ORDER_2, 'WO2'));
+                recentRecords.outdate(ORDER_1);
+                recentRecords.load([ORDER_1, ORDER_2]);
+                await respond(1);
+                assert.deepEqual(dropped, ['Order/1']);
+                assert.equal(titles(), 'Order/2: WO2');
+            });
+
             test('a failed request drops nothing and changes no details, and is not repeated by itself', async function () {
                 recentRecords.load([ORDER_1]);
                 await respond(0, withTitle(ORDER_1, 'WO1'));

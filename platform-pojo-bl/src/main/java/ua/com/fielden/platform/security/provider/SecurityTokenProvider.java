@@ -42,6 +42,7 @@ import java.util.stream.Stream;
 
 import static java.util.Collections.emptySet;
 import static java.util.Collections.unmodifiableCollection;
+import static java.util.Collections.unmodifiableMap;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toCollection;
 import static org.apache.commons.collections4.CollectionUtils.disjunction;
@@ -110,16 +111,31 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
             PersistentEntityInfo_CanExecute_Token.class,
             AuditModuleToken.class);
 
-    /// A map between token classes and their names.
-    /// Used as a cache for obtaining class by name.
-    /// After the initialisation, both maps are replaced rather than modified, as tokens can be registered while requests are served (see [#registerMainMenuItemTokens]).
-    private volatile Map<String, Class<? extends ISecurityToken>> tokenClassesByName = new HashMap<>();
-    private volatile Map<String, Class<? extends ISecurityToken>> tokenClassesBySimpleName = new HashMap<>();
-
-    /// Contains top level security token nodes.
-    /// Recreated when tokens for the items of the main menu are registered.
+    /// The tokens that this provider serves.
+    /// Assigned in the constructor, then in [#init], and then by each [#registerMainMenuItemTokens], always as a new instance.
+    /// Tokens can be registered while requests are served, and a single field lets each registration publish all of its tokens with one write.
+    /// Each method that serves tokens reads this field once, so its answer comes from one registration, either the one before or the one after any that runs meanwhile.
     ///
-    private volatile SortedSet<SecurityTokenNode> topLevelSecurityTokenNodes;
+    private volatile Tokens tokens;
+
+    /// The tokens of a provider, by name, by simple name, and as a tree.
+    /// None of them is modified after construction.
+    /// The maps are wrapped rather than copied, as each caller passes maps that it has just built and does not modify afterwards.
+    ///
+    /// @param byName        token classes by their full names, used as a cache for obtaining a class by name
+    /// @param bySimpleName  token classes by their simple names
+    /// @param topLevelNodes the top-level token nodes, suitable for building of Security Matrix; `null` until [#init] builds them
+    ///
+    private record Tokens(
+            Map<String, Class<? extends ISecurityToken>> byName,
+            Map<String, Class<? extends ISecurityToken>> bySimpleName,
+            SortedSet<SecurityTokenNode> topLevelNodes)
+    {
+        private Tokens {
+            byName = unmodifiableMap(byName);
+            bySimpleName = unmodifiableMap(bySimpleName);
+        }
+    }
 
     /// Assigned in [#init], and used to generate tokens for the items of the main menu.
     private ISecurityTokenGenerator generator;
@@ -153,17 +169,21 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
         allTokens.addAll(PLATFORM_TOKENS);
         allTokens.addAll(extraTokens);
         allTokens.removeAll(redundantTokens);
-        allTokens.forEach(type -> { tokenClassesByName.put(type.getName(), type); tokenClassesBySimpleName.put(type.getSimpleName(), type); });
-        if (tokenClassesByName.size() != tokenClassesBySimpleName.size()) {
+        final Map<String, Class<? extends ISecurityToken>> byName = new HashMap<>();
+        final Map<String, Class<? extends ISecurityToken>> bySimpleName = new HashMap<>();
+        allTokens.forEach(type -> { byName.put(type.getName(), type); bySimpleName.put(type.getSimpleName(), type); });
+        if (byName.size() != bySimpleName.size()) {
             throw new SecurityException(ERR_DUPLICATE_SECURITY_TOKENS);
         }
+        tokens = new Tokens(byName, bySimpleName, null);
     }
 
     /// Additional initialisation after the constructor.
     /// Called by the IoC framework.
+    /// Synchronised as [#registerMainMenuItemTokens] is, so that registrations see the fields that it assigns.
     ///
     @Inject
-    private void init(
+    private synchronized void init(
             final AuditingMode auditingMode,
             final IAuditTypeFinder auditTypeFinder,
             final IApplicationDomainProvider appDomain,
@@ -173,31 +193,36 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
         this.generator = generator;
         this.tokensPkgName = tokensPkgName;
 
-        registerTokensForMultiInheritanceEntities(appDomain, generator, tokensPkgName);
+        final var byName = new HashMap<>(tokens.byName());
+        final var bySimpleName = new HashMap<>(tokens.bySimpleName());
+
+        registerTokensForMultiInheritanceEntities(appDomain, generator, tokensPkgName, byName, bySimpleName);
 
         if (auditingMode == AuditingMode.ENABLED) {
-            registerAuditTokens(appDomain, auditTypeFinder, generator, tokensPkgName);
+            registerAuditTokens(appDomain, auditTypeFinder, generator, tokensPkgName, byName, bySimpleName);
         }
 
-        if (tokenClassesByName.size() != tokenClassesBySimpleName.size()) {
+        if (byName.size() != bySimpleName.size()) {
             throw new SecurityException(ERR_DUPLICATE_SECURITY_TOKENS);
         }
 
-        topLevelSecurityTokenNodes = buildTokenNodes(tokenClassesByName.values());
+        tokens = new Tokens(byName, bySimpleName, buildTokenNodes(byName.values()));
     }
 
     private void registerTokensForMultiInheritanceEntities(
             final IApplicationDomainProvider appDomain,
             final ISecurityTokenGenerator generator,
-            final String tokensPkgName)
+            final String tokensPkgName,
+            final Map<String, Class<? extends ISecurityToken>> byName,
+            final Map<String, Class<? extends ISecurityToken>> bySimpleName)
     {
         appDomain.entityTypes()
                 .stream()
                 .filter(EntityUtils::isGeneratedMultiInheritanceEntityType)
                 .flatMap(entityType -> tokensForMultiInheritanceEntity(entityType, generator, tokensPkgName))
                 .forEach(tokenType -> {
-                    tokenClassesByName.put(tokenType.getName(), tokenType);
-                    tokenClassesBySimpleName.put(tokenType.getSimpleName(), tokenType);
+                    byName.put(tokenType.getName(), tokenType);
+                    bySimpleName.put(tokenType.getSimpleName(), tokenType);
                 });
     }
 
@@ -226,7 +251,9 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
             final IApplicationDomainProvider appDomain,
             final IAuditTypeFinder auditTypeFinder,
             final ISecurityTokenGenerator generator,
-            final String tokensPkgName)
+            final String tokensPkgName,
+            final Map<String, Class<? extends ISecurityToken>> byName,
+            final Map<String, Class<? extends ISecurityToken>> bySimpleName)
     {
         final var auditTokensPkgName = tokensPkgName + ".audit";
 
@@ -234,8 +261,8 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
                 .filter(AuditUtils::isAudited)
                 .flatMap(ty -> tokensForAuditTypes(ty, auditTypeFinder, generator, auditTokensPkgName))
                 .forEach(tok -> {
-                    tokenClassesByName.put(tok.getName(), tok);
-                    tokenClassesBySimpleName.put(tok.getSimpleName(), tok);
+                    byName.put(tok.getName(), tok);
+                    bySimpleName.put(tok.getSimpleName(), tok);
                 });
     }
 
@@ -261,6 +288,10 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
                                                               Optional.of(AuditModuleToken.class))));
     }
 
+    /// {@inheritDoc}
+    ///
+    /// Registrations are synchronised, so that each of them starts from the tokens of the previous one.
+    ///
     @Override
     public synchronized void registerMainMenuItemTokens(final Collection<MainMenuItemTokenSpec> specs) {
         final var mainMenuTokensPkgName = tokensPkgName + "." + MAIN_MENU_TOKENS_PACKAGE;
@@ -274,29 +305,28 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
             }
         });
 
-        final var newTokenClassesByName = new HashMap<>(tokenClassesByName);
-        final var newTokenClassesBySimpleName = new HashMap<>(tokenClassesBySimpleName);
+        final var registered = tokens;
+        final var byName = new HashMap<>(registered.byName());
+        final var bySimpleName = new HashMap<>(registered.bySimpleName());
         specsByTokenName.forEach((tokenSimpleName, spec) -> {
-            if (!tokenClassesBySimpleName.containsKey(tokenSimpleName)) {
+            if (!registered.bySimpleName().containsKey(tokenSimpleName)) {
                 final var token = generator.generateMainMenuItemToken(spec, Optional.of(mainMenuTokensPkgName));
-                newTokenClassesByName.put(token.getName(), token);
-                newTokenClassesBySimpleName.put(token.getSimpleName(), token);
+                byName.put(token.getName(), token);
+                bySimpleName.put(token.getSimpleName(), token);
             }
         });
 
-        topLevelSecurityTokenNodes = buildTokenNodes(newTokenClassesByName.values());
-        tokenClassesByName = newTokenClassesByName;
-        tokenClassesBySimpleName = newTokenClassesBySimpleName;
+        tokens = new Tokens(byName, bySimpleName, buildTokenNodes(byName.values()));
     }
 
     @Override
     public SortedSet<SecurityTokenNode> getTopLevelSecurityTokenNodes() {
-        return Collections.unmodifiableSortedSet(topLevelSecurityTokenNodes);
+        return Collections.unmodifiableSortedSet(tokens.topLevelNodes());
     }
 
     @Override
     public Collection<Class<? extends ISecurityToken>> allSecurityTokens() {
-        return unmodifiableCollection(tokenClassesByName.values());
+        return unmodifiableCollection(tokens.byName().values());
     }
 
     /// Returns a class representing a security token by its simple or full class name.
@@ -306,8 +336,9 @@ public class SecurityTokenProvider implements ISecurityTokenProvider {
     @SuppressWarnings("unchecked")
     @Override
     public <T extends ISecurityToken> Optional<Class<T>> getTokenByName(final String tokenClassSimpleName) {
-        final Class<T> classBySimpleName = (Class<T>) tokenClassesBySimpleName.get(tokenClassSimpleName);
-        return ofNullable(classBySimpleName != null ? classBySimpleName : (Class<T>) tokenClassesByName.get(tokenClassSimpleName));
+        final var registered = tokens;
+        final Class<T> classBySimpleName = (Class<T>) registered.bySimpleName().get(tokenClassSimpleName);
+        return ofNullable(classBySimpleName != null ? classBySimpleName : (Class<T>) registered.byName().get(tokenClassSimpleName));
     }
 
     /// Transforms a set of security tokens into a hierarchy of [SecurityTokenNode] nodes.

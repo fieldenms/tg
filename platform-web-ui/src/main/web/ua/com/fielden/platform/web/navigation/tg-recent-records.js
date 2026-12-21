@@ -4,7 +4,7 @@ import { ageOf } from '/resources/navigation/tg-home-summaries.js';
 import { FAILED, LOADING, keyOfRecord } from '/resources/navigation/tg-navigation-model.js';
 
 /**
- * The details of recent records: when they are requested, and for how long they are kept.
+ * The details of recent records: when they are requested, and which are kept.
  *
  * The details are provided by resource `/recent_records`, see *Recent records* in `platform-doc/claude/web-ui/reference.md`.
  */
@@ -40,8 +40,11 @@ export const whenOpened = function (time, now) {
 /**
  * Obtains the details of recent records, with one request at a time.
  *
- * Details are kept for `TIME_TO_LIVE`, unless the record is reported as changed with `outdate`.
+ * Details are requested again once they are `TIME_TO_LIVE` old, or once the record is reported as changed with `outdate`.
  * The former ones remain available while they are being requested again, and if that has failed.
+ * Details are kept only for the records that are recent, as they are keys and descriptions that are not to stay in memory longer than they can be shown:
+ * those of records that are no longer recent are removed by `retain`, which is to be called whenever recent records change, and are not stored from a response that arrives afterwards;
+ * those of records that the server no longer provides are removed once it has said so.
  *
  * - `details`: a map from the keys of records (see `keyOfRecord`) to the details.
  * - `state`: `LOADING`, `FAILED`, or `null`.
@@ -65,12 +68,16 @@ export class RecentRecords {
         this._times = new Map();
         // The records to load once the current request has completed.
         this._next = null;
+        // The keys of the records that are recent, as `retain` has been told, the only ones whose details are kept.
+        this._recent = new Set();
     }
 
     /**
      * Requests the details of those `records` that have none, or whose details are out of date.
+     * `records` are all recent records, and the details of other records are removed, see `retain`.
      */
     load (records) {
+        this.retain(records);
         if (this.state === LOADING) {
             this._next = records;
             return;
@@ -83,6 +90,16 @@ export class RecentRecords {
         this._requested = new Set(requested.map(keyOfRecord));
         const time = this._now();
         this._request(requested).then(available => this._loaded(requested, available, time), () => this._completed(FAILED));
+    }
+
+    /**
+     * Removes the details of records other than `records`, which are all recent records, and tells about the change if there is one.
+     */
+    retain (records) {
+        this._recent = new Set(records.map(keyOfRecord));
+        if (this._remove([...this.details.keys(), ...this._times.keys()].filter(key => !this._recent.has(key)))) {
+            this._changed();
+        }
     }
 
     /**
@@ -103,16 +120,31 @@ export class RecentRecords {
     _loaded (requested, available, time) {
         available.forEach(({ type, id, ...details }) => {
             const key = keyOfRecord({ type, id });
-            this.details.set(key, details);
-            if (this._requested.has(key)) {
-                this._times.set(key, time);
+            // A record that has stopped being recent while it was being requested gets no details.
+            if (this._recent.has(key)) {
+                this.details.set(key, details);
+                if (this._requested.has(key)) {
+                    this._times.set(key, time);
+                }
             }
         });
         const dropped = requested.filter(record => !available.some(other => keyOfRecord(other) === keyOfRecord(record)));
         if (dropped.length > 0) {
+            // The change is told by `_completed`.
+            this._remove(dropped.map(keyOfRecord));
             this._dropped(dropped);
         }
         this._completed(null);
+    }
+
+    /**
+     * Removes the details of the records with `keys`, and returns whether any details have been removed.
+     */
+    _remove (keys) {
+        return keys.reduce((removed, key) => {
+            this._times.delete(key);
+            return this.details.delete(key) || removed;
+        }, false);
     }
 
     _completed (state) {

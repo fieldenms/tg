@@ -1,0 +1,230 @@
+{\let\clearpage\relax\chapter{How it works\label{ch:how}}}
+
+\input{chapters/01-how-it-works/workflow-macros}
+
+The workflow of the main menu is shown in four diagrams: startup and loading the application (\autoref{fig:workflow-load}), opening a menu item and running a centre (\autoref{fig:workflow-open}), the cards on Home (\autoref{fig:workflow-home}), and the settings, recent records and the palette (\autoref{fig:workflow-settings}).
+The steps are numbered across all diagrams, and the text below refers to them by number.
+The participants are the local storage of the device, the elements of the page, \texttt{tg-app-template} with \texttt{TgNavigationBehavior}, the server and its database.
+Elements request what they need from \texttt{tg-app-template} with events, which bubble up to it; only \texttt{tg-app-template} talks to the server about the menu and its settings, while centres, Home cards and dialogs make their own requests.
+
+\paragraph*{Startup of the server.}
+\begin{itemize}
+    \item \emph{Step \ref{wf:init}.}
+          The Web UI configuration of the application builds the desktop and the mobile menus (\texttt{configDesktopMainMenu}, \texttt{configMobileMainMenu}).
+    \item \emph{Step \ref{wf:specs}.}
+          Right after that, \texttt{IWebUiConfig.registerMainMenuItemTokens} collects a \texttt{MainMenuItemTokenSpec} for each item of both menus that has a view, the desktop menu first.
+          A specification has the type that identifies the item~-- the menu item type of a centre (\texttt{Mi\ldots}), the entity type of a master, or the class of a custom view~-- the title of the item, prefixed with the title of its group, and the parent token.
+          The parent is the token that the group declares with \texttt{.securityToken(\ldots)}, or else the one that the module declares; the title of a group with a token of its own is left out of the titles of its items.
+    \item \emph{Step \ref{wf:generate}.}
+          \texttt{SecurityTokenProvider.registerMainMenuItemTokens} generates a token for each type that has no token yet, named \texttt{<ItemType>\_MainMenuCanAccess\_Token} in package \texttt{<tokens.package>.main\_menu}, and extends the parent token.
+          Items with the same type share a token, whose title and parent are those of the first of them; a token class that the application declares with that name is used instead of a generated one.
+          The provider then builds a new tree of tokens, which the Security Matrix shows, and replaces its tokens and their tree with one write, so that a request served meanwhile sees all tokens of either the former registration or the new one.
+\end{itemize}
+Startup fails if two items are identified by different types with the same simple name, as they would need tokens with the same name (\texttt{ERR\_AMBIGUOUS\_MAIN\_MENU\_ITEM\_TOKEN}), and if an item is identified by a type without a simple name, e.g.\ an anonymous class (\texttt{ERR\_ITEM\_TYPE\_WITHOUT\_NAME}).
+During development, outside of the deployment and the vulcanizing workflows, in debug mode (a JVM started with the JDWP agent), loading the page of the application by a signed-in user configures the Web UI again, and registers the tokens again (\texttt{AppIndexResource}).
+
+\paragraph*{Loading the application.}
+\begin{itemize}
+    \item \emph{Steps \ref{wf:config}--\ref{wf:configreply}.}
+          Before \texttt{tg-app-template} is created, the loader of the application requests \texttt{/app/configuration}, which is kept as \texttt{window.TG\_APP}.
+          It has the entity types that the application includes into recent records, and the background of Home.
+          If the request fails, the configuration that was saved in the local storage last time is used.
+    \item \emph{Step \ref{wf:menu}.}
+          Once attached, \texttt{tg-app-template} retrieves entity \texttt{Menu} through its master, whose producer is \texttt{MenuProducer}.
+          The request has the device profile of the client in header \texttt{Device-Profile}, and the producer builds the mobile menu for the mobile profile and the desktop menu otherwise.
+          The master resolves the tile actions of the served menu by the same test, so a tile action always comes from the menu that was served.
+    \item \emph{Step \ref{wf:grants}.}
+          \texttt{AccessibleMenuProvider} finds the token of each item, and asks \texttt{IAuthorisationModel.authorised(tokens)} which of them are granted, all at once.
+          The server's model answers with one query per 500 tokens, over the active associations of the active roles of the user.
+          Items whose tokens are not granted, and groups left without items, are removed; modules left without items are kept, with no items, and tile actions are not filtered.
+          An item without a view has no token, and is never served.
+    \item \emph{Steps \ref{wf:settings}--\ref{wf:menureply}.}
+          \texttt{MenuProducer} adds the name and the active roles of the user, and the settings of the user.
+          Modules, groups and items remain in the default order, which is that of the configuration; the order of the user is conveyed by property \texttt{position} of each module, group and item.
+          Positions follow the saved order of each section, where entries that are missing from it go last, in their default order, and keys of entries that are no longer there are disregarded (\texttt{MenuOrder.reconcile}).
+          Favourites are limited to the items of the served menu.
+    \item \emph{Step \ref{wf:recentread}.}
+          \texttt{TgNavigationBehavior} creates the navigation model from the menu, and from recent items and records kept in the local storage under keys prefixed with the name of the user.
+          The model has the modules that have items, in the order of the user, a map of items by type, favourites, recent items and records, and the choice of navigation (\autoref{ch:design}).
+          Records are disregarded if the application includes no types.
+    \item \emph{Step \ref{wf:bind}.}
+          The model reaches the elements by binding, and is never changed in place: each change produces a new model.
+          In the new navigation, \texttt{tg-app-template} shows the title bar, Home in place of the tiles, and either the strip with its panels or, on phones and in windows up to 900 pixels wide, the drawer.
+          In the classic navigation, it shows the tiles, where modules without items are grey and do not open, and the toolbars with buttons for favourites and recent items and records.
+    \item \emph{Step \ref{wf:panelread}.}
+          The strip and the drawer restore the state of the panel: whether it is pinned, and what it shows.
+          Without a saved state, the panel is pinned, and shows the current module, or favourites if there is none.
+\end{itemize}
+
+\begin{figure}[!p]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/01-how-it-works/workflow-load}
+    \end{adjustbox}
+    \caption{The workflow of the main menu: startup, and loading the application.}\label{fig:workflow-load}
+\end{figure}
+
+\paragraph*{Opening a menu item.}
+An item is opened from a panel, whether shown on hover, pinned or in the drawer, a card or a list on Home, the palette, or a list of favourites or recent items in the classic navigation.
+All of them fire \texttt{tg-navigation-item-selected} with the item (step~\ref{wf:select}), and only a card can ask for its centre to be run.
+\begin{itemize}
+    \item \emph{Step \ref{wf:select}.}
+          \texttt{TgNavigationBehavior.\_openItem} does nothing if the item is the current one.
+          Otherwise, it records the path of the item in \texttt{\_pendingMenuSearchPath}, and also in \texttt{\_pendingRunPath} if the centre is to be run.
+    \item \emph{Step \ref{wf:route}.}
+          It then sets the route to the path of the item, as in \code{#/Work%20Orders/Administration/Causes}, which records a new entry of the history of the browser.
+          \texttt{tg-app-template} numbers the entries of the history, and tells Back and Forward from other changes by the numbers (\texttt{\_routeChanged}).
+    \item \emph{Step \ref{wf:page}.}
+          The module page of the item is selected, with an animation if another module was shown before, and receives the rest of the path.
+          The page of the module, \texttt{tg-view-with-menu}, then decides what to do with it in \texttt{\_updatePage} (\autoref{fig:update-page-flow}).
+    \item \emph{Step \ref{wf:uuid}.}
+          The path of an item has no configuration of its centre.
+          If the path is the one recorded in step~\ref{wf:select}, and a configuration was loaded for the item in this tab before, the route is rewritten to include its identifier, so that the centre opens as the user left it.
+          Both recorded paths are cleared, whether or not they matched.
+          Back and Forward, links, and paths that were typed or edited take the configuration from the route as it is.
+    \item \emph{Step \ref{wf:load}.}
+          A centre that this tab has not loaded yet is loaded with the configuration of the route, or else with the preferred one.
+          It is run once its criteria are loaded, if it runs automatically, if the route has criteria, or if it is to be run (\texttt{tg-menu-item-view.\_loadCentre}).
+          A centre that is loaded already is loaded again only if the route has criteria or another configuration, or if its criteria could not be loaded before; otherwise it is shown as the user left it, and run again only if it is to be run, unless it is running or its grid has unsaved changes.
+    \item \emph{Step \ref{wf:recentitem}.}
+          Once the route has reached an item, however it was opened, the item becomes the latest of the recent items of this device, of which 10 are kept, and only those that are in the menu.
+          The local storage is read anew for this, as the application may be open in several tabs.
+    \item \emph{Step \ref{wf:panelfollows}.}
+          A panel that shows a module shows the module of the current item; one that shows Favourites or Recent remains.
+\end{itemize}
+In the classic navigation, a tile changes the route to the module, whose drawer then opens.
+An item chosen in the drawer of a module is added to the route together with the identifier of the configuration last loaded for it in this tab, without steps~\ref{wf:select} and~\ref{wf:uuid}.
+In the new navigation, the route of a module alone (\texttt{\#/Module/\_}) shows the panel of the module, pinned beside the strip or in the drawer, and, if the module shows a page already, the route is rewritten to that page.
+
+\paragraph*{Running a centre.}
+Since \#2875, the client keeps the last run of a centre as a diff string, in the browser tab, and the server restores the last run from it for refreshing and paging; the menu-item token is checked at each of these requests.
+\begin{itemize}
+    \item \emph{Step \ref{wf:run}.}
+          \texttt{CriteriaResource} applies the criteria, validates them, and authorises the centre with \texttt{authoriseCriteriaEntity}: by the token of its menu item if the centre has one (\texttt{TokenUtils.authoriseCentreReading}), and otherwise by \texttt{CanRead} of its entity type, followed by the tokens of guarded properties that have criteria.
+          A denial is returned together with the criteria entity, so that the client can update the centre.
+    \item \emph{Step \ref{wf:query}.}
+          Every query of a centre is created by \code{EntityQueryCriteriaUtils.createCompletedQuery}, which authorises it again in the same way, whichever request it serves, including exports and actions.
+    \item \emph{Step \ref{wf:results}.}
+          The response has the diff string of the run, which the selection criteria of the centre keep in this tab.
+    \item \emph{Step \ref{wf:refresh}.}
+          Refreshing the centre, and moving to another page, send the diff string back.
+          The server restores the last run from it, and validates and authorises it again, so a token revoked since the run takes effect at the next refresh or page.
+    \item \emph{Step \ref{wf:context}.}
+          Actions that need the criteria send the diff string in their context, and the criteria entity restored from it guards its queries as in step~\ref{wf:query}.
+          A master opened from the grid, and the master that moves to the next or the previous record of the grid in the same dialog, retrieve one entity at a time with their own actions, which are authorised by the tokens of the master; the records they move between are those of the page that the grid of this tab holds.
+\end{itemize}
+
+\begin{figure}[!p]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/01-how-it-works/workflow-open}
+    \end{adjustbox}
+    \caption{The workflow of the main menu: opening a menu item, and running a centre.}\label{fig:workflow-open}
+\end{figure}
+
+\paragraph*{Home cards.}
+Each favourite is a card on Home, and the card of an item that opens a centre shows the summaries of the centre.
+\begin{itemize}
+    \item \emph{Step \ref{wf:homeshown}.}
+          Once Home is active and has been rendered, \texttt{tg-home} asks \texttt{HomeSummaries} for the values of the favourites that open centres, in the order of the cards.
+          Values obtained less than a minute ago are not requested again, except those of an item that has been opened since, as its criteria may have changed.
+    \item \emph{Step \ref{wf:summary}.}
+          Requests are sent two at a time.
+          \texttt{MenuItemSummaryResource} first finds the item in the desktop and the mobile menus, and responds with status 404 if there is none.
+          It authorises the token of the item, whatever the item opens, and then gives reason \texttt{NO\_CENTRE} for a master or a custom view, and \texttt{GENERATED\_DATA} for a centre with a generator, as running it would replace the data of its last run.
+    \item \emph{Step \ref{wf:preferred}.}
+          \texttt{PreferredCentreReader} reads the configuration that the centre would open with on the device profile of the request: the preferred one, which is the one loaded last, including changes of criteria that the user has not saved.
+          An inherited configuration without such changes is read from upstream, as opening it would update it, and the default configuration of a centre that clears its criteria when it runs automatically has the default criteria.
+          Unlike opening the centre, this saves nothing.
+          The criteria are then validated and authorised as for running the centre; reasons \texttt{INVALID\_CRITERIA} and \texttt{ACCESS\_DENIED} report a failure.
+    \item \emph{Step \ref{wf:count}.}
+          The summaries to show are chosen by \texttt{HomeSummary}: of the summaries of columns that the user may read, those marked with \texttt{.showOnHome()}, or else the first three.
+          The count and the summaries are computed within the time budget of the card (\texttt{home.summaries.queryTimeBudgetInSeconds}, 10 seconds by default, \texttt{QueryTimeBudget}); when it is spent, reason \texttt{TIME\_BUDGET\_EXCEEDED} is returned.
+          No page of data is retrieved.
+    \item \emph{Step \ref{wf:values}.}
+          The response has the count, the summaries with their labels, types and scales, the minimum refresh interval of the centre, and the title of the configuration; or a reason for no values, with a message.
+          A failure of the request is shown on the card, with \emph{Try again}, and not by a toast.
+          When the user leaves Home, the requests in progress are aborted, and those waiting are abandoned.
+    \item \emph{Step \ref{wf:sse}.}
+          A card of a centre with an event source subscribes to its SSE events.
+          An event marks the card as outdated.
+          While Home is visible, outdated cards are checked every 10 seconds, and their values are requested again once the delay of the event has passed, but not sooner than the minimum refresh interval of the centre, or 2 minutes, after they were computed.
+          Values whose computation exceeded the time budget are not refreshed in this way.
+    \item \emph{Step \ref{wf:cardtap}.}
+          A tap on a card opens its item as in step~\ref{wf:select}, and asks for the centre to be run if the card shows values that did not exceed the time budget, so that the user sees the records behind them.
+\end{itemize}
+
+\begin{figure}[!p]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/01-how-it-works/workflow-home}
+    \end{adjustbox}
+    \caption{The workflow of the main menu: the cards on Home.}\label{fig:workflow-home}
+\end{figure}
+
+\paragraph*{Menu settings.}
+Ordering modules, groups and items, collapsing groups, starring items, reordering favourites, resetting an order, and choosing the navigation are all settings of the user, kept on the server.
+\begin{itemize}
+    \item \emph{Step \ref{wf:gesture}.}
+          The element fires an event with the change, e.g.\ the strip with \code{tg-navigation-order-changed} after a drop, or the user menu with \code{tg-navigation-switched}.
+          \texttt{TgNavigationBehavior} applies the change to the model at once, so the change is shown before it is saved.
+    \item \emph{Step \ref{wf:save}.}
+          The change is saved by one of five functional entities: \texttt{MenuOrderSaveAction}, \texttt{MenuGroupCollapseAction}, \texttt{MenuFavouriteAction}, \texttt{MenuFavouritesOrderAction} and \texttt{MenuNavigationAction}.
+          A request has only the changed properties, and is posted after the previous one has completed, so the changes take effect in the order they were made.
+          Their companions apply the change to the current user, and check that an entry to be ordered, a group to be collapsed and an item to be added to favourites are accessible to the user.
+    \item \emph{Step \ref{wf:savedb}.}
+          An order is saved as the whole order of the section, in which the entries of the new order take the places that they held together, and other entries, such as those that only the desktop menu has, stay in their places (\texttt{MenuOrder.rearrange}).
+          A section whose order has been reset, and that is not collapsed, has no record.
+    \item \emph{Step \ref{wf:saved}.}
+          If the server refuses a change, or cannot be reached, the error is reported, and the model is recomputed from the model as the server has it, followed by the changes still being saved.
+          The menu is then loaded again, as the tab may show an item that is no longer accessible, which then disappears.
+\end{itemize}
+A tab loads the menu again (step~\ref{wf:menu}) once another tab of the user on the device has saved a setting, at once if it is shown, and once it is shown otherwise.
+It learns that from a \texttt{storage} event of key \code{<user>_menuSettingSaved}, which the tab that has saved the setting writes and removes at once.
+A tab also loads the menu again whenever it is shown after being hidden for a minute or more, which brings the settings saved on other devices.
+The items, favourites, order and collapsed groups of the menu loaded again replace those of the navigation model, and the changes still being saved are applied to it again (\texttt{withMenu}).
+Items can only be removed in this way: a tab has pages only for the items that it was loaded with, so an item that has become accessible since appears once the application is loaded again.
+The choice of navigation is not taken from it: a tab keeps the navigation that it was loaded with until the application is loaded again, so that the two navigations can be compared side by side.
+
+\paragraph*{Recent records.}
+\begin{itemize}
+    \item \emph{Step \ref{wf:recordshown}.}
+          \texttt{tg-custom-action-dialog} fires \texttt{tg-record-shown} on \texttt{window} when it shows a persisted entity, however the dialog was opened, and again when that entity has been saved.
+          For a compound master, the record is the entity of the master, and not those of its menu items.
+    \item \emph{Step \ref{wf:recordkept}.}
+          A record of an included type becomes the latest of the 10 recent records of this device; only its type, its identifier and the time are kept.
+    \item \emph{Steps \ref{wf:recordsneeded}--\ref{wf:recordreply}.}
+          When Recent becomes visible, in a panel, on Home or in the palette, the details of records that have none, or whose details are over a minute old, are requested from \texttt{RecentRecordsResource}, one request at a time.
+          The resource refuses a request with more than 50 records.
+          It leaves out records of types that are not included, or whose masters the user may not open, and records that are deleted or hidden by the data filter; it runs one query per type, within the time budget \texttt{recent.records.queryTimeBudgetInSeconds}.
+    \item \emph{Step \ref{wf:recorddropped}.}
+          Records missing from the response are removed from the local storage.
+          If the request fails, nothing is removed, and Recent offers \emph{Try again}.
+    \item \emph{Step \ref{wf:recordselected}.}
+          A chosen record opens in a dialog over the current page, with the action that opens links to masters, so neither the page nor the history changes.
+    \item \emph{Step \ref{wf:recordrefused}.}
+          If the server refuses to provide the entity of that dialog, the dialog fires \texttt{tg-record-refused}, and the record is marked as \emph{not accessible} until it is opened successfully, or replaced by others.
+\end{itemize}
+
+\paragraph*{The palette.}
+\begin{itemize}
+    \item \emph{Step \ref{wf:palette}.}
+          F3, Ctrl+K and Cmd+K are bound by \texttt{tg-app-template}, and the search buttons of the title bar and of the toolbars fire \texttt{tg-palette-requested}.
+          The palette opens over the page and its dialogs, and takes focus.
+    \item The palette searches only the navigation model on the device.
+          Without a query, it shows favourites, then recent items, favourites included, as the Recent panel and Home do, then recent records.
+          With a query, it shows menu items, then the tile actions of the modules that have items for the user, each listed once, then recent records; within each, titles that start with the query go first, then those where another word starts with it, then those that contain it, then those with all words of the query, and then matches by location or description (\texttt{tg-palette-model.js}).
+    \item \emph{Step \ref{wf:chosen}.}
+          The choice is reported only once the palette has closed, so that a dialog opens over the page rather than under the palette: an item and a record continue as in steps~\ref{wf:select} and~\ref{wf:recordselected}, and an action with \texttt{tg-navigation-action-selected}.
+    \item \emph{Step \ref{wf:action}.}
+          An action is run by an element of \texttt{tg-app-template} that holds the actions chosen in this way (\texttt{tg-tile-actions}), as a tile would run it.
+          If an action without a dialog takes a while, the progress is shown at the bottom of the title bar, as its own spinner is not visible.
+\end{itemize}
+
+\begin{figure}[!p]
+    \centering
+    \begin{adjustbox}{max width=\textwidth, max totalheight=0.92\textheight}
+        \input{chapters/01-how-it-works/workflow-settings}
+    \end{adjustbox}
+    \caption{The workflow of the main menu: menu settings, recent records, and the palette.}\label{fig:workflow-settings}
+\end{figure}

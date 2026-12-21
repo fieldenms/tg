@@ -193,6 +193,7 @@ It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of th
 On phones, it takes the whole screen above the keyboard, and the button at its top left closes it.
 
 - Without a query, it shows favourites, and then recent items and records.
+  Recent items include favourites, as in the Recent panel and on Home, so a favourite opened recently is listed in both sections.
 - Menu items are followed by actions, and then by recent records.
   In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
   Favourites precede other items that match equally well, and the rest is in the order of titles.
@@ -202,6 +203,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
   Titles that have the query as it was typed go before those that have its words apart, and matches in other places follow.
 - `*` and `%` stand for any characters, e.g. `ord*line` finds *Purchase Order Line*.
   Unlike in the filters of the Security Matrix, they do not need to cover the whole title.
+- What matches the query has the background of matches in the autocompleter of entity editors, collectional editors and the Security Matrix: `--tg-search-match-background`, which `tg-highlighter.js` defines on the document, and `SEARCH_MATCH_BACKGROUND` for styles assigned in code.
 - An item that is in several places of the menu is listed once, with its first place.
   An action that several modules have is listed once, under the first of them in the order of the user.
   Actions are the same if they have the same element, title and description, so actions that do different things should have different titles or descriptions.
@@ -243,7 +245,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | `tg-watermark-behavior.js` | `TgWatermarkBehavior` of the title bar and of the toolbars of the classic navigation: hides the watermark of the application where the title or a button needs its place, as the style of the watermark usually fixes it in the middle of the window. |
 | `tg-home.js`, `tg-home-card.js` | Home, which `tg-app-menu` shows in place of tiles, and a card on it. |
 | `tg-home-summaries.js` | `HomeSummaries`: when the values of cards are requested, and for how long they are kept, without dependencies on elements. `ageOf(time, now)` words the age of values. |
-| `tg-recent-records.js` | `RecentRecords`: when the details of recent records are requested, and for how long they are kept, without dependencies on elements. |
+| `tg-recent-records.js` | `RecentRecords`: when the details of recent records are requested, and that they are kept only for records that are recent, without dependencies on elements. |
 | `tg-recent-records-behavior.js` | `TgRecentRecordsBehavior` of the elements that show recent records: the panel, Home and the palette. |
 | `tg-record-mark.js` | The mark of a record, which takes the place of the glyph of a module: two letters of the title of its type. |
 | `tg-palette.js`, `tg-palette-model.js` | The palette, and functions that determine its results. |
@@ -340,12 +342,14 @@ Keys and descriptions are not, as they may change, and may be confidential.
 - There is one query per entity type.
   The queries of a request together are limited to 10 seconds, or the value of the application property `recent.records.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
 - A failure, such as exceeding this limit, is an unsuccessful result with an error status, and tells nothing about the records.
+- A request may have at most 50 records (`RecentRecordsResource.MAX_RECORDS`), and one with more fails with status 400, see *Recent records* in `security/reference.md`.
 
 **On the client**, the details are requested when Recent becomes visible, and when a record is added while it is visible:
 
 - Only the records whose details are older than a minute, or that have been opened or saved since, are requested.
   The former details are shown meanwhile.
 - Records that are not available to the user are removed, also from the local storage, so they do not take places.
+- Details are kept in the memory of the tab only for records that are recent: those of records that are no longer recent are removed as soon as the recent records change, whether in this tab or in another one of the device, and those of records that are not available once the server has said so.
 - If the request fails, nothing is removed, and *Records* has a note with *Try again*, without a toast.
 - A record that the server refuses to open, e.g. because its producer does not let the user edit it, is marked as *not accessible*.
   The mark remains until the record is opened successfully, or is replaced by more recent ones.
@@ -368,7 +372,7 @@ Entries are identified by keys:
 - Modules and groups are identified by their titles.
   A renamed module or group is treated as a new one: it goes last in a saved order, and its own contents return to the default order.
 
-**Reading.** The settings are served with the menu by `MenuProducer`, which is the only place that reconciles them with the menu.
+**Reading.** The settings are served with the menu by `MenuProducer`, which is the only place that applies them to the menu that is served.
 Modules, groups and items are in the default order, which is the order of the classic menu, and the settings are provided by additional properties:
 
 - `position` of each `ModuleMenu` and `ModuleMenuItem`: its place among its siblings in the order of the user, starting from 0.
@@ -398,10 +402,25 @@ A request needs neither a preceding retrieval nor a context: a `SavingInfoHolder
 ```
 
 As for any other action, a failure is an unsuccessful result with status 200, e.g. an attempt to use an item that is not accessible.
+An order that has entries which are no longer accessible is refused as a whole (`ERR_NO_ENTRIES`, or `ERR_NO_MODULES` for the order of modules), and the message names them by their titles (`AccessibleMenuProvider.entryTitles`), which the client has shown.
 
 A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
 The order of modules, groups and items is therefore shared by the desktop and the mobile menus for as long as their modules and groups have the same titles.
 A module with another title in the mobile menu has an order of its own.
+
+**Other tabs and devices.** A tab shows the settings saved elsewhere once it loads the menu again (`TgNavigationBehavior._reloadMenu`), as `tg-app-template` does when the application is loaded:
+
+- once another tab of the user on the device has saved a setting: at once if the tab is shown, and once it is shown otherwise.
+  The tab that has saved the setting writes the key `<user>_menuSettingSaved` of the local storage and removes it at once, and the browser reports that with `storage` events to the other tabs.
+- whenever the tab is shown after being hidden for a minute or more (`MENU_RELOAD_AFTER_HIDDEN`), which brings settings saved on other devices, and changes of access, such as revoked tokens.
+- once a change of the tab has been refused and undone, as the tab may show what is no longer accessible, e.g. an item whose token has been revoked, which then disappears, so that the change can be made again without it.
+
+The menu loaded again replaces the items, favourites, order and collapsed groups of the navigation model, and the changes of the tab that are still being saved are applied to it again (`withMenu` of `tg-navigation-model.js`).
+It can remove items, e.g. those whose tokens have been revoked, but adds none: the pages of modules are created from `menuConfig` when the application is loaded, so a tab has no page for an item that has become accessible since, and such an item, with its favourite, appears once the application is loaded again.
+The choice of the classic or the new navigation is not taken from it: a tab keeps the navigation that it was loaded with until the application is loaded again, so that people can compare the two navigations side by side.
+`menuConfig`, from which `tg-app-template` creates the pages of modules, is not replaced, so the classic menus of module pages keep the items that they were loaded with.
+A menu that cannot be loaded, e.g. without a connection, leaves the tab as it is, and is loaded once the tab is shown again; the menu of another user, as when another user has signed in on the device in another tab, is disregarded.
+Recent items and records, which tabs keep in the local storage, are shown by other tabs of the device at once, as `storage` events report them too.
 An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 
 **Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:
@@ -435,9 +454,9 @@ Mark the summaries to show on the card with `.showOnHome()`, which follows the d
 `MenuItemSummaryResource` provides the values for a card: `GET /menu_item_summary/<itemType>`, e.g. `/menu_item_summary/MiPurchaseOrder`.
 
 - The values are computed for the configuration that the centre would open with on the device profile of the request, including unsaved changes of criteria (`PreferredCentreReader`).
-- Only the number of matching entities and the summaries are computed, with one query if the centre declares a summary `COUNT(SELF)`, whether or not it is shown, and two otherwise.
+- Only the number of matching entities and the summaries are computed, with one query if the centre declares a summary `COUNT(SELF)`, whether or not it is shown, or has no summaries to show, and two otherwise.
   Entities are not retrieved, and no saved state of the centre is changed.
-- The queries of a card together are limited to 10 seconds, or the value of the application property `home.summaries.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
+- The queries that compute the count and the summaries of a card together are limited to 10 seconds, or the value of the application property `home.summaries.queryTimeBudgetInSeconds` (see *Time budget for queries* in `eql/reference.md`).
 - The values are not cached by the server.
   Requests are independent and idempotent, so a client may cache the values, and repeat or abandon requests.
 
@@ -466,7 +485,7 @@ Errors are reported as by other resources, with an unsuccessful result and an er
 
 - Requests are sent once Home has been rendered, two at a time, in the order of cards.
   They are aborted when the user leaves Home.
-- Values that are older than a minute are computed again when the user returns to Home from another page, or to the browser tab with Home.
+- Values that were obtained over a minute ago are computed again when the user returns to Home from another page, or to the browser tab with Home.
   The values of an item that has been opened meanwhile are forgotten, as its criteria or configuration may have changed.
 - The values for a centre with an event source (`.hasEventSource(...)`) are refreshed when an event tells that its data have changed, without a prompt and only while Home is visible.
   Otherwise, they are refreshed upon returning to Home.
@@ -1113,7 +1132,8 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 `tg-sticky-toast.js` exports `showStickyMessage(message)` and `dismissStickyMessage()`, for messages a user must not miss.
 
 - A sticky message stays until dismissed, sits below transient toasts, and neither replaces them nor gets replaced by them.
-- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]`), `handlers`, and `id` (defaults to `text`).
+- `message`: `text` (emphasised first line), optional `detail` (second line), optional `actions` (markup, where an element with `data-tap="key"` invokes `handlers[key]` with the tap event and that element), `handlers`, and `id` (defaults to `text`).
+- A handler that stops the page, such as a reload with the confirmation of the browser, waits for `rippleFaded(element)` of `tg-polymer-utils.js`, as the ripple of its action would otherwise freeze midway; `Reload` of the update prompt does so.
 - Markup is assigned with `setHtmlOrText`, so a value with restricted tags is displayed as plain text.
 - Messages stack: the most recent is displayed, and `dismissStickyMessage()` (invoked from a `Close` or `Later` handler) reveals the one beneath.
   A message whose `id` is already displayed or waiting replaces that one in its place, e.g. the update prompt (`id` `application-update`) upon a yet newer deployment.
