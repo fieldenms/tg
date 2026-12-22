@@ -16,6 +16,7 @@ For each queryable entity type `E`, the schema contains:
 * Condition entity type `E_Cond` -- an input object type that enables fluent expression of conditions for the entity type.
 * Root field whose type is `[E]`, named by uncapitalising the name of `E`, e.g., `workOrder` for `WorkOrder`.
   * Argument `where : E_Cond`.
+  * Argument `order : Order`, specified in [Ordering](#ordering).
   * Arguments `pageNumber : Int` and `pageCapacity : Int`, specified in [Pagination](#pagination).
 * Root field whose type is `[E_Agg]`, named after the root field for `E` with suffix `_agg`, e.g., `workOrder_agg`.
   * Argument `where : E_Cond`.
@@ -127,6 +128,25 @@ Root field `_entityType` returns it.
 
 Introspection covers all entity types in the schema.
 It is specified in [Entity Type Introspection](entity-type-introspection.md).
+
+## Ordering
+
+The field for each property of an entity type has argument `order : Order`, except the fields for collectional and union-typed properties.
+Enum `Order` has values `ASC_n` and `DESC_n` for `n` from 1 to 9, which denote ascending and descending order with priority `n`.
+
+In a data query, each `order` other than `null` orders the entities of its root field:
+* `order` of the root field orders them by key;
+* `order` of the field for a property orders them by the property at the path of the field, e.g., `model { make(order: ASC_1) }` orders by `model.make`, and an entity-typed property orders by its key.
+
+The order with the least priority number is applied first, and each next one orders the entities that the previous ones leave equal.
+Orders with the same priority are applied in an unspecified order, and the root field has an error that warns of it, in addition to its data.
+Without any order, the entities are ordered by key, ascending.
+
+A field under the field for a collectional property, at any depth, cannot have `order` other than `null`, as in `{ user { activeRoles { userRole { key(order: ASC_1) } } } }`.
+Such a query is rejected with an error for its root field, which fails that root field only.
+`order` orders the entities of the root field, not the elements of a collection, and a property under a collectional property has a value for each element of the collection rather than one for the entity.
+
+Argument `order` in aggregation queries is specified in [Entity Aggregation](entity-aggregation.md#3-selected-properties).
 
 ## Pagination
 

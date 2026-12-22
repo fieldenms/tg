@@ -14,13 +14,12 @@ import ua.com.fielden.platform.entity_centre.review.DynamicPropertyAnalyser;
 import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.Streams.stream;
+import static graphql.schema.GraphQLTypeUtil.isList;
+import static graphql.schema.GraphQLTypeUtil.unwrapNonNull;
 import static java.lang.Byte.parseByte;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNullElse;
@@ -44,6 +43,7 @@ public class RootEntityUtils {
 
     public static final String WARN_ORDER_PRIORITIES_ARE_NOT_DISTINCT = "Order priorities are not distinct.";
     public static final String ERR_DUPLICATE_FIELD = "Selected non-root fields must be unique. Duplicate field [%s] under aliases: %s.";
+    public static final String ERR_ORDER_UNDER_COLLECTIONAL = "Field [%s] cannot be ordered, as it is under collectional property [%s].";
 
     /// Creates an EQL model for retrieving the root field of `environment` and its selection set, together with an optional warning about ordering.
     ///
@@ -53,9 +53,12 @@ public class RootEntityUtils {
             final GraphQLCommon common)
     {
         final var selectedFields = common.allSelectedFields(environment);
-        validateDuplicateFields(selectedFields, common).findFirst().ifPresent(error -> {
-            throw new WebApiException(error);
-        });
+        Stream.concat(validateDuplicateFields(selectedFields, common),
+                      validateOrderUnderCollectionalFields(selectedFields, common))
+                .findFirst()
+                .ifPresent(error -> {
+                    throw new WebApiException(error);
+                });
         final var selectedOrders = Stream.concat(
                         Stream.of(createSelectedOrder("", environment.getArguments())),
                         selectedFields.stream().map(field -> createSelectedOrder(field, common)))
@@ -94,6 +97,21 @@ public class RootEntityUtils {
                 .map(entry -> ERR_DUPLICATE_FIELD.formatted(
                         common.propertyPathFromSelectedFieldName(entry.getKey()),
                         entry.getValue().stream().map(field -> requireNonNullElse(field.getAlias(), "<none>")).collect(joining(", "))));
+    }
+
+    /// Returns an error for each field among `fields` that has argument `order` with a value other than `null`,
+    /// and is selected under a field for a collectional property, at any depth.
+    ///
+    /// Assumption: if a GraphQL field has a List type, it represents a collectional property.
+    ///
+    public static Stream<String> validateOrderUnderCollectionalFields(final Iterable<SelectedField> fields, final GraphQLCommon common) {
+        return stream(fields)
+                .filter(field -> field.getArguments().get(ORDER) != null)
+                .flatMap(field -> Stream.iterate(field.getParentField(), Objects::nonNull, SelectedField::getParentField)
+                        .filter(ancestor -> FieldSchema.isPropertyField(ancestor) && isList(unwrapNonNull(ancestor.getType())))
+                        .findFirst()
+                        .map(collectional -> ERR_ORDER_UNDER_COLLECTIONAL.formatted(common.toPropertyPath(field), common.toPropertyPath(collectional)))
+                        .stream());
     }
 
     private static @Nullable OrderingModel mkOrderingModel(

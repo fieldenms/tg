@@ -386,8 +386,16 @@ The value is an enum combining direction and priority: `ASC_1`, `DESC_1`, `ASC_2
 - The number (1–9) defines the sort priority: `1` is sorted first, `2` is sorted second, and so on.
 
 Multiple properties can be ordered simultaneously by assigning different priorities.
+Give each order a distinct priority: orders with the same priority are applied in an unspecified order, and the result has an error that warns of it.
 A property is ordered on only if it is selected with `order`.
+An entity-typed property, such as `priority` in the example below, orders by its key.
 Argument `order` on a root field orders by the entity key.
+Without any `order`, results are ordered by key, ascending.
+
+Argument `order` cannot be used under a collectional property, as in `user { activeRoles { userRole { key(order: ASC_1) } } }`.
+It orders the entities of the root field, not the elements of a collection, and a property under a collectional property has a value for each element rather than one for the entity.
+Such a query fails with an error that names the ordered field and the collectional property.
+To order by a property of the elements, query the type of the elements as a root field, as described for conditions in [Limitations](#limitations).
 
 Example — order by priority ascending (first), then by created date descending (second):
 ```graphql
