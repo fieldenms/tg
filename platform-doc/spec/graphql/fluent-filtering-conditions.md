@@ -94,7 +94,7 @@ Because each object holds exactly one field, there is no question of how `isNull
 ### 6.2. Which properties are filterable
 
 `E_Cond_cond` has a field for property `p` if the GraphQL object type `E` has a field `p`, and `p` is filterable.
-Collectional properties and `@CritOnly` properties are not filterable, which is to be extended (see §12).
+Collectional properties are not filterable, which is to be extended (see §12).
 
 Which fields a given user can see is decided at runtime, not by the structure of the type (see §9).
 

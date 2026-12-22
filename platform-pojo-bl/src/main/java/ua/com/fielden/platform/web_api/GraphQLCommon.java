@@ -160,7 +160,10 @@ public class GraphQLCommon {
             return unionProperties((Class<? extends AbstractUnionEntity>) entityType);
         }
         else {
-            final var keysAndProperties = constructKeysAndProperties(entityType, true);
+            // A crit-only property is a parameter of a query rather than a value of an entity, so a query never retrieves it.
+            final var keysAndProperties = constructKeysAndProperties(entityType, true).stream()
+                    .filter(field -> !isCritOnly(entityType, field.getName()))
+                    .toList();
             return isCompositeEntity(entityType)
                     ? ImmutableListUtils.prepend(findFieldByName(entityType, KEY), keysAndProperties)
                     : keysAndProperties;

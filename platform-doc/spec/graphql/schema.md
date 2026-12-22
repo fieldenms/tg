@@ -28,6 +28,7 @@ An entity type has no GraphQL type if it is excluded from domain trees, e.g., be
 
 GraphQL type `E` has a field for each property of `E`, except for:
 * a property excluded from domain trees, e.g., one annotated with `@Invisible` or `@Ignore`, or one whose type is excluded;
+* a crit-only property, which is a parameter of a query rather than a value of an entity;
 * a property whose type the Web API does not support.
 
 ## Value Types

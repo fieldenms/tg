@@ -14,6 +14,7 @@ import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.CollectionUtil.mapOf;
+import static ua.com.fielden.platform.utils.EntityUtils.isCritOnly;
 import static ua.com.fielden.platform.web_api.FluentConditions.*;
 import static ua.com.fielden.platform.web_api.FluentConditions.Operator.*;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.*;
@@ -106,14 +107,17 @@ public class WebApiFluentConditionsTest extends AbstractDaoTestCase {
     }
 
     @Test
-    public void property_condition_type_has_no_fields_for_crit_only_properties() {
+    public void entity_and_property_condition_types_have_no_fields_for_crit_only_properties() {
         Map.of(TgWebApiEntitySyntheticSingle.class, "date",
                TgWebApiEntitySyntheticMulti.class, "datePeriod")
            .forEach((entityType, critOnlyProp) -> {
                final var objectFieldNames = namesOf(queryType(graphQlTypeNameForEntity(entityType)), "fields");
                final var condFieldNames = namesOf(queryType(graphQlTypeNameForCondEntityCond(entityType)), "inputFields");
 
-               assertThat(objectFieldNames).as("Fields of [%s].", entityType.getSimpleName()).contains(critOnlyProp);
+               assertThat(isCritOnly(entityType, critOnlyProp)).as("[%s.%s] is expected to be crit-only.", entityType.getSimpleName(), critOnlyProp).isTrue();
+               assertThat(objectFieldNames).as("Fields of [%s].", entityType.getSimpleName())
+                       .isNotEmpty()
+                       .doesNotContain(critOnlyProp);
                assertThat(condFieldNames).as("Input fields of the property condition type of [%s].", entityType.getSimpleName())
                        .isNotEmpty()
                        .doesNotContain(critOnlyProp);
