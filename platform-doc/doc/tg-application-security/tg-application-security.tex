@@ -475,7 +475,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	\paragraph{Staying signed in.}
 	While a session is in use, the application confirms it with the identity provider every few minutes.
-	If the identity provider refuses, because the person signed out there, their account was disabled, or their sessions were revoked, the session in the application ends too.
+	If the identity provider refuses, because the account of the person was disabled or their sessions were revoked, the session in the application ends too.
 	Disabling an account at the identity provider is therefore sufficient to end access to the application within minutes.
 
 	If the identity provider cannot be reached, sessions that it confirmed recently (within 15 minutes by default) are kept, so that a short outage does not interrupt those who are at work.
@@ -485,7 +485,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\paragraph{Signing out.}
 	Logging out of the application ends the session in the application, and then redirects the browser to the identity provider to sign out there too, which may prompt the user to confirm this.
 	The redirection is a matter of configuration, and should be enabled if the application is used on shared devices.
-	Signing out at the identity provider ends the session in the application, either at once, if the identity provider notifies applications, or when the session is next confirmed.
+	Signing out at the identity provider ends the session in the application at once, if the identity provider is configured to notify the application.
+	Otherwise, the session may continue, as some identity providers keep confirming it, so users should log out of the application itself.
 	Administrators can review the sessions that were started with SSO, and end them.
 
 	\paragraph{Protection of the sign-in.}
@@ -671,7 +672,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	In such cases, users who login with a password should reset it, which ends all their sessions, including the one of the adversary.
 	An administrator can achieve the same for any user by deactivating that user.
-	With SSO, a session also ends when it is ended at the identity provider, or by an administrator.
+	With SSO, a session also ends when it is revoked at the identity provider, or ended by an administrator.
 
 \section*{Authorisation}\label{sec:03}
 
