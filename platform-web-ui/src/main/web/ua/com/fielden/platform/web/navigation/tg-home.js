@@ -334,7 +334,7 @@ const template = html`
 
     <h2 class="section-title">
         <span>Favourites</span>
-        <paper-icon-button id="reloadButton" hidden$="[[!_hasCentres(_favourites)]]" icon="icons:refresh" tooltip-text="Refresh all favourites.<br>Each one uses the configuration that was last loaded on this device." on-tap="_reloadTapped"></paper-icon-button>
+        <paper-icon-button id="reloadButton" hidden$="[[!_hasCentres(_favourites)]]" icon="icons:refresh" tooltip-text="Refresh all favourites.<br>Each one uses the configuration that was last loaded." on-tap="_reloadTapped"></paper-icon-button>
     </h2>
     <div class="cards">
         <template id="cards" is="dom-repeat" items="[[_favourites]]">
