@@ -189,6 +189,16 @@ Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of 
 
 See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
 
+## Types of Attachments
+
+`AttachmentUploaderDao` determines the type of an uploaded file from its content and name, and accepts it according to application property `attachments.allowlist`, or `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` if the property is blank.
+
+- Archives are not accepted by default; permit them with `application/zip`, `application/x-tar` and `application/gzip`.
+- Files in ZIP, TAR and GZIP archives are checked by the same rules as files that are uploaded by themselves, so permit the types that archives are expected to contain too.
+- An archive that is encrypted (ZIP), cannot be read, or contains another archive is refused.
+
+See *Types of Attachments* in `reference.md`.
+
 ## Replacement of Sessions
 
 While a user works, `UserSessionDao.currentSession` replaces their session with a new one every few minutes, and the response carries the new authenticator.

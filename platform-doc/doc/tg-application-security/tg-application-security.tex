@@ -864,7 +864,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Files that users upload are verified before they are stored:
 
 	\begin{itemize}
-	\item the type of a file is determined from its content, and not only from its name; files of the types that are not permitted by the configuration of the application are rejected, also if they are inside of an archive;
+	\item the type of a file is determined from its content, and not only from its name; files of the types that are not permitted by the configuration of the application are rejected, also if they are inside of a ZIP, TAR or GZIP archive; archives themselves are not accepted by default, and one that cannot be checked, or contains another archive, is rejected;
 	\item the size of a file is limited; and
 	\item files can be scanned for malware, for which the application needs to be deployed with a malware scanner such as ClamAV; if a file cannot be scanned, it is not accepted.
 	\end{itemize}

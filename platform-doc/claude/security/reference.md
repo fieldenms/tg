@@ -412,6 +412,31 @@ A missing hash code (`null`) is not verified, and a `data` or `key` that is `nul
 The time that its comparison takes does not depend on the position at which the presented hash code differs from the expected one.
 A comparison that returns at the first difference (`String.equals`) could be used to work out the expected hash code from response times, one character at a time.
 
+## Types of Attachments
+
+`AttachmentUploaderDao.save` checks an uploaded file before it is stored: first its type, then the types of files in it if it is an archive, and then the file as a whole with `IMalwareScanner`.
+A refused file leaves nothing in the attachments location.
+
+The type is determined by Tika from the beginning of the file and its name.
+It is accepted if application property `attachments.allowlist` (a comma-separated list of MIME types) has it, or, if the property is blank, unless `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` has it.
+The denylist includes archives, so an application that accepts them needs an allowlist.
+
+### Archives
+
+ZIP, TAR and GZIP archives, including TAR in GZIP, are inspected.
+Archives of other types (e.g., RAR) are accepted without an inspection if the allowlist has their types.
+
+- A file in an archive is accepted if it would be accepted by itself.
+  Only its type is determined, so neither its size nor a damage to it affects the inspection.
+- Folders, links and empty files have no content, and are skipped.
+- The files that macOS adds to archives (`._*` in the AppleDouble format and `.DS_Store`) are skipped, as people are not aware of them.
+  They are recognised by both name and content, so that other files cannot be disguised as such.
+- An archive inside of an archive is refused, even if its type is permitted, as its files are not inspected (`ERR_ARCHIVE_IN_ARCHIVE`).
+- An archive that cannot be read is refused (`ERR_UNREADABLE_ARCHIVE`), and so is a ZIP archive with an encrypted file (`ERR_ENCRYPTED_ZIP`).
+- Files of a ZIP archive are taken from its central directory, as the programs that extract them do, so data before or between the files hide nothing.
+
+`AttachmentArchiveInspectionTest` covers these rules, with archives that it creates.
+
 ## Replacement of Sessions
 
 A request whose authenticator is not in the session cache makes `UserSessionDao.currentSession` save a new session (`UserSession`) that replaces the presented one, and the response carries the new authenticator in the authenticating cookie.

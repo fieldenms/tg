@@ -1,0 +1,433 @@
+package ua.com.fielden.platform.attachment;
+
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.archivers.tar.TarConstants;
+import org.junit.Test;
+import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static java.util.Arrays.copyOf;
+import static java.util.stream.Collectors.toSet;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static ua.com.fielden.platform.attachment.AttachmentUploaderDao.*;
+
+/// A test case for the inspection of files in archives, which are uploaded as attachments.
+///
+/// The test configuration permits plain text, PDF and DOCX files, and ZIP, TAR and GZIP archives.
+/// Shell scripts represent files of restricted types.
+///
+/// Most tests go through all kinds of archives that can have several files, see [Kind].
+///
+public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
+
+    private static final String ERR_SCRIPT_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-sh");
+
+    private static final byte[]
+            TEXT = bytes("Just a text.\n"),
+            SCRIPT = bytes("#!/bin/sh\necho hello\n"),
+            NO_CONTENT = {},
+            // Tika extracts at most 100,000 characters from a file, unless told otherwise.
+            LARGE_TEXT = bytes("Just a text.\n".repeat(20_000)),
+            DAMAGED_PDF = bytes("%PDF-1.4\nThe rest is missing."),
+            // The beginning of the files that macOS adds to archives.
+            APPLE_DOUBLE = {0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, 'M', 'a', 'c', ' ', 'O', 'S', ' ', 'X'},
+            DS_STORE = {0x00, 0x00, 0x00, 0x01, 'B', 'u', 'd', '1', 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00};
+
+    // --------------------------------------------------------------------------------
+    // : Files of restricted types are found wherever they are in an archive.
+
+    @Test
+    public void archive_with_a_restricted_file_is_refused() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file("script.sh", SCRIPT)));
+    }
+
+    @Test
+    public void restricted_file_in_a_folder_is_found() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, folder("folder/"), file("folder/readme.txt", TEXT), folder("folder/sub/"), file("folder/sub/script.sh", SCRIPT)));
+    }
+
+    @Test
+    public void restricted_file_after_an_empty_file_is_found() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file("empty.txt", NO_CONTENT), file("script.sh", SCRIPT)));
+    }
+
+    @Test
+    public void restricted_file_after_a_large_text_file_is_found() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file("large.txt", LARGE_TEXT), file("script.sh", SCRIPT)));
+    }
+
+    @Test
+    public void restricted_file_after_a_damaged_file_is_found() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file("damaged.pdf", DAMAGED_PDF), file("script.sh", SCRIPT)));
+    }
+
+    @Test
+    public void restricted_file_with_the_name_of_a_permitted_one_is_found() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file("readme.txt", SCRIPT)));
+    }
+
+    @Test
+    public void file_of_unknown_type_is_refused() {
+        forEachKind(kind -> assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/octet-stream"), kind, file("data", new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9})));
+    }
+
+    @Test
+    public void restricted_file_in_a_zip_archive_that_has_other_data_before_its_files_is_found() {
+        final var archive = concat(bytes("This is not a part of the archive."), Kind.ZIP.archive(file("script.sh", SCRIPT)));
+        assertRefused(ERR_SCRIPT_IN_ARCHIVE, "archive.zip", archive);
+    }
+
+    @Test
+    public void compressed_restricted_file_is_refused_whether_or_not_its_name_reflects_this() {
+        assertRefused(ERR_SCRIPT_IN_ARCHIVE, "script.sh.gz", gzip(SCRIPT));
+        assertRefused(ERR_SCRIPT_IN_ARCHIVE, "readme.txt.gz", gzip(SCRIPT));
+        assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/octet-stream"), "data.gz", gzip(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9}));
+    }
+
+    @Test
+    public void type_of_a_compressed_file_that_only_its_name_reveals_is_determined_without_the_extension_of_the_archive() {
+        assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-bat"), "script.bat.gz", gzip(bytes("echo hello\r\n")));
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Archives with permitted files are accepted.
+
+    @Test
+    public void archive_with_permitted_files_in_folders_is_accepted() {
+        forEachKind(kind -> assertAccepted(kind, folder("folder/"), file("folder/readme.txt", TEXT), folder("folder/sub/"), file("folder/sub/readme.txt", TEXT), folder("folder/none/")));
+    }
+
+    @Test
+    public void files_are_accepted_in_an_archive_if_they_are_accepted_by_themselves() throws IOException {
+        final var docx = Files.readAllBytes(Path.of(uploaderCo().attachmentsLocation, "document.docx"));
+        final var pdf = Files.readAllBytes(Path.of(uploaderCo().attachmentsLocation, "document.pdf"));
+        final var files = List.of(file("document.docx", docx), file("document.pdf", pdf), file("damaged.pdf", DAMAGED_PDF), file("large.txt", LARGE_TEXT));
+
+        files.forEach(file -> assertAccepted(file.name, file.content));
+        forEachKind(kind -> assertAccepted(kind, files.toArray(File[]::new)));
+        files.forEach(file -> assertAccepted(file.name + ".gz", gzip(file.content)));
+    }
+
+    @Test
+    public void files_without_content_are_accepted_whatever_their_names_are() {
+        forEachKind(kind -> assertAccepted(kind, file(".gitkeep", NO_CONTENT), file("empty.sh", NO_CONTENT), file("readme.txt", TEXT)));
+        assertAccepted("empty.gz", gzip(NO_CONTENT));
+    }
+
+    @Test
+    public void archive_without_files_is_accepted() {
+        forEachKind(kind -> assertAccepted(kind));
+    }
+
+    @Test
+    public void links_in_tar_archives_are_accepted() {
+        final var link = new File("link.sh", NO_CONTENT, TarConstants.LF_SYMLINK);
+        assertAccepted(Kind.TAR, file("readme.txt", TEXT), link);
+        assertAccepted(Kind.TAR_GZ, file("readme.txt", TEXT), link);
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Files that macOS adds to archives.
+
+    @Test
+    public void files_added_by_macOS_are_ignored() {
+        forEachKind(kind -> assertAccepted(kind,
+                                           file("folder/readme.txt", TEXT),
+                                           file("folder/.DS_Store", DS_STORE),
+                                           file("folder/._readme.txt", APPLE_DOUBLE),
+                                           file("__MACOSX/folder/._readme.txt", APPLE_DOUBLE),
+                                           file("._folder", APPLE_DOUBLE)));
+    }
+
+    @Test
+    public void restricted_file_after_the_files_added_by_macOS_is_found() {
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file(".DS_Store", DS_STORE), file("._script.sh", APPLE_DOUBLE), file("script.sh", SCRIPT)));
+    }
+
+    @Test
+    public void other_files_cannot_be_disguised_as_those_added_by_macOS() {
+        forEachKind(kind -> {
+            // The name is not sufficient ...
+            assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file("__MACOSX/._script.sh", SCRIPT));
+            assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file(".DS_Store", SCRIPT));
+            assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/octet-stream"), kind, file("._data", new byte[] {0x00}));
+            // ... and neither is the content.
+            assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("multipart/appledouble"), kind, file("data", APPLE_DOUBLE));
+            assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/octet-stream"), kind, file("data", DS_STORE));
+            assertRefused(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/octet-stream"), kind, file("folder.DS_Store", DS_STORE));
+        });
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Archives inside of archives.
+
+    @Test
+    public void archive_with_another_archive_is_refused_even_if_all_files_are_permitted() {
+        forEachKind(outer -> forEachKind(inner -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, outer, file("readme.txt", TEXT), file("inner" + inner.extension, inner.archive(file("readme.txt", TEXT))))));
+        forEachKind(outer -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, outer, file("readme.txt.gz", gzip(TEXT))));
+    }
+
+    @Test
+    public void archive_with_another_archive_is_refused_if_its_name_does_not_reflect_this() {
+        forEachKind(kind -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, kind, file("readme.txt", Kind.ZIP.archive(file("readme.txt", TEXT)))));
+    }
+
+    @Test
+    public void compressed_archive_other_than_tar_is_refused() {
+        assertRefused(ERR_ARCHIVE_IN_ARCHIVE, "archive.zip.gz", gzip(Kind.ZIP.archive(file("readme.txt", TEXT))));
+        assertRefused(ERR_ARCHIVE_IN_ARCHIVE, "readme.txt.gz.gz", gzip(gzip(TEXT)));
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Archives that cannot be read.
+
+    @Test
+    public void incomplete_archive_is_refused() {
+        forEachKind(kind -> {
+            // Random content does not compress, so the first file takes more than a half of the archive.
+            final var archive = kind.archive(file("large.txt", incompressibleText(50_000)), file("readme.txt", TEXT));
+            assertRefused(ERR_UNREADABLE_ARCHIVE, "archive" + kind.extension, copyOf(archive, archive.length / 2));
+        });
+    }
+
+    @Test
+    public void file_that_is_an_archive_only_by_its_name_is_refused() {
+        final var data = new byte[1024];
+        Arrays.fill(data, (byte) 1);
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.zip", data);
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.tar", data);
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.gz", data);
+    }
+
+    @Test
+    public void zip_archive_with_an_encrypted_file_among_others_is_refused() {
+        final var archive = Kind.ZIP.archive(file("readme.txt", TEXT), file("secret.txt", TEXT));
+        // The lowest bit of the flags.
+        archive[lastCentralDirectoryHeader(archive) + 8] |= 1;
+        assertRefused(ERR_ENCRYPTED_ZIP, "archive.zip", archive);
+    }
+
+    @Test
+    public void zip_archive_with_an_unsupported_compression_method_is_refused() {
+        final var archive = Kind.ZIP.archive(file("readme.txt", TEXT), file("other.txt", TEXT));
+        // PPMd.
+        archive[lastCentralDirectoryHeader(archive) + 10] = 98;
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.zip", archive);
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Utilities.
+
+    /// The kinds of archives that can have several files.
+    ///
+    private enum Kind {
+        ZIP(".zip"), TAR(".tar"), TAR_GZ(".tar.gz"), TGZ(".tgz");
+
+        final String extension;
+
+        Kind(final String extension) {
+            this.extension = extension;
+        }
+
+        byte[] archive(final File... files) {
+            return switch (this) {
+                case ZIP -> zip(files);
+                case TAR -> tar(files);
+                case TAR_GZ, TGZ -> gzip(tar(files));
+            };
+        }
+    }
+
+    /// A file or a folder in an archive.
+    ///
+    private record File(String name, byte[] content, byte tarType) {}
+
+    private static File file(final String name, final byte[] content) {
+        return new File(name, content, TarConstants.LF_NORMAL);
+    }
+
+    private static File folder(final String name) {
+        assertTrue("The name of a folder in an archive ends with a slash.", name.endsWith("/"));
+        return new File(name, NO_CONTENT, TarConstants.LF_DIR);
+    }
+
+    @FunctionalInterface
+    private interface KindTest {
+        void test(Kind kind);
+    }
+
+    private static void forEachKind(final KindTest test) {
+        for (final var kind : Kind.values()) {
+            try {
+                test.test(kind);
+            } catch (final AssertionError ex) {
+                throw new AssertionError("%s: %s".formatted(kind, ex.getMessage()), ex);
+            }
+        }
+    }
+
+    private void assertAccepted(final Kind kind, final File... files) {
+        assertAccepted("archive" + kind.extension, kind.archive(files));
+    }
+
+    /// Asserts that a file is accepted, and that its content is stored unchanged.
+    ///
+    private void assertAccepted(final String fileName, final byte[] content) {
+        final Attachment attachment;
+        try {
+            attachment = upload(fileName, content);
+        } catch (final Result ex) {
+            throw new AssertionError("[%s] should have been accepted: %s".formatted(fileName, ex.getMessage()), ex);
+        }
+        assertEquals(fileName, attachment.getOrigFileName());
+        final var storedFile = Path.of(uploaderCo().attachmentsLocation, attachment.getSha1());
+        try {
+            assertThat(storedFile).hasBinaryContent(content);
+            Files.delete(storedFile);
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    private void assertRefused(final String expectedError, final Kind kind, final File... files) {
+        assertRefused(expectedError, "archive" + kind.extension, kind.archive(files));
+    }
+
+    /// Asserts that a file is refused, and that nothing remains of it.
+    ///
+    private void assertRefused(final String expectedError, final String fileName, final byte[] content) {
+        final var storedFilesBefore = storedFiles();
+        try {
+            assertThatThrownBy(() -> upload(fileName, content))
+                    .isInstanceOf(Result.class)
+                    .hasMessage(expectedError);
+        } finally {
+            final var newFiles = new HashSet<>(storedFiles());
+            newFiles.removeAll(storedFilesBefore);
+            newFiles.forEach(file -> assertTrue(file.toFile().delete()));
+            assertThat(newFiles).as("files that remain of [%s]", fileName).isEmpty();
+        }
+    }
+
+    private Attachment upload(final String fileName, final byte[] content) {
+        final var uploader = new_(AttachmentUploader.class);
+        uploader.setOrigFileName(fileName).setInputStream(new ByteArrayInputStream(content));
+        return uploaderCo().save(uploader).getKey();
+    }
+
+    private AttachmentUploaderDao uploaderCo() {
+        return co(AttachmentUploader.class);
+    }
+
+    private Set<Path> storedFiles() {
+        try (final Stream<Path> files = Files.list(Path.of(uploaderCo().attachmentsLocation))) {
+            return files.collect(toSet());
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    private static byte[] zip(final File... files) {
+        final var bytes = new ByteArrayOutputStream();
+        try (final var out = new ZipOutputStream(bytes)) {
+            for (final var file : files) {
+                out.putNextEntry(new ZipEntry(file.name));
+                out.write(file.content);
+                out.closeEntry();
+            }
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static byte[] tar(final File... files) {
+        final var bytes = new ByteArrayOutputStream();
+        try (final var out = new TarArchiveOutputStream(bytes)) {
+            for (final var file : files) {
+                final var entry = new TarArchiveEntry(file.name, file.tarType);
+                if (entry.isSymbolicLink()) {
+                    entry.setLinkName("readme.txt");
+                }
+                entry.setSize(file.content.length);
+                out.putArchiveEntry(entry);
+                out.write(file.content);
+                out.closeArchiveEntry();
+            }
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static byte[] gzip(final byte[] content) {
+        final var bytes = new ByteArrayOutputStream();
+        try (final var out = new GZIPOutputStream(bytes)) {
+            out.write(content);
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+        return bytes.toByteArray();
+    }
+
+    /// The position of the header in the central directory of a ZIP archive that describes its last file.
+    ///
+    private static int lastCentralDirectoryHeader(final byte[] archive) {
+        for (int i = archive.length - 4; i >= 0; i--) {
+            if (archive[i] == 'P' && archive[i + 1] == 'K' && archive[i + 2] == 1 && archive[i + 3] == 2) {
+                return i;
+            }
+        }
+        throw new AssertionError("Not a ZIP archive.");
+    }
+
+    private static byte[] incompressibleText(final int length) {
+        final var random = new java.util.Random(1);
+        final var text = new byte[length];
+        for (int i = 0; i < length; i++) {
+            text[i] = (byte) ('!' + random.nextInt('~' - '!'));
+        }
+        return text;
+    }
+
+    private static byte[] concat(final byte[] xs, final byte[] ys) {
+        final var result = copyOf(xs, xs.length + ys.length);
+        System.arraycopy(ys, 0, result, xs.length, ys.length);
+        return result;
+    }
+
+    private static byte[] bytes(final String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public boolean saveDataPopulationScriptToFile() {
+        return false;
+    }
+
+    @Override
+    public boolean useSavedDataPopulationScript() {
+        return false;
+    }
+
+}
