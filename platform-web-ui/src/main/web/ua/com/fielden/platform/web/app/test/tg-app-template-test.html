@@ -29,17 +29,18 @@
         const module = (key, position, menu) => ({ key, desc: key, position, icon: 'icons:home', detailIcon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [], menu });
 
         // The server provides only accessible items: the user has no access to any item of `Finance`, nor to `Stock` of `Work`, unlike that of `Stores`.
+        // `Suppliers` is in both `Work` and `Stores`.
         const menu = classicNavigation => ({
             classicNavigation,
             menu: [
-                module('Work', 0, [item('Orders', 'MiOrder', 0), { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0)] }]),
-                module('Stores', 1, [item('Stock', 'MiStock', 0)]),
+                module('Work', 0, [item('Orders', 'MiOrder', 0), { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0)] }, item('Suppliers', 'MiSupplier', 2)]),
+                module('Stores', 1, [item('Stock', 'MiStock', 0), item('Suppliers', 'MiSupplier', 1)]),
                 module('Finance', 2, [])
             ],
             favourites: []
         });
 
-        [false, true].forEach(classicNavigation => suite(`links in the ${classicNavigation ? 'classic' : 'new'} navigation`, function () {
+        [false, true].forEach(classicNavigation => suite(`transitions in the ${classicNavigation ? 'classic' : 'new'} navigation`, function () {
 
             const uri = window.location.href;
             const { addEventListener } = window;
@@ -86,7 +87,9 @@
             };
 
             const selectedModule = () => application.$.pages.selected;
-            const selectedPage = () => application.shadowRoot.querySelector(`tg-app-view[name="${selectedModule()}"]`).getSelectedPage();
+            const viewOf = module => application.shadowRoot.querySelector(`tg-app-view[name="${module}"]`);
+            const selectedPage = () => viewOf(selectedModule()).getSelectedPage();
+            const selected = () => [selectedModule(), selectedPage()];
 
             setup(function () {
                 [listeners, transitions, messages] = [[], [], []];
@@ -160,6 +163,44 @@
                 await open('/menu');
                 await open('/Finance/Budgets');
                 assert.deepEqual(messages, [MISSING_ITEM, MISSING_ITEM]);
+            });
+
+            test('an item is opened from the item with the same title in another module', async function () {
+                await load('/Stores/Suppliers');
+                assert.deepEqual(selected(), ['Stores', 'Suppliers']);
+                await open('/Work/Suppliers');
+                assert.deepEqual(selected(), ['Work', 'Suppliers']);
+                await open('/Work/Orders');
+                await open('/Stores/Stock');
+                await open('/Stores/Suppliers');
+                // The page that was selected in the module before is another one.
+                await open('/Work/Suppliers');
+                assert.deepEqual(selected(), ['Work', 'Suppliers']);
+                await open('/Stores/Suppliers');
+                assert.deepEqual(selected(), ['Stores', 'Suppliers']);
+                assert.deepEqual(messages, []);
+            });
+
+            test('an item that is opened from the item with the same title in another module is run if this is requested', async function () {
+                await load('/Stores/Suppliers');
+                const pages = [];
+                viewOf('Work').$.view._selectPage = (page, params, run) => pages.push([page, run]);
+                transitions = [];
+                const work = application.navigation.modules.find(module => module.key === 'Work');
+                application.fire('tg-navigation-item-selected', { item: work.entries.find(entry => entry.title === 'Suppliers'), run: true });
+                await until(() => transitions.includes('/Work/Suppliers'));
+                assert.deepEqual(pages, [['Suppliers', true]]);
+                assert.isNull(application._pendingRunPath);
+            });
+
+            test('the current page is not opened again when Back closes a dialog that was opened over it', async function () {
+                await load('/Stores/Suppliers');
+                await open('/Work/Suppliers');
+                const pages = [];
+                viewOf('Work').$.view._selectPage = page => pages.push(page);
+                transitions = [];
+                application._changePage();
+                assert.deepEqual([transitions, pages], [['/Work/Suppliers'], []]);
             });
         }));
     </script>

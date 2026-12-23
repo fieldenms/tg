@@ -681,7 +681,9 @@ Polymer({
     /// And it does not mean that transitions to that links are prohibited, it just means that further user transitions
     ///   to previously transitioned such links through Back / Forward buttons will not occur.
     ///
-    _performTransition: function (selected, getCurrentlySelectedElement) {
+    /// `moduleChanged` tells that the module page has just been selected, rather than being the current one already.
+    ///
+    _performTransition: function (selected, getCurrentlySelectedElement, moduleChanged) {
         // Is transition targeted to some Entity Master link?
         if (['master', 'tiny'].includes(selected)) {
             // Perform transition.
@@ -692,8 +694,12 @@ Polymer({
         // If transitioned to the same item? (e.g. on mobile during Entity Master closing through Back button we use 'formward()' call)
         else if (this._selectedSubmodule === this._subroute.path) {
             const currentlySelectedElement = getCurrentlySelectedElement();
+            // Another module has an item with the same title. `_selectedSubmodule` remains the same, and so does not make the module page open that item.
+            if (moduleChanged && currentlySelectedElement && currentlySelectedElement.openSelectedSubmodule) {
+                currentlySelectedElement.openSelectedSubmodule();
+            }
             // Activate it.
-            if (currentlySelectedElement && currentlySelectedElement.selectSubroute) {
+            else if (currentlySelectedElement && currentlySelectedElement.selectSubroute) {
                 currentlySelectedElement.selectSubroute(this._subroute.path.substring(1).split("?")[0]);
             }
         } else {
@@ -751,7 +757,7 @@ Polymer({
     _animationFinished: function (e, detail, source) {
         if (e.target === this.$.pages) {
             this._selectedModule = this._routeData.moduleName;
-            this._performTransition(this._routeData.moduleName, () => detail.toPage);
+            this._performTransition(this._routeData.moduleName, () => detail.toPage, true);
         }
     },
 
