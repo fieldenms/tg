@@ -55,6 +55,7 @@ import java.util.zip.GZIPInputStream;
 
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.restlet.data.MediaType.APPLICATION_JSON;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
 import static ua.com.fielden.platform.security.SecurityTokenInfoUtils.shortDesc;
@@ -92,6 +93,12 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
     @After
     public void forgetTheDevice() {
         getInstance(IDeviceProvider.class).clearDeviceProfile();
+    }
+
+    @Test
+    public void menu_is_provided_with_the_titles_and_descriptions_of_the_roles_of_the_user() {
+        assertThat(menu(DESKTOP).path("roles")).extracting(role -> role.path("key").asText(), role -> role.path("desc").asText())
+                .containsExactly(tuple("ROLE_OF_CUSTOM_VIEW", "Description of ROLE_OF_CUSTOM_VIEW"), tuple("ROLE_OF_MENU", "Description of ROLE_OF_MENU"));
     }
 
     ////////////////////////////////// Order //////////////////////////////////
@@ -409,7 +416,7 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
     }
 
     private UserRole createRole(final String roleName, final String... itemTypes) {
-        final var role = save(new_(UserRole.class, roleName, "Role").setActive(true));
+        final var role = save(new_(UserRole.class, roleName, "Description of " + roleName).setActive(true));
         final SecurityRoleAssociationCo co$Association = co$(SecurityRoleAssociation.class);
         co$Association.addAssociations(Stream.of(itemTypes).map(itemType -> co$Association.new_().setRole(role).setSecurityToken(menuItemAccessToken(itemType))).toList());
         return role;

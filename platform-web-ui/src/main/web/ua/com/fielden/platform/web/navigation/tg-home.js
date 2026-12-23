@@ -21,7 +21,7 @@ import { HomeSummaries } from '/resources/navigation/tg-home-summaries.js';
 import { isFavourite, itemsByTypes, moduleOf } from '/resources/navigation/tg-navigation-model.js';
 import { TgRecentRecordsBehavior } from '/resources/navigation/tg-recent-records-behavior.js';
 import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
-import { tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
+import { escapeHtmlText, tearDownEvent } from '/resources/reflection/tg-polymer-utils.js';
 
 const template = html`
     <style>
@@ -327,7 +327,7 @@ const template = html`
         <h1 id="greeting">[[_greeting]], [[userName]]</h1>
         <div class="roles" hidden$="[[_isEmpty(roles)]]">
             <template is="dom-repeat" items="[[roles]]" as="role">
-                <span class="role">[[role]]</span>
+                <span class="role" tooltip-text$="[[_calcRoleTooltip(role)]]">[[role.key]]</span>
             </template>
         </div>
     </div>
@@ -450,7 +450,7 @@ Polymer({
         userName: String,
 
         /**
-         * The titles of the user's roles.
+         * The roles of the user, each with its title (`key`) and description (`desc`).
          */
         roles: Array,
 
@@ -707,6 +707,13 @@ Polymer({
             this.setAttribute('with-color', '');
             this.style.setProperty('--tg-home-background-color', homeBackgroundColor);
         }
+    },
+
+    /**
+     * The description of a role, which is escaped, as it is entered by users and tooltips are HTML.
+     */
+    _calcRoleTooltip: function (role) {
+        return role.desc ? escapeHtmlText(role.desc) : '';
     },
 
     _isEmpty: function (list) {

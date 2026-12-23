@@ -19,6 +19,7 @@ import static java.util.stream.Collectors.toUnmodifiableSet;
 import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.ActivatableAbstractEntity.ACTIVE;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.fetchKeyAndDescOnly;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.from;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.orderBy;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
@@ -73,7 +74,7 @@ public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
         return menu.copyTo(entity);
     }
 
-    private List<String> findActiveRoles(final User user) {
+    private List<UserRole> findActiveRoles(final User user) {
         final var query = select(UserRole.class).where()
                 .prop(ACTIVE).eq().val(true).and()
                 .exists(select(UserAndRoleAssociation.class).where()
@@ -82,9 +83,7 @@ public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
                                 .prop(USER_ROLE).eq().extProp(ID)
                                 .model())
                 .model();
-        return co(UserRole.class).getAllEntities(from(query).with(orderBy().prop(KEY).asc().model()).model()).stream()
-                .map(UserRole::getKey)
-                .toList();
+        return co(UserRole.class).getAllEntities(from(query).with(fetchKeyAndDescOnly(UserRole.class)).with(orderBy().prop(KEY).asc().model()).model());
     }
 
     private void applySettings(final Menu menu, final User user) {

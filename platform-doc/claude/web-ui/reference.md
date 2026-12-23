@@ -150,7 +150,7 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 
 **Home** is the starting page of the new navigation:
 
-- A greeting, with the active roles of the user (`Menu.roles`).
+- A greeting, with the active roles of the user (`Menu.roles`), whose descriptions are in tooltips.
 - Favourites as cards in the order of the user, each with the mark of its module, its title and location, and the summaries of its centre, see *Home cards*.
   A card opens its item with the configuration that was last loaded, as panels do, and runs the centre if it shows values, see *Home cards*.
 - Recent menu items with their locations, and recent records.

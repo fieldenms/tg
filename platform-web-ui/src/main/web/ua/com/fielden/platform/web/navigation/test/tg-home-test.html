@@ -138,7 +138,7 @@
                     };
                 };
                 ['tg-navigation-item-selected', 'tg-navigation-favourite-changed'].forEach(type => home.addEventListener(type, event => events.push([type.substring('tg-navigation-'.length), event.detail.item ? event.detail.item.key : event.detail])));
-                home.setProperties({ userName: 'Sue', roles: ['PURCHASING OFFICER', 'SUPERVISOR'], navigation: createNavigation(menuConfig, recent), active });
+                home.setProperties({ userName: 'Sue', roles: [{ key: 'PURCHASING OFFICER', desc: 'Raises <b>purchase</b> orders.' }, { key: 'SUPERVISOR' }], navigation: createNavigation(menuConfig, recent), active });
                 await rendered();
             };
 
@@ -152,6 +152,11 @@
                     await create();
                     assert.equal($('#greeting').textContent, `${greetingFor(new Date().getHours())}, Sue`);
                     assert.deepEqual($$('.role').map(role => role.textContent), ['PURCHASING OFFICER', 'SUPERVISOR']);
+                });
+
+                test('has a tooltip with the description of each role, which is escaped', async function () {
+                    await create();
+                    assert.deepEqual($$('.role').map(role => role.getAttribute('tooltip-text')), ['Raises &lt;b&gt;purchase&lt;/b&gt; orders.', '']);
                 });
             });
 

@@ -3,6 +3,7 @@ package ua.com.fielden.platform.menu;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.*;
 import ua.com.fielden.platform.entity.annotation.Observable;
+import ua.com.fielden.platform.security.user.UserRole;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,12 +48,12 @@ public class Menu extends AbstractEntity<String> {
     @Title("User name")
     private String userName;
 
-    /// The titles of the active roles of the current user, in the alphabetical order.
+    /// The active roles of the current user with their titles and descriptions, in the alphabetical order of the titles.
     /// Only roles whose association with the user is active too are included, as only those authorise the user.
     ///
-    @IsProperty(String.class)
+    @IsProperty(UserRole.class)
     @Title(value = "Roles", desc = "The active roles of the current user.")
-    private final List<String> roles = new ArrayList<>();
+    private final List<UserRole> roles = new ArrayList<>();
 
     /// The favourite items of the current user in their order, each identified by [ModuleMenuItem#getItemType()].
     /// All of them are in this menu.
@@ -87,13 +88,13 @@ public class Menu extends AbstractEntity<String> {
     }
 
     @Observable
-    public Menu setRoles(final List<String> roles) {
+    public Menu setRoles(final List<UserRole> roles) {
         this.roles.clear();
         this.roles.addAll(roles);
         return this;
     }
 
-    public List<String> getRoles() {
+    public List<UserRole> getRoles() {
         return unmodifiableList(roles);
     }
 

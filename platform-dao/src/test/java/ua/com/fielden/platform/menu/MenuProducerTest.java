@@ -138,15 +138,21 @@ public class MenuProducerTest extends AbstractDaoTestCase {
 
     @Test
     public void menu_carries_the_active_roles_of_the_current_user_in_the_alphabetical_order() {
-        assertThat(produceMenuFor(USER_OF_ASSETS).getRoles()).containsExactly("ASSETS");
-        assertThat(produceMenuFor(USER_WITH_SEVERAL_ROLES).getRoles()).containsExactly("ALL", "ASSETS", "WORK");
+        assertThat(produceMenuFor(USER_OF_ASSETS).getRoles()).extracting(UserRole::getKey).containsExactly("ASSETS");
+        assertThat(produceMenuFor(USER_WITH_SEVERAL_ROLES).getRoles()).extracting(UserRole::getKey).containsExactly("ALL", "ASSETS", "WORK");
         assertThat(produceMenuFor(USER_WITH_INACTIVE_ROLE).getRoles()).isEmpty();
+    }
+
+    @Test
+    public void menu_carries_the_descriptions_of_roles() {
+        assertThat(produceMenuFor(USER_WITH_SEVERAL_ROLES).getRoles()).extracting(UserRole::getDesc)
+                .containsExactly("Description of ALL", "Description of ASSETS", "Description of WORK");
     }
 
     @Test
     public void role_whose_association_with_the_user_is_not_active_is_not_among_the_roles_and_contributes_no_items() {
         final var menu = produceMenuFor(USER_WITH_INACTIVE_ASSOCIATION);
-        assertThat(menu.getRoles()).containsExactly("ASSETS");
+        assertThat(menu.getRoles()).extracting(UserRole::getKey).containsExactly("ASSETS");
         assertThat(describe(menu)).isEqualTo(describe(produceMenuFor(USER_OF_ASSETS)));
     }
 
@@ -272,7 +278,7 @@ public class MenuProducerTest extends AbstractDaoTestCase {
     }
 
     private UserRole createRole(final String key, final Class<?>... accessibleItemTypes) {
-        final var role = save(new_(UserRole.class, key, key).setActive(true));
+        final var role = save(new_(UserRole.class, key, "Description of " + key).setActive(true));
         final var tokenProvider = getInstance(ISecurityTokenProvider.class);
         final SecurityRoleAssociationCo co$Association = co$(SecurityRoleAssociation.class);
         co$Association.addAssociations(Stream.of(accessibleItemTypes)
