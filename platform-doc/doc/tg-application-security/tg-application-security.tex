@@ -459,7 +459,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	The identity provider sends the browser back to the application with a code~(4, 5), which can be used only once and is of no use to anybody but the application.
 	The application exchanges this code directly with the identity provider~(6) for tokens~(7), which state who the person is.
 	It validates them, finds the corresponding user, and starts a session~(8).
-	The tokens never reach the browser.
+	The tokens that give access to the identity provider never reach the browser.
+	Only the ID token, which states who the person is, passes through it upon logout, to tell the identity provider which session to end.
 
 	\begin{figure}[h!tbp]
 	\centering
