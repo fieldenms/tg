@@ -412,6 +412,87 @@ A missing hash code (`null`) is not verified, and a `data` or `key` that is `nul
 The time that its comparison takes does not depend on the position at which the presented hash code differs from the expected one.
 A comparison that returns at the first difference (`String.equals`) could be used to work out the expected hash code from response times, one character at a time.
 
+## Replacement of Sessions
+
+A request whose authenticator is not in the session cache makes `UserSessionDao.currentSession` save a new session (`UserSession`) that replaces the presented one, and the response carries the new authenticator in the authenticating cookie.
+This applies to password sessions and SSO sessions alike.
+
+The browser receives the new authenticator only with the response, which may take many minutes for a long-running request, or be lost.
+Until then, all its tabs make requests with the previous authenticator.
+Therefore, a replaced session goes through these stages:
+
+1. **Replaced**: it remains valid until it expires, as any other session.
+   If it is about to expire, it is prolonged, so that it is valid for at least the duration of sessions of untrusted devices (`prolongSession`).
+2. **Retired**: a request with the authenticator of its successor, which itself needs replacing, tells that the browser has received that authenticator (`retireSession`).
+   From then on, the replaced session is valid for no longer than the duration of sessions of untrusted devices, which is for requests that were made earlier, and nothing prolongs it.
+   Such requests are processed, but their session is not replaced again, so they receive no new authenticator, and an SSO session is not refreshed for them.
+3. **Expired after it was retired**: its authenticator is treated as stolen (see *Stolen authenticators* below).
+
+Hence, while a user continues to work, only the last two authenticators and those retired within the last few minutes are accepted.
+If the user stops, the last two are accepted for as long as their sessions last.
+
+A session knows what it replaced from its authenticator: the series ID of a session that replaced another one ends with the ID of that session (`Authenticator.replacedSessionId`), which is covered by the hash code of the authenticator.
+Requests that are made at the same time may each save a session to replace the same one; the browser keeps the authenticator of any one of them, and each of them is valid in its own right.
+A retired session is one with a version greater than 0, as sessions are otherwise saved only once.
+
+`IUserSession.clearSession`, which logout uses, also removes the session that was replaced with the one being cleared.
+
+### Stolen authenticators
+
+A browser that has used a later authenticator does not return to an earlier one.
+Therefore, if the authenticator of a retired session is presented after that session has expired, two parties have had it.
+The server cannot tell which of them makes the request:
+
+- the adversary, if the user has continued to work since the authenticator was stolen;
+- the user, if the adversary was the first to use the stolen authenticator, and the session was replaced for the adversary.
+
+Hence, `UserSessionDao.currentSession` rejects the request, removes all sessions of the user on all devices, and logs a warning, "A stolen authenticator is suspected", with a log reference to the authenticator.
+The warning of `AbstractWebResourceGuard` that follows has the address and the URI of the request.
+The user can log in again, whereas the adversary cannot.
+Any later use of the authenticators that were issued before is only rejected.
+
+This is the approach of refresh token rotation in OAuth 2.0 ([RFC 9700, section 4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)).
+
+**Records of retired sessions.**
+Theft can be recognised only while the record of the retired session exists.
+Therefore, `clearExpired`, which every login and logout calls, retains such records until the original duration of their sessions is over, which is for how long a browser would keep the cookie.
+
+**A missing session record** is a weak sign of theft, as sessions are also ended from other devices, e.g., by resetting the password.
+It ends other sessions of the user only if argument `shouldConsiderTheftScenario` of `currentSession` is `true`.
+The guard (`enforceUserSessionEvictionWhenDbSessionIsMissing`), `LoginResource` and `LogoutResource` do not request this.
+
+**What is not recognised.**
+A stolen authenticator may be used before the browser has used a later one, in which case the adversary receives a successor of their own.
+This is recognised if the user returns after the adversary has moved on, but not if the user continues at about the same time: both then have a successor of the same authenticator, and each of these is valid in its own right.
+
+**What is mistaken for theft.**
+The user has to log in again on all devices, once, if a browser presents an authenticator that it had long ago:
+
+- its data was restored to an earlier state, e.g., from a backup;
+- its cookies were copied, and both copies are in use: Safari on macOS copies them when a web application is added to the Dock.
+
+The same happens if a request takes more than a few minutes to arrive while the user continues to work.
+A reverse proxy must therefore pass requests on as they arrive, rather than receive long uploads in full first (nginx does the latter unless `proxy_request_buffering` is `off`).
+
+### The authenticating cookie
+
+`AbstractWebResourceGuard` adds the cookie to a response only if the request presented an authenticator that was replaced.
+Once the request has been processed, the guard removes the cookie if its authenticator is no longer current (`IUserSession.isCurrent`): the browser has used a later one, has logged out, or the session has expired.
+Otherwise, a late response would take the browser back to a session that is about to end or has ended.
+`LoginResource`, which redirects a browser with a valid cookie to the application, follows the same rule.
+Any other code that sends the cookie for an existing session must do so too, or the user is mistaken for an adversary a few minutes later.
+Not sending a cookie is always safe, as the browser continues with the authenticator that it has.
+All guarded responses carry `Cache-Control: private`, so that shared caches, which tend to store responses without cookies, do not store them.
+
+**Untrusted devices.**
+The cookie expires in the browser together with its session.
+As sessions of untrusted devices are short, a request that is processed for longer than what remains of the session leaves the browser without a cookie, unless a response to another request has brought a new one.
+
+### Tests
+
+`UserSessionReplacementTestCase` and `WebResourceGuardOverlappingRequestsTestCase` test the replacement of sessions, stolen authenticators and false alarms, including for browsers on two devices, with requests that overlap at random and arrive late, and responses that are lost.
+`LoginResourceExistingSessionTest` tests the login page for browsers that already have a cookie.
+
 ## SSO Session Contract
 
 `ISsoSessionController` is the contract by which an application, or a library for it, integrates Single Sign-On (SSO) with an OpenID Connect Provider (OP) into the life cycle of application sessions (`UserSession`).
@@ -423,7 +504,7 @@ The Javadoc of the interface is the full statement of the contract; this section
 
 An application session that was started by SSO has a session identifier (`UserSession.sid`), which the implementation supplies to `IUserSession.newSession(user, isDeviceTrusted, sid)`.
 A session without one (`sid` is `null`) is a password session: the platform does not call the controller for it, and rejects it once it has expired.
-An SSO session that has expired is still regenerated, but only after its refresh has been successful.
+An SSO session that has expired is still regenerated, but only after its refresh has been successful, and only if it was not retired (see *Stolen authenticators*).
 
 The identifier marks a session as started by SSO, is the key by which an implementation keeps the SSO session, and identifies the sessions to end in a front-channel logout request of the OP, `/logout?sid=...`, which is not authenticated.
 Hence, it must be unique to a session and unguessable.
@@ -438,7 +519,7 @@ The application then finds out at the next refresh, and only if the OP refuses i
 
 | Method | When | Notes |
 |---|---|---|
-| `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`) | `sid` is never `null` |
+| `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`), unless the session was retired | `sid` is never `null` |
 | `invalidate(sid)` | Application sessions are removed by `sid` (`IUserSession.clearAllWithSid`): logout, a front-channel logout request, an unsuccessful refresh | Called before the sessions are deleted, within the same transaction; an exception is logged and does not prevent the deletion. If it fails after joining that transaction (e.g., with `@SessionRequired`), the transaction is rolled back with its changes, and the sessions are deleted in a new transaction. `sid` may be any value, as a front-channel request is not authenticated, and the call may be repeated |
 | `tokens(sid)` | Logout of an application session with `sid`, before it is removed | Only the ID token is used, as `id_token_hint` in the redirect to the sign-out URI of the OP; the refresh and access tokens are for an implementation's own use, and may be placeholders |
 
@@ -455,7 +536,7 @@ The application then finds out at the next refresh, and only if the OP refuses i
   An exception, or a `null` result, is logged as an error, and ends no session: the request proceeds with the previous session, unless that has expired, in which case the request is denied.
   An unsuccessful result is logged (with a log reference to `sid`, see *Sensitive values in logs*) before the sessions are removed.
 - The order of the refresh and the regeneration depends on whether the application session has expired.
-  One that has not expired is regenerated first, so that requests made at the same time find the regenerated session in the cache: by the time of the refresh the regenerated session has been saved, and the expiry time of the previous one has been changed.
+  One that has not expired is regenerated first, so that requests made at the same time find the regenerated session in the cache: by the time of the refresh the regenerated session has been saved, and the previous one has been prolonged if it was about to expire.
   One that has expired is not valid unless the OP confirms the SSO session, so it is refreshed first, and regenerated only if the result is successful.
   Requests made at the same time with the same authenticator each wait for their own refresh; a request that finds the session regenerated by another one in the meantime (in the cache) proceeds with it, instead of regenerating the session once more.
   After an exception or a `null` result, nothing is changed (no session is saved or cached, and the session remains expired), and the requests that follow are denied as well, until a refresh is successful.

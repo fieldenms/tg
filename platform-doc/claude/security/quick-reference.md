@@ -189,6 +189,21 @@ Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of 
 
 See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
 
+## Replacement of Sessions
+
+While a user works, `UserSessionDao.currentSession` replaces their session with a new one every few minutes, and the response carries the new authenticator.
+
+- A replaced session remains valid until its successor is used, as a response may arrive late (a long-running request) or be lost.
+  It is then *retired*: valid for a few more minutes (the duration of sessions of untrusted devices), without being replaced again.
+- **Stolen authenticators**: an authenticator that is presented after its retired session has expired was most likely stolen, so all sessions of the user end, and a warning is logged.
+  The user, who may be either party, logs in again.
+- `AbstractWebResourceGuard` sends the authenticating cookie only if the authenticator has changed, and only if it is still current once the request has been processed (`IUserSession.isCurrent`).
+  A response without the cookie is normal: the browser keeps the one that it has.
+  Any other code that sends the cookie for an existing session must follow the same rule, or the user is mistaken for an adversary.
+- A reverse proxy must pass requests on as they arrive (nginx: `proxy_request_buffering off`), or a long upload is mistaken for the use of a stolen authenticator.
+
+See *Replacement of Sessions* in `reference.md`.
+
 ## SSO Session Contract
 
 `ISsoSessionController` integrates SSO with an OpenID Connect Provider (OP) into the life cycle of application sessions; its Javadoc states the contract.
@@ -198,6 +213,7 @@ See *Values That Stay on the Server* in `reference.md` for deserialisation, enti
 - **`refresh(sid)`** is called when an application session with `sid` is regenerated.
   Unsuccessful means refused: all application sessions with `sid` are removed.
   A failure to reach the OP is for the implementation to judge; report outcomes by the result, do not throw.
+- **Expired sessions**: an expired application session with `sid` is regenerated after a successful refresh, unless it was retired, in which case its authenticator is treated as stolen (see *Replacement of Sessions* above).
 - **`invalidate(sid)`** is called only when sessions are removed by `sid` (`clearAllWithSid`: logout, front-channel logout, an unsuccessful refresh).
   Removing SSO sessions that are left without application sessions by other operations is the responsibility of the implementation.
 - **`tokens(sid)`**: only the ID token is used, as `id_token_hint` upon logout.

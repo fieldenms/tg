@@ -14,6 +14,7 @@ import ua.com.fielden.platform.dao.CommonEntityDao;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
 import ua.com.fielden.platform.entity.annotation.EntityType;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
+import ua.com.fielden.platform.entity.query.model.ConditionModel;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.meta.IDomainMetadata;
@@ -37,9 +38,11 @@ import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractEntity.VERSION;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 import static ua.com.fielden.platform.security.session.Authenticator.fromString;
+import static ua.com.fielden.platform.security.session.Authenticator.mkSeriesId;
 import static ua.com.fielden.platform.security.session.Authenticator.mkToken;
 
 /// DAO implementation for companion object {@link IUserSession}.
@@ -50,6 +53,25 @@ import static ua.com.fielden.platform.security.session.Authenticator.mkToken;
 /// Session times — the expiry time and the time of last access — are instants of the server clock, [IUniversalConstants#serverNow].
 /// [IUniversalConstants#now] is not used, as in the independent time-zone mode it shifts the instant by the offset of the request time-zone,
 /// whereas sessions are established, validated and cleared during requests from different time-zones, and outside of requests.
+///
+/// ### Replaced sessions
+///
+/// A session is replaced with a new one from time to time ([#currentSession(User, String, boolean, boolean)]), but the browser receives the new authenticator only with the response.
+/// That may take long, or not happen at all: a request may run for many minutes, and a connection may be lost.
+/// Until then, the browser makes its requests with the authenticator of the replaced session, e.g., from other tabs.
+///
+/// Therefore, a replaced session remains valid until its successor is used, which tells that the browser has received the new authenticator.
+/// Only then is the replaced session *retired* ([#retireSession(Long)]): it remains valid for a few more minutes, for requests that were made earlier, but is not replaced again.
+/// An authenticator carries the ID of the session that was replaced ([Authenticator#replacedSessionId()]), which identifies the session to retire.
+///
+/// ### Stolen authenticators
+///
+/// A browser that has used a later authenticator does not return to an earlier one.
+/// Therefore, an authenticator that is presented after its retired session has expired tells that two parties have had it, and so it was most likely stolen.
+/// It may be presented by either of them: the adversary, if the user has continued to work, or the user, if the adversary was the first to use the stolen authenticator.
+/// Hence, all sessions of the user are removed, and only the user can log in again.
+///
+/// This requires the record of a retired session, which is why such records outlive the expiry of their sessions ([#clearExpired(User)]).
 ///
 @EntityType(UserSession.class)
 public class UserSessionDao extends CommonEntityDao<UserSession> implements IUserSession {
@@ -97,8 +119,11 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearSession(final UserSession session) {
-        invalidateCache(Set.of(session.getId()));
+        // The session that was replaced may still be valid, as its authenticator is accepted until the new one is used.
+        final Optional<Long> replacedSessionId = session.getAuthenticator().flatMap(Authenticator::replacedSessionId);
+        invalidateCache(replacedSessionId.map(id -> Set.of(session.getId(), id)).orElseGet(() -> Set.of(session.getId())));
         defaultDelete(session);
+        replacedSessionId.ifPresent(id -> defaultBatchDelete(Set.of(id)));
     }
     
     @Override
@@ -148,7 +173,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             final var query = select(UserSession.class)
                     .where()
                     .prop(UserSession.USER).eq().val(user)
-                    .and().prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate())
+                    .and().condition(expiredAndOfNoUse())
                     .model();
             invalidateCache(query);
             defaultBatchDelete(query);
@@ -160,12 +185,25 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearExpired() {
-        final var query = select(UserSession.class)
-                .where()
-                .prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate())
-                .model();
+        final var query = select(UserSession.class).where().condition(expiredAndOfNoUse()).model();
         invalidateCache(query);
         defaultBatchDelete(query);
+    }
+
+    /// A condition for sessions that have expired, except those that are still needed to recognise a stolen authenticator.
+    ///
+    /// Retiring a session makes it expire earlier (see [#retireSession(Long)]), but whoever has its authenticator may present it for as long as the session was to last originally.
+    /// This matters only for trusted devices, as the original duration of a session of an untrusted device is over by the time that it expires after being retired.
+    ///
+    private ConditionModel expiredAndOfNoUse() {
+        final DateTime now = constants.serverNow();
+        final ConditionModel ofNoUse = cond()
+                .prop(VERSION).eq().val(0)
+                .or().prop(UserSession.TRUSTED).eq().val(false)
+                // Sessions are saved only once, when they are established, which is their time of last access.
+                .or().prop(UserSession.LAST_ACCESS).lt().val(now.minusMinutes(trustedDurationMins).toDate())
+                .model();
+        return cond().prop(UserSession.EXPIRY_TIME).lt().val(now.toDate()).and().condition(ofNoUse).model();
     }
 
     @Override
@@ -339,7 +377,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // So far so good and there is a hope that the current request is authentic.
         // However, there is still a chance that it originates from an adversary...
         // Let's find a persisted session, and there should be one for an authentic request, associated with the specified user and series ID.
-        final UserSession session = assignAuthenticator(findByKeyAndFetch(fetchAll(UserSession.class), user, seriesHash(auth.seriesId)), auth.seriesId);
+        final UserSession session = assignAuthenticator(findByKeyAndFetch(fetchAll(UserSession.class), user, seriesHash(auth.seriesId)), auth.seriesId, auth.version);
 
         // If the persisted session does not exist for a seemingly valid authenticator, it is most likely due to authenticator theft, and here is why:
         // An authenticator could have been stolen, and already successfully used by an adversary to access the system from a different device than the one it was stolen from.
@@ -382,6 +420,15 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // A session without SID is a password (RSO) session, for which the SSO session controller is not called (see `ISsoSessionController`).
         final boolean sessionExpired = session.getExpiryTime().before(constants.serverNow().toDate());
         final boolean sessionRso = session.getSid() == null;
+        // A retired session has expired because a later authenticator was used, rather than because the session was not used for long.
+        // The browser that has used the later one does not present this one, so one of the two was most likely used by an adversary, and it is not known which (see the class documentation).
+        // Unlike a missing session record, this is a reliable sign of theft, so it is acted upon regardless of `shouldConsiderTheftScenario`.
+        if (sessionExpired && isRetired(session)) {
+            logger.warn(() -> "Authenticator [%s] was presented after a later one had been used, and its session had expired at [%s]. A stolen authenticator is suspected, access denied. Removing all sessions of user [%s].".formatted(
+                    auth.logRef(), formatter.print(session.getExpiryTime().getTime()), user));
+            clearAll(user);
+            return empty();
+        }
         if (sessionExpired && sessionRso) {
             logger.warn(() -> "Session for user [%s] has expired at [%s], access denied (skip regeneration == %s).".formatted(user, formatter.print(session.getExpiryTime().getTime()), skipRegeneration));
             // If the authenticator has expired, then use this opportunity to clear all expired sessions for the current user.
@@ -394,6 +441,11 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // If not, return the identified session, even if it has expired.
         // In practice, this is limited to SSE requests that never return a response, and thus would not be able to return a new security token back to the client.
         if (skipRegeneration) {
+            return of(session);
+        }
+        // A retired session is valid for requests that were made before the browser used the later authenticator, and these do not need a new one.
+        // Otherwise, whoever has stolen the authenticator could turn the few minutes that remain into a session of their own.
+        if (isRetired(session)) {
             return of(session);
         }
 
@@ -414,17 +466,26 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             }
         }
 
+        // The browser has received the presented authenticator, and so does not need the one that was replaced with it.
+        auth.replacedSessionId().ifPresent(replacedSessionId -> {
+            try {
+                retireSession(replacedSessionId);
+            } catch (final Exception ex) {
+                logger.warn(() -> "Replaced session for user [%s] was not retired.".formatted(user), ex);
+            }
+        });
+
         // Otherwise, let's generate a new session.
         try {
             // There is a slim chance that there could be a clash of `seriesId` for the same user...
             // In this case, we may need to implement a re-try...
             // But let's first see if that is a problem by logging warning to this effect.
-            final UserSession newSession = newSessionToReplaceOld(user, session.isTrusted(), of(authenticator), session.getSid());
-            // The replaced session remains valid for the untrusted duration, so that requests with its authenticator that miss the cache (e.g., on another node or after eviction) are accepted,
-            // instead of being treated as authenticator theft.
+            final UserSession newSession = newSessionToReplaceOld(user, session.isTrusted(), of(session), session.getSid());
+            // The replaced session remains valid until the new one is used, but no less than for the untrusted duration,
+            // so that requests with its authenticator that miss the cache (e.g., on another node or after eviction) are accepted, instead of being treated as authenticator theft.
             boolean oldSessionRemoved = false;
             try {
-                oldSessionRemoved = !forceUpdateExpiryTimeForSession(session.getId(), user, constants.serverNow().plusMinutes(untrustedDurationMins));
+                oldSessionRemoved = !prolongSession(session.getId(), user, constants.serverNow().plusMinutes(untrustedDurationMins));
             } catch (final Exception ex) {
                 logger.info(() -> "Old session for user [%s] was not prolonged due to [%s].".formatted(user, ex.getMessage()));
             }
@@ -445,7 +506,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
 
             // Refresh the SSO session for `sid`, which uses a silent flow, unless that has been done above.
             // The session has not expired, so it is regenerated first: requests that are made at the same time find the new session in the cache.
-            // By this point the new session has been saved and the expiry time of the old one has been changed (see `ISsoSessionController.refresh`).
+            // By this point the new session has been saved, and the old one has been prolonged if it was about to expire (see `ISsoSessionController.refresh`).
             if (!sessionRso && !sessionExpired) {
                 return switch (refreshSsoSession(session, user)) {
                     case CONFIRMED -> of(newSession);
@@ -505,29 +566,82 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         return SsoRefresh.CONFIRMED;
     }
 
-    /// Forcibly updates the expiry time for a session that is now replaced with a new one.
-    /// Here "forcibly" means without regard for any concurrent modification, ignoring versioning to avoid conflict detection.
+    /// Ensures that a session that is now replaced with a new one does not expire before `minExpiryTime`, unless it was retired.
+    /// A later expiry time remains as it is.
+    /// This is done without regard for any concurrent modification, ignoring versioning to avoid conflict detection.
     ///
     /// @return  `false` if there is no session with `oldSessionId`, which means that it has been removed;
     ///          `true` otherwise, including the case where the update failed, as that says nothing about the session
     ///
     @SessionRequired(allowNestedScope = false)
-    protected boolean forceUpdateExpiryTimeForSession(final Long oldSessionId, final User user, final DateTime newExpiryTime) {
+    protected boolean prolongSession(final Long oldSessionId, final User user, final DateTime minExpiryTime) {
+        final String expiryTime = columnName(UserSession.EXPIRY_TIME);
+        final var sql = "UPDATE %s SET %s = CASE WHEN %s = 0 AND %s < ? THEN ? ELSE %s END WHERE %s = ?".formatted(
+                tableName(), expiryTime, columnName(VERSION), expiryTime, expiryTime, columnName(ID));
         return getSession().doReturningWork(conn -> {
-            final var metaUserSession = domainMetadata.forEntity(UserSession.class).asPersistent().orElseThrow();
-            final var sql = format("UPDATE %s SET %s = ? WHERE %s = ?",
-                                   metaUserSession.data().tableName(),
-                                   metaUserSession.property(UserSession.EXPIRY_TIME).asPersistent().orElseThrow().data().column().name,
-                                   metaUserSession.property(ID).asPersistent().orElseThrow().data().column().name);
             try (final PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setTimestamp(1, new java.sql.Timestamp(newExpiryTime.getMillis()));
-                ps.setLong(2, oldSessionId);
+                final var timestamp = new java.sql.Timestamp(minExpiryTime.getMillis());
+                ps.setTimestamp(1, timestamp);
+                ps.setTimestamp(2, timestamp);
+                ps.setLong(3, oldSessionId);
                 return ps.executeUpdate() > 0;
             } catch (final Exception ex) {
                 logger.warn(() -> "Could not update expiry time for old session for user [%s].".formatted(user), ex);
                 return true;
             }
         });
+    }
+
+    /// Retires a session that was replaced, once the authenticator of its successor has been used.
+    /// The session expires within the untrusted duration, and presenting its authenticator after that is recognised as theft (see the class documentation).
+    ///
+    /// A retired session is one with a version greater than 0, as sessions are saved only once, when they are established (see [#isRetired(UserSession)]).
+    /// The expiry time is only ever moved back, so using the successor again does not prolong the retired session.
+    ///
+    @SessionRequired(allowNestedScope = false)
+    protected void retireSession(final Long sessionId) {
+        final String expiryTime = columnName(UserSession.EXPIRY_TIME), version = columnName(VERSION);
+        final var sql = "UPDATE %s SET %s = %s + 1, %s = CASE WHEN %s > ? THEN ? ELSE %s END WHERE %s = ?".formatted(
+                tableName(), version, version, expiryTime, expiryTime, expiryTime, columnName(ID));
+        getSession().doWork(conn -> {
+            try (final PreparedStatement ps = conn.prepareStatement(sql)) {
+                final var timestamp = new java.sql.Timestamp(constants.serverNow().plusMinutes(untrustedDurationMins).getMillis());
+                ps.setTimestamp(1, timestamp);
+                ps.setTimestamp(2, timestamp);
+                ps.setLong(3, sessionId);
+                ps.executeUpdate();
+            }
+        });
+    }
+
+    /// Determines whether `session` was retired (see [#retireSession(Long)]).
+    ///
+    private static boolean isRetired(final UserSession session) {
+        return session.getVersion() > 0;
+    }
+
+    private String tableName() {
+        return domainMetadata.forEntity(UserSession.class).asPersistent().orElseThrow().data().tableName();
+    }
+
+    private String columnName(final String property) {
+        return domainMetadata.forEntity(UserSession.class).property(property).asPersistent().orElseThrow().data().column().name;
+    }
+
+    @Override
+    @SessionRequired
+    public boolean isCurrent(final String authenticator) {
+        final Authenticator auth = fromString(authenticator);
+        final boolean valid = count(select(UserSession.class)
+                .where()
+                .prop(UserSession.SERIES_ID).eq().val(seriesHash(auth.seriesId))
+                .and().prop(VERSION).eq().val(0)
+                .and().prop(UserSession.EXPIRY_TIME).gt().val(constants.serverNow().toDate())
+                .model()) > 0;
+        // The browser has received a later authenticator if the replaced session was retired, and has none if that session was removed (e.g., by a logout).
+        return valid && auth.replacedSessionId()
+                .map(id -> count(select(UserSession.class).where().prop(ID).eq().val(id).and().prop(VERSION).eq().val(0).model()) > 0)
+                .orElse(true);
     }
 
     @SessionRequired(allowNestedScope = false)
@@ -551,12 +665,13 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         return newSessionToReplaceOld(user, isDeviceTrusted, empty(), sid);
     }
 
-    /// Creates a new session, puts it into cache, and replaces a session associated with `oldAuthenticator`, if it was provided.
+    /// Creates a new session, puts it into cache, and replaces `oldSession`, if it was provided.
+    /// The old session must have its authenticator assigned.
     ///
     @SessionRequired
-    protected UserSession newSessionToReplaceOld(final User user, final boolean isDeviceTrusted, final Optional<String> oldAuthenticator, final String sid) {
+    protected UserSession newSessionToReplaceOld(final User user, final boolean isDeviceTrusted, final Optional<UserSession> oldSession, final String sid) {
         // Let's first construct the next series id.
-        final String seriesId = genSeriesId();
+        final String seriesId = oldSession.map(old -> mkSeriesId(genSeriesId(), old.getId())).orElseGet(this::genSeriesId);
         final UserSession session = new_().setUser(user).setSeriesId(seriesHash(seriesId)).setSid(sid);
         
         session.setTrusted(isDeviceTrusted);
@@ -566,26 +681,30 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
 
         // Authenticator needs to be computed and assigned after the session has been persisted.
         // Assign authenticator in the way as not to disturb the entity meta-state.
-        final UserSession saved = assignAuthenticator(save(session), seriesId);
+        final UserSession persisted = save(session);
+        final UserSession saved = assignAuthenticator(persisted, seriesId, persisted.getVersion());
 
         // Need to cache the established session as a plain object.
         final UserSession userSessionForCache = saved.copyTo(newPlainEntity(UserSession.class, saved.getId()));
         userSessionForCache.setAuthenticator(saved.getAuthenticator().get());
-        oldAuthenticator.ifPresent(auth -> cache.put(auth, userSessionForCache));
+        oldSession.flatMap(UserSession::getAuthenticator).ifPresent(auth -> cache.put(auth.toString(), userSessionForCache));
         cache.put(saved.getAuthenticator().get().toString(), userSessionForCache);
         return saved;
     }
 
     /// A convenient method for generating and assigning an authenticator to `userSession`.
     ///
-    private UserSession assignAuthenticator(final UserSession userSession, final String seriesId) {
+    /// @param version  the version that the authenticator carries: that of a new session, or the one in the presented authenticator,
+    ///                 which differs from the version of `userSession` once that session has been retired (see [#retireSession(Long)])
+    ///
+    private UserSession assignAuthenticator(final UserSession userSession, final String seriesId, final long version) {
         // Let's be a bit more defensive.
         if (userSession == null) {
             return null;
         }
         try {
             userSession.beginInitialising();
-            userSession.setAuthenticator(mkAuthenticator(userSession.getUser(), seriesId /* un-hashed */, userSession.getVersion(), userSession.getExpiryTime()));
+            userSession.setAuthenticator(mkAuthenticator(userSession.getUser(), seriesId /* un-hashed */, version, userSession.getExpiryTime()));
         } finally {
             userSession.endInitialising();
         }

@@ -51,15 +51,25 @@ public class UserSessionRecognisingStolenAndResuedAuthenticatorTestCase extends 
         // some time passes by....enough to evict the cached session
         constants.setNow(dateTime("2015-04-23 14:00:00"));
 
-        // user attempts to use the stolen authenticator, which leads to a session refresh, basically invalidating the stolen authenticator by shortening its expiry time
+        // user attempts to use the stolen authenticator, which leads to a session refresh with a new authenticator
         final Optional<UserSession> userSessionWithStolenAuthenticator = coSession.currentSession(currUser, stolenAuthenticator, false);
         assertTrue("User should have successfully accessed the system", userSessionWithStolenAuthenticator.isPresent());
 
+        // user continues to work with the new authenticator, basically invalidating the stolen authenticator by shortening its expiry time
+        constants.setNow(dateTime("2015-04-23 14:03:00"));
+        final String newAuthenticator = userSessionWithStolenAuthenticator.get().getAuthenticator().get().toString();
+        final Optional<UserSession> latestSession = coSession.currentSession(currUser, newAuthenticator, false);
+        assertTrue("User should have successfully accessed the system", latestSession.isPresent());
+
         // more time passes, expiring the stolen authenticator, and adversary tries to access the system using that authenticator...
         // the session is not recognised as valid
-        constants.setNow(dateTime("2015-04-23 14:07:00"));
+        constants.setNow(dateTime("2015-04-23 14:10:00"));
         final Optional<UserSession> adversarySession = coSession.currentSession(currUser, stolenAuthenticator, false);
         assertFalse("Aversory should have been denied access.", adversarySession.isPresent());
+
+        // it is not known who of the two has stolen the authenticator, so the user needs to log in too
+        final String latestAuthenticator = latestSession.get().getAuthenticator().get().toString();
+        assertFalse("All sessions of the user should have ended.", coSession.currentSession(currUser, latestAuthenticator, false, false).isPresent());
     }
 
     @Override
