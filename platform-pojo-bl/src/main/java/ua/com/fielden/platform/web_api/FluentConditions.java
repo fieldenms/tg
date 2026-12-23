@@ -289,12 +289,12 @@ public class FluentConditions {
                 newInputObjectField()
                         .name(AND)
                         .description("List of conditions combined with AND.")
-                        .type(new GraphQLList(graphQlEntityCondTypeRef))
+                        .type(new GraphQLList(new GraphQLNonNull(graphQlEntityCondTypeRef)))
                         .build(),
                 newInputObjectField()
                         .name(OR)
                         .description("List of conditions combined with OR.")
-                        .type(new GraphQLList(graphQlEntityCondTypeRef))
+                        .type(new GraphQLList(new GraphQLNonNull(graphQlEntityCondTypeRef)))
                         .build(),
                 newInputObjectField()
                         .name(NOT)
@@ -725,7 +725,7 @@ public class FluentConditions {
         /// ```
         /// typeOf(WorkOrder_Cond, "") ==> WorkOrder_Cond
         /// typeOf(WorkOrder_Cond, "cond") ==> WorkOrder_Cond_cond
-        /// typeOf(WorkOrder_Cond, "and") ==> [WorkOrder_Cond]
+        /// typeOf(WorkOrder_Cond, "and") ==> [WorkOrder_Cond!]
         /// typeOf(WorkOrder_Cond, "and.cond.technician.isNull") ==> Boolean
         /// ```
         ///
@@ -784,7 +784,7 @@ public class FluentConditions {
         private static GraphQLInputObjectField getField(final GraphQLInputType type, final String name) {
             final var field = switch (type) {
                 case GraphQLInputFieldsContainer it -> it.getFieldDefinition(name);
-                case GraphQLList it -> getField((GraphQLInputType) it.getWrappedType(), name);
+                case GraphQLModifiedType it -> getField((GraphQLInputType) it.getWrappedType(), name);
                 default -> throw new WebApiException("Not a field container: %s".formatted(type));
             };
             if (field == null) {

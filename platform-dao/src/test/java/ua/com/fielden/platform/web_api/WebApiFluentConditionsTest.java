@@ -73,8 +73,8 @@ public class WebApiFluentConditionsTest extends AbstractDaoTestCase {
         final var condTypeName = common.graphQlTypeNameForCondEntity(TgWebApiEntity.class);
         assertThat(inputFieldTypes(condType)).isEqualTo(Map.of(
                 COND, common.graphQlTypeNameForCondEntityCond(TgWebApiEntity.class),
-                AND, "[%s]".formatted(condTypeName),
-                OR, "[%s]".formatted(condTypeName),
+                AND, "[%s!]".formatted(condTypeName),
+                OR, "[%s!]".formatted(condTypeName),
                 NOT, condTypeName,
                 isNull.name(), "Boolean"));
     }

@@ -15,12 +15,14 @@ import ua.com.fielden.platform.types.Hyperlink;
 import ua.com.fielden.platform.types.Money;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import static java.util.Collections.singletonMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static ua.com.fielden.platform.web_api.EntityCondToEqlCompiler.*;
@@ -121,9 +123,7 @@ public class WebApiFluentConditionsEvaluationTest extends AbstractDaoTestCase {
 
     @Test
     public void where_can_be_given_as_a_variable() {
-        final var result = webApi.execute(input(
-                "query($w: TgWebApiEntity_Cond) {%s(where: $w){key}}".formatted(root),
-                Map.of("w", Map.of("cond", Map.of("key", Map.of("eq", VEH2))))));
+        final var result = query("$v", "TgWebApiEntity_Cond", Map.of("cond", Map.of("key", Map.of("eq", VEH2))));
         assertNoErrors(result);
         assertThat(keysOf(result, root)).containsExactly(VEH2);
     }
@@ -519,6 +519,84 @@ public class WebApiFluentConditionsEvaluationTest extends AbstractDaoTestCase {
     }
 
     @Test
+    public void null_elements_of_and_and_or_are_validation_errors_that_locate_the_element() {
+        Map.of("{and: [null]}", "where.and[0]",
+               "{or: [null]}", "where.or[0]",
+               "{and: [{cond: {key: {eq: \"VEH1\"}}}, null]}", "where.and[1]",
+               "{or: [{cond: {key: {eq: \"VEH1\"}}}, null]}", "where.or[1]",
+               "{not: {cond: {model: {or: [null]}}}}", "where.not.cond.model.or[0]")
+            .forEach((where, element) -> List.of(query(where), aggQuery(where, "count"))
+                    .forEach(result -> assertHasValidationErrorMessageSatisfying(
+                            result,
+                            msg -> assertThat(msg).as(where).contains(element).containsIgnoringCase("null"))));
+    }
+
+    @Test
+    public void null_elements_of_and_and_or_in_where_given_as_a_variable_are_validation_errors_that_refer_to_the_element_type() {
+        final var cond = Map.of("cond", Map.of("key", Map.of("eq", VEH1)));
+        List.of("query($w: TgWebApiEntity_Cond) {%s(where: $w){key}}".formatted(root),
+                "query($w: TgWebApiEntity_Cond) {%s(where: $w){count}}".formatted(aggRoot))
+            .forEach(query -> List.of("and", "or")
+                    .forEach(connective -> assertHasValidationErrorMessageSatisfying(
+                            webApi.execute(input(query, Map.of("w", Map.of(connective, Arrays.asList(cond, null))))),
+                            msg -> assertThat(msg).as("[%s] in [%s]", connective, query).contains("TgWebApiEntity_Cond!").containsIgnoringCase("null"))));
+    }
+
+    @Test
+    public void a_variable_can_provide_an_element_or_the_whole_list_of_and_and_or_only_if_its_type_excludes_null_elements() {
+        final var cond = Map.of("cond", Map.of("key", Map.of("eq", VEH2)));
+        List.of("and", "or").forEach(connective -> {
+            final var whereWithElement = "{%s: [$v]}".formatted(connective);
+            assertThat(keysOf(query(whereWithElement, "TgWebApiEntity_Cond!", cond), root)).containsExactly(VEH2);
+            assertHasValidationErrorMessageSatisfying(query(whereWithElement, "TgWebApiEntity_Cond", cond),
+                                                      msg -> assertThat(msg).as(connective).contains("'TgWebApiEntity_Cond!'"));
+
+            final var whereWithList = "{%s: $v}".formatted(connective);
+            assertThat(keysOf(query(whereWithList, "[TgWebApiEntity_Cond!]!", List.of(cond)), root)).containsExactly(VEH2);
+            assertHasValidationErrorMessageSatisfying(query(whereWithList, "[TgWebApiEntity_Cond]", List.of(cond)),
+                                                      msg -> assertThat(msg).as(connective).contains("'[TgWebApiEntity_Cond!]'"));
+        });
+    }
+
+    @Test
+    public void a_variable_can_provide_the_value_of_cond_not_and_isNull() {
+        final var keyCond = Map.of("key", Map.of("eq", VEH2));
+        final var condResult = query("{cond: $v}", "TgWebApiEntity_Cond_cond!", keyCond);
+        assertNoErrors(condResult);
+        assertThat(keysOf(condResult, root)).containsExactlyInAnyOrder(VEH2);
+
+        final var notResult = query("{not: $v}", "TgWebApiEntity_Cond!", Map.of("cond", keyCond));
+        assertNoErrors(notResult);
+        assertThat(keysOf(notResult, root)).containsExactlyInAnyOrder(VEH1, VEH3, VEH4, VEH5);
+
+        final var isNullResult = query("{cond: {model: {isNull: $v}}}", "Boolean!", true);
+        assertNoErrors(isNullResult);
+        assertThat(keysOf(isNullResult, root)).containsExactlyInAnyOrder(VEH4);
+    }
+
+    @Test
+    public void a_null_value_of_a_field_of_an_entity_condition_is_an_error_that_names_the_field() {
+        record Case(String where, String variableType, String field) {}
+
+        List.of(new Case("{cond: %s}", "TgWebApiEntity_Cond_cond", "TgWebApiEntity_Cond.cond"),
+                new Case("{and: %s}", "[TgWebApiEntity_Cond!]", "TgWebApiEntity_Cond.and"),
+                new Case("{or: %s}", "[TgWebApiEntity_Cond!]", "TgWebApiEntity_Cond.or"),
+                new Case("{not: %s}", "TgWebApiEntity_Cond", "TgWebApiEntity_Cond.not"),
+                new Case("{cond: {model: {isNull: %s}}}", "Boolean", "TgVehicleModel_Cond.isNull"))
+            .forEach(c -> List.of(query(c.where.formatted("null")), query(c.where.formatted("$v"), c.variableType, null))
+                    .forEach(result -> assertHasValidationErrorMessageSatisfying(
+                            result,
+                            msg -> assertThat(msg).as(c.where).contains("'%s' must be non-null".formatted(c.field)))));
+    }
+
+    @Test
+    public void a_null_value_of_a_field_of_an_entity_condition_fails_the_whole_request() {
+        final var result = webApi.execute(input("{invalid: %1$s(where: {not: null}){key} valid: %1$s{key}}".formatted(root)));
+        assertHasErrorMessageSatisfying(result, msg -> assertThat(msg).contains("must be non-null"));
+        assertThat(data(result)).isEmpty();
+    }
+
+    @Test
     public void unknown_properties_are_errors() {
         assertHasErrors(query("{cond: {noSuchProp: {eq: \"x\"}}}"));
     }
@@ -683,6 +761,12 @@ public class WebApiFluentConditionsEvaluationTest extends AbstractDaoTestCase {
         return webApi.execute(input("{%s(where: %s){key}}".formatted(root, where)));
     }
 
+    /// The result of a query over [TgWebApiEntity] with `where`, which refers to variable `$v` of the specified type and value.
+    ///
+    private Map<String, Object> query(final String where, final String variableType, final Object variableValue) {
+        return webApi.execute(input("query($v: %s) {%s(where: %s){key}}".formatted(variableType, root, where), singletonMap("v", variableValue)));
+    }
+
     /// Rows of an aggregation query over [TgWebApiEntity] with `where`, given as a GraphQL literal, and the specified selection.
     ///
     private List<Map<String, Object>> aggRows(final String where, final String selection) {
@@ -737,6 +821,13 @@ public class WebApiFluentConditionsEvaluationTest extends AbstractDaoTestCase {
 
     private static void assertHasErrorMessageSatisfying(final Map<String, Object> result, final Consumer<? super String> fn) {
         assertThat(errors(result)).anySatisfy(error -> fn.accept((String) ((Map<String, Object>) error).get("message")));
+    }
+
+    private static void assertHasValidationErrorMessageSatisfying(final Map<String, Object> result, final Consumer<? super String> fn) {
+        assertThat(errors(result)).anySatisfy(error -> {
+            assertThat(((Map<String, Object>) error).get("extensions")).isEqualTo(Map.of("classification", "ValidationError"));
+            fn.accept((String) ((Map<String, Object>) error).get("message"));
+        });
     }
 
 }

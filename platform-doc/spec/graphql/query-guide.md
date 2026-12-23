@@ -195,6 +195,9 @@ Each `E_Cond` input object must specify exactly one field; `{}` and objects with
 | `not`    | Negation of an `E_Cond`.                                                                                          |
 | `isNull` | Only in a condition on an entity-typed property: `true` if the property is unassigned, `false` if it is assigned. |
 
+The value of a field of `E_Cond` cannot be `null`, and neither can an element of the lists of `and` and `or`.
+Declare variables used in these places as non-null, e.g. `E_Cond_cond!` for `cond`, `E_Cond!` for `not` or an element of a list, `[E_Cond!]!` for a whole list, and `Boolean!` for `isNull`.
+
 To combine `cond` with a connective or with `isNull`, list them in `and`.
 A condition that consists only of empty lists imposes no condition either, even under `not`: `not: { or: [] }` does not exclude any entity.
 
