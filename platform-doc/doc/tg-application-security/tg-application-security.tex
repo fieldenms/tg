@@ -1,4 +1,4 @@
-% Screenshots 06 to 11 and 15 were taken from Ports, branch docs-2915-screens, with database PORTS_DOCS_2915, whose demonstration data is that of a fictional container port.
+% Screenshots 06 to 11 and 15 were taken from an application with the demonstration data of a fictional container port.
 % The user is Mira.Kendall (an administrator), except for 06, where it is Shane.Wilkes, who has role OPERATIONAL_USER.
 % They have no callouts: these are drawn by command \screen, so an image can be taken again without drawing on it.
 % Image 04 has labels of its own, which are covered by the callouts of command \relabel.
@@ -52,17 +52,6 @@
 
 \usepackage{geometry}
 \geometry{hmargin={15mm,15mm},vmargin={15mm,20mm}}
-
-\usepackage[pages=some]{background}
-
-\backgroundsetup{
-  scale=1.2,
-  angle=0,
-  opacity=0.4,
-  contents={
-    \includegraphics[width=1.1\paperwidth,height=1.1\paperheight, keepaspectratio]{images/00-background.png}}
-}
-
 
 %%%%%%%%%%%%% copyright %%%%%%%%%%%%%%
 \usepackage{hyperxmp}
@@ -332,6 +321,18 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 \thispagestyle{empty}
 \clearpage
 \counterwithout{figure}{chapter}
+% Sections are not numbered, but are listed in the table of contents, where they look like the bibliography, which is a chapter.
+\setsecnumdepth{chapter}
+\settocdepth{subsection}
+\setlength{\cftsectionindent}{0em}
+\setlength{\cftbeforesectionskip}{.6em}
+\renewcommand{\cftsectionfont}{\bfseries}
+\renewcommand{\cftsectionpagefont}{\bfseries}
+\renewcommand{\cftsectionleader}{\hfill}
+\setlength{\cftsubsectionindent}{1.5em}
+\setlength{\cftbeforechapterskip}{.6em}
+\tableofcontents*
+\clearpage
 
 \lstset{language=Java,
 	  escapechar=\%,
@@ -339,7 +340,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 \onehalfspacing
 
-\section*{Introduction}\label{sec:00}
+\section{Introduction}\label{sec:00}
 	Web-facing applications are exposed to a lot more risk than Intranet applications, and thus require a lot more resilience to malicious users, and the ability to withstand both eavesdropping and interrogative adversaries.
 	Application security cannot be an ``afterthought'' and simply must be woven into the underlying software architecture and application lifecycle.
 	This document provides an overview of the security system for applications that are based on Trident Genesis (TG).
@@ -356,7 +357,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\item audit access to the application and changes to its data.
 	\end{itemize}
 
-\section*{Security objectives}\label{sec:01}
+\section{Security objectives}\label{sec:01}
 
 	The following primary security objectives are defined for all TG applications.
 	The numbers in brackets designate the corresponding parts of the security diagram in \hyperref[sec:01:fig:1]{Fig.~\ref*{sec:01:fig:1}}, which outlines a typical security context for TG applications.
@@ -384,7 +385,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\caption{A high-level security diagram for TG applications.}\label{sec:01:fig:1}
 	\end{figure}
 
-\section*{Secure communication}\label{sec:02}
+\section{Secure communication}\label{sec:02}
 
 	Web browsers communicate with TG applications only over HTTPS, which is the HTTP protocol over Transport Layer Security (TLS).
 	It ensures that:
@@ -417,7 +418,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	This is configured in the settings of the application and on the database server.
 	Alternatively, SSH tunnelling can be used to encrypt the network connection between the application and database servers.
 
-\section*{Authentication}\label{sec:auth}
+\section{Authentication}\label{sec:auth}
 
 	The application has its own register of users, which is maintained by its administrators.
 	Only active users of this register can access the application, whichever way they authenticate.
@@ -425,14 +426,14 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	\begin{itemize}
 	\item \emph{Single Sign-On} (SSO)~\cite{SSO}, where users sign in with the identity provider of their organisation.
-	\item \emph{Reduced Sign-On} (RSO), where users login to the application with a username and password, but do so rarely on the devices that they trust.
+	\item \emph{Reduced Sign-On} (RSO), where users log in to the application with a username and password, but do so rarely on the devices that they trust.
 	\end{itemize}
 
 	We recommend SSO to organisations that have an identity provider, and RSO otherwise.
 	With SSO, accounts, passwords and multi-factor authentication are managed in one place, and people who leave the organisation lose access to the application together with everything else.
 	This includes external people, such as contractors, who can be invited to the identity provider as guests.
 
-	With SSO enabled, users can sign in only with the identity provider, unless an administrator permits a particular user to login with a password.
+	With SSO enabled, users can sign in only with the identity provider, unless an administrator permits a particular user to log in with a password.
 	There are two main reasons to do so:
 
 	\begin{itemize}
@@ -449,7 +450,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	The password is kept, and can be used again once the restriction is removed.
 	The restriction does not end the sessions that are already open, so those who used the base user should log out first.
 
-\subsection*{Single Sign-On}\label{sec:sso}
+\subsection{Single Sign-On}\label{sec:sso}
 
 	SSO is implemented by means of OpenID Connect~\cite{OIDC}, which is supported by Microsoft Entra ID, Okta and other identity providers.
 	It is provided by a library for TG applications, \texttt{tglib-sso}, and this section describes applications that use it.
@@ -519,9 +520,9 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	The registration of an application with an identity provider, and its configuration, are described in a separate guide, which is available on request.
 
-\subsection*{Login with a password}\label{sec:rso}
+\subsection{Login with a password}\label{sec:rso}
 
-	Users who login with a password are registered by a system administrator, who does not specify a password for them.
+	Users who log in with a password are registered by a system administrator, who does not specify a password for them.
 	Instead, each new user receives an email with a link to set their password.
 	\hyperref[sec:02:fig:2]{Fig.~\ref*{sec:02:fig:2}} depicts an example of such an email.
 	The link contains a cryptographically random token, which validates that the person who is setting the password is in fact the registered user, and is valid for 24 hours.
@@ -592,11 +593,11 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	The user receives an email with a link, which is valid for 15 minutes and can be used only once to set a new password.
 	A reset can be requested at most once in 5 minutes for the same user.
 	This limit, too, is applied by each application server, and starts afresh when it is restarted.
-	Resetting a password ends all sessions of the user, on all devices, and the user needs to login with the new password.
+	Resetting a password ends all sessions of the user, on all devices, and the user needs to log in with the new password.
 
 	\paragraph{Trusted devices.}
 	Upon login with a password, users indicate whether the device they are using can be trusted~(2).
-	On a \emph{trusted} device, a session lasts for days, and its duration is counted from the last use, so that those who use the application regularly do not need to login again.
+	On a \emph{trusted} device, a session lasts for days, and its duration is counted from the last use, so that those who use the application regularly do not need to log in again.
 	On an \emph{untrusted} device, a session expires after several minutes without use.
 	Both durations are configured for an application.
 
@@ -611,11 +612,11 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Otherwise, they need to sign out there too, as whoever uses the device next could sign in as them.
 	Closing the browser is not sufficient, as it does not end the session.
 
-\subsection*{Emergency access}\label{sec:emergency}
+\subsection{Emergency access}\label{sec:emergency}
 
 	An identity provider can become inaccessible because of an attack or a failure.
 	Nobody can then sign in with SSO, including the administrators of the application.
-	Organisations that use SSO should therefore have \emph{break-glass} access, which is a small number of users who are permitted to login with a password.
+	Organisations that use SSO should therefore have \emph{break-glass} access, which is a small number of users who are permitted to log in with a password.
 	Neither their login nor their sessions involve the identity provider.
 
 	Such access needs to be prepared before it is needed:
@@ -634,11 +635,11 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	These users should be used only in an emergency or for testing, because the multi-factor authentication of the identity provider does not apply to them.
 	Any unexpected login should be investigated, and the passwords should be changed after each use.
 
-	In an emergency, administrators who login in this way can deactivate the users whose accounts were compromised, and permit others to login with a password until the identity provider is available again.
+	In an emergency, administrators who log in this way can deactivate the users whose accounts were compromised, and permit others to log in with a password until the identity provider is available again.
 	Those others then set their passwords themselves, by choosing ``Forgot password?'' at \texttt{/login?auth=RSO}.
 	The link for this is sent by email, so they need to be able to receive it.
 
-\subsection*{Sessions}\label{sec:sessions}
+\subsection{Sessions}\label{sec:sessions}
 
 	Upon a successful login, whether with an identity provider or with a password, the server starts a session, and issues an \emph{authenticator} to the browser.
 	The browser presents it with each request, so that passwords do not need to be transmitted again.
@@ -659,7 +660,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\item
 		The database contains only hash codes of these identifiers, so authenticators cannot be reconstructed from the database or its backup.
 	\item
-		The browser keeps the authenticator in a cookie that is not accessible to scripts (\texttt{HttpOnly}~\cite{HttpOnly}), which protects it from cross-site scripting~\cite{XXS}, and is sent only over HTTPS (\texttt{Secure}).
+		The browser keeps the authenticator in a cookie that is not accessible to scripts (\texttt{HttpOnly}~\cite{HttpOnly}), which protects it from cross-site scripting~\cite{XSS}, and is sent only over HTTPS (\texttt{Secure}).
 	\item
 		Values that would be sufficient to use or to end a session are not written to logs.
 	\end{itemize}
@@ -676,22 +677,22 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	The replacement of authenticators limits this.
 	Once the browser of the user has moved on to a later authenticator, a stolen one is accepted for a few minutes at most, and using it after that ends all sessions of the user.
 	If the adversary is the first to use it, the same happens when the user returns, which ends the session of the adversary.
-	In either case, the user needs to login again, so an unexpected request to login on a trusted device may be a sign of a stolen authenticator.
+	In either case, the user needs to log in again, so an unexpected request to log in on a trusted device may be a sign of a stolen authenticator.
 	With SSO, a user who is still signed in at the identity provider may be signed in again without a prompt, and so may not notice this.
 	The application logs every theft that it recognises.
 	An adversary who uses a stolen authenticator while the user is working may not be recognised, so a suspected theft should always be acted upon.
 
-	In such cases, users who login with a password should reset it, which ends all their sessions, including the one of the adversary.
+	In such cases, users who log in with a password should reset it, which ends all their sessions, including the one of the adversary.
 	An administrator can achieve the same for any user by deactivating that user.
 	With SSO, a session also ends when it is revoked at the identity provider, or ended by an administrator.
 
-\section*{Authorisation}\label{sec:03}
+\section{Authorisation}\label{sec:03}
 
 	Authorisation represents the next layer of security after authentication.
 	It governs \emph{access control} by identifying whether authenticated requests have sufficient privileges to access or execute the functionality of the application that is specified in the request.
 	This section discusses how \emph{user roles} and \emph{security tokens} are used by TG applications to manage access control.
 
-\subsection*{User roles and security tokens}
+\subsection{User roles and security tokens}
 
 	\paragraph{User Roles.}
 	Each application user may have 0 or more roles associated with them.
@@ -776,21 +777,50 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	The following list explains all authorisation boundary types.
 
 	\begin{enumerate}
-		\item\textbf{Access to main menu items} -- an authorisation boundary type that guards access to individual items of the main menu; titles of corresponding security tokens start with \texttt{Main Menu} and end with \texttt{Can Access}; for example, \texttt{Main Menu: PM Routine Can Access} guards the ability to access menu item ``PM Routine''; users see a menu item if its security token is granted to at least one of their active roles; the same security token authorises running the centre that the menu item opens, and exporting its data, so it should be granted only to the roles that may read these data; changing the data requires other security tokens.
+		\item\textbf{Access to main menu items} -- guards access to individual items of the main menu.
+		The titles of these security tokens start with \texttt{Main Menu} and end with \texttt{Can Access}.
+		For example, \texttt{Main Menu: PM Routine Can Access} guards access to menu item ``PM Routine''.
+		Users see a menu item if its security token is granted to at least one of their active roles.
+		The same security token authorises running the centre that the menu item opens, and exporting its data, so it should be granted only to the roles that may read these data.
+		Changing the data requires other security tokens.
 
-		\item\textbf{Reading of Entities} -- an authorisation boundary type that guards reading of data other than by means of the main menu, such as in centres that are embedded in Entity Masters, and with the Web API; titles of corresponding security tokens contain \texttt{Can Read}; for example, \texttt{Holiday Can Read} guards reading of holidays; a title with \texttt{Can Read Model}, such as \texttt{Holiday Can Read Model}, pertains to the description of an entity and its properties, and not to data; a title with \texttt{Can Read property} pertains to an individual property, such as a cost, and guards its values in centres and with the Web API; Entity Masters that show the property are guarded by their own security tokens.
+		\item\textbf{Reading of Entities} -- guards reading of data other than by means of the main menu, such as in centres that are embedded in Entity Masters, and with the Web API.
+		The titles of these security tokens contain \texttt{Can Read}.
+		For example, \texttt{Holiday Can Read} guards reading of holidays.
+		A title with \texttt{Can Read Model}, such as \texttt{Holiday Can Read Model}, pertains to the description of an entity and its properties, and not to data.
+		A title with \texttt{Can Read property} pertains to an individual property, such as a cost, and guards its values in centres and with the Web API.
+		Entity Masters that show the property are guarded by their own security tokens.
 
-		\item\textbf{Deletion of Entities} -- an authorisation boundary type that guards deletion of data; titles of security tokens demarcating this type of boundaries contain \texttt{Can Delete}; for example, \texttt{Holiday Can Delete} guards deletion of holidays; some entities such as \texttt{Work Order} cannot be deleted by their nature, and hence there is no security token \texttt{Work Order Can Delete}.
+		\item\textbf{Deletion of Entities} -- guards deletion of data.
+		The titles of these security tokens contain \texttt{Can Delete}.
+		For example, \texttt{Holiday Can Delete} guards deletion of holidays.
+		Some entities, such as \texttt{Work Order}, cannot be deleted by their nature, and hence there is no security token \texttt{Work Order Can Delete}.
 
-		\item\textbf{Saving of Entity changes} -- an authorisation boundary type that guards saving of new and modified data; titles of corresponding security tokens contain \texttt{Can Save}; for example, \texttt{Holiday Can Save} guards saving of new and modification of existing holidays; where these need to be authorised separately, there are security tokens with \texttt{Can Save New} and \texttt{Can Save Modified}.
+		\item\textbf{Saving of Entity changes} -- guards saving of new and modified data.
+		The titles of these security tokens contain \texttt{Can Save}.
+		For example, \texttt{Holiday Can Save} guards saving of new and modification of existing holidays.
+		Where these need to be authorised separately, there are security tokens with \texttt{Can Save New} and \texttt{Can Save Modified}.
 
-		\item\textbf{Modification of Entity properties} -- a type that represents fine-grained authorisation boundaries, guarding changes to individual entity properties; titles of corresponding security tokens contain \texttt{Can Modify}; for example, \texttt{Person Can Modify property [User]} determines if property ``User'' of entity \texttt{Person} can be changed; some user roles may have the authority to change and save changes to any property of entity \texttt{Person}, except its property ``User''.
+		\item\textbf{Modification of Entity properties} -- guards changes to individual entity properties, which makes authorisation fine-grained.
+		The titles of these security tokens contain \texttt{Can Modify}.
+		For example, \texttt{Person Can Modify property [User]} determines if property ``User'' of entity \texttt{Person} can be changed.
+		Some user roles may have the authority to change and save changes to any property of entity \texttt{Person}, except its property ``User''.
 
-		\item\textbf{Execution of Actions} -- an authorisation boundary type that guards execution of action, be that top-level, primary, secondary or property action; titles of corresponding security tokens contain \texttt{Can Execute}; for example \texttt{Rotable Swap Action Can Execute} guards the ability to execute \texttt{Rotable Swap Action}.
+		\item\textbf{Execution of Actions} -- guards execution of actions, be that top-level, primary, secondary or property actions.
+		The titles of these security tokens contain \texttt{Can Execute}.
+		For example, \texttt{Rotable Swap Action Can Execute} guards the ability to execute \texttt{Rotable Swap Action}.
 
-		\item\textbf{Opening Entity Masters} -- an authorisation boundary type that guards the ability to open Entity Masters, be that simple or compound ones; a compound master is guarded only if the application specifies the token for it; titles of corresponding security tokens contain \texttt{Can Open}; for example, \texttt{Work Order Master Can Open} guards the ability to open Work Order Master; users may have the authority to search and view work orders in Work Order Centre, but may have no authority to load those work orders into the corresponding master; the same security token guards the ability to create new work orders via Work Order Master.
+		\item\textbf{Opening Entity Masters} -- guards the ability to open Entity Masters, be that simple or compound ones.
+		A compound master is guarded only if the application specifies the token for it.
+		The titles of these security tokens contain \texttt{Can Open}.
+		For example, \texttt{Work Order Master Can Open} guards the ability to open Work Order Master.
+		Users may have the authority to search and view work orders in Work Order Centre, but may have no authority to load those work orders into the corresponding master.
+		The same security token guards the ability to create new work orders via Work Order Master.
 
-		\item\textbf{Access to Compound Entity Masters menu} -- an authorisation boundary type that guards access to individual menu items on Compound Entity Masters, effectively providing fine-grained control over what parts of any Compound Entity Master can and cannot be accessed by users; titles of corresponding security tokens contain \texttt{Menu Item Can Access}; for example, \texttt{Work Order Master Attachments Menu Item Can Access} guards the ability to access menu item ``Attachments'' on Work Order Master.
+		\item\textbf{Access to Compound Entity Masters menu} -- guards access to individual menu items on Compound Entity Masters.
+		This provides fine-grained control over what parts of any Compound Entity Master can and cannot be accessed by users.
+		The titles of these security tokens contain \texttt{Menu Item Can Access}.
+		For example, \texttt{Work Order Master Attachments Menu Item Can Access} guards the ability to access menu item ``Attachments'' on Work Order Master.
 	\end{enumerate}
 
 	Security Matrix provides the ability to filter by security tokens and user roles (case insensitive), which can be convenient when there is a need to work with a specific subset of user roles or security tokens.
@@ -855,7 +885,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	A module without accessible menu items is not shown in the new navigation, and is a read-only tile in the classic one.
 	The document \emph{Trident Genesis: Main Menu User Guide} describes both.
 
-\section*{Data protection}\label{sec:data}
+\section{Data protection}\label{sec:data}
 
 	Authorisation determines what users can access.
 	This section describes how the data are protected from malicious input and from leaking, and how access and changes are recorded.
@@ -869,7 +899,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Instead of SQL, they use Entity Query Language (EQL), where user input is always passed to the database server as typed values, and never as text that could change a query.
 
 	\paragraph{Sanitisation of text.}
-	Text that contains malicious scripts could affect other users when it is displayed to them, which is known as cross-site scripting~\cite{XXS}.
+	Text that contains malicious scripts could affect other users when it is displayed to them, which is known as cross-site scripting~\cite{XSS}.
 	The application server verifies all text values, including formatted text, and rejects those with unsafe content.
 
 	\paragraph{Attachments.}
@@ -924,7 +954,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Applications can also record every authenticated request, including information about who made the request, details of the request, and its response.
 	This information can be used to identify what was accessed by what user in the event of a security breach, and to recognise unusual usage patterns.
 
-\section*{Deployment and shared responsibility}\label{sec:04}
+\section{Deployment and shared responsibility}\label{sec:04}
 
 	The security of an application depends not only on the application, but also on the environment where it runs.
 	We highly recommend using Docker containers for deploying TG applications, with virtual machines (VMs) for isolation.
@@ -1016,16 +1046,16 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 \href{https://en.wikipedia.org/wiki/PBKDF2}{Online}
 
 \bibitem{NIST} Password strength: NIST special publication 800-63,
-\href{http://en.wikipedia.org/wiki/Password_strength#NIST_Special_Publication_800-63}{Online}
+\href{https://en.wikipedia.org/wiki/Password_strength#NIST_Special_Publication_800-63}{Online}
 
 \bibitem{DROPBOX} Dropbox approach to passwords,
 \href{https://blogs.dropbox.com/tech/2012/04/zxcvbn-realistic-password-strength-estimation}{Online}
 
 \bibitem{HttpOnly} Protecting your cookies with HttpOnly,
-\href{http://blog.codinghorror.com/protecting-your-cookies-httponly/}{Online}
+\href{https://blog.codinghorror.com/protecting-your-cookies-httponly/}{Online}
 
-\bibitem{XXS} Cross-site scripting,
-\href{http://en.wikipedia.org/wiki/Cross-site_scripting}{Online}
+\bibitem{XSS} Cross-site scripting,
+\href{https://en.wikipedia.org/wiki/Cross-site_scripting}{Online}
 
 \bibitem{CSRF} Cross-site request forgery,
 \href{https://en.wikipedia.org/wiki/Cross-site_request_forgery}{Online}
