@@ -905,9 +905,11 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	\paragraph{Auditing of changes.}
 	Applications can designate the entities whose changes are audited.
-	Each time such an entity is saved, the application records who changed it and when, what was changed, and the resulting values.
+	Each time such an entity is created or its audited properties are changed, the application records who did it and when, what was changed, and the resulting values.
 	The records are created automatically, in the same way for all parts of the application, and cannot be edited by users.
 	They can be reviewed in the application by the users who are authorised to do so.
+	An audited entity can be deleted only if nothing else refers to it, including the audit records of other entities.
+	Its own audit records are deleted together with it, so the right to delete audited entities should be granted with care.
 
 	\paragraph{Auditing of access.}
 	Applications can also record every authenticated request, including information about who made the request, details of the request, and its response.
