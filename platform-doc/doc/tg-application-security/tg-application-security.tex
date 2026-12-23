@@ -735,7 +735,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\hyperref[sec:03_01:fig:4]{Fig.~\ref*{sec:03_01:fig:4}} depicts Security Matrix for a subset of security tokens and roles defined for one of our TG applications.
 	Security tokens are represented as a 2-level tree~(1).
 	The first level represents logical grouping of security tokens.
-	They correspond to application modules.
+	They correspond to application modules, or to groups of menu items within a module.
 	Tree nodes on the second level are the actual security tokens.
 
 	\begin{figure}[h!tbp]
@@ -830,6 +830,9 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Toggle ``Can Access $\cdot$ main menu''~(1) in \hyperref[sec:03_01:fig:7]{Fig.~\ref*{sec:03_01:fig:7}} limits Security Matrix to the security tokens of main menu items.
 	To grant a user role access to all menu items of a module, select this toggle, tick the checkbox at the intersection of the module~(2) and the role~(3), and click ``SAVE''~(4).
 	As checkboxes affect only the visible security tokens, the role gets access to the menu items of the module and to nothing else.
+	The items of some groups have a row of their own, and the title of a row may differ from that of the module or group.
+	For example, the items of module ``Equipment / Fleet \& Facilities'' are under ``Assets'', ``Equipment'', ``Fleet'' and ``Facilities'', and each of these rows needs to be ticked.
+	An item that belongs to several modules is listed once.
 	In this example, role ``TECHNICIAN'' has access to 3 out of 10 menu items of module ``Preventive Maintenance'', and role ``MAINTENANCE_PLANNER'' has access to all of them.
 
 	\begin{figure}[h!tbp]
