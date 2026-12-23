@@ -691,6 +691,21 @@ public class UserTestCase extends AbstractDaoTestCase {
     }
 
     @Test
+    public void lockout_of_base_user_with_active_users_based_on_it_only_removes_its_secret_and_a_new_password_can_be_set() {
+        final User baseUser = coUser.findUser("USER3");
+        coUser.save(coUser.findUser("USER5").setBasedOnUser(baseUser).setActive(true));
+        assertTrue("Invalid initial conditions for this test.", coUserSecret.findByIdOptional(baseUser.getId()).isPresent());
+
+        coUser.lockoutUser("USER3");
+        assertTrue(coUser.findUser("USER3").isActive());
+        assertTrue(coUser.findUser("USER5").isActive());
+        assertFalse(coUserSecret.findByIdOptional(baseUser.getId()).isPresent());
+
+        // Activation is not needed to regain access.
+        assertTrue(coUser.assignPasswordResetUuid("USER3", expirationTime()).isPresent());
+    }
+
+    @Test
     public void lockout_identifies_the_account_by_username_case_insensitively() {
         assertTrue(coUser.findUser("USER3").isActive());
         coUser.lockoutUser("user3");
