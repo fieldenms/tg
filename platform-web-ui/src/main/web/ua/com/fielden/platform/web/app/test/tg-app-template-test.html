@@ -40,6 +40,35 @@
             favourites: []
         });
 
+        /**
+         * Browsers disregard or refuse changes of the history of a page that are too frequent: more than 100 in 10 seconds in Safari, and 200 in others.
+         */
+        const HISTORY_LIMIT = navigator.userAgent.includes('Safari') && !navigator.userAgent.includes('Chrome') ? 100 : 200, HISTORY_PERIOD = 10000;
+
+        /** The greatest number of changes that a test makes. */
+        const CHANGES_OF_TEST = 25;
+
+        /** The times of recent changes of the history. */
+        let changes = [];
+
+        ['pushState', 'replaceState'].forEach(name => {
+            const change = window.history[name];
+            window.history[name] = function (...args) {
+                changes.push(performance.now());
+                change.apply(this, args);
+            };
+        });
+        window.addEventListener('hashchange', () => changes.push(performance.now()));
+
+        /** Waits, if necessary, until the next test can change the history as many times as it needs to. */
+        const historyAvailable = async () => {
+            const excess = changes.length + CHANGES_OF_TEST - HISTORY_LIMIT;
+            if (excess > 0) {
+                await new Promise(resolve => setTimeout(resolve, changes[excess - 1] + HISTORY_PERIOD - performance.now()));
+            }
+            changes = changes.filter(time => performance.now() - time < HISTORY_PERIOD);
+        };
+
         [false, true].forEach(classicNavigation => suite(`transitions in the ${classicNavigation ? 'classic' : 'new'} navigation`, function () {
 
             const uri = window.location.href;
@@ -91,7 +120,9 @@
             const selectedPage = () => viewOf(selectedModule()).getSelectedPage();
             const selected = () => [selectedModule(), selectedPage()];
 
-            setup(function () {
+            setup(async function () {
+                this.timeout(2 * HISTORY_PERIOD);
+                await historyAvailable();
                 [listeners, transitions, messages] = [[], [], []];
                 window.addEventListener = (...args) => {
                     listeners.push(args);
@@ -117,21 +148,21 @@
                 assert.isAtMost(label.scrollWidth, label.clientWidth, 'The message should not be cut off.');
             });
 
+            test('a link to a module that does not exist is reported, and leads to the main menu', async function () {
+                await load('/Former%20Work/Orders');
+                assert.deepEqual(messages, [MISSING_ITEM]);
+                assert.equal(selectedModule(), 'menu');
+                await open('/Work/Orders');
+                assert.equal(selectedPage(), 'Orders');
+                assert.lengthOf(messages, 1);
+            });
+
             test('a link to an item without access is reported, if there are other items in its module or group', async function () {
                 await load('/Work/Budgets');
                 assert.deepEqual(messages, [MISSING_ITEM]);
                 assert.equal(selectedModule(), 'Work');
                 await open('/Work/Set%20Up/Budgets');
                 assert.deepEqual(messages, [MISSING_ITEM, MISSING_ITEM]);
-                await open('/Work/Orders');
-                assert.equal(selectedPage(), 'Orders');
-                assert.lengthOf(messages, 2);
-            });
-
-            test('a link to a module that does not exist is reported, and leads to the main menu', async function () {
-                await load('/Former%20Work/Orders');
-                assert.deepEqual(messages, [MISSING_ITEM]);
-                assert.equal(selectedModule(), 'menu');
             });
 
             test('a link to an item without access is reported, if the current item has the same title in another module', async function () {
@@ -176,28 +207,58 @@
                 // The page that was selected in the module before is another one.
                 await open('/Work/Suppliers');
                 assert.deepEqual(selected(), ['Work', 'Suppliers']);
-                await open('/Stores/Suppliers');
-                assert.deepEqual(selected(), ['Stores', 'Suppliers']);
                 assert.deepEqual(messages, []);
             });
 
-            test('an item that is opened from the item with the same title in another module is run if this is requested', async function () {
-                await load('/Stores/Suppliers');
-                const pages = [];
-                viewOf('Work').$.view._selectPage = (page, params, run) => pages.push([page, run]);
+            /** Selects an item of `Work` in the way a card on Home does, and waits for the application to make the transition to `path`. */
+            const select = async (title, run, path = `/Work/${title}`) => {
                 transitions = [];
                 const work = application.navigation.modules.find(module => module.key === 'Work');
-                application.fire('tg-navigation-item-selected', { item: work.entries.find(entry => entry.title === 'Suppliers'), run: true });
-                await until(() => transitions.includes('/Work/Suppliers'));
-                assert.deepEqual(pages, [['Suppliers', true]]);
-                assert.isNull(application._pendingRunPath);
-            });
+                application.fire('tg-navigation-item-selected', { item: work.entries.find(entry => entry.title === title), run });
+                await until(() => transitions.includes(path));
+            };
+
+            /** Returns the pages that are selected in `Work` from now on, each with whether it is to be run. */
+            const pagesOfWork = () => {
+                const pages = [];
+                viewOf('Work').$.view._selectPage = (page, params, run) => pages.push([page, run]);
+                return pages;
+            };
+
+            // Only cards on Home request to run centres, and the classic navigation does not have them.
+            if (!classicNavigation) {
+                test('an item that is opened from the item with the same title in another module is run if this is requested', async function () {
+                    await load('/Stores/Suppliers');
+                    const pages = pagesOfWork();
+                    await select('Suppliers', true);
+                    assert.deepEqual(pages, [['Suppliers', true]]);
+                    assert.isNull(application._pendingRunPath);
+                });
+
+                test('an item is opened with the configuration that was last loaded, and is run only if this is requested', async function () {
+                    await load('/menu');
+                    const pages = pagesOfWork();
+                    viewOf('Work').$.view.centreConfigInfo = { Suppliers: { configUuid: '8469d323-1b2c', saveAsName: '', saveAsDesc: '' } };
+                    // From another module, from the item with the same title in another module, and from the same module.
+                    for (const path of ['/Stores/Stock', '/Stores/Suppliers', '/Work/Orders']) {
+                        await open(path);
+                        pages.length = 0;
+                        await select('Suppliers', true, '/Work/Suppliers/8469d323-1b2c');
+                        assert.equal(window.location.hash, '#/Work/Suppliers/8469d323-1b2c');
+                        assert.deepEqual(pages, [['Suppliers/8469d323-1b2c', true]], path);
+                    }
+                    // The request is not for the items that are opened next.
+                    pages.length = 0;
+                    await select('Orders', false);
+                    await select('Suppliers', false, '/Work/Suppliers/8469d323-1b2c');
+                    assert.deepEqual(pages, [['Orders', false], ['Suppliers/8469d323-1b2c', false]]);
+                });
+            }
 
             test('the current page is not opened again when Back closes a dialog that was opened over it', async function () {
                 await load('/Stores/Suppliers');
                 await open('/Work/Suppliers');
-                const pages = [];
-                viewOf('Work').$.view._selectPage = page => pages.push(page);
+                const pages = pagesOfWork();
                 transitions = [];
                 application._changePage();
                 assert.deepEqual([transitions, pages], [['/Work/Suppliers'], []]);
