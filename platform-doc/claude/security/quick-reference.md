@@ -16,7 +16,7 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
 | `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
-| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading in centres and with the Web API |
 
 The class name of a token identifies its template (`Template.of(tokenType)`), so the name patterns must not overlap (`TemplateTest` checks this).
 A token whose class name matches no pattern, such as a module token or a token for a specific purpose, has no template.
@@ -24,6 +24,9 @@ A token whose class name matches no pattern, such as a module token or a token f
 The Security Matrix filters tokens by template, so name tokens by the patterns above: a token with another name is found only under *Special* (see *Security Matrix* below).
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
+
+A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
+Entity Masters do not check it, so guard a master that shows such a property with the tokens of the master, e.g., `MASTER_OPEN`.
 
 ## Standard token set for a new persistent entity
 

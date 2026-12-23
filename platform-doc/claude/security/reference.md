@@ -23,9 +23,12 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 | `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
 | `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
-| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading in centres and with the Web API |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
+
+A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
+Entity Masters do not check it, so guard a master that shows such a property with the tokens of the master, e.g., `MASTER_OPEN`.
 
 `Template.of(tokenType)` returns the template of a token, which is identified by the simple name of the token class, whether the class is hand-written or generated.
 The name may have nothing in place of the entity, as in the default tokens `_CanRead_Token` and `_CanReadModel_Token`.
