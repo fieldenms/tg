@@ -525,6 +525,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Instead, each new user receives an email with a link to set their password.
 	\hyperref[sec:02:fig:2]{Fig.~\ref*{sec:02:fig:2}} depicts an example of such an email.
 	The link contains a cryptographically random token, which validates that the person who is setting the password is in fact the registered user, and is valid for 24 hours.
+	Only a hash code of the token is stored, so the link cannot be reconstructed from the database or its backup.
 
 	\begin{figure}[h!tbp]
 	\centering
@@ -590,7 +591,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\end{figure}
 
 	The user receives an email with a link, which is valid for 15 minutes and can be used only once to set a new password.
-	A reset can be requested at most once in 5 minutes for the same user.
+	As with the link for a new user, only a hash code of its token is stored.
+	A reset can be requested at most once in 5 minutes for the same user, and each new link replaces the one sent before.
 	This limit, too, is applied by each application server, and starts afresh when it is restarted.
 	Resetting a password ends all sessions of the user, on all devices, and the user needs to log in with the new password.
 

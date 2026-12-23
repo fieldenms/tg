@@ -5,6 +5,7 @@ import org.junit.After;
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
+import ua.com.fielden.platform.cypher.Checksum;
 import ua.com.fielden.platform.entity.annotation.mutator.BeforeChange;
 import ua.com.fielden.platform.entity.meta.MetaProperty;
 import ua.com.fielden.platform.entity.validation.UserAlmostUniqueEmailValidator;
@@ -15,6 +16,7 @@ import ua.com.fielden.platform.security.exceptions.SecurityException;
 import ua.com.fielden.platform.security.user.*;
 import ua.com.fielden.platform.security.user.validators.UserBaseOnUserValidator;
 import ua.com.fielden.platform.test.ioc.ApplicationSettingsForTesting;
+import ua.com.fielden.platform.test.ioc.NewUserNotifierForTesting;
 import ua.com.fielden.platform.test.ioc.UniversalConstantsForTesting;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 import ua.com.fielden.platform.utils.IUniversalConstants;
@@ -24,6 +26,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static java.lang.String.format;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.HOURS;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +49,7 @@ public class UserTestCase extends AbstractDaoTestCase {
     private final IUser coUser = co$(User.class);
     private final UserSecretCo coUserSecret = co$(UserSecret.class);
     private final UniversalConstantsForTesting constants = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
+    private final NewUserNotifierForTesting notifier = (NewUserNotifierForTesting) getInstance(INewUserNotifier.class);
 
     @After
     public void tearDown() {
@@ -63,7 +67,8 @@ public class UserTestCase extends AbstractDaoTestCase {
 
         final User user = coUser.save(new_(User.class, "USER_TO_ACTIVATE").setBase(true).setEmail("USER_TO_ACTIVATE@company.com").setActive(true));
 
-        final String resetUuid = coUserSecret.findByUsername(user.getKey()).orElseThrow().getResetUuid();
+        final String resetUuid = notifier.resetUuidOf(user.getKey()).orElseThrow().value();
+        assertTrue(coUser.isPasswordResetUuidValid(resetUuid, constants.serverNow().toDate()));
         assertEquals(Optional.of(constants.serverNow().plusMinutes(INITIAL_USER_UUID_EXPIRATION_IN_MINUTES).toDate()), resetUuidExpirationTime(resetUuid));
     }
 
@@ -311,29 +316,29 @@ public class UserTestCase extends AbstractDaoTestCase {
     
     @Test 
     public void user_identified_by_username_can_have_correct_password_reset_UUID_generated() {
-        final Optional<UserSecret> secret = coUser.assignPasswordResetUuid("USER3", expirationTime());
-        assertTrue(secret.isPresent());
-        assertNotNull(secret.get().getResetUuid());
+        final Optional<PasswordResetUuid> resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime());
+        assertTrue(resetUuid.isPresent());
+        assertNotNull(resetUuid.get().value());
     }
 
     @Test 
     public void locating_user_by_name_during_password_reset_UUID_generation_is_case_insensitive() {
-        final Optional<UserSecret> secret = coUser.assignPasswordResetUuid("user3", expirationTime());
-        assertTrue(secret.isPresent());
-        assertNotNull(secret.get().getResetUuid());
+        final Optional<PasswordResetUuid> resetUuid = coUser.assignPasswordResetUuid("user3", expirationTime());
+        assertTrue(resetUuid.isPresent());
+        assertNotNull(resetUuid.get().value());
     }
     
     @Test
     public void user_identified_by_email_can_have_correct_password_reset_UUID_generated() {
-        final Optional<UserSecret> secret = coUser.assignPasswordResetUuid("user3@company.com", expirationTime());
-        assertTrue(secret.isPresent());
-        assertNotNull(secret.get().getResetUuid());
+        final Optional<PasswordResetUuid> resetUuid = coUser.assignPasswordResetUuid("user3@company.com", expirationTime());
+        assertTrue(resetUuid.isPresent());
+        assertNotNull(resetUuid.get().value());
     }
     
     @Test
     public void password_reset_UUID_assignment_returns_empty_value_for_unidentified_user() {
-        final Optional<UserSecret> secret = coUser.assignPasswordResetUuid("invalid@company.com", expirationTime());
-        assertFalse(secret.isPresent());
+        final Optional<PasswordResetUuid> resetUuid = coUser.assignPasswordResetUuid("invalid@company.com", expirationTime());
+        assertFalse(resetUuid.isPresent());
     }
     
     @Test
@@ -341,12 +346,13 @@ public class UserTestCase extends AbstractDaoTestCase {
         final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
         consts.setNow(dateTime("2016-04-05 14:00:00"));
         
-        final Optional<UserSecret> secret = coUser.assignPasswordResetUuid("USER3", expirationTime());
-        assertTrue(secret.isPresent());
+        final Optional<PasswordResetUuid> resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime());
+        assertTrue(resetUuid.isPresent());
         
-        final String[] uuidParts = secret.get().getResetUuid().split(SECRET_RESET_UUID_SEPERATOR);
+        final String[] uuidParts = resetUuid.get().value().split(SECRET_RESET_UUID_SEPERATOR);
         assertEquals(3, uuidParts.length);
-        assertEquals(secret.get().getKey().getKey(), uuidParts[0]);
+        assertEquals("USER3", resetUuid.get().secret().getKey().getKey());
+        assertEquals("USER3", uuidParts[0]);
         assertEquals(consts.now().plusMinutes(RESET_UUID_EXPIRATION_IN_MINUTES).getMillis(), Long.valueOf(uuidParts[2]).longValue());
     }
 
@@ -355,16 +361,18 @@ public class UserTestCase extends AbstractDaoTestCase {
         final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
         consts.setNow(dateTime("2016-04-05 14:00:00"));
         
-        final String uuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).get().getResetUuid();
+        final String uuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).get().value();
         final Optional<User> user = coUser.findUserByResetUuid(uuid);
         assertTrue(user.isPresent());
     }
 
     @Test
     public void resetting_user_password_removes_reset_UUID() {
-        final UserSecret secret = coUser.assignPasswordResetUuid("USER3", expirationTime()).get();
-        final UserSecret updatedSecret = coUser.resetPasswd(secret.getKey(), "new and strong password!");
+        final PasswordResetUuid resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).get();
+        assertTrue(coUser.findUserByResetUuid(resetUuid.value()).isPresent());
+        final UserSecret updatedSecret = coUser.resetPasswd(resetUuid.secret().getKey(), "new and strong password!");
         assertNull(updatedSecret.getResetUuid());
+        assertFalse(coUser.findUserByResetUuid(resetUuid.value()).isPresent());
     }
     
     @Test
@@ -373,11 +381,12 @@ public class UserTestCase extends AbstractDaoTestCase {
         final String now = "2016-04-05 14:00:00";
         consts.setNow(dateTime(now));
         
-        final String uuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).get().getResetUuid();
+        final String uuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).get().value();
         assertTrue(coUser.isPasswordResetUuidValid(uuid, consts.now().toDate()));
         // move the time forward
         consts.setNow(dateTime(now).plusDays(2));
         assertFalse(coUser.isPasswordResetUuidValid(uuid, consts.now().toDate()));
+        assertNull(coUserSecret.findByUsername("USER3").orElseThrow().getResetUuid());
     }
 
     @Test
@@ -386,10 +395,11 @@ public class UserTestCase extends AbstractDaoTestCase {
         final String now = "2016-04-05 14:00:00";
         consts.setNow(dateTime(now));
         
-        final UserSecret secret = coUser.assignPasswordResetUuid("USER3", expirationTime()).get();
-        final String uuid = secret.getResetUuid();
-        coUserSecret.save(secret.setResetUuid(null));
-        
+        final PasswordResetUuid resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).get();
+        final String uuid = resetUuid.value();
+        assertTrue(coUser.isPasswordResetUuidValid(uuid, consts.now().toDate()));
+        coUserSecret.save(resetUuid.secret().setResetUuid(null));
+
         assertFalse(coUser.isPasswordResetUuidValid(uuid, consts.now().toDate()));
     }
 
@@ -401,7 +411,7 @@ public class UserTestCase extends AbstractDaoTestCase {
 
         final UserSecret secret = coUserSecret.findByUsername("USER3").get();
         final String uuid = "incorrect password reset UUID";
-        coUserSecret.save(secret.setResetUuid(uuid));
+        coUserSecret.save(secret.setResetUuid(hash(uuid)));
         
         final Optional<User> foundUser = coUser.findUserByResetUuid(uuid);
         assertFalse(foundUser.isPresent());
@@ -409,51 +419,48 @@ public class UserTestCase extends AbstractDaoTestCase {
     }
 
     @Test
-    public void password_reset_UUID_is_assigned_to_a_user_without_one() {
-        final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
-        consts.setNow(dateTime("2016-04-05 14:00:00"));
+    public void only_the_hash_of_a_password_reset_UUID_is_stored_which_cannot_be_used_in_place_of_the_UUID() {
+        constants.setNow(dateTime("2016-04-05 14:00:00"));
+        final PasswordResetUuid resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).orElseThrow();
+        assertTrue(coUser.isPasswordResetUuidValid(resetUuid.value(), constants.now().toDate()));
 
-        final User user = coUser.findUserForPasswordReset("USER3").orElseThrow();
-        final UserSecret secret = coUser.findOrAssignPasswordResetUuid(user, consts.now().toDate(), expirationTime());
-        assertTrue(coUser.isPasswordResetUuidValid(secret.getResetUuid(), consts.now().toDate()));
+        final String stored = coUserSecret.findByUsername("USER3").orElseThrow().getResetUuid();
+        assertEquals(hash(resetUuid.value()), stored);
+        assertEquals(stored, resetUuid.secret().getResetUuid());
+        assertFalse(coUser.findUserByResetUuid(stored).isPresent());
+        assertFalse(coUser.isPasswordResetUuidValid(stored, constants.now().toDate()));
+    }
+
+    /// UUIDs were stored as they are by the versions of the platform before hashing was introduced, and so could have been read from the database.
+    ///
+    @Test
+    public void password_reset_UUID_that_is_stored_as_it_is_cannot_be_used() {
+        constants.setNow(dateTime("2016-04-05 14:00:00"));
+        final PasswordResetUuid resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).orElseThrow();
+        coUserSecret.save(resetUuid.secret().setResetUuid(resetUuid.value()));
+
+        assertFalse(coUser.findUserByResetUuid(resetUuid.value()).isPresent());
+        assertFalse(coUser.isPasswordResetUuidValid(resetUuid.value(), constants.now().toDate()));
     }
 
     @Test
-    public void password_reset_UUID_that_remains_valid_until_the_required_time_is_kept() {
-        final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
-        consts.setNow(dateTime("2016-04-05 14:00:00"));
+    public void new_password_reset_UUID_replaces_the_one_assigned_before() {
+        constants.setNow(dateTime("2016-04-05 14:00:00"));
         final User user = coUser.findUserForPasswordReset("USER3").orElseThrow();
-        final String uuid = coUser.assignPasswordResetUuid(user, expirationTime()).getResetUuid();
+        final String uuid = coUser.assignPasswordResetUuid(user, expirationTime()).value();
+        assertTrue(coUser.isPasswordResetUuidValid(uuid, constants.now().toDate()));
 
-        final Date validUntil = consts.now().plusMinutes(RESET_UUID_EXPIRATION_IN_MINUTES).minusSeconds(1).toDate();
-        assertEquals(uuid, coUser.findOrAssignPasswordResetUuid(user, validUntil, expirationTime()).getResetUuid());
-    }
-
-    @Test
-    public void password_reset_UUID_that_expires_before_the_required_time_is_replaced() {
-        final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
-        consts.setNow(dateTime("2016-04-05 14:00:00"));
-        final User user = coUser.findUserForPasswordReset("USER3").orElseThrow();
-        final String uuid = coUser.assignPasswordResetUuid(user, expirationTime()).getResetUuid();
-
-        final Date validUntil = consts.now().plusMinutes(RESET_UUID_EXPIRATION_IN_MINUTES).toDate();
-        final String newUuid = coUser.findOrAssignPasswordResetUuid(user, validUntil, expirationTime()).getResetUuid();
+        final String newUuid = coUser.assignPasswordResetUuid(user, expirationTime()).value();
         assertNotEquals(uuid, newUuid);
-        assertFalse(coUser.findUserByResetUuid(uuid).isPresent());
+        assertFalse(coUser.isPasswordResetUuidValid(uuid, constants.now().toDate()));
+        assertTrue(coUser.isPasswordResetUuidValid(newUuid, constants.now().toDate()));
     }
 
     @Test
-    public void password_reset_UUID_that_expires_after_the_expiration_time_of_a_new_one_is_replaced() {
-        final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
-        consts.setNow(dateTime("2016-04-05 14:00:00"));
-        final User user = coUser.findUserForPasswordReset("USER3").orElseThrow();
-        // Such as the UUID of the activation link for a new user, which is valid for 24 hours.
-        final String uuid = coUser.assignPasswordResetUuid(user, consts.now().plusHours(24).toDate()).getResetUuid();
-
-        final String newUuid = coUser.findOrAssignPasswordResetUuid(user, consts.now().toDate(), expirationTime()).getResetUuid();
-        assertNotEquals(uuid, newUuid);
-        assertFalse(coUser.findUserByResetUuid(uuid).isPresent());
-        assertEquals(expirationTime(), resetUuidExpirationTime(newUuid).orElseThrow());
+    public void password_reset_UUID_is_not_disclosed_by_its_string_representation() {
+        final PasswordResetUuid resetUuid = coUser.assignPasswordResetUuid("USER3", expirationTime()).orElseThrow();
+        final String identifier = resetUuid.value().split(SECRET_RESET_UUID_SEPERATOR)[1];
+        assertThat(resetUuid.toString()).contains("USER3").doesNotContain(identifier).doesNotContain(resetUuid.secret().getResetUuid());
     }
 
     @Test
@@ -797,6 +804,12 @@ public class UserTestCase extends AbstractDaoTestCase {
         final User user = co$(User.class).findByKey("USER3");
         assertFalse(user.isSsoOnly());
         assertFalse(user.getProperty(User.SSO_ONLY).isEditable());
+    }
+
+    /// The hash of a password reset UUID, as it is expected to be stored.
+    ///
+    private static String hash(final String uuid) {
+        return Checksum.sha256(uuid.getBytes(UTF_8));
     }
 
     private Date expirationTime() {

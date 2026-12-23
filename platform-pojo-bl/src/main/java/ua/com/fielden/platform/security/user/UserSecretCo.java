@@ -6,11 +6,14 @@ import ua.com.fielden.platform.dao.IEntityDao;
 import java.util.Date;
 import java.util.Optional;
 
-/// A companion for [UserSecret], which holds the authentication secrets of a user: the hash of their password with its salt, and a password reset UUID.
+/// A companion for [UserSecret], which holds the authentication secrets of a user: the hash of their password with its salt, and the hash of a password reset UUID.
 ///
 /// A password reset UUID has the form `<username>-<random identifier>-<expiration time>`, with the expiration time in epoch milliseconds by the server clock.
 /// Usernames cannot contain the separator, [UserSecret#SECRET_RESET_UUID_SEPERATOR] (see [User#USER_NAME_REGEX]), so that the parts of a reset UUID can be recovered.
 /// The same reset UUIDs serve as password reset links and as activation links of new users, which differ in how long they remain valid.
+///
+/// Only the hash of a reset UUID is stored, as property `resetUuid` of [UserSecret], so that a link cannot be obtained from the database or its backup.
+/// The reset UUID itself is available only when it is assigned, as [PasswordResetUuid], and from the link that is sent to the user.
 ///
 public interface UserSecretCo extends IEntityDao<UserSecret>, ISaveWithFetch<UserSecret> {
 

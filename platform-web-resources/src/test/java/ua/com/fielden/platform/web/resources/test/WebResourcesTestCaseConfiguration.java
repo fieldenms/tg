@@ -8,8 +8,9 @@ import ua.com.fielden.platform.entity.query.IFilter;
 import ua.com.fielden.platform.ioc.AbstractPlatformIocModule;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
 import ua.com.fielden.platform.ioc.IModuleWithInjector;
-import ua.com.fielden.platform.ioc.NewUserEmailNotifierTestIocModule;
+import ua.com.fielden.platform.security.user.INewUserNotifier;
 import ua.com.fielden.platform.test.IDomainDrivenTestCaseConfiguration;
+import ua.com.fielden.platform.test.ioc.NewUserNotifierForTesting;
 import ua.com.fielden.platform.web.app.IWebUiConfig;
 import ua.com.fielden.platform.web.ioc.IBasicWebApplicationServerModule;
 
@@ -37,7 +38,7 @@ public final class WebResourcesTestCaseConfiguration implements IDomainDrivenTes
         injector = new ApplicationInjectorFactory()
                 .add(new WebResourcesTestIocModule(appDomainProvider, appDomainProvider.entityTypes(), appProperties))
                 .add(new WebIocModule(appProperties))
-                .add(new NewUserEmailNotifierTestIocModule())
+                .add(binder -> binder.bind(INewUserNotifier.class).toInstance(new NewUserNotifierForTesting()))
                 .add(additionalModules)
                 .getInjector();
     }

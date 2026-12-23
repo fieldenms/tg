@@ -5,6 +5,7 @@ import org.junit.runner.RunWith;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
 import ua.com.fielden.platform.security.user.IUser;
+import ua.com.fielden.platform.security.user.PasswordResetUuid;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.security.user.UserSecret;
 import ua.com.fielden.platform.security.user.UserSecretCo;
@@ -51,12 +52,12 @@ public class UserInSsoModeTestCase extends AbstractDaoTestCase {
     @Test
     public void in_SSO_authentication_mode_only_users_not_restricted_to_SSO_only_can_have_password_reset_UUID_generated() {
         final IUser coUser = co(User.class);
-        final Optional<UserSecret> secretForNotRestrictedUser = coUser.assignPasswordResetUuid("USER4", expirationTime());
-        assertTrue(secretForNotRestrictedUser.isPresent());
-        assertNotNull(secretForNotRestrictedUser.get().getResetUuid());
+        final Optional<PasswordResetUuid> uuidForNotRestrictedUser = coUser.assignPasswordResetUuid("USER4", expirationTime());
+        assertTrue(uuidForNotRestrictedUser.isPresent());
+        assertNotNull(uuidForNotRestrictedUser.get().value());
 
-        final Optional<UserSecret> secretForRestrictedUser = coUser.assignPasswordResetUuid("USER3", expirationTime());
-        assertFalse(secretForRestrictedUser.isPresent());
+        final Optional<PasswordResetUuid> uuidForRestrictedUser = coUser.assignPasswordResetUuid("USER3", expirationTime());
+        assertFalse(uuidForRestrictedUser.isPresent());
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.nulabinc.zxcvbn.Zxcvbn;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
+import ua.com.fielden.platform.cypher.Checksum;
 import ua.com.fielden.platform.cypher.SessionIdentifierGenerator;
 import ua.com.fielden.platform.dao.CommonEntityDao;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
@@ -41,6 +42,7 @@ import ua.com.fielden.platform.utils.EntityUtils;
 import java.util.*;
 import java.util.function.Function;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Optional.*;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.logging.log4j.LogManager.getLogger;
@@ -360,7 +362,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
         }
 
         final EntityResultQueryModel<User> query = select(UserSecret.class)
-                .where().prop("resetUuid").eq().val(uuid)
+                .where().prop("resetUuid").eq().val(hashResetUuid(uuid))
                 .yield().prop("key").modelAsEntity(User.class);
 
         final User user = getEntity(from(query).with(fetchAll(User.class)).model());
@@ -368,7 +370,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     }
 
     @Override
-    public Optional<UserSecret> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
+    public Optional<PasswordResetUuid> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
         return findUserForPasswordReset(usernameOrEmail).map(user -> assignPasswordResetUuid(user, expirationTime));
     }
 
@@ -389,26 +391,20 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     }
 
     @Override
-    public UserSecret assignPasswordResetUuid(final User user, final Date expirationTime) {
-        final UserSecretCo co$UserSecret = co$(UserSecret.class);
-        return assignPasswordResetUuid(user, findOrCreateNewSecret(user, co$UserSecret), expirationTime, co$UserSecret);
-    }
-
-    @Override
-    public UserSecret findOrAssignPasswordResetUuid(final User user, final Date validUntil, final Date expirationTime) {
-        final UserSecretCo co$UserSecret = co$(UserSecret.class);
-        final UserSecret secret = findOrCreateNewSecret(user, co$UserSecret);
-        final boolean keepAssigned = resetUuidExpirationTime(secret.getResetUuid())
-                .filter(assignedExpirationTime -> validUntil.before(assignedExpirationTime) && !assignedExpirationTime.after(expirationTime))
-                .isPresent();
-        return keepAssigned ? secret : assignPasswordResetUuid(user, secret, expirationTime, co$UserSecret);
-    }
-
-    private UserSecret assignPasswordResetUuid(final User user, final UserSecret secret, final Date expirationTime, final UserSecretCo co$UserSecret) {
+    public PasswordResetUuid assignPasswordResetUuid(final User user, final Date expirationTime) {
         final long expirationTimeMillis = expirationTime.getTime();
         final String uuid = "%s%s%s%s%s".formatted(user.getKey(), SECRET_RESET_UUID_SEPERATOR, crypto.nextSessionId(), SECRET_RESET_UUID_SEPERATOR, expirationTimeMillis);
         final var encodedUuid = UrlEscapers.urlFragmentEscaper().escape(uuid);
-        return co$UserSecret.save(secret.setResetUuid(encodedUuid));
+        final UserSecretCo co$UserSecret = co$(UserSecret.class);
+        final UserSecret secret = findOrCreateNewSecret(user, co$UserSecret);
+        return new PasswordResetUuid(encodedUuid, co$UserSecret.save(secret.setResetUuid(hashResetUuid(encodedUuid))));
+    }
+
+    /// Returns the hash of a password reset UUID, which is stored in place of the UUID.
+    /// A reset UUID has a random identifier that is infeasible to guess, so a fast hash function without a salt is sufficient, unlike for passwords.
+    ///
+    private static String hashResetUuid(final String uuid) {
+        return Checksum.sha256(uuid.getBytes(UTF_8));
     }
 
     @Override

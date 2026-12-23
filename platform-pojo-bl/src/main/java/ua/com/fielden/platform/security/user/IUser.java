@@ -49,12 +49,14 @@ public interface IUser extends IEntityDao<User>, ISaveWithFetch<User> {
     ///
     UserSecret resetPasswd(final User user, final String passwd);
 
-    /// Tries to find a user by its password reset UUID.
+    /// Tries to find a user by their password reset UUID.
+    ///
+    /// @param uuid a UUID value as it was sent to the user, i.e., [PasswordResetUuid#value()], and not its hash, which is stored with [UserSecret]
     ///
     Optional<User> findUserByResetUuid(final String uuid);
 
     /// Generates a temporary password reset UUID for a user that is identified by the provided username or email address.
-    /// The generated UUID gets immediately associated with the user, and the updated user is returned for further use, such as email sending with reset URI.
+    /// The hash of the generated UUID gets immediately associated with the user, and the UUID is returned for further use, such as email sending with reset URI.
     ///
     /// An empty optional is returned if no user was identified.
     ///
@@ -65,7 +67,7 @@ public interface IUser extends IEntityDao<User>, ISaveWithFetch<User> {
     ///                        it is expressed as a parameter to support different expiration periods for different circumstances, and to facilitate testing;
     ///                        for example, the expiration period for the initially created user could be 24 hours, but 15 minutes for password resets.
     ///
-    Optional<UserSecret> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime);
+    Optional<PasswordResetUuid> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime);
 
     /// Finds the user identified by the provided username or email address (case-insensitive) who can reset their password.
     /// Such a user is active and, in the SSO authentication mode, is not restricted to SSO only.
@@ -74,30 +76,18 @@ public interface IUser extends IEntityDao<User>, ISaveWithFetch<User> {
     ///
     Optional<User> findUserForPasswordReset(final String usernameOrEmail);
 
-    /// Generates a temporary password reset UUID for `user`, associates it with the user, and returns the updated secret.
+    /// Generates a temporary password reset UUID for `user`, associates its hash with the user, and returns the UUID with the updated secret.
+    /// The UUID cannot be obtained later, as only its hash is stored.
     /// A previously generated UUID of `user` is replaced, and thus can no longer be used.
     ///
     /// @param user           a user, such as one found by [#findUserForPasswordReset(String)]
     /// @param expirationTime the moment in time at which generated UUID will become expired
     ///
-    UserSecret assignPasswordResetUuid(final User user, final Date expirationTime);
-
-    /// Returns the secret of `user` with a password reset UUID that remains valid at least until `validUntil`.
-    ///
-    /// The UUID already assigned to `user` is kept if it expires after `validUntil`, so that a link sent with it earlier remains usable,
-    /// and if it does not expire after `expirationTime`, so that a UUID with a longer validity, such as that of the activation link for a new user, is replaced rather than sent again.
-    /// Otherwise, a new UUID that expires at `expirationTime` is assigned, as by [#assignPasswordResetUuid(User, Date)].
-    /// In other words, the UUID is kept if its expiration time is in `(validUntil, expirationTime]`.
-    ///
-    /// @param user           a user, such as one found by [#findUserForPasswordReset(String)]
-    /// @param validUntil     the moment in time until which an already assigned UUID needs to remain valid to be kept
-    /// @param expirationTime the moment in time at which a newly generated UUID will become expired, and after which an already assigned UUID must not expire to be kept
-    ///
-    UserSecret findOrAssignPasswordResetUuid(final User user, final Date validUntil, final Date expirationTime);
+    PasswordResetUuid assignPasswordResetUuid(final User user, final Date expirationTime);
 
     /// Returns `true` if the provided `uuid` is associated with a user and has not yet expired.
     ///
-    /// @param uuid a UUID value to validate
+    /// @param uuid a UUID value to validate, as it was sent to the user
     /// @param now  the moment in time at which validation is performed;
     ///             it is expressed as a parameter to facilitate testing.
     ///
