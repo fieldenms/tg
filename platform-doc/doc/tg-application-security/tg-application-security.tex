@@ -485,7 +485,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Other sessions end, and nobody can sign in with the identity provider until it is available again, which is when \hyperref[sec:emergency]{emergency access} is needed.
 	This also limits for how long an outage can delay the end of access for a person whose account was disabled.
 
-	\paragraph{Signing out.}
+	\paragraph{Signing out.}\label{sec:signing-out}
 	Logging out of the application ends the session in the application, and then redirects the browser to the identity provider to sign out there too, which may prompt the user to confirm this.
 	The redirection is a matter of configuration, and should be enabled if the application is used on shared devices.
 	Signing out at the identity provider ends the session in the application at once, if the identity provider is configured to notify the application.
@@ -601,7 +601,9 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	With SSO, users are not asked whether the device can be trusted, and their sessions last as long as those on a trusted device.
 	This is because the identity provider decides whether a session can continue: the application confirms the session while it is in use, and also when it is used again after a break, as described in section \hyperref[sec:sso]{Single Sign-On}.
 	Restrictions for particular devices, such as those that do not belong to the organisation, are therefore a matter for the policies of the identity provider.
-	On a shared device, users should always log out of the application, which also signs them out at the identity provider, or prompts them to do so.
+	On a shared device, users should always log out of the application.
+	If the redirection that is described in \hyperref[sec:signing-out]{Signing out} is enabled, this also signs them out at the identity provider, or prompts them to do so.
+	Otherwise, they need to sign out there too, as whoever uses the device next could sign in as them.
 	Closing the browser is not sufficient, as it does not end the session.
 
 \subsection*{Emergency access}\label{sec:emergency}
