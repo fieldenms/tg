@@ -450,10 +450,7 @@ public class EntityTypeIntrospection {
                 isList(field.getType()),
                 field.getArguments().stream().map(GraphQLArgument::getName).toList(),
                 // A boolean property is always assigned, being either `true` or `false`.
-                // A field can exist where the domain has no metadata to go with it.
-                // E.g., `version` on a synthetic type that does not yield it.
-                // Such a property can be considered not required.
-                isBoolean(propertyType) || domainMetadata.forPropertyOpt(entityType, field.getName()).map(pm -> pm.is(REQUIRED)).orElse(false),
+                isBoolean(propertyType) || domainMetadata.forProperty(entityType, field.getName()).is(REQUIRED),
                 isFilterable(entityType, field.getName()));
     }
 

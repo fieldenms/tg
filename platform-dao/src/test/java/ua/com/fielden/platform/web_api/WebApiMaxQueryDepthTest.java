@@ -3,6 +3,7 @@ package ua.com.fielden.platform.web_api;
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
+import ua.com.fielden.platform.eql.meta.QuerySourceInfoProvider;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
@@ -33,6 +34,7 @@ public class WebApiMaxQueryDepthTest extends AbstractDaoTestCase {
     private IWebApi webApiWithMaxQueryDepth(final int maxQueryDepth) {
         return new GraphQLService(
             getInstance(IApplicationDomainProvider.class),
+            getInstance(QuerySourceInfoProvider.class),
             getInstance(ICompanionObjectFinder.class),
             getInstance(IAuthorisationModel.class),
             getInstance(ISecurityTokenProvider.class),

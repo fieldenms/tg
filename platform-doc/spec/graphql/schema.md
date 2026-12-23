@@ -29,10 +29,20 @@ Condition entity types are specified in [Fluent Filtering Conditions](fluent-fil
 The schema also contains a GraphQL type for each union type that does not deny introspection.
 An entity type has no GraphQL type if it is excluded from domain trees, e.g., because it is abstract, or if it is left without fields.
 
-GraphQL type `E` has a field for each property of `E`, except for:
-* a property excluded from domain trees, e.g., one annotated with `@Invisible` or `@Ignore`, or one whose type is excluded;
-* a crit-only property, which is a parameter of a query rather than a value of an entity;
-* a property whose type the Web API does not support.
+GraphQL type `E` of a union type has a field for each member of `E`.
+
+GraphQL type `E` of any other entity type has a field for each of the following properties of `E`:
+* a property whose value a query retrieves: for a persistent type, a persistent or calculated property; for a synthetic type, a property that its models yield, or a calculated property;
+* a collectional property;
+* `id`.
+
+`id` has a field even for a synthetic type whose models do not yield it, because [field visibility](#field-visibility) keeps `id` visible to a user who may not read the model of `E`, and a type cannot be left without fields.
+For such a type, `id` is always `null`, and ordering by `id`, conditions on it and aggregation of it fail with an error.
+
+In either case, a property has no field if it is:
+* excluded from domain trees, e.g., annotated with `@Invisible` or `@Ignore`, or of an excluded type;
+* crit-only, being a parameter of a query rather than a value of an entity, even if the models of a synthetic type yield it;
+* of a type that the Web API does not support.
 
 The fields for properties carry directive `@property`, which the schema defines; no other field carries it.
 

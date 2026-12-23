@@ -8,13 +8,10 @@ import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
-import ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation;
 import ua.com.fielden.platform.entity.AbstractEntity;
-import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
 import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.utils.EntityUtils;
-import ua.com.fielden.platform.utils.ImmutableListUtils;
 import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
 import java.util.Collection;
@@ -26,10 +23,6 @@ import java.util.stream.Stream;
 import static java.util.Comparator.comparing;
 import static java.util.stream.Stream.concat;
 import static org.apache.commons.lang3.StringUtils.uncapitalize;
-import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation.constructKeysAndProperties;
-import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
-import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
-import static ua.com.fielden.platform.reflection.Finder.findFieldByName;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.utils.EntityUtils.*;
 import static ua.com.fielden.platform.web_api.FieldSchema.DEFAULT_PAGE_CAPACITY;
@@ -184,28 +177,6 @@ public class GraphQLCommon {
 
     public boolean containsRootFieldForType(final GraphQLSchema schema, final Class<?> type) {
         return schema.getQueryType().getFieldDefinition(rootFieldName(type)) != null;
-    }
-
-    /// Returns the fields of `entityType` that are candidates for becoming GraphQL fields.
-    ///
-    /// [AbstractDomainTreeRepresentation#constructKeysAndProperties] yields `key` itself for a simple key, but key members for a composite one.
-    /// A composite key is selectable as a single `String`-typed field, so `key` is added for such types only.
-    /// It goes first to preserve the ordering that [AbstractDomainTreeRepresentation#constructKeysAndProperties] establishes, where a key precedes everything else.
-    ///
-    @SuppressWarnings("unchecked")
-    public List<java.lang.reflect.Field> propertiesForGraphQlFields(final Class<? extends AbstractEntity<?>> entityType) {
-        if (isUnionEntityType(entityType)) {
-            return unionProperties((Class<? extends AbstractUnionEntity>) entityType);
-        }
-        else {
-            // A crit-only property is a parameter of a query rather than a value of an entity, so a query never retrieves it.
-            final var keysAndProperties = constructKeysAndProperties(entityType, true).stream()
-                    .filter(field -> !isCritOnly(entityType, field.getName()))
-                    .toList();
-            return isCompositeEntity(entityType)
-                    ? ImmutableListUtils.prepend(findFieldByName(entityType, KEY), keysAndProperties)
-                    : keysAndProperties;
-        }
     }
 
     /// Returns all selected fields for the root field in `env`, resolving any fragments that may have been present in the query.

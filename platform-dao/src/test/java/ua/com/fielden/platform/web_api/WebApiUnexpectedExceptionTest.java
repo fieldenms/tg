@@ -3,6 +3,7 @@ package ua.com.fielden.platform.web_api;
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
+import ua.com.fielden.platform.eql.meta.QuerySourceInfoProvider;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.AbstractAuthorisationModel;
 import ua.com.fielden.platform.security.ISecurityToken;
@@ -23,6 +24,7 @@ public class WebApiUnexpectedExceptionTest extends AbstractDaoTestCase {
         // Field visibility depends on the authorisation model, and is determined when a query is validated.
         final var webApi = new GraphQLService(
                 getInstance(IApplicationDomainProvider.class),
+                getInstance(QuerySourceInfoProvider.class),
                 getInstance(ICompanionObjectFinder.class),
                 new AbstractAuthorisationModel() {
                     @Override

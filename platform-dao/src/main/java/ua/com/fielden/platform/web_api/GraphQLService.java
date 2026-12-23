@@ -12,12 +12,16 @@ import graphql.validation.QueryComplexityLimits;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.AbstractUnionEntity;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
+import ua.com.fielden.platform.eql.meta.QuerySourceInfoProvider;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.utils.ImmutableListUtils;
 import ua.com.fielden.platform.utils.Pair;
 import ua.com.fielden.platform.web.interfaces.IEntityMasterUrlProvider;
 
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -34,9 +38,16 @@ import static java.util.Optional.of;
 import static java.util.stream.Collectors.toCollection;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTree.reflectionProperty;
+import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation.constructKeysAndProperties;
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation.isExcluded;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
+import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
+import static ua.com.fielden.platform.reflection.Finder.findFieldByName;
+import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.isCollectional;
 import static ua.com.fielden.platform.reflection.TitlesDescsGetter.getEntityTitleAndDesc;
 import static ua.com.fielden.platform.streaming.ValueCollectors.toLinkedHashMap;
+import static ua.com.fielden.platform.utils.EntityUtils.*;
 import static ua.com.fielden.platform.utils.Pair.pair;
 import static ua.com.fielden.platform.web_api.FieldSchema.*;
 import static ua.com.fielden.platform.web_api.GraphQLCommon.QUERY_TYPE_NAME;
@@ -78,6 +89,7 @@ public class GraphQLService implements IWebApi {
     @Inject
     protected GraphQLService(
         final IApplicationDomainProvider applicationDomainProvider,
+        final QuerySourceInfoProvider querySourceInfoProvider,
         final ICompanionObjectFinder coFinder,
         final IAuthorisationModel authorisationModel,
         final ISecurityTokenProvider securityTokenProvider,
@@ -96,7 +108,7 @@ public class GraphQLService implements IWebApi {
             LOGGER.info("\tBuilding dictionary...");
             final var queryableTypes = common.streamQueryableTypes(applicationDomainProvider).collect(toCollection(LinkedHashSet::new));
             // The dictionary must list all referenced types.
-            final var dictionary = createDictionary(common.streamVisibleTypes(applicationDomainProvider).collect(toCollection(LinkedHashSet::new)));
+            final var dictionary = createDictionary(common.streamVisibleTypes(applicationDomainProvider).collect(toCollection(LinkedHashSet::new)), querySourceInfoProvider);
             final var urlFetcher = urlFetcher(entityMasterUrlProvider);
             dictionary.forEach((entityType, graphQlType) -> {
                 if (common.isUrlFieldApplicable(entityType)) {
@@ -177,11 +189,14 @@ public class GraphQLService implements IWebApi {
     /// Creates a GraphQL dictionary (aka GraphQL "additional types") for the specified entity types.
     ///
     /// The set of resultant types can be smaller than the specified one.
-    /// See [#createGraphQLTypeFor(Class)] for more details.
+    /// See [#createGraphQLTypeFor(Class, QuerySourceInfoProvider)] for more details.
     ///
-    private Map<Class<? extends AbstractEntity<?>>, GraphQLNamedType> createDictionary(final Set<Class<? extends AbstractEntity<?>>> entityTypes) {
+    private Map<Class<? extends AbstractEntity<?>>, GraphQLNamedType> createDictionary(
+            final Set<Class<? extends AbstractEntity<?>>> entityTypes,
+            final QuerySourceInfoProvider querySourceInfoProvider)
+    {
         return entityTypes.stream()
-            .map(this::createGraphQLTypeFor)
+            .map(entityType -> createGraphQLTypeFor(entityType, querySourceInfoProvider))
             .flatMap(optType -> optType.map(Stream::of).orElseGet(Stream::empty))
             .sorted((pair1, pair2) -> pair1.getKey().getSimpleName().compareTo(pair2.getKey().getSimpleName()))
             .collect(toLinkedHashMap(Pair::getKey, Pair::getValue));
@@ -220,12 +235,15 @@ public class GraphQLService implements IWebApi {
     /// Creates a GraphQL object type for querying `entityType`.
     /// The result is an empty optional if `entityType` has no suitable fields for querying.
     ///
-    private Optional<Pair<Class<? extends AbstractEntity<?>>, GraphQLObjectType>> createGraphQLTypeFor(final Class<? extends AbstractEntity<?>> entityType) {
+    private Optional<Pair<Class<? extends AbstractEntity<?>>, GraphQLObjectType>> createGraphQLTypeFor(
+            final Class<? extends AbstractEntity<?>> entityType,
+            final QuerySourceInfoProvider querySourceInfoProvider)
+    {
          // Generic type exclusion logic for root types (exclude abstract entity types, types without KeyType annotation, etc.).
         if (isExcluded(entityType, "")) {
             return empty();
         }
-        final var graphQLFieldDefinitions = common.propertiesForGraphQlFields(entityType).stream()
+        final var graphQLFieldDefinitions = propertiesForGraphQlFields(entityType, querySourceInfoProvider).stream()
             .filter(field -> !isExcluded(entityType, reflectionProperty(field.getName())))
             .map(field -> createGraphQLFieldDefinition(entityType, field.getName()))
             .flatMap(optField -> optField.map(Stream::of).orElseGet(Stream::empty))
@@ -241,6 +259,36 @@ public class GraphQLService implements IWebApi {
             ));
         }
         return empty();
+    }
+
+    /// Returns the fields of `entityType` that are candidates for becoming GraphQL fields.
+    ///
+    /// For a union type, these are its members.
+    /// For any other type, these are its retrievable properties, together with collectional properties, and `id`, which [FieldVisibility] relies on.
+    /// Crit-only properties are left out, as a query never retrieves them.
+    ///
+    /// For a composite key, property `key` itself is also included.
+    ///
+    @SuppressWarnings("unchecked")
+    private static List<Field> propertiesForGraphQlFields(
+            final Class<? extends AbstractEntity<?>> entityType,
+            final QuerySourceInfoProvider querySourceInfoProvider)
+    {
+        if (isUnionEntityType(entityType)) {
+            return unionProperties((Class<? extends AbstractUnionEntity>) entityType);
+        }
+        else {
+            final var querySourceInfo = querySourceInfoProvider.getModelledQuerySourceInfo(entityType);
+            final var properties = constructKeysAndProperties(entityType, true).stream()
+                    .filter(field -> ID.equals(field.getName())
+                                     || isCollectional(entityType, field.getName())
+                                     || querySourceInfo.hasProp(field.getName()))
+                    .filter(field -> !isCritOnly(entityType, field.getName()))
+                    .toList();
+            return isCompositeEntity(entityType)
+                    ? ImmutableListUtils.prepend(findFieldByName(entityType, KEY), properties)
+                    : properties;
+        }
     }
 
     /// Creates a data fetcher for field `_url`, which yields the URL of the entity master for an entity, or `null` if there is none.

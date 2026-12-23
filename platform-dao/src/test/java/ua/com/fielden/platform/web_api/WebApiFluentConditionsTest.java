@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web_api;
 
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
+import ua.com.fielden.platform.eql.meta.QuerySourceInfoProvider;
 import ua.com.fielden.platform.sample.domain.*;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 
@@ -111,6 +112,9 @@ public class WebApiFluentConditionsTest extends AbstractDaoTestCase {
 
     @Test
     public void entity_and_property_condition_types_have_no_fields_for_crit_only_properties() {
+        assertThat(getInstance(QuerySourceInfoProvider.class).getModelledQuerySourceInfo(TgWebApiEntitySyntheticSingle.class).hasProp("date"))
+                .as("[TgWebApiEntitySyntheticSingle.date] is expected to be yielded by the model, so that a crit-only property that the query source contains is covered.")
+                .isTrue();
         Map.of(TgWebApiEntitySyntheticSingle.class, "date",
                TgWebApiEntitySyntheticMulti.class, "datePeriod")
            .forEach((entityType, critOnlyProp) -> {

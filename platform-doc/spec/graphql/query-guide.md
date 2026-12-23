@@ -29,6 +29,7 @@ A query has this shape:
   Arguments `pageNumber` and `pageCapacity` paginate the result set.
 - Argument `order` on a property field orders the result set, as described in [Ordering](#ordering).
 - Property names match the names declared in the entity model (e.g., `desc`, `costCentre`, `createdDate`).
+  Only properties whose values a query can retrieve have fields, so a property declared in the entity model may have none; `_entityType` describes exactly those that do.
 - Entity-typed properties are objects with their own sub-fields; request `key` and `desc` for them where those fields are available, which [Domain Discovery](#domain-discovery) establishes.
 - Value-typed properties (strings, numbers, booleans, dates) are leaf nodes, and cannot be expanded with sub-fields.
 - Every entity type, other than a union type, also has field `_url`, as described in [Links to Entity Masters](#links-to-entity-masters).
@@ -659,9 +660,14 @@ A query that could not be parsed, validated or executed is reported in `errors`.
 
 4. Properties `key` and `desc` are not available on every entity type.
    Property `key` is unavailable where `_EntityType.keyType` is `NO_KEY`, and property `desc` is unavailable where `_EntityType.hasDesc` is `false`.
-   Selecting either, or using it in a condition, where it is absent is a validation error, whereas `id` is always available as a stable identifier.
+   Selecting either, or using it in a condition, where it is absent is a validation error, whereas `id` is available on every entity type other than a union type, although not always assigned, as the next item describes.
    Select a property only if `_entityType` describes it.
 
-5. A union-typed property, identified by `_Property.typeKind` of `UNION`, exposes only its members.
+5. On some synthetic types (`_EntityType.kind` of `SYNTHETIC`), `id` is always `null`, because the queries that compute their entities give them no `id`.
+   On such a type, ordering by `id`, conditions on it and aggregation of it fail with an error, and `_url` is always `null`.
+   `_entityType` does not identify such types; a result in which `id` is `null` does.
+   Tell the entities of such a type apart by other properties, such as `key`.
+
+6. A union-typed property, identified by `_Property.typeKind` of `UNION`, exposes only its members.
    Properties `key`, `desc` and `id`, as well as properties common to all members, are not available on a union-typed property.
    Read and filter through a specific member, as shown in [Union-Typed Properties](#union-typed-properties).
