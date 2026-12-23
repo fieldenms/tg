@@ -57,7 +57,7 @@ The route, e.g.\ \code{#/Module/Group/Item/<uuid>?...} & the address & a tab & a
 The tab keeps its model, so the item remains in its panels, on Home and in the palette until the tab loads the menu again: once it is shown after being hidden for a minute or more, once another tab of the device has saved a setting, once a change of a setting has been refused, or when the application is loaded again.
 The server decides anew at each request:
 running, refreshing and paging the centre are denied (steps~\ref{wf:run} and~\ref{wf:refresh}), and so are queries of actions that use the criteria of the last run (step~\ref{wf:context});
-the card of the item shows \emph{Access is denied} (reason \texttt{ACCESS\_DENIED});
+the card of the item shows \emph{You have no access to the summaries}, with \emph{Access is denied} as the tooltip (reason \texttt{ACCESS\_DENIED});
 a custom view that this tab has not loaded yet is refused with status 403 when its page is shown, while one that it has loaded stays as it is;
 the item cannot be added to favourites, and an order of its section that includes it is refused with a message that names it by its title; either refusal makes the tab load the menu again, after which the section can be reordered.
 Once the menu is loaded again, the item is gone from it, and with it from favourites and recent items that are shown.

@@ -7,6 +7,7 @@ import ua.com.fielden.platform.entity.annotation.mutator.AfterChange;
 import ua.com.fielden.platform.entity.validation.RestrictCommasValidator;
 import ua.com.fielden.platform.entity.validation.RestrictExtraWhitespaceValidator;
 import ua.com.fielden.platform.entity.validation.RestrictNonPrintableCharactersValidator;
+import ua.com.fielden.platform.security.tokens.Template;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.ui.config.definers.EntityCentreConfigDashboardableDefiner;
 
@@ -22,8 +23,7 @@ import java.util.Date;
  * serves as a parent.
  * <p>
  * Deletion of the principal configurations is not required -- base user will always be able to change it.<br>
- * At the same time a corresponding menu item can always be made invisible by a base user, which should result in the invisibility of the whole menu branch including dynamic menu
- * items corresponding to the <code>save as</code> configurations of centres.
+ * Access to the corresponding menu item is granted per role by its security token, see {@link Template#MAIN_MENU_ITEM_ACCESS}.
  * <p>
  * About uniqueness: each configuration belongs to an <code>owner</code> (i.e. user), has a <code>title</code> and corresponds to a <code>menuItem</code>. All three properties
  * together provide entity centre configuration uniqueness.<br>

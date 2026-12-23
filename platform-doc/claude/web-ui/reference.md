@@ -79,6 +79,9 @@ In client code, `tg-module-glyph` shows the glyph of a module, or its illustrati
 
 ### Navigation
 
+This section is for developers.
+The guide for users and administrators is `platform-doc/doc/main-menu-user-guide`, and the technical guide, on how the main menu works as a whole, is `platform-doc/doc/main-menu-guide`.
+
 A user has one of two navigations:
 
 - The **new** navigation, which is the default: a strip on the left with Home, Favourites, Recent and the modules, and panels with their items.
