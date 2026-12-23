@@ -472,6 +472,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\paragraph{Matching a person to a user.}
 	SSO never creates users: a person who is not registered in the application cannot sign in, even if the identity provider recognises them.
 	At the first sign-in, the person is matched to the single active user with their email address.
+	With Microsoft Entra ID, their sign-in name is used as the email address, and so the two have to be the same.
 	From then on, that user is linked to the permanent identity of the person at the identity provider, rather than to their email address, which can change or be given to somebody else.
 	If this happens, the new holder of the address does not obtain access to the account of the previous one.
 
@@ -508,7 +509,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\addlinespace
 	Another system pretends to be the application. & The application proves its identity with a private key, so there is no shared password that could be disclosed. \\
 	\addlinespace
-	A person uses an email address that is not theirs. & Only addresses that the identity provider vouches for are accepted. \\
+	A person uses an email address that is not theirs. & With Microsoft Entra ID, the sign-in name is used, which the organisation manages. With other identity providers, only email addresses that they state to be verified are accepted. \\
 	\addlinespace
 	Tokens are read from the database or its backup. & Tokens are stored encrypted, with a key that is not in the database. \\
 	\bottomrule
