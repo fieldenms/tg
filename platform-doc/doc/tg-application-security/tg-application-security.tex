@@ -879,12 +879,14 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	\paragraph{Web API.}
 	Applications can provide access to their data for other systems by means of the Web API (GraphQL).
-	It is read-only, needs to be enabled in the configuration of an application, and is governed by the same security tokens as the reading of data by users.
+	It is read-only, needs to be enabled in the configuration of an application, and is governed by the \texttt{Can Read} and \texttt{Can Read Model} security tokens.
+	Access to the Web API does not depend on access to the main menu: a user without a menu item can still read its data with the Web API or an agent, if their roles have these tokens.
+	To withdraw access to data, both kinds of security tokens need to be revoked.
 	The depth of queries is limited, to protect the application from excessive load.
 
 	\paragraph{AI agents.}
 	Applications can also provide access to their data for AI agents by means of the Model Context Protocol (MCP)~\cite{MCP}.
-	An agent always acts on behalf of a user of the application, and has exactly the same privileges as that user.
+	An agent always acts on behalf of a user of the application, and can read only the data that this user can read with the Web API.
 
 	To connect an agent, a user logs in to the application in the usual way, with SSO or with a password, and explicitly allows the agent to act on their behalf.
 	Only the AI applications that are registered in the configuration of the application can be connected.
@@ -892,7 +894,6 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	Each request of the agent is processed as a request of the user, with the same authorisation mechanism.
 	The security tokens that are granted to the active roles of the user, and the conditions that determine what data are visible to the user, apply to the agent too.
-	Hence, an agent cannot access anything that its user cannot.
 	MCP is based on the Web API, so agents can read data, but not change them.
 
 	\paragraph{Auditing of changes.}
