@@ -633,7 +633,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	A request without a valid authenticator is either redirected to the login page or denied.
 
 	\paragraph{Authenticators.}
-	An authenticator consists of the username, a cryptographically random identifier of the session, the version of the session record, and a hash code of these three parts (HMAC-SHA256), which is computed with a secret key that is known only at the server side.
+	An authenticator consists of the username, a cryptographically random identifier of the session with a reference to the previous session, the version of the session record, and a hash code of these parts (HMAC-SHA256), which is computed with a secret key that is known only at the server side.
 	It is protected in several ways:
 
 	\begin{itemize}
@@ -642,7 +642,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 		If it refers to an existing session, then all sessions of the affected user are ended.
 	\item
 		The random identifier is replaced every few minutes while a session is in use, and the browser receives a new authenticator.
-		The previous one remains valid for a few more minutes, so that requests made at the same time are not rejected, and is not accepted after that.
+		The previous one remains valid until the browser uses the new one, as a response may be delayed or lost, and for a few minutes after that.
+		If it is presented later, it is treated as stolen, and all sessions of the affected user are ended.
 	\item
 		The database contains only hash codes of these identifiers, so authenticators cannot be reconstructed from the database or its backup.
 	\item
@@ -661,9 +662,12 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Although unlikely, this is still possible, and presenting a stolen authenticator from another device would give the adversary the same access as the user has.
 
 	The replacement of authenticators limits this.
-	If the user keeps working, their authenticator gets replaced within minutes, and the stolen one is not accepted after that.
-	If the adversary is the first to use the stolen authenticator, it is the user whose authenticator is no longer accepted.
-	An unexpected request to login on a trusted device may therefore be a sign of a stolen authenticator.
+	Once the browser of the user has moved on to a later authenticator, a stolen one is accepted for a few minutes at most, and using it after that ends all sessions of the user.
+	If the adversary is the first to use it, the same happens when the user returns, which ends the session of the adversary.
+	In either case, the user needs to login again, so an unexpected request to login on a trusted device may be a sign of a stolen authenticator.
+	With SSO, a user who is still signed in at the identity provider may be signed in again without a prompt, and so may not notice this.
+	The application logs every theft that it recognises.
+	An adversary who uses a stolen authenticator while the user is working may not be recognised, so a suspected theft should always be acted upon.
 
 	In such cases, users who login with a password should reset it, which ends all their sessions, including the one of the adversary.
 	An administrator can achieve the same for any user by deactivating that user.
