@@ -23,7 +23,7 @@
         import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
         import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
-        import { MENU_RELOAD_AFTER_HIDDEN, TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
+        import { MENU_RELOAD_AFTER_HIDDEN, MISSING_ITEM, MISSING_ITEM_DETAILS, TgNavigationBehavior } from '/resources/navigation/tg-navigation-behavior.js';
         import { recordsOf } from '/resources/navigation/tg-navigation-model.js';
         import { localStorageKey } from '/resources/reflection/tg-polymer-utils.js';
 
@@ -61,7 +61,8 @@
                 this.runs = [];
                 this.$.palette.open = () => this.runs.push('palette');
                 this.$.selectedActions.run = action => this.runs.push(`${action.desc} of ${this.$.selectedActions.actions.map(({ desc }) => desc).join()}`);
-                this.toaster = { openToastForErrorResult: result => this.errors.push(result.message) };
+                this.reports = [];
+                this.toaster = { openToastForErrorResult: result => this.errors.push(result.message), openToastForError: (...args) => this.reports.push(args) };
                 this.recordRequests = [];
                 this.$.recordRetriever.generateRequest = () => ({
                     completes: new Promise((resolve, reject) => this.recordRequests.push({ body: JSON.parse(this.$.recordRetriever.body), respond: response => resolve({ response }), reject }))
@@ -553,6 +554,20 @@
                 assert.isNull(openedItem());
             });
 
+            test('a path that leads to nothing in the menu is reported each time it is opened, and once while it is current', function () {
+                create();
+                const opened = path => {
+                    application._pathOpened(path);
+                    return application.reports.splice(0);
+                };
+                const report = [MISSING_ITEM, MISSING_ITEM_DETAILS, true];
+                assert.deepEqual(opened('/Work/Stock'), [report]);
+                assert.deepEqual(opened('/Work/Stock'), []);
+                assert.deepEqual(opened('/Work/Set%20Up/Stock'), [report]);
+                assert.deepEqual(opened('/Stores/Stock'), []);
+                assert.deepEqual(opened('/Work/Stock'), [report]);
+            });
+
             test('the palette is opened in both navigations', function () {
                 [false, true].forEach(classicNavigation => {
                     create('/menu', menu(classicNavigation));
@@ -749,6 +764,21 @@
                     await respond(0);
                     assert.deepEqual(application.navigation.favourites, ['MiStock', 'MiAction', 'MiCause']);
                     assert.deepEqual(application.errors, []);
+                });
+
+                test('an item that is no longer accessible is reported when it is opened again, but not while it remains open', async function () {
+                    create();
+                    application._pathOpened('/Work/Work%20Orders');
+                    settingSavedInAnotherTab();
+                    const [work, stores] = menu().menu;
+                    application.menuRequests[0].respond({ ...menu(), menu: [{ ...work, menu: work.menu.slice(1) }, stores] });
+                    await settled();
+                    assert.isFalse(application.navigation.items.has('MiWorkOrder'));
+                    application._pathOpened('/Work/Work%20Orders');
+                    assert.deepEqual(application.reports, []);
+                    application._pathOpened('/Stores/Stock');
+                    application._pathOpened('/Work/Work%20Orders');
+                    assert.lengthOf(application.reports, 1);
                 });
 
                 test('a hidden tab loads the menu once it is shown, and so does a tab that has been hidden for a while', async function () {

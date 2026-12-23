@@ -700,6 +700,8 @@ Polymer({
             // Perform regular transition.
             this._selectedSubmodule = this._subroute.path;
         }
+        // Report a path that leads to nothing in the menu.
+        this._pathOpened(this._route.path);
     },
 
     /// Selects the specified view.

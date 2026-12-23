@@ -67,6 +67,12 @@ The favourite remains stored, and is left out of the served menu; it returns whe
 A favourite can be removed whether or not it is accessible.
 A recent item is not shown, and is dropped from the local storage at the next change of recent items.
 
+\paragraph*{A link leads to an item that is not in the menu.}
+The served menu has neither the items that the user has no access to, nor, on a phone, those that only the desktop menu has, so a tab cannot tell them from items that were renamed or removed.
+Once the transition is finished, \code{TgNavigationBehavior} compares the route with the model of the tab, and reports \emph{Menu item is not available}, with the possible reasons under \emph{More}.
+The page is empty if the module is served without items; otherwise, the menu of the module is shown, or the main menu if there is no such module.
+The route is reported each time it is opened, but not when Back closes a dialog over it.
+
 \paragraph*{A recent record becomes inaccessible.}
 A record that is deleted, hidden by the data filter, or of a type whose master the user may no longer open, or that is no longer included, is not provided by the server, and is removed from the local storage when Recent is next shown (step~\ref{wf:recorddropped}).
 A record whose producer refuses to open it remains, marked as \emph{not accessible}, until it is opened successfully or replaced (step~\ref{wf:recordrefused}).

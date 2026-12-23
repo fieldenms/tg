@@ -217,6 +217,25 @@ export const locate = function (navigation, path) {
     return item ? { module, item } : { module };
 };
 
+/**
+ * Determines whether `path` of a URI leads to a module or a menu item that is not in the menu.
+ * The menu consists of what the user has access to, so this is the case both for items without access and for those that do not exist.
+ *
+ * The main menu, the menu of a module, which is `/Module` or `/Module/_`, a group, and links to Entity Masters are not missing.
+ */
+export const isMissing = function (navigation, path) {
+    const [moduleTitle, entryTitle, itemTitle] = titlesOf(path);
+    if (!moduleTitle || ['menu', 'master', 'tiny'].includes(moduleTitle)) {
+        return false;
+    }
+    const { module, item } = locate(navigation, path);
+    if (!module || item) {
+        return !module;
+    }
+    const isGroup = module.entries.some(entry => entry.isGroup && entry.title === entryTitle);
+    return isGroup ? !!itemTitle : !!entryTitle && entryTitle !== '_';
+};
+
 // Order
 
 /**

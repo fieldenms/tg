@@ -151,6 +151,10 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 - Items in the drawer of a module have stars.
 - A module without items that are accessible to the user is a read-only tile, whose actions cannot be used.
 
+**Links that lead to nothing in the menu** are reported with a message in both navigations, whether they come from a bookmark, an email or a typed address (`TgNavigationBehavior._pathOpened`, `isMissing` of `tg-navigation-model.js`).
+The client has only the items that are accessible, and so the message covers an item without access and one that has been renamed or removed, and, on phones, one that is only in the desktop menu.
+What is shown is an empty page if the module has no other items for the user, the menu of the module if it has, or the main menu if there is no such module.
+
 **Home** is the starting page of the new navigation:
 
 - A greeting, with the active roles of the user (`Menu.roles`), whose descriptions are in tooltips.
