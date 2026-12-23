@@ -413,7 +413,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\paragraph{Communication with the database.}
 	It is equally important to secure communication between the application server and the database server.
 	This is especially relevant for cloud environments, which should strictly limit who can and cannot connect to these servers.
-	Microsoft SQL Server and PostgreSQL natively support TLS, which can be used to encrypt the communication as well as to verify the identity of the server.
+	Microsoft SQL Server and PostgreSQL natively support TLS, which should be used to encrypt the communication as well as to verify the identity of the server.
+	This is configured in the settings of the application and on the database server.
 	Alternatively, SSH tunnelling can be used to encrypt the network connection between the application and database servers.
 
 \section*{Authentication}\label{sec:auth}
@@ -968,7 +969,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\toprule
 	Area & TG applications provide & The organisation is responsible for \\
 	\midrule
-	Communication & Operation over HTTPS, and encrypted connections to the database & Domain names, certificates, the reverse proxy and firewalls \\
+	Communication & Operation over HTTPS, and support for encrypted connections to the database & Domain names, certificates, the reverse proxy, firewalls, and encryption of the connections to the database \\
 	\addlinespace
 	Authentication & SSO, login with a password, protection of sessions & With SSO: the accounts, multi-factor authentication and policies of the identity provider, and emergency access \\
 	\addlinespace
