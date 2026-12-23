@@ -3,18 +3,20 @@ package ua.com.fielden.platform.web_api;
 import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.GraphQLInputObjectType;
 import jakarta.annotation.Nullable;
+import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils;
 import ua.com.fielden.platform.entity.query.model.ConditionModel;
+import ua.com.fielden.platform.entity_centre.review.criteria.EntityQueryCriteriaUtils;
 import ua.com.fielden.platform.web_api.exceptions.WebApiException;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Stream;
 
+import static java.util.Collections.unmodifiableMap;
 import static java.util.Optional.ofNullable;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.cond;
+import static ua.com.fielden.platform.entity_centre.review.criteria.EntityQueryCriteriaUtils.paramValue;
+import static ua.com.fielden.platform.utils.CollectionUtil.mapValues;
 import static ua.com.fielden.platform.utils.StreamUtils.reduceLeft;
 import static ua.com.fielden.platform.web_api.FluentConditions.*;
 
@@ -29,25 +31,38 @@ class EntityCondToEqlCompiler extends AbstractEntityCondVisitor<Optional<Conditi
             ERR_IN_DOES_NOT_PERMIT_EMPTY_LISTS = "Condition `in` does not permit empty lists.",
             ERR_NOT_IN_DOES_NOT_PERMIT_EMPTY_LISTS = "Condition `notIn` does not permit empty lists.";
 
+    private final Class<? extends AbstractEntity<?>> rootEntityType;
+
     /// Compiles an EQL condition, once it has been validated against the limits on conditions.
     ///
+    /// @param rootEntityType  the entity type that the condition constrains
     /// @param env  environment associated with a root entity field that has argument [FluentConditions#WHERE]
     ///             whose value is the condition object to be compiled
     /// @param parameters  validation parameters (see [EntityCondValidator#DEFAULT_PARAMETERS])
     ///
-    public static ConditionModel compile(final DataFetchingEnvironment env, final GraphQLCommon common, final EntityCondValidator.Parameters parameters) {
+    public static ConditionModel compile(
+            final Class<? extends AbstractEntity<?>> rootEntityType,
+            final DataFetchingEnvironment env,
+            final GraphQLCommon common,
+            final EntityCondValidator.Parameters parameters)
+    {
         final var errors = EntityCondValidator.validate(env, common, parameters);
         if (!errors.isEmpty()) {
             throw new WebApiException("Invalid entity conditions:\n" + String.join("\n", errors));
         }
         return ofNullable(env.<Map<String, Object>>getArgument(WHERE))
-                .flatMap(object -> new EntityCondToEqlCompiler((GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType(), common)
+                .flatMap(object -> new EntityCondToEqlCompiler(rootEntityType, (GraphQLInputObjectType) env.getFieldDefinition().getArgument(WHERE).getType(), common)
                                     .rootEntityCond(object))
                 .orElseGet(EntityQueryUtils::emptyCondition);
     }
 
-    protected EntityCondToEqlCompiler(final GraphQLInputObjectType rootCondType, final GraphQLCommon common) {
+    protected EntityCondToEqlCompiler(
+            final Class<? extends AbstractEntity<?>> rootEntityType,
+            final GraphQLInputObjectType rootCondType,
+            final GraphQLCommon common)
+    {
         super(rootCondType, common);
+        this.rootEntityType = rootEntityType;
     }
 
     @Override
@@ -150,14 +165,24 @@ class EntityCondToEqlCompiler extends AbstractEntityCondVisitor<Optional<Conditi
     @Override
     public Optional<ConditionModel> dateCond(final Map<String, Object> object, final CharSequence path) {
         final var propertyPath = toPropertyPath(rootCondType(), path);
-        return combineWithAnd(Stream.of(genericCondEq(object, propertyPath),
-                                        genericCondNe(object, propertyPath),
-                                        genericCondLt(object, propertyPath),
-                                        genericCondLe(object, propertyPath),
-                                        genericCondGt(object, propertyPath),
-                                        genericCondGe(object, propertyPath),
-                                        genericCondIsNull(object, propertyPath))
+        final var eqlObject = datesToParamValues(object, propertyPath);
+        return combineWithAnd(Stream.of(genericCondEq(eqlObject, propertyPath),
+                                        genericCondNe(eqlObject, propertyPath),
+                                        genericCondLt(eqlObject, propertyPath),
+                                        genericCondLe(eqlObject, propertyPath),
+                                        genericCondGt(eqlObject, propertyPath),
+                                        genericCondGe(eqlObject, propertyPath),
+                                        genericCondIsNull(eqlObject, propertyPath))
                                       .filter(Objects::nonNull));
+    }
+
+    /// Converts the dates in `object`, a condition on the property at `propertyPath`, with [EntityQueryCriteriaUtils#paramValue(Object, boolean, Class, String)],
+    /// which explains why conditions on UTC properties require it.
+    ///
+    private Map<String, Object> datesToParamValues(final Map<String, Object> object, final String propertyPath) {
+        return unmodifiableMap(mapValues(object,
+                                         (_, value) -> value instanceof Date ? paramValue(value, true, rootEntityType, propertyPath) : value,
+                                         HashMap::new));
     }
 
     @Override

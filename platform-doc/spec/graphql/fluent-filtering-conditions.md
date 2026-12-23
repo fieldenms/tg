@@ -232,6 +232,9 @@ Value conditions: each operator `op` given in `V` contributes one atomic conditi
 | `like: s`, `notLike: s`, `iLike: s`, `notILike: s` | `prop(y).op().val(s′)`, where `s′` is `s` with `*` replaced by `%` |
 | `isNull: true` / `false` | `prop(y).isNull()` / `prop(y).isNotNull()` |
 
+If the property at `y` is a date stored in UTC, `v` is adjusted so that the condition compares instants, because EQL interprets a date given to `val` in the time zone of the server.
+The exception is `v` whose date-time in UTC is skipped in that time zone by a daylight saving transition: it is compared as if it were later by the length of the transition.
+
 ### 10.3. Notes
 
 - Ignored conditions (§7.1) are removed before compilation and produce no EQL.

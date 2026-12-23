@@ -69,7 +69,7 @@ public class RootEntityUtils {
                 : empty();
         final var orders = selectedOrders.isEmpty() ? List.of(new SelectedOrder("", ASCENDING, 1)) : selectedOrders;
         final var qem = from(createJoinCondition(entityType).where()
-                                     .condition(EntityCondToEqlCompiler.compile(environment, common, EntityCondValidator.DEFAULT_PARAMETERS))
+                                     .condition(EntityCondToEqlCompiler.compile(entityType, environment, common, EntityCondValidator.DEFAULT_PARAMETERS))
                                      .model()
                                      .setFilterable(true)) // filterable to support IFilter part of the model
                 // KEY_AND_DESC strategy for root entities is required for loading collectional associations

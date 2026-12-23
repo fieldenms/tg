@@ -672,3 +672,9 @@ A query that could not be parsed, validated or executed is reported in `errors`.
 6. A union-typed property, identified by `_Property.typeKind` of `UNION`, exposes only its members.
    Properties `key`, `desc` and `id`, as well as properties common to all members, are not available on a union-typed property.
    Read and filter through a specific member, as shown in [Union-Typed Properties](#union-typed-properties).
+
+7. Some `Date` properties are stored in UTC, and conditions on them can give wrong results around the start of daylight saving time in the time zone of the server.
+   If the clock change skips the date and time that the given value has in UTC, the value is compared as if it were an hour later, so that `ge` leaves out matching entities, and `eq` returns other entities.
+   `_entityType` does not tell which properties are stored in UTC, so any `Date` property may be affected.
+   To get exact results in a data query, start the range a few hours earlier, select the property, and discard the entities whose `millis` is outside the intended period.
+   Instead of using an aggregation query, compute the aggregates from the remaining entities.
