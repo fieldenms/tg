@@ -175,7 +175,7 @@ public class EntityAggregation {
             if (!errors.isEmpty()) {
                 throw new WebApiException("Invalid aggregation query:\n" + String.join("\n", errors));
             }
-            final var query = buildQuery(entityType, environment);
+            final var query = buildQuery(entityType, environment).setFilterable(true);
             final var qem = from(query).model();
             final var co = coFinder.find(EntityAggregates.class, true);
             return co.getAllEntities(qem);

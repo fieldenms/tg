@@ -131,6 +131,11 @@ Querying a root field for entity type `E` requires `E_CanRead_Token` or, if ther
 Without it, the root field fails with an error.
 Root fields for aggregation entity types are authorised as specified in [Entity Aggregation](entity-aggregation.md#6-authorisation).
 
+## User Data Filtering
+
+An application can restrict the data available to each user with UDF (user-data filtering) by implementing `IFilter`.
+The system always applies UDF conditions to queries of the root fields for `E` and `E_Agg`.
+
 ## Entity Type Introspection
 
 TG defines a GraphQL object type named `_EntityType` which represents the domain schema, enabling expressive introspection queries on entity types.

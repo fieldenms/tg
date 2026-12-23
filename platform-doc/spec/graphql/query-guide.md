@@ -27,6 +27,7 @@ A query has this shape:
 - `entityName` is the uncapitalised entity type name (e.g., `workOrder` for entity type `WorkOrder`).
 - Argument `where` restricts the result set, as described in [Conditions](#conditions).
   Arguments `pageNumber` and `pageCapacity` paginate the result set.
+- Data and aggregation root fields query only the entities available to the current user, which may be fewer than the system holds, and a result does not tell whether any were left out.
 - Argument `order` on a property field orders the result set, as described in [Ordering](#ordering).
 - Property names match the names declared in the entity model (e.g., `desc`, `costCentre`, `createdDate`).
   Only properties whose values a query can retrieve have fields, so a property declared in the entity model may have none; `_entityType` describes exactly those that do.
