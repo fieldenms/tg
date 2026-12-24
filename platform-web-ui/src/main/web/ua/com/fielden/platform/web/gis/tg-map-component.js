@@ -242,7 +242,8 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
         this._resizeObserver.disconnect();
         this._resizeObserver = null;
         cancelAnimationFrame(this._sizeChangedFrame);
-        // a GIS component that failed is created again once the component is attached again, as 'MasterGisComponent' leaves neither a map nor styles behind when it fails
+        // A GIS component that failed is created again once the component is attached again.
+        // 'MasterGisComponent' leaves no map or styles behind after it fails, unless the Leaflet map constructor fails.
         this._gisComponentFailed = false;
     }
 

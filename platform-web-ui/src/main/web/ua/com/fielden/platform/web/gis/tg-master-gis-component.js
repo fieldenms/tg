@@ -72,6 +72,9 @@ const AltScrollWheelZoom = L.Map.ScrollWheelZoom.extend({
 /// Then the Leaflet map, if it is created, and the styles appended to `host` are removed before the error is rethrown.
 /// So, the map component can create the GIS component again in the same element.
 /// There is then neither a second map nor a second copy of the styles.
+/// A failure inside the constructor of the Leaflet map, such as from a faulty base layer, is not covered.
+/// Leaflet then keeps `mapDiv` marked as a map, and refuses another one in it: “Map container is already initialized.”
+/// Such a failure comes from a defect of the application rather than a temporary condition.
 ///
 /// @param mapDiv -- the element of the map
 /// @param host -- the element with Shadow DOM that contains `mapDiv`, where the styles are inserted
