@@ -262,8 +262,10 @@ const TgEgiMasterBehaviorImpl = {
     },
 
     /**
-     * Cancels the editing of the row and moves the focus to the element of the grid after the editor that has it, as Tab would.
-     * That element is the first focusable element of the next row, as the editors follow the edited row.
+     * Cancels the editing of the row.
+     * Moves the focus to the element of the grid before the editor that has it, as Shift+Tab would.
+     * That element is the last focusable element of the edited row, such as its checkbox, as the editors follow the edited row.
+     * So, the focus stays at the row whose editing is cancelled, whereas saving moves on to the next row.
      * The focusable elements are taken before the editors are hidden, so that the editor that has the focus is among them.
      */
     _cancelMaster: function() {
@@ -271,7 +273,7 @@ const TgEgiMasterBehaviorImpl = {
         const focusableElements = this._getEgiCurrentFocusableElements();
         this.egi._closeMaster();
         this.egi._fireFinishEditing();
-        this._focusNextEgiElementTo(event, true, activeElement, focusableElements);
+        this._focusNextEgiElementTo(event, false, activeElement, focusableElements);
     },
 
     _saveAndEditNextRow: function () {
