@@ -32,6 +32,7 @@ const CanLeaveOptions  = {
  * The editors include the master components, as returned by `getEditors()`.
  * A master component takes part with the element at which it is focused as a whole, if it can be focused, as returned by `_componentToFocus()`, unless it is blocked, as its elements are then inert, much as a disabled editor does not take part:
  * it is the first input if it comes first, and the preferred one if it represents the preferred property, but it is never invalid, as it is read-only.
+ * The same applies to a component that is inert while its pane shows the error of loading its content.
  *
  * If returned input is present, returns whether it is 'preferred'.
  *
@@ -50,7 +51,8 @@ const findFirstInputToFocus = (preferredOnly, editors, preferredProperty) => {
         }
         return selectedElement;
     };
-    const selectEnabledComponent = component => component.blocked ? null : component._componentToFocus();
+    // A component that is blocked, or inert while its pane shows the error of loading its content, cannot be focused.
+    const selectEnabledComponent = component => component.blocked || component.inert ? null : component._componentToFocus();
     
     let firstInput, firstPreferredInput, firstInvalidInput;
     for (let editorIndex = 0; editorIndex < editors.length; editorIndex++) {
@@ -174,6 +176,7 @@ const focusInput = function (inputToFocus) {
  * The inputs include those of the master components, which `getEditors()` returns together with the editors, as described in `findFirstInputToFocus`.
  * A master component is focused as a whole as an editor is: for a persisted entity, a component that is the first input is not focused, but the element before it is, as before the first editor.
  * A blocked component is passed over, both as the first or preferred input and as the previously focused input, as its elements are inert.
+ * So is a component that is inert while its pane shows the error of loading its content.
  *
  * @param preferredOnly -- consider only preferred inputs (independent from invalid)
  * @param manuallyFocusedInput -- previous manually focused input to be focused only in the absence of invalid / preferred one
