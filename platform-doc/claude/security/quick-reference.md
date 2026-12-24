@@ -159,6 +159,7 @@ See *CSRF Protection* in `reference.md` for the cookie attributes, reverse proxy
 `LoginAttemptTracker` briefly blocks a username after repeated failed login attempts.
 An account that can sign in with a password is locked out (deactivated, its secret removed) after `LOCKOUT_THRESHOLD` (6) failed attempts within 24 hours; `AccountLockout` performs the lockout asynchronously.
 `PasswordResetCooldown` limits password reset to once per user within 5 minutes, and each reset replaces the link sent before.
+`PasswordResetInitiator` assigns and emails reset links asynchronously; a failure is logged, not reported to the requester, and ends the cooldown.
 Only the hash of a reset UUID is stored; the UUID to send is available from `PasswordResetUuid` when it is assigned.
 Responses do not disclose whether a username identifies an account.
 The state is held in memory per application server, and time is measured with a Guava `Ticker`, which tests replace with a manual one (see `testing/quick-reference.md`).

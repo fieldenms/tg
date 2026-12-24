@@ -8,18 +8,13 @@ import org.restlet.Response;
 import org.restlet.Restlet;
 
 import com.google.inject.Injector;
-import com.google.inject.Key;
 
-import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
-import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.utils.IDates;
-import ua.com.fielden.platform.utils.IUniversalConstants;
-import ua.com.fielden.platform.web.annotations.AppUri;
 import ua.com.fielden.platform.web.app.IWebResourceLoader;
 import ua.com.fielden.platform.web.filters.CsrfProtectionFilter;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 import ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource;
-import ua.com.fielden.platform.web.resources.webui.PasswordResetCooldown;
+import ua.com.fielden.platform.web.resources.webui.PasswordResetInitiator;
 
 /**
  * A factory for a web resource that initiates the password recovery procedure.
@@ -45,11 +40,7 @@ public class LoginInitiateResetResourceFactory extends Restlet {
         if (GET.equals(request.getMethod()) || POST.equals(request.getMethod())) {
             new LoginInitiateResetResource(
                     injector.getInstance(IWebResourceLoader.class),
-                    injector.getInstance(Key.get(String.class, AppUri.class)),
-                    injector.getInstance(IUniversalConstants.class),
-                    injector.getInstance(ICompanionObjectFinder.class),
-                    injector.getInstance(IUserProvider.class),
-                    injector.getInstance(PasswordResetCooldown.class),
+                    injector.getInstance(PasswordResetInitiator.class),
                     injector.getInstance(IDeviceProvider.class),
                     injector.getInstance(IDates.class),
                     getContext(),

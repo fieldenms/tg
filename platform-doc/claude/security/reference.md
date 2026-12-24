@@ -302,7 +302,7 @@ Until a lockout is performed, typically within milliseconds, further attempts wi
 The secret is removed in a separate transaction, so that the account can no longer sign in with a password even if its deactivation fails.
 A locked-out user regains access when an administrator activates the account again, which starts the password reset procedure.
 
-**Password reset** — `LoginInitiateResetResource` initiates a reset at most once per user within `PasswordResetCooldown.COOLDOWN_IN_MINUTES` (5), keyed by user ID, so the cooldown applies whether the user is identified by username or email.
+**Password reset** — `PasswordResetInitiator` initiates a reset at most once per user within `PasswordResetCooldown.COOLDOWN_IN_MINUTES` (5), keyed by user ID, so the cooldown applies whether the user is identified by username or email.
 A reset link remains valid for `UserSecretCo.RESET_UUID_EXPIRATION_IN_MINUTES` (15).
 Each reset sends a new link, which replaces the one sent before, including the 24-hour activation link for a new user.
 The cooldown thus also ensures that another request does not replace a link for at least 5 minutes.
@@ -310,7 +310,9 @@ Only the SHA-256 hash of the reset UUID in a link is stored (`UserSecret.resetUu
 The UUID itself is available only when it is assigned: `IUser.assignPasswordResetUuid` returns `PasswordResetUuid`, which has the UUID to send (`value`) and the saved secret with its hash (`secret`).
 `INewUserNotifier.notify` receives it too, so an application-specific notifier makes the link from `value`, not from `secret.getResetUuid()`.
 Tests obtain the UUID sent to a new user from their notifier, as `NewUserNotifierForTesting` of `platform-dao` does.
-Requests for a user in cooldown and for an unknown user receive the same response and the same response-time adjustment, so that the response does not disclose whether an account exists.
+The request (`LoginInitiateResetResource`) only looks up the user; assigning a link and emailing it, which only an existing user has, are performed asynchronously, each reset on a virtual thread of its own with `SU` as the current user.
+All requests receive the same response after the same time, `LoginInitiateResetResource.RESPONSE_TIME` (300 ms), so that neither a slow or unavailable mail server nor the lookup discloses whether an account exists.
+If a reset fails, e.g., because the email cannot be sent, the failure is logged and the cooldown of the user ends, so that they can request another reset at once.
 Expiry of reset links and user sessions is computed with `serverNow()`, not `now()` (see gotcha 11 in `CLAUDE.md`).
 
 ## Values That Stay on the Server

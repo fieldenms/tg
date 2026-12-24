@@ -582,7 +582,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\caption{Login~(1, 3) on a trusted device~(2), and resetting a forgotten password~(4, 5).}\label{sec:02:fig:3}
 	\end{figure}
 
-	The web page that is presented afterwards (\hyperref[sec:02:fig:4]{Fig.~\ref*{sec:02:fig:4}}) is identical whether or not there is such a user, and the response time is randomised, so that a reset request does not disclose this either.
+	The web page that is presented afterwards (\hyperref[sec:02:fig:4]{Fig.~\ref*{sec:02:fig:4}}) is identical whether or not there is such a user, and is presented after the same time, so that a reset request does not disclose this either.
+	The email is sent in the background, and a failure to send it is only recorded in the application log.
 
 	\begin{figure}[h!tbp]
 	\centering
@@ -592,7 +593,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 
 	The user receives an email with a link, which is valid for 15 minutes and can be used only once to set a new password.
 	As with the link for a new user, only a hash code of its token is stored.
-	A reset can be requested at most once in 5 minutes for the same user, and each new link replaces the one sent before.
+	A reset can be requested at most once in 5 minutes for the same user, unless the email could not be sent, and each new link replaces the one sent before.
 	This limit, too, is applied by each application server, and starts afresh when it is restarted.
 	Resetting a password ends all sessions of the user, on all devices, and the user needs to log in with the new password.
 

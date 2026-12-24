@@ -18,10 +18,10 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.*;
-import static ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.assignPasswordResetUuid;
 import static ua.com.fielden.platform.web.resources.webui.PasswordResetCooldown.COOLDOWN_IN_MINUTES;
+import static ua.com.fielden.platform.web.resources.webui.PasswordResetInitiatorTest.resetPassword;
 
-/// Tests for the cooldown of password resets and the replacement of reset links, as applied by [LoginInitiateResetResource].
+/// Tests for the cooldown of password resets and the replacement of reset links, as applied by [PasswordResetInitiator].
 ///
 public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCase {
 
@@ -85,7 +85,7 @@ public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCas
     /// Requests a password reset at the current time of [#constants], returning the UUID of the reset link.
     ///
     private Optional<PasswordResetUuid> reset(final String usernameOrEmail) {
-        return assignPasswordResetUuid(co$User(), cooldown, usernameOrEmail, constants);
+        return resetPassword(this, cooldown, usernameOrEmail);
     }
 
     private IUser co$User() {
@@ -107,6 +107,7 @@ public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCas
         super.populateDomain();
 
         final IUser coUser = co$User();
+        coUser.save(new_(User.class, User.system_users.SU.name()).setBase(true).setEmail("SU@company.com").setActive(true));
         coUser.save(new_(User.class, "USER1").setBase(true).setEmail("USER1@company.com").setActive(true));
         coUser.save(new_(User.class, "USER2").setBase(true).setEmail("USER2@company.com").setActive(true));
 

@@ -26,9 +26,9 @@ import static org.junit.Assert.*;
 import static ua.com.fielden.platform.security.user.UserSecretCo.RESET_UUID_EXPIRATION_IN_MINUTES;
 import static ua.com.fielden.platform.security.user.UserSecretCo.resetUuidExpirationTime;
 import static ua.com.fielden.platform.web.resources.webui.LoginCompleteResetResource.isResetUuidValid;
-import static ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.assignPasswordResetUuid;
+import static ua.com.fielden.platform.web.resources.webui.PasswordResetInitiatorTest.resetPassword;
 
-/// Tests for the expiration of password reset links, which [LoginInitiateResetResource] assigns and [LoginCompleteResetResource] validates, in the independent time-zone mode.
+/// Tests for the expiration of password reset links, which [PasswordResetInitiator] assigns and [LoginCompleteResetResource] validates, in the independent time-zone mode.
 ///
 /// The independent time-zone mode is modelled with a request time zone ahead of, or behind, the server time zone, which shifts `now()`, but not `serverNow()`.
 /// Reset links expire by the server clock, so that they remain valid for [UserSecretCo#RESET_UUID_EXPIRATION_IN_MINUTES] regardless of the request time zone.
@@ -80,10 +80,12 @@ public class PasswordResetLinkExpirationTest extends AbstractWebResourceWithDaoT
     }
 
     @Test
-    public void email_has_the_link_with_the_reset_UUID_rather_than_its_hash_and_states_for_how_long_it_is_valid() {
+    public void email_states_the_username_and_has_the_link_with_the_reset_UUID_rather_than_its_hash_and_states_for_how_long_it_is_valid() {
         final PasswordResetUuid resetUuid = reset("USER1").orElseThrow();
-        assertThat(LoginInitiateResetResource.makePasswordResetEmail("TG Test", "https://tgdev.com/", resetUuid))
+        assertThat(PasswordResetInitiator.makePasswordResetEmail("TG Test", "https://tgdev.com/", resetUuid))
+                .contains("your TG Test account with username USER1.")
                 .contains("https://tgdev.com/reset_password/%s\n".formatted(resetUuid.value()))
+                .contains("https://tgdev.com/forgotten\n")
                 .contains("within %s minutes".formatted(RESET_UUID_EXPIRATION_IN_MINUTES))
                 .doesNotContain(resetUuid.secret().getResetUuid());
     }
@@ -112,7 +114,7 @@ public class PasswordResetLinkExpirationTest extends AbstractWebResourceWithDaoT
     /// A new cooldown for each request keeps the cooldown out of these tests.
     ///
     private Optional<PasswordResetUuid> reset(final String usernameOrEmail) {
-        return assignPasswordResetUuid(co$User(), new PasswordResetCooldown(), usernameOrEmail, constants);
+        return resetPassword(this, new PasswordResetCooldown(), usernameOrEmail);
     }
 
     /// A time zone with a fixed offset of `offsetInHours` from the server time zone at the modelled time.
@@ -139,6 +141,7 @@ public class PasswordResetLinkExpirationTest extends AbstractWebResourceWithDaoT
     protected void populateDomain() {
         super.populateDomain();
 
+        co$User().save(new_(User.class, User.system_users.SU.name()).setBase(true).setEmail("SU@company.com").setActive(true));
         co$User().save(new_(User.class, "USER1").setBase(true).setEmail("USER1@company.com").setActive(true));
 
         // Saving a new user assigns a reset UUID for the initial password, which this user is assumed to have used.
