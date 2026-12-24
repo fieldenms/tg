@@ -53,6 +53,7 @@
                     <div id="content" tabindex="0">
                         <button id="contentButton">Content</button>
                         <tg-test-component-view id="view"></tg-test-component-view>
+                        <button id="lastContentButton">Last</button>
                     </div>
                     <slot name="property-action"></slot>
                 `;
@@ -254,6 +255,72 @@
                 pressEsc(host);
                 pressEsc();
                 assert.strictEqual(focusedElement(), content, 'The focus should move back to the component.');
+            });
+        });
+
+        suite('focus going round in the content of master components', function () {
+            let host, component, content, contentButton, lastContentButton, nestedContent, propertyAction, eventsAbove;
+
+            setup(function () {
+                host = fixture('ComponentFixture');
+                component = host.querySelector('tg-test-master-component');
+                content = component.shadowRoot.querySelector('#content');
+                contentButton = component.shadowRoot.querySelector('#contentButton');
+                lastContentButton = component.shadowRoot.querySelector('#lastContentButton');
+                nestedContent = component.shadowRoot.querySelector('#view').shadowRoot.querySelector('#viewContent');
+                propertyAction = component.querySelector('#propertyAction');
+                // The events that reach the element that holds the component, as they do the dialog of the master.
+                eventsAbove = [];
+                host.addEventListener('tg-last-item-focused', () => eventsAbove.push('tg-last-item-focused'));
+                component.entity = savedEntity;
+            });
+
+            // Fires `tg-last-item-focused` from `node`, as a grid does after its inline editing ends at its last row.
+            // Returns the key event that ended the editing, which the event carries.
+            const fireLastItemFocused = function (node, forward) {
+                const keyEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+                fire(node, 'tg-last-item-focused', { forward, event: keyEvent });
+                return keyEvent;
+            };
+
+            const focusedElement = () => component.shadowRoot.activeElement;
+
+            test('forward, the focus goes round to the first element of the content, and the events stop at the component', function () {
+                lastContentButton.focus();
+                const keyEvent = fireLastItemFocused(nestedContent, true);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should go to the first element of the content.');
+                assert.deepEqual(eventsAbove, [], 'The event should stop at the component.');
+                assert.isTrue(keyEvent.defaultPrevented, 'The key event should be consumed.');
+            });
+
+            test('backward, the focus goes round to the last element of the content', function () {
+                contentButton.focus();
+                fireLastItemFocused(nestedContent, false);
+                assert.strictEqual(focusedElement(), lastContentButton, 'The focus should go to the last element of the content.');
+                assert.deepEqual(eventsAbove, [], 'The event should stop at the component.');
+            });
+
+            test('without focusable elements in the content, the focus goes to the component as a whole', function () {
+                contentButton.disabled = true;
+                lastContentButton.disabled = true;
+                fireLastItemFocused(nestedContent, true);
+                assert.strictEqual(focusedElement(), content, 'The focus should go to the component.');
+                assert.deepEqual(eventsAbove, [], 'The event should stop at the component.');
+            });
+
+            test('the event of a property action is not that of the content', function () {
+                contentButton.focus();
+                fireLastItemFocused(propertyAction, true);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay where it is.');
+                assert.deepEqual(eventsAbove, ['tg-last-item-focused'], 'The event should not stop at the component.');
+            });
+
+            test('a component that is not focused as a whole lets the event go on', function () {
+                content.removeAttribute('tabindex');
+                contentButton.focus();
+                fireLastItemFocused(nestedContent, true);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay where it is.');
+                assert.deepEqual(eventsAbove, ['tg-last-item-focused'], 'The event should not stop at the component.');
             });
         });
     </script>

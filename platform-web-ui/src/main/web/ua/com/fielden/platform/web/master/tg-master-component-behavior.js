@@ -187,6 +187,8 @@ const componentStyles = `
  * The view switch of an embedded centre is another one.
  * A toast is such an overlay too, although it is not opened from the content.
  * So, the Esc closes only the overlay, and the next Esc moves the focus back.
+ * When an element of the content has nothing more to focus, the focus goes round within the content in the same way as with Tab.
+ * An example is a grid of an embedded centre, after its inline editing ends at its last row.
  * A click on an element of the content focuses it, as it does an element of a rich text editor.
  * The master moves the focus over the component, as described in `TgEntityMasterBehavior`, so it knows its first and last focusable elements also when a component comes first or last,
  * and Tab moves on from the last of them as from the last editor, such as to the title bar of a dialog, rather than out of the master.
@@ -359,6 +361,7 @@ const TgMasterComponentBehaviorImpl = {
         this.addEventListener('focusout', event => this._reportFocus(event.relatedTarget));
         this.addEventListener('tg-error-happened', event => this._contentFailed(event));
         this.addEventListener('data-loaded-and-focused', event => this._contentLoaded(event));
+        this.addEventListener('tg-last-item-focused', event => this._keepFocusInContent(event));
         this._propertyActions = [...this.querySelectorAll(':scope > [slot="property-action"]')];
         this._propertyActions.forEach((action, index) => this._setActionVisible(action, index === this.propertyActionIndex));
 
@@ -730,6 +733,31 @@ const TgMasterComponentBehaviorImpl = {
                     elements[(index + (event.shiftKey ? elements.length - 1 : 1)) % elements.length].focus();
                     tearDownEvent(event);
                 }
+            }
+        }
+    },
+
+    /**
+     * Keeps the focus in the content of the component when an element of the content has nothing more to focus.
+     * Such an element asks with `tg-last-item-focused` for the focus to move on out of it.
+     * A grid does so after its inline editing ends at its last row, for example.
+     * The component moves the focus round within its content instead, as Tab and Shift+Tab do at its last and first elements.
+     * Forward, it focuses the first focusable element of the content, and backward, the last one.
+     * If the content has no focusable elements, it focuses the element returned by `component()`.
+     * The event and its key event stop at the component, as they do at a dialog, which moves the focus within itself so.
+     * This applies to the elements within the element returned by `component()`, while the component is focused as a whole.
+     * Its content then has the focus cycle described above, and there is no such element otherwise.
+     */
+    _keepFocusInContent: function (event) {
+        const component = this._componentToFocus();
+        if (isInFlattenedHierarchy(component, event.composedPath()[0])) {
+            tearDownEvent(event);
+            tearDownEvent(event.detail && event.detail.event);
+            const elements = this._getContentFocusableElements();
+            if (elements.length === 0) {
+                component.focus();
+            } else {
+                (event.detail && event.detail.forward ? elements[0] : elements[elements.length - 1]).focus();
             }
         }
     },
