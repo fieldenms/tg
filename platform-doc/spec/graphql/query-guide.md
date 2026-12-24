@@ -484,6 +484,8 @@ type E_Agg {
 
 Only properties can be grouped by and aggregated: selecting any other field under `groupBy`, `avg`, `sum`, `max` or `min`, such as `_url` or `__typename`, is an error.
 So is selecting a collectional property under these fields, or using argument `order` under them.
+A query must select `count` or at least one property under another field of `E_Agg`, otherwise it is an error.
+Fields excluded by `@skip` or `@include` are not selected.
 
 Argument `where` restricts the entities before they are grouped, as described in [Conditions](#conditions).
 An aggregation root field has no other arguments: its rows are neither paginated nor ordered, so all groups are returned.

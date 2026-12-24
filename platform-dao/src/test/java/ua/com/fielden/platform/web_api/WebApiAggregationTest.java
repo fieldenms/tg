@@ -524,6 +524,28 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     }
 
     @Test
+    public void a_query_that_selects_only_typename_of_the_aggregation_type_is_rejected() {
+        assertRejected("{ tgWebApiEntity_agg { __typename } }", ROOT, ERR_NOTHING_TO_COMPUTE);
+    }
+
+    @Test
+    public void a_query_with_everything_to_compute_excluded_by_directives_is_rejected() {
+        assertRejected("{ tgWebApiEntity_agg { count @skip(if: true) } }", ROOT, ERR_NOTHING_TO_COMPUTE);
+        assertRejected("{ tgWebApiEntity_agg { groupBy { key @skip(if: true) } } }", ROOT, ERR_NOTHING_TO_COMPUTE);
+
+        final var query = "query($include: Boolean!) { tgWebApiEntity_agg { sum { intProp @include(if: $include) } } }";
+        assertRejected(input(query, Map.of("include", false)), ROOT, ERR_NOTHING_TO_COMPUTE);
+        assertNoErrors(webApi.execute(input(query, Map.of("include", true))));
+    }
+
+    @Test
+    public void groupBy_excluded_by_a_directive_does_not_group() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { groupBy @skip(if: true) { active } count } }");
+
+        assertThat(rows).containsExactly(Map.of("count", 4));
+    }
+
+    @Test
     public void an_invalid_aggregation_query_fails_only_its_own_root_field() {
         final var result = webApi.execute(input("{ invalid: tgWebApiEntity_agg { sum { key } } valid: tgWebApiEntity_agg { count } }"));
 
@@ -583,7 +605,13 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     /// The message of the error lists them one per line, after the first line.
     ///
     private void assertRejected(final String query, final String rootField, final String... expectedErrors) {
-        final var result = webApi.execute(input(query));
+        assertRejected(input(query), rootField, expectedErrors);
+    }
+
+    /// The same as [#assertRejected(String, String, String...)], but for the whole `input` of a query, which may include variables.
+    ///
+    private void assertRejected(final Map<String, Object> input, final String rootField, final String... expectedErrors) {
+        final var result = webApi.execute(input);
 
         assertThat(errors(result)).hasSize(1);
         final var error = (Map<?, ?>) errors(result).getFirst();

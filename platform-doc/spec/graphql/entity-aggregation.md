@@ -35,6 +35,8 @@ A query is rejected with an error for its root field if a field selected under a
 - has argument `order` with a value other than `null`;
 - is under `sum` or `avg`, and its type is a scalar other than `Int`, `Long`, `BigDecimal` and `Money`.
 
+A query is also rejected with an error for its root field if it selects neither `count` nor any property.
+
 ## 4. Compilation to EQL
 
 A query of the root field for `E_Agg` is compiled into an EQL aggregation query over `E`, which consists of:

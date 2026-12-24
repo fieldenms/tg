@@ -29,7 +29,8 @@ public class EntityAggregationValidator {
             ERR_NON_PROPERTY_IN_AGGREGATION = "Field [%s] cannot be selected in an aggregation query, as it is not a property.",
             ERR_COLLECTIONAL_IN_AGGREGATION = "Field [%s] cannot be selected in an aggregation query, as it is collectional.",
             ERR_ORDER_IN_AGGREGATION = "Field [%s] cannot be ordered in an aggregation query.",
-            ERR_NON_NUMERIC_AGGREGATE = "Field [%s] cannot be summed or averaged, as it is not numeric.";
+            ERR_NON_NUMERIC_AGGREGATE = "Field [%s] cannot be summed or averaged, as it is not numeric.",
+            ERR_NOTHING_TO_COMPUTE = "Nothing to compute: select [count] or at least one property to group by or aggregate.";
 
     /// The aggregates that apply only to fields of [#NUMERIC_GRAPHQL_TYPES].
     ///
@@ -42,10 +43,20 @@ public class EntityAggregationValidator {
     /// Validates the fields selected under the aggregation root field of `environment`, at any depth.
     ///
     public static List<String> validate(final DataFetchingEnvironment environment, final GraphQLCommon common) {
-        return Stream.concat(validateDuplicateFields(common.allSelectedFields(environment), common),
-                             environment.getSelectionSet().getImmediateFields().stream()
-                                     .flatMap(aggField -> validate(aggField, aggField.getSelectionSet(), aggField.getName())))
+        final var aggFields = environment.getSelectionSet().getImmediateFields();
+        final Stream<String> nothingToComputeError = aggFields.stream().anyMatch(aggField -> isComputed(aggField, common))
+                ? Stream.empty()
+                : Stream.of(ERR_NOTHING_TO_COMPUTE);
+        return concat(validateDuplicateFields(common.allSelectedFields(environment), common),
+                      aggFields.stream().flatMap(aggField -> validate(aggField, aggField.getSelectionSet(), aggField.getName())),
+                      nothingToComputeError)
                 .toList();
+    }
+
+    /// Whether `aggField`, a field of an aggregation entity type, is `count` or has fields selected under it.
+    ///
+    private static boolean isComputed(final SelectedField aggField, final GraphQLCommon common) {
+        return aggField.getName().equals(Fields.count.name()) || !common.terminalFields(aggField.getSelectionSet()).isEmpty();
     }
 
     /// Validates the fields of `selectionSet`, which is at `path` under aggregation field `aggField`.
