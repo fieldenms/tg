@@ -1,11 +1,8 @@
 package ua.com.fielden.platform.web_api;
 
 import graphql.execution.DataFetcherResult;
-import graphql.execution.DataFetcherResult.Builder;
-import graphql.language.Argument;
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
-import graphql.schema.GraphQLArgument;
 import graphql.schema.PropertyDataFetcher;
 import ua.com.fielden.platform.dao.QueryExecutionModel;
 import ua.com.fielden.platform.entity.AbstractEntity;
@@ -15,8 +12,6 @@ import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.types.tuples.T2;
-import ua.com.fielden.platform.types.tuples.T3;
-import ua.com.fielden.platform.utils.IDates;
 
 import java.util.List;
 import java.util.Optional;
@@ -24,31 +19,33 @@ import java.util.Optional;
 import static graphql.GraphqlErrorBuilder.newError;
 import static ua.com.fielden.platform.security.tokens.Template.READ;
 import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseReading;
-import static ua.com.fielden.platform.types.tuples.T2.t2;
-import static ua.com.fielden.platform.web_api.FieldSchema.*;
-import static ua.com.fielden.platform.web_api.RootEntityUtils.*;
+import static ua.com.fielden.platform.web_api.FieldSchema.DEFAULT_PAGE_NUMBER;
+import static ua.com.fielden.platform.web_api.FieldSchema.PAGE_NUMBER;
+import static ua.com.fielden.platform.web_api.RootEntityUtils.generateQueryModelFrom;
 
 /// A [DataFetcher] implementation responsible for resolving root `Query` fields that correspond to main entity trees.
 /// All other [DataFetcher]s for sub-fields can be left unchanged ([PropertyDataFetcher]) unless some specific behaviour is needed.
 ///
 public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetcher<DataFetcherResult<List<T>>> {
+
     private final Class<T> entityType;
     private final ICompanionObjectFinder coFinder;
-    private final IDates dates;
     private final IAuthorisationModel authorisationModel;
     private final ISecurityTokenProvider securityTokenProvider;
+    private final GraphQLCommon common;
     
     public RootEntityFetcher(
             final Class<T> entityType,
             final ICompanionObjectFinder coFinder,
-            final IDates dates,
             final IAuthorisationModel authorisationModel,
-            final ISecurityTokenProvider securityTokenProvider) {
+            final ISecurityTokenProvider securityTokenProvider,
+            final GraphQLCommon common)
+    {
         this.entityType = entityType;
         this.coFinder = coFinder;
-        this.dates = dates;
         this.authorisationModel = authorisationModel;
         this.securityTokenProvider = securityTokenProvider;
+        this.common = common;
     }
 
     /// Verifies whether  [#entityType] can be retrieved by the current user and returns an error if access is denied.
@@ -59,39 +56,22 @@ public class RootEntityFetcher<T extends AbstractEntity<?>> implements DataFetch
     @Override
     public DataFetcherResult<List<T>> get(final DataFetchingEnvironment environment) {
         authoriseReading(entityType.getSimpleName(), READ, authorisationModel, securityTokenProvider).ifFailure(Result::throwRuntime);// reading of entities should be authorised when running GraphQL query
-        final T3<String, List<GraphQLArgument>, List<Argument>> rootArguments = rootPropAndArguments(environment.getGraphQLSchema(), environment.getField());
-        final T2<Optional<String>, QueryExecutionModel<T, EntityResultQueryModel<T>>> warningAndModel = generateQueryModelFrom(
-            environment.getField(),
-            environment.getVariables(),
-            environment.getFragmentsByName(),
-            entityType,
-            environment.getGraphQLSchema(),
-            environment.getGraphQlContext(),
-            environment.getLocale()
-        ).apply(dates);
-        final Builder<List<T>> result = DataFetcherResult.<List<T>>newResult().data(coFinder.findAsReader(entityType, true).getPage( // reader must be uninstrumented
-            warningAndModel._2,
-            extractValue(
-                PAGE_NUMBER,
-                t2(rootArguments._2, rootArguments._3),
-                environment.getVariables(),
-                environment.getGraphQLSchema().getCodeRegistry(),
-                environment.getGraphQlContext(),
-                environment.getLocale(),
-                0
-            ).orElse(DEFAULT_PAGE_NUMBER),
-            extractValue(
-                PAGE_CAPACITY,
-                t2(rootArguments._2, rootArguments._3),
-                environment.getVariables(),
-                environment.getGraphQLSchema().getCodeRegistry(),
-                environment.getGraphQlContext(),
-                environment.getLocale(),
-                1
-            ).orElse(DEFAULT_PAGE_CAPACITY)
-        ).data());
+        final T2<Optional<String>, QueryExecutionModel<T, EntityResultQueryModel<T>>> warningAndModel = generateQueryModelFrom(environment, entityType, common);
+
+        final var _pageCapacity = common.getPageCapacityArgument(environment);
+        final var pageCapacity = _pageCapacity._1;
+        final var maybePageCapacityError = _pageCapacity._2;
+
+        final var pageNo = Optional.ofNullable(environment.getArgument(PAGE_NUMBER))
+                .map(x -> (int) x)
+                .filter(n -> n >= 0)
+                .orElse(DEFAULT_PAGE_NUMBER);
+        final var co = coFinder.findAsReader(entityType, true);
+        final var result = DataFetcherResult.<List<T>>newResult()
+                .data(co.getPage(warningAndModel._2, pageNo, pageCapacity).data());
         warningAndModel._1.ifPresent(warning -> result.error(newError(environment).message(warning).build()));
+        maybePageCapacityError.ifPresent(it -> result.error(newError(environment).message(it).build()));
         return result.build();
     }
-    
+
 }

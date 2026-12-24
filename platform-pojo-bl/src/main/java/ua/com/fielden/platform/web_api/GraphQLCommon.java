@@ -1,0 +1,275 @@
+package ua.com.fielden.platform.web_api;
+
+import graphql.schema.*;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.commons.lang3.Strings;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
+import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
+import ua.com.fielden.platform.types.tuples.T2;
+import ua.com.fielden.platform.utils.EntityUtils;
+import ua.com.fielden.platform.web_api.exceptions.WebApiException;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+import static java.util.Comparator.comparing;
+import static java.util.stream.Stream.concat;
+import static org.apache.commons.lang3.StringUtils.uncapitalize;
+import static ua.com.fielden.platform.types.tuples.T2.t2;
+import static ua.com.fielden.platform.utils.EntityUtils.*;
+import static ua.com.fielden.platform.web_api.FieldSchema.DEFAULT_PAGE_CAPACITY;
+import static ua.com.fielden.platform.web_api.FieldSchema.PAGE_CAPACITY;
+
+@Singleton
+public class GraphQLCommon {
+
+    /// Name of the query type in every GraphQL schema in TG.
+    public static final String QUERY_TYPE_NAME = "Query";
+    /// Name of the field of an entity type whose value is the URL of the entity master for an entity.
+    /// Every entity type other than a union type has it.
+    /// It is not a property, so it does not carry [FieldSchema#PROPERTY_DIRECTIVE].
+    public static final String URL_FIELD_NAME = "_url";
+
+    public static final String ERR_PAGE_CAPACITY_TOO_LARGE = "Requested page capacity of %s was capped to the limit of %s.";
+    public static final String ERR_INVALID_MAX_PAGE_CAPACITY = "GraphQL max page capacity must be specified and must be positive.";
+
+    private static final Logger LOGGER = LogManager.getLogger(GraphQLCommon.class);
+
+    private final int maxPageCapacity;
+    private final int maxQueryDepth;
+
+    @Inject
+    public GraphQLCommon(
+            final @Named("web.api.maxQueryDepth") Integer maxQueryDepth,
+            final @Named("web.api.maxPageCapacity") Integer maxPageCapacity)
+    {
+        if (maxQueryDepth == null || maxQueryDepth.compareTo(0) < 0) {
+            throw new WebApiException("GraphQL max query depth must be specified and cannot be negative.");
+        }
+        if (maxPageCapacity == null || maxPageCapacity < 1) {
+            throw new WebApiException(ERR_INVALID_MAX_PAGE_CAPACITY);
+        }
+        this.maxQueryDepth = maxQueryDepth;
+        LOGGER.info("maxQueryDepth = {}", maxQueryDepth);
+        this.maxPageCapacity = maxPageCapacity;
+        LOGGER.info("maxPageCapacity = {}", maxPageCapacity);
+    }
+
+    public int maxPageCapacity() {
+        return maxPageCapacity;
+    }
+
+    public int maxQueryDepth() {
+        return maxQueryDepth;
+    }
+
+    /// Name of the GraphQL root field for the specified entity type.
+    ///
+    public String rootFieldName(final Class<?> entityType) {
+        return uncapitalize(entityType.getSimpleName());
+    }
+
+    /// Name of the GraphQL root field for an aggregation entity type.
+    ///
+    public String rootFieldNameForAggEntity(final Class<? extends AbstractEntity<?>> entityType) {
+        return "%s_agg".formatted(rootFieldName(entityType));
+    }
+
+    /// Name of the GraphQL type for the specified entity type.
+    ///
+    public String graphQlTypeNameForEntity(final Class<? extends AbstractEntity<?>> entityType) {
+        return entityType.getSimpleName();
+    }
+
+    /// Name of the GraphQL type for an aggregation entity type.
+    ///
+    public String graphQlTypeNameForAggEntity(final Class<? extends AbstractEntity<?>> entityType) {
+        return "%s_Agg".formatted(graphQlTypeNameForEntity(entityType));
+    }
+
+    /// Name of the GraphQL type for a condition entity type.
+    ///
+    public String graphQlTypeNameForCondEntity(final Class<? extends AbstractEntity<?>> entityType) {
+        return "%s_Cond".formatted(graphQlTypeNameForEntity(entityType));
+    }
+
+    /// True if the specified GraphQL type name represents the type of a condition entity type.
+    ///
+    public boolean isCondEntityType(final CharSequence graphQlTypeName) {
+        return Strings.CS.endsWith(graphQlTypeName, "_Cond");
+    }
+
+    /// Infers the simple name of an entity type associated with the specified GraphQL type name representing a condition entity type.
+    ///
+    public Optional<String> entityTypeNameFromGraphQlCondEntityType(final CharSequence graphQlTypeName) {
+        final var i = Strings.CS.lastIndexOf(graphQlTypeName, "_Cond");
+        return i == -1 ? Optional.empty() : Optional.of(graphQlTypeName.subSequence(0, i).toString());
+    }
+
+    /// Name of the GraphQL type for a condition entity type's `cond` field.
+    ///
+    public String graphQlTypeNameForCondEntityCond(final Class<? extends AbstractEntity<?>> entityType) {
+        return "%s_Cond_cond".formatted(graphQlTypeNameForEntity(entityType));
+    }
+
+    /// True if the specified GraphQL type name represents the type of a condition entity type's `cond` field.
+    ///
+    public boolean isCondEntityCondType(final CharSequence graphQlTypeName) {
+        return Strings.CS.endsWith(graphQlTypeName, "_Cond_cond");
+    }
+
+    /// True if the specified GraphQL type represents the type of a condition entity type's `cond` field.
+    ///
+    public boolean isCondEntityCondType(final GraphQLType graphQlType) {
+        return graphQlType instanceof GraphQLNamedType it && isCondEntityCondType(it.getName());
+    }
+
+    /// Infers the simple name of an entity type associated with the specified GraphQL type name representing the type
+    /// of a condition entity type's `cond` field.
+    ///
+    public Optional<String> entityTypeNameFromGraphQlCondEntityCondType(final CharSequence graphQlTypeName) {
+        final var i = Strings.CS.lastIndexOf(graphQlTypeName, "_Cond_cond");
+        return i == -1 ? Optional.empty() : Optional.of(graphQlTypeName.subSequence(0, i).toString());
+    }
+
+    /// Domain types exposed as GraphQL root fields.
+    ///
+    /// These are synthetic and persistent types without [ua.com.fielden.platform.entity.annotation.DenyIntrospection].
+    /// Union, functional and other entity types are not included.
+    ///
+    public Stream<Class<? extends AbstractEntity<?>>> streamQueryableTypes(final IApplicationDomainProvider appDomainProvider) {
+        return streamQueryableTypes_(appDomainProvider, EntityUtils::isIntrospectionAllowed);
+    }
+
+    /// All domain types visible in the GraphQL schema.
+    ///
+    /// This is [#streamQueryableTypes] together with union types, which are reachable as property types but are not root fields.
+    ///
+    public Stream<Class<? extends AbstractEntity<?>>> streamVisibleTypes(final IApplicationDomainProvider appDomainProvider) {
+        return concat(streamQueryableTypes(appDomainProvider),
+                      streamQueryableTypes_(appDomainProvider, EntityUtils::isUnionEntityType));
+    }
+
+    /// Whether the specified type is exposed as a GraphQL root field.
+    /// Types that are visible but not queryable, such as unions, can only be reached as property types.
+    ///
+    public boolean isQueryableType(final Class<? extends AbstractEntity<?>> entityType) {
+        return isIntrospectionAllowed(entityType);
+    }
+
+    private Stream<Class<? extends AbstractEntity<?>>> streamQueryableTypes_(
+            final IApplicationDomainProvider applicationDomainProvider,
+            final Predicate<Class<? extends AbstractEntity<?>>> pred)
+    {
+        return applicationDomainProvider.entityTypes()
+                .stream()
+                .filter(type -> !isIntrospectionDenied(type) && pred.test(type))
+                .sorted(comparing(Class::getSimpleName));
+    }
+
+    public boolean containsRootFieldForType(final GraphQLSchema schema, final Class<?> type) {
+        return schema.getQueryType().getFieldDefinition(rootFieldName(type)) != null;
+    }
+
+    /// Returns all selected fields for the root field in `env`, resolving any fragments that may have been present in the query.
+    ///
+    /// ```
+    /// {
+    ///   workOrder {
+    ///     key
+    ///     status { key }
+    ///     d1: repairStart
+    ///     d2: repairStart
+    ///   }
+    /// }
+    /// =>
+    /// [key, status, status.key, repairStart(alias: "d1"), repairStart(alias: "d2")]
+    /// ```
+    ///
+    /// ### Duplicate fields
+    ///
+    /// Duplicate fields are processed by the GraphQL SDK according to the GraphQL specification.
+    /// Therefore, after [DataFetchingEnvironment] is constructed, the SDK must have already validated the query.
+    /// For posterity, the rule is documented below.
+    ///
+    /// Two fields with the same response key (the alias, or the field name if there is no alias) must have the same
+    /// name and the same arguments.
+    /// Otherwise there would be one key in the response with two possible values, which the spec forbids.
+    /// For example, `key(order: DESC_2)` and `key(order: DESC_3)` will be rejected.
+    ///
+    public Collection<SelectedField> allSelectedFields(final DataFetchingEnvironment env) {
+        // NOTE This simple implementation suffices as long as interface and union types are not used.
+        return env.getSelectionSet().getFields();
+    }
+
+    public String toPropertyPath(final SelectedField field) {
+        return propertyPathFromSelectedFieldName(field.getQualifiedName());
+    }
+
+    public String propertyPathFromSelectedFieldName(final CharSequence name) {
+        return name.toString().replace('/', '.');
+    }
+
+    /// Returns all _terminal_ fields from a selection set.
+    /// A field is terminal if none of its sub-fields were selected.
+    /// Each returned field's qualified name is fully qualified with respect to `selectionSet`.
+    ///
+    /// For example, assuming this method is called for the selection set of `workOrder`:
+    ///
+    /// ```
+    /// {
+    ///   workOrder {
+    ///     key
+    ///     status { key }
+    ///   }
+    /// }
+    /// ==>
+    /// ["key", "status/key"]
+    /// ```
+    ///
+    public List<SelectedField> terminalFields(final DataFetchingFieldSelectionSet selectionSet) {
+        return selectionSet.getFields().stream().filter(fld -> fld.getSelectionSet().getImmediateFields().isEmpty()).toList();
+    }
+
+    public T2<Integer, Optional<String>> getPageCapacityArgument(final DataFetchingEnvironment environment) {
+        final var maybeInPageCapacity = Optional.ofNullable(environment.getArgument(PAGE_CAPACITY))
+                .map(x -> (int) x)
+                .filter(x -> x >= 1);
+        final Optional<String> maybePageCapacityError = maybeInPageCapacity
+                .filter(it -> it > maxPageCapacity)
+                .map(it -> ERR_PAGE_CAPACITY_TOO_LARGE.formatted(it, maxPageCapacity));
+        final var pageCapacity = Math.min(maxPageCapacity, maybeInPageCapacity.orElse(DEFAULT_PAGE_CAPACITY));
+        return t2(pageCapacity, maybePageCapacityError);
+    }
+
+    /// The named type that is wrapped by `type`, or `type` itself if it is a named type.
+    ///
+    /// A list type `[T]` and a non-null type `T!` are _wrapping types_, and `T` is the type that each of them _wraps_.
+    /// A wrapped type may itself be a wrapping type: `[T!]! -> [T!] -> T! -> T`.
+    /// Every other type is a _named type_: a scalar, enum, object, interface, union or input object type, or a [reference][GraphQLTypeReference] to one.
+    /// The named type that underlies a wrapping type is found by unwrapping it until a named type is reached.
+    ///
+    /// The terms are those of the GraphQL specification, under [Wrapping Types](https://spec.graphql.org/October2021/#sec-Wrapping-Types).
+    /// This is preferred to [GraphQLTypeUtil#unwrapAll], which fails on a type reference, whether given one or reaching one by unwrapping.
+    ///
+    public static GraphQLNamedType unwrapNamedType(final GraphQLType type) {
+        return switch (type) {
+            case GraphQLModifiedType wrapper -> unwrapNamedType(wrapper.getWrappedType());
+            case GraphQLNamedType named -> named;
+            default -> throw new InvalidArgumentException("Type [%s] is neither a wrapping type nor a named type.".formatted(type));
+        };
+    }
+
+    public boolean isUrlFieldApplicable(final Class<? extends AbstractEntity<?>> entityType) {
+        return !isUnionEntityType(entityType);
+    }
+
+}

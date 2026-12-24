@@ -398,6 +398,19 @@ public final class CollectionUtil {
                         entry -> valueMapper.apply(entry.getKey(), entry.getValue())));
     }
 
+    /// Like [#mapValues(Map,BiFunction)] but the resulting map is created by `mapFactory`, and `null` values are permitted if that map permits them.
+    ///
+    public static <K, V, RV, M extends Map<K, RV>> M mapValues(
+            final Map<K, V> map,
+            final BiFunction<? super K, ? super V, ? extends RV> valueMapper,
+            final Supplier<M> mapFactory)
+    {
+        // `Collectors.toMap` would not permit `null` values.
+        final M result = mapFactory.get();
+        map.forEach((key, value) -> result.put(key, valueMapper.apply(key, value)));
+        return result;
+    }
+
     /// Returns a sublist, backed by the specified list, that excludes `n` rightmost elements.
     ///
     public static <X> List<X> dropRight(final List<X> xs, final int n) {
