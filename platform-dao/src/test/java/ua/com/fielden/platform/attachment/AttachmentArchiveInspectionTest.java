@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -119,8 +120,10 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
 
     @Test
     public void files_are_accepted_in_an_archive_if_they_are_accepted_by_themselves() throws IOException {
-        final var docx = Files.readAllBytes(Path.of(uploaderCo().attachmentsLocation, "document.docx"));
-        final var pdf = Files.readAllBytes(Path.of(uploaderCo().attachmentsLocation, "document.pdf"));
+        // An additional line at the end makes the content unique to this test case.
+        // Files are stored by their checksums, and other test cases, which may be run at the same time, upload and delete the same documents.
+        final var docx = concat(Files.readAllBytes(Path.of(uploaderCo().attachmentsLocation, "document.docx")), bytes("\n"));
+        final var pdf = concat(Files.readAllBytes(Path.of(uploaderCo().attachmentsLocation, "document.pdf")), bytes("\n"));
         final var files = List.of(file("document.docx", docx), file("document.pdf", pdf), file("damaged.pdf", DAMAGED_PDF), file("large.txt", LARGE_TEXT));
 
         files.forEach(file -> assertAccepted(file.name, file.content));
@@ -316,13 +319,13 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
     /// Asserts that a file is refused, and that nothing remains of it.
     ///
     private void assertRefused(final String expectedError, final String fileName, final byte[] content) {
-        final var storedFilesBefore = storedFiles();
+        final var storedFilesBefore = storedFilesWith(content);
         try {
             assertThatThrownBy(() -> upload(fileName, content))
                     .isInstanceOf(Result.class)
                     .hasMessage(expectedError);
         } finally {
-            final var newFiles = new HashSet<>(storedFiles());
+            final var newFiles = new HashSet<>(storedFilesWith(content));
             newFiles.removeAll(storedFilesBefore);
             newFiles.forEach(file -> assertTrue(file.toFile().delete()));
             assertThat(newFiles).as("files that remain of [%s]", fileName).isEmpty();
@@ -339,9 +342,23 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         return co(AttachmentUploader.class);
     }
 
-    private Set<Path> storedFiles() {
+    /// Returns the files with `content` at the location of attachments, whether they are stored attachments or temporary files.
+    /// Files with other content may belong to test cases that are run at the same time by other processes, which share the location.
+    ///
+    private Set<Path> storedFilesWith(final byte[] content) {
         try (final Stream<Path> files = Files.list(Path.of(uploaderCo().attachmentsLocation))) {
-            return files.collect(toSet());
+            return files.filter(file -> hasContent(file, content)).collect(toSet());
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+    private static boolean hasContent(final Path file, final byte[] content) {
+        try {
+            return Files.size(file) == content.length && Arrays.equals(Files.readAllBytes(file), content);
+        } catch (final NoSuchFileException ex) {
+            // Another process has deleted its file in the meantime.
+            return false;
         } catch (final IOException ex) {
             throw new UncheckedIOException(ex);
         }
