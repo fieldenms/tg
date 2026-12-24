@@ -3,14 +3,16 @@ package ua.com.fielden.platform.web_api;
 import graphql.PublicApi;
 import graphql.schema.*;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.query.EntityAggregates;
 
 import java.util.function.Supplier;
 
 import static graphql.Assert.assertNotNull;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 
 /// This is a default [DataFetcher] used in TG Web API implementation.
 /// It extends the default [PropertyDataFetcher] with entity-specific handling.
-/// When the source is an entity, the property is accessed via [AbstractEntity#get].
+/// When the source is an entity, the property is accessed via [AbstractEntity#get], except for `id` of [EntityAggregates], which is accessed via [EntityAggregates#getId].
 ///
 /// For a root GraphQL field fetcher, that actually fetches a complete data graph using EQL, see [RootEntityFetcher].
 ///
@@ -37,12 +39,12 @@ public class GraphQLPropertyDataFetcher<T> extends PropertyDataFetcher<T> {
             final Supplier<DataFetchingEnvironment> environmentSupplier)
             throws Exception
     {
-        if (sourceObject instanceof AbstractEntity<?> entity) {
-            return entity.get(getPropertyName());
-        }
-        else {
-            return super.get(fieldDefinition, sourceObject, environmentSupplier);
-        }
+        return switch (sourceObject) {
+            // `EntityAggregates.get` may return `id` of an entity among the aggregates.
+            case EntityAggregates aggregates when ID.equals(getPropertyName()) -> (T) aggregates.getId();
+            case AbstractEntity<?> entity -> entity.get(getPropertyName());
+            case null, default -> super.get(fieldDefinition, sourceObject, environmentSupplier);
+        };
     }
 
 }

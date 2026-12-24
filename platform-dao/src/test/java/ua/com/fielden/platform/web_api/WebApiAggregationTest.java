@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web_api;
 
 import org.joda.time.DateTime;
 import org.junit.Test;
+import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.activatable.test_entities.Member1;
 import ua.com.fielden.platform.entity.activatable.test_entities.Member2;
 import ua.com.fielden.platform.entity.activatable.test_entities.Union;
@@ -27,7 +28,9 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import static java.util.Comparator.naturalOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.from;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
@@ -335,6 +338,54 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
     }
 
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+    // : Property `id` next to an entity-typed property
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+    @Test
+    public void groupBy_id_and_id_of_an_entity_typed_property_yields_both() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { groupBy { id model { id } } } }");
+
+        assertThat(rowsBy(rows, "groupBy.id", "groupBy.model.id"))
+                .containsExactlyInAnyOrderEntriesOf(mapOf(
+                        t2(idOf(TgWebApiEntity.class, "VEH1"), idOf(TgVehicleModel.class, "316")),
+                        t2(idOf(TgWebApiEntity.class, "VEH2"), idOf(TgVehicleModel.class, "316")),
+                        t2(idOf(TgWebApiEntity.class, "VEH3"), idOf(TgVehicleModel.class, "A4")),
+                        t2(idOf(TgWebApiEntity.class, "VEH4"), null)));
+    }
+
+    @Test
+    public void groupBy_id_and_another_property_of_an_entity_typed_property_yields_both() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { groupBy { id model { key } } } }");
+
+        assertThat(rowsBy(rows, "groupBy.id", "groupBy.model.key"))
+                .containsExactlyInAnyOrderEntriesOf(mapOf(
+                        t2(idOf(TgWebApiEntity.class, "VEH1"), "316"),
+                        t2(idOf(TgWebApiEntity.class, "VEH2"), "316"),
+                        t2(idOf(TgWebApiEntity.class, "VEH3"), "A4"),
+                        t2(idOf(TgWebApiEntity.class, "VEH4"), null)));
+    }
+
+    @Test
+    public void groupBy_ids_at_consecutive_levels_of_a_path_yields_each_of_them() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { groupBy { model { id make { id } } } } }");
+
+        assertThat(rowsBy(rows, "groupBy.model.id", "groupBy.model.make.id"))
+                .containsExactlyInAnyOrderEntriesOf(mapOf(
+                        t2(idOf(TgVehicleModel.class, "316"), idOf(TgVehicleMake.class, "MERC")),
+                        t2(idOf(TgVehicleModel.class, "A4"), idOf(TgVehicleMake.class, "AUDI")),
+                        t2(null, null)));
+    }
+
+    @Test
+    public void max_is_computed_for_both_id_and_id_of_an_entity_typed_property() {
+        final var rows = queryAgg("{ tgWebApiEntity_agg { max { id model { id } } } }");
+
+        final var maxId = Stream.of("VEH1", "VEH2", "VEH3", "VEH4").map(key -> idOf(TgWebApiEntity.class, key)).max(naturalOrder()).orElseThrow();
+        final var maxModelId = Stream.of("316", "A4").map(key -> idOf(TgVehicleModel.class, key)).max(naturalOrder()).orElseThrow();
+        assertThat(rows).containsExactly(Map.of("max", Map.of("id", maxId, "model", Map.of("id", maxModelId))));
+    }
+
+    // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
     // : Composite keys
     // ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
@@ -468,7 +519,7 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
         final var rows = queryAgg("{ tgWebApiEntity_agg { sum { model { id } } } }");
 
         assertThat(rows).hasSize(1);
-        assertThat(((Number) at(rows.getFirst(), "sum.model.id")).longValue()).isEqualTo(2 * modelId("316") + modelId("A4"));
+        assertThat(((Number) at(rows.getFirst(), "sum.model.id")).longValue()).isEqualTo(2 * idOf(TgVehicleModel.class, "316") + idOf(TgVehicleModel.class, "A4"));
     }
 
     @Test
@@ -620,8 +671,8 @@ public class WebApiAggregationTest extends AbstractDaoTestCase {
         assertThat(data(result).get(rootField)).isNull();
     }
 
-    private Long modelId(final String key) {
-        return co(TgVehicleModel.class).findByKey(key).getId();
+    private Long idOf(final Class<? extends AbstractEntity<?>> entityType, final String key) {
+        return co(entityType).findByKey(key).getId();
     }
 
     private List<String> queryRootFieldNames() {
