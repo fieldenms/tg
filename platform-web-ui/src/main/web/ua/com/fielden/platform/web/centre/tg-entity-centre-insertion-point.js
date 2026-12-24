@@ -418,8 +418,9 @@ Polymer({
         },
 
         /**
-         * Indicates whether actions are slotted into the toolbar, as `_updateHasToolbarActions` determines.
+         * Indicates whether actions have been slotted into the toolbar, as `_updateHasToolbarActions` determines.
          * It is a dependency of the visibility of the toolbar, so that the toolbar is shown once its actions are slotted.
+         * It stays `true` once actions have been slotted, as described for `_updateHasToolbarActions`.
          */
         _hasToolbarActions: {
             type: Boolean,
@@ -1114,9 +1115,14 @@ Polymer({
      * The toolbar then lays out its actions, as it does on a change of size, as it may have just become visible.
      * So, the actions of an alternative view are shown without waiting for the view to load.
      * The view never loads after a refused run of the centre, for example.
+     * Once actions have been slotted, the toolbar stays visible, even if no actions are slotted any longer.
+     * The toolbar moves the actions that do not fit out of the slots into its dropdown, which may take all of them.
+     * The toolbar then shows only the button of the dropdown, and brings the actions back once they fit.
      */
     _updateHasToolbarActions: function () {
-        this._hasToolbarActions = this.$.entitySpecificActions.assignedNodes().length > 0 || this.$.standartActions.assignedNodes().length > 0;
+        this._hasToolbarActions = this._hasToolbarActions
+            || this.$.entitySpecificActions.assignedNodes().length > 0
+            || this.$.standartActions.assignedNodes().length > 0;
         this.$.viewToolbar.notifyResize();
     },
 
