@@ -226,13 +226,15 @@ const TgEgiMasterBehaviorImpl = {
         if (!this._initialisingNextMaster) {
             if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'alt+up')) {
                 this._lastFocusedEditor = getActiveParentAnd(element => element.hasAttribute('tg-editor'));
-                this._saveAndEditPreviousRow();
+                this._saveAndEditPreviousRow(event);
                 tearDownEvent(event);
             } else if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'esc')) {
-                this.egi._cancelMaster();
+                if (this.egi.isEditing()) {
+                    this._cancelMaster(event);
+                }
                 tearDownEvent(event);
             } else if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'alt+down')) {
-                this._saveFocusedEditorAndEditNextRow();
+                this._saveFocusedEditorAndEditNextRow(event);
                 tearDownEvent(event);
             }
         } else {
@@ -240,9 +242,9 @@ const TgEgiMasterBehaviorImpl = {
         }
     },
 
-    _saveFocusedEditorAndEditNextRow: function () {
+    _saveFocusedEditorAndEditNextRow: function (event) {
         this._lastFocusedEditor = getActiveParentAnd(element => element.hasAttribute('tg-editor'));
-        this._saveAndEditNextRow();
+        this._saveAndEditNextRow(event);
         
     },
 
@@ -255,7 +257,7 @@ const TgEgiMasterBehaviorImpl = {
                     this._onTabDown(event);
                 }
             } else if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'enter')) {
-                this._saveFocusedEditorAndEditNextRow();
+                this._saveFocusedEditorAndEditNextRow(event);
                 tearDownEvent(event);
             }
         }
@@ -264,11 +266,12 @@ const TgEgiMasterBehaviorImpl = {
     /**
      * Cancels the editing of the row.
      * Moves the focus to the element of the grid before the editor that has it, as Shift+Tab would.
-     * That element is the last focusable element of the edited row, such as its checkbox, as the editors follow the edited row.
+     * That element is the last focusable element of the edited row, such as its Edit action, as the editors follow the row.
      * So, the focus stays at the row whose editing is cancelled, whereas saving moves on to the next row.
      * The focusable elements are taken before the editors are hidden, so that the editor that has the focus is among them.
+     * `event` is the key event that cancels the editing, which goes with `tg-last-item-focused` if nothing precedes the editor.
      */
-    _cancelMaster: function() {
+    _cancelMaster: function (event) {
         const activeElement = deepestActiveElement();
         const focusableElements = this._getEgiCurrentFocusableElements();
         this.egi._closeMaster();
@@ -276,7 +279,11 @@ const TgEgiMasterBehaviorImpl = {
         this._focusNextEgiElementTo(event, false, activeElement, focusableElements);
     },
 
-    _saveAndEditNextRow: function () {
+    /**
+     * Saves the changes of the edited row, if any, and edits the next row.
+     * `event` is the key event that does so, which goes with `tg-last-item-focused` if the edited row is the last one.
+     */
+    _saveAndEditNextRow: function (event) {
         const activeElement = deepestActiveElement();
         if (this.egi.filteredEntities.length <= this.editableRow + 1) {
             this._focusNextEgiElementTo(event, true, activeElement);
@@ -299,7 +306,11 @@ const TgEgiMasterBehaviorImpl = {
         }
     },
 
-    _saveAndEditPreviousRow: function () {
+    /**
+     * Saves the changes of the edited row, if any, and edits the previous row.
+     * `event` is the key event that does so, which goes with `tg-last-item-focused` if the edited row is the first one.
+     */
+    _saveAndEditPreviousRow: function (event) {
         const activeElement = deepestActiveElement();
         if (this.editableRow - 1 < 0) {
             this._focusNextEgiElementTo(event, false, activeElement);
@@ -329,7 +340,7 @@ const TgEgiMasterBehaviorImpl = {
         const indexOfEditor = editors.indexOf(activeElement);
         if (indexOfEditor === editors.length - 1) {
             tearDownEvent(event);
-            this._saveAndEditNextRow();
+            this._saveAndEditNextRow(event);
         }
     },
 
@@ -341,7 +352,7 @@ const TgEgiMasterBehaviorImpl = {
         if (indexOfEditor === 0) {
             tearDownEvent(event);
             this._focusLastOnRetrieve = true;
-            this._saveAndEditPreviousRow();
+            this._saveAndEditPreviousRow(event);
         }
     },
 

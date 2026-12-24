@@ -1040,21 +1040,33 @@ Polymer({
         }, 1);
     },
 
-    _editNextRow: function () {
+    /**
+     * Saves the edited row and edits the next one, on its key binding.
+     * `e` is the event of the key binding, whose `detail.keyboardEvent` is the key event.
+     */
+    _editNextRow: function (e) {
         if (this.isEditing()) {
-            this.master._saveAndEditNextRow();
+            this.master._saveAndEditNextRow(e?.detail?.keyboardEvent);
         }
     },
 
-    _editPreviousRow: function () {
+    /**
+     * Saves the edited row and edits the previous one, on its key binding.
+     * `e` is the event of the key binding, whose `detail.keyboardEvent` is the key event.
+     */
+    _editPreviousRow: function (e) {
         if (this.isEditing()) {
-            this.master._saveAndEditPreviousRow();
+            this.master._saveAndEditPreviousRow(e?.detail?.keyboardEvent);
         }
     },
 
-    _cancelMaster: function () {
+    /**
+     * Cancels the editing of the row, on its key binding.
+     * `e` is the event of the key binding, whose `detail.keyboardEvent` is the key event.
+     */
+    _cancelMaster: function (e) {
         if (this.isEditing()) {
-            this.master._cancelMaster();
+            this.master._cancelMaster(e?.detail?.keyboardEvent);
         }
     },
 
