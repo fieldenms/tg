@@ -29,10 +29,18 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     /// All cached values are considered valid.
     /// Cache hits return the same results without re-generation.
     ///
-    /// All user sessions get cleared in case of a suspected authenticator theft: in case of successful recognition,
-    /// but unsuccessful authenticator location in the database, all sessions for the same user get invalidated.
+    /// The session that was replaced with a new one remains valid until the new authenticator is used, as a browser may receive it late (e.g., with the response to a long-running request), or not at all.
+    /// Once the new authenticator is used, the replaced one is accepted for a few more minutes, for requests that were made earlier.
+    /// The result for such requests is the replaced session with the presented authenticator, as they do not need a new one.
     ///
-    /// @param shouldConsiderTheftScenario  if `true`, authenticator theft scenario is on
+    /// All sessions of the user are cleared in case of a suspected authenticator theft:
+    ///
+    /// - The replaced authenticator is presented after those few minutes.
+    ///   The browser has moved on to the new one, so two parties have had the replaced one.
+    /// - The authenticator is genuine, but there is no session for it, and `shouldConsiderTheftScenario` is `true`.
+    ///   This is a weak sign of theft, as sessions are also ended by the user, e.g., all of them by resetting the password.
+    ///
+    /// @param shouldConsiderTheftScenario  if `true`, a missing session is treated as authenticator theft
     /// @param skipRegeneration  if `true`, a new authenticator will NOT be generated to replace the current one;
     ///                          if `false`, regeneration may take place, depending on whether values are cached
     ///
@@ -44,6 +52,15 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///                          if `false`, regeneration may take place, depending on whether values are cached
     ///
     Optional<UserSession> currentSession(User user, String authenticator, boolean skipRegeneration);
+
+    /// Determines whether `authenticator`, which was obtained for a request with [#currentSession(User, String, boolean, boolean)], should still be sent to the browser once the request has been processed.
+    ///
+    /// Processing may take long, and the browser may meanwhile receive a later authenticator, log out, or log in again.
+    /// The result is `false` in such cases, as well as if the session has expired: the browser is then to keep the authenticator that it has.
+    ///
+    /// The authenticator must be one that was issued by this companion, as it is not verified.
+    ///
+    boolean isCurrent(String authenticator);
 
     /// This method creates and persists a new session for `user`.
     /// It is assumed that the user was explicitly authenticated by the system before this call, and that a new user session
@@ -67,7 +84,7 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     Authenticator mkAuthenticator(User user, String seriesId, long version, Date expiryTime);
 
-    /// Invalidates the specified user session.
+    /// Invalidates the specified user session, and the one that was replaced with it, if any.
     ///
     void clearSession(UserSession session);
     
@@ -83,7 +100,8 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     void clearUntrusted(User user);
 
-    /// Clears all expired sessions for `user`.
+    /// Clears all expired sessions for `user`, except those that are still needed to recognise a stolen authenticator:
+    /// sessions that were replaced, and whose original duration is not over yet.
     ///
     void clearExpired(User user);
 
@@ -95,7 +113,7 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     ///
     void clearUntrusted();
 
-    /// Clears all expired sessions for all users.
+    /// Clears all expired sessions for all users, with the same exception as [#clearExpired(User)].
     ///
     void clearExpired();
     

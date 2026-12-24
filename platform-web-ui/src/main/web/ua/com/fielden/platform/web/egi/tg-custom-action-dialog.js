@@ -272,7 +272,8 @@ Polymer({
         'tg-entity-master-detached': '_entityMasterDetached',
         'tg-master-menu-attached': '_masterMenuAttached',
         'tg-master-menu-detached': '_masterMenuDetached',
-        'tg-entity-received': '_entityReceived'
+        'tg-entity-received': '_entityReceived',
+        'binding-entity-did-not-appear': '_entityDidNotAppear'
     },
 
     hostAttributes: {
@@ -493,6 +494,23 @@ Polymer({
          */
         _mainEntityId: {
             type: Number,
+            value: null
+        },
+
+        /**
+         * The master with the type equal to _mainEntityType, if it is what this dialog was opened for.
+         * Otherwise it is empty (null), e.g. if that master belongs to an insertion point of a centre, which is embedded in a functional master.
+         */
+        _mainMaster: {
+            type: Object,
+            value: null
+        },
+
+        /**
+         * 'id' and 'version' of the entity that has been reported last with event 'tg-record-shown', or 'null' if this dialog has not shown any persisted entity since it was opened.
+         */
+        _shownRecord: {
+            type: Object,
             value: null
         },
         
@@ -1831,6 +1849,7 @@ Polymer({
             }
             if (this._mainEntityType === null && ((entityType.compoundOpenerType() && this._reflector.getType(entityType.compoundOpenerType()).isPersistent()) || entityType.isPersistent())) {
                 this._mainEntityType = entityType;
+                this._mainMaster = this._embeddedMasterType === entityType ? entityMaster : null;
             }
             else if (this._compoundMenuItemType === null && entityType.isCompoundMenuItem() && entityType._simpleClassName() !== this._masterMenu._originalDefaultRoute) { // use only non-default menu item
                 // _masterMenu is present in above condition because of two possible cases:
@@ -1860,6 +1879,8 @@ Polymer({
             if (this._mainEntityType !== null && entityType === this._mainEntityType) {
                 this._mainEntityType = null;
                 this._mainEntityId = null;
+                this._mainMaster = null;
+                this._shownRecord = null;
             } else if (this._compoundMenuItemType !== null && entityType === this._compoundMenuItemType) {
                 this._compoundMenuItemType = null;
             } 
@@ -1895,7 +1916,62 @@ Polymer({
         if (entity.type() === this._mainEntityType) { // _mainEntityType can be null for functional entities
             this._mainEntityId = entity.type().compoundOpenerType() ? entity.get('key').get('id') : entity.get('id');
         }
+        if (this._mainMaster !== null) {
+            this._reportRecord(entity, event.composedPath()[0]);
+        }
         tearDownEvent(event);
+    },
+
+    /**
+     * Fires event 'tg-record-shown' if 'entity', received by 'master', is the persisted entity that this dialog shows, and it is another one than before, or it has been saved.
+     *
+     * The detail of the event has 'type', the full name of the persistent type (for a compound master, the type of its opener's key), and 'id'.
+     */
+    _reportRecord: function (entity, master) {
+        const record = this._recordOf(entity, master);
+        if (record !== null && record.isPersisted()) {
+            const id = record.get('id'), version = record.get('version');
+            if (this._shownRecord === null || this._shownRecord.id !== id || this._shownRecord.version !== version) {
+                this._shownRecord = { id, version };
+                this.fire('tg-record-shown', { type: record.type().fullClassName(), id });
+            }
+        }
+    },
+
+    /**
+     * Returns the entity that this dialog shows if it has been received with 'entity', and 'null' otherwise.
+     *
+     * In a compound master, the opener receives it as its key, and the master of the main menu item as the entity itself.
+     * The latter is also where it is saved, and the opener receives it only afterwards.
+     * By then, the opener may have left this dialog, as it is the case for SAVE & CLOSE.
+     */
+    _recordOf: function (entity, master) {
+        const type = this._mainPersistentType();
+        const isCompound = type !== this._mainEntityType;
+        if (master === this._mainMaster) {
+            return isCompound ? entity.get('key') : entity;
+        }
+        return isCompound && entity.type() === type && (this._mainEntityId === null || this._mainEntityId === entity.get('id')) ? entity : null;
+    },
+
+    /**
+     * Fires event 'tg-record-refused' if the server has refused to provide the entity for this dialog, which is not the case if the server could not be reached.
+     *
+     * The detail of the event has 'action', with which the dialog was to be opened.
+     */
+    _entityDidNotAppear: function (event) {
+        if (this._shownRecord === null && this._reflector.isError(event.detail)) {
+            this.fire('tg-record-refused', { action: this._lastAction });
+        }
+        tearDownEvent(event);
+    },
+
+    /**
+     * Returns the persistent type that _mainEntityType represents: for a compound master, it is the type of its opener's key.
+     */
+    _mainPersistentType: function () {
+        const openedType = this._mainEntityType.compoundOpenerType();
+        return openedType ? this._reflector.getType(openedType) : this._mainEntityType;
     },
 
     /**
@@ -1920,8 +1996,7 @@ Polymer({
             if (isPersistedEntity) {
                 const url = new URL(window.location.href);
                 const compoundItemSuffix = this._compoundMenuItemType !== null ? `/${this._compoundMenuItemType.fullClassName()}` : ``;
-                const type = this._mainEntityType.compoundOpenerType() ? this._reflector.getType(this._mainEntityType.compoundOpenerType()) : this._mainEntityType;
-                url.hash = `/master/${type.fullClassName()}/${this._mainEntityId}${compoundItemSuffix}`;
+                url.hash = `/master/${this._mainPersistentType().fullClassName()}/${this._mainEntityId}${compoundItemSuffix}`;
                 getSharedUri = () => url.href;
             }
             else {

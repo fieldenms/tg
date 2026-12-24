@@ -1,0 +1,52 @@
+{\let\clearpage\relax\chapter{Introduction\label{ch:intro}}}
+
+The main menu of a TG-based application lists its modules, and in each module the items that open Entity Centres, Entity Masters and custom views.
+Issue \#2915 made two changes to it.
+Access to menu items is granted per role in the Security Matrix, by a security token that the platform generates for each item, in place of hiding items per user.
+On top of the modules and items, a new navigation helps people reach the few places where they work, while the earlier one remains available as the classic navigation.
+
+\paragraph*{Features.}
+\begin{itemize}
+    \item A menu-item token for each item of the desktop and the mobile menus, generated at startup, and placed under the module token of its module or group in the Security Matrix.
+          The menu of a user has the items whose tokens are granted to the active roles of the user, and the token alone authorises running the centre of the item.
+    \item The new navigation: a strip of modules with panels shown on hover or pinned, a drawer on phones and in narrow windows, Home with cards of favourites, and a palette that finds items, actions and recent records.
+    \item Favourites, and the order of modules, groups and items, kept per user on the server for all devices; recent menu items and records kept per device.
+    \item Cards on Home with the summaries of the centres of favourites, computed for the configuration that each centre would open with, within a time budget, and refreshed by SSE.
+    \item Recent records: the entities that a user has opened last, of the types that the application includes.
+    \item The classic navigation, with the same access, favourites, recent items and records, and the palette.
+\end{itemize}
+
+\paragraph*{Who should read what.}
+\begin{itemize}
+    \item \emph{Everyone}: \autoref{ch:how} explains how the main menu works, across the server and the client.
+    \item \emph{Developers} who adopt the new main menu in an application: \autoref{ch:adoption}, and \autoref{ch:state} for what an upgrade changes.
+    \item \emph{Administrators} who grant access: \autoref{ch:security}, and \emph{Trident Genesis: Application Security} (\texttt{platform-doc/doc/tg-application-security}) for the Security Matrix.
+    \item \emph{Security reviewers}: \autoref{ch:security}.
+    \item \emph{Developers} who maintain the main menu: \autoref{ch:state} and \autoref{ch:design}.
+\end{itemize}
+Signatures, builder options and the properties of entities are in \code{platform-doc/claude/web-ui/reference.md} and \code{platform-doc/claude/security/reference.md} of TG, which the chapters refer to by section.
+The guide for people who use an application is \texttt{platform-doc/doc/main-menu-user-guide}.
+
+\paragraph*{Terms.}
+\begin{description}
+    \item[Menu item] An entry of the main menu that opens a view: an Entity Centre, an Entity Master or a custom view.
+    \item[Module] A top-level entry of the main menu, with a title, an illustration, an optional glyph, tile actions, and its groups and items.
+    \item[Group] An entry of a module that contains items, in one level.
+    \item[Item type] The type that identifies a menu item: the menu item type of a centre (\texttt{Mi\ldots}), the entity type of a master, or the class of a custom view.
+          It names the token of the item, and is its key in the settings of users.
+    \item[Menu-item token] The security token of a menu item, \texttt{<ItemType>\_MainMenuCanAccess\_Token}, of template \emph{Can Access · main menu}, generated at startup unless the application declares it.
+    \item[Module token] A security token that groups other tokens in the Security Matrix; a module or a group declares one as the parent of the tokens of its items.
+    \item[New navigation] The strip, panels or drawer, Home and the title bar; the default.
+    \item[Classic navigation] The tiles and the drawer of each module, as before \#2915.
+    \item[Strip] The narrow column of the new navigation with Home, Favourites, Recent and the modules.
+    \item[Panel] The list of a module, of Favourites or of Recent, shown on hover, pinned beside the strip, in the drawer, or in a dropdown of the classic navigation.
+    \item[Drawer] The strip and a panel over the page, on phones and in windows up to 900 pixels wide.
+    \item[Home] The starting page of the new navigation, at route \texttt{\#/menu}.
+    \item[Home card] A favourite on Home, with the summaries of its centre.
+    \item[Summary] A value of the summary row of a centre, such as a sum of a column or the number of records, which a card shows with its label.
+    \item[Palette] The search over menu items, tile actions and recent records, opened with F3, Ctrl+K or Cmd+K.
+    \item[Favourite] A menu item that a user has starred; favourites have an order, and are the same on all devices of the user.
+    \item[Recent item] One of the last 10 menu items opened on a device.
+    \item[Recent record] One of the last 10 entities of included types shown in a dialog on a device.
+    \item[Menu settings] The settings of a user that are kept on the server: the choice of navigation, the order of modules, groups and items, collapsed groups, and favourites.
+\end{description}

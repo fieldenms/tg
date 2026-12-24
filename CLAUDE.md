@@ -182,6 +182,14 @@ Common cases: validator error messages, named query aliases, related token strin
 **Client-side imports:** a `.js` module must import every asset it uses, including side-effectful ones such as components, styles and behaviours, even when another module already imports them transitively.
 Remove such an import only when the module has genuinely stopped using the asset, never because the graph happens to provide it elsewhere.
 
+**Regular expressions must be safe from runaway backtracking**, both in Java and in JavaScript.
+A pattern that can match the same text in many ways tries all of them on a text that does not match, which freezes a browser tab or keeps a server thread busy.
+Check every pattern that you add, change or review:
+- No repetitions that can match the same characters inside or next to each other, e.g., `(a+)+`, `(\w|\d)*`, `\s*\s*`, or several `.*` in one pattern.
+- Escape what users type, and do not convert each of their wildcards to `.*`, as they can type any number of them.
+  Find each part once, without going back: with `wildcardPattern` of `editors/tg-highlighter.js` as the example for JavaScript, and with atomic groups (`(?>.*?part)`) or possessive quantifiers (`\w++`) in Java.
+- Test a pattern that has several repetitions, or is built from input, with a long text that almost matches, sized so that the test fails rather than hangs if the pattern is unsafe.
+
 **SQL migration scripts** for new persistent entities (in TG-based applications):
 - Use `GenDdl` to generate DDL.
   Table names: uppercased entity class + `_`.
@@ -198,10 +206,10 @@ Cross-links from a quick-reference should prefer another quick-reference; from a
 | Directory | Quick reference | Detailed reference |
 |---|---|---|
 | `entity-model/` | Hierarchy, annotations, property patterns, companions, calculated/synthetic, metamodel | `reference.md` — composite keys, activatable, validators/definers, union entities, producers, ISaveWithFetch, MetaProperty, declarative filters, generative entities |
-| `eql/` | Query construction, operators, functions, fetch models | `reference.md` — JOIN patterns, pivot, CASE WHEN, critCondition, QEM. `design.md` — EQL internals, adding new functions |
-| `web-ui/` | Standard actions, criterion/editor types, centre/master options | `reference.md` — full builder APIs, action config, query enhancers, insertion points, rendering customisers, SSE (incl. the application update notification), sticky toast |
+| `eql/` | Query construction, operators, functions, fetch models | `reference.md` — JOIN patterns, pivot, CASE WHEN, critCondition, QEM, time budget for queries. `design.md` — EQL internals, adding new functions |
+| `web-ui/` | Standard actions, criterion/editor types, centre/master options, main menu | `reference.md` — full builder APIs, main menu and its security tokens, module icons and glyphs, new and classic navigation (behaviour, Home, the palette, keys, client components and events), recent records and their inclusion by type, menu settings of a user (order, favourites, navigation), Home cards, action config, query enhancers, insertion points, rendering customisers, SSE (incl. the application update notification), sticky toast |
 | `testing/` | Fetch patterns, indirect testing, current time in tests, test data caching | `reference.md` — DynamicQueryBuilder testing, test configurations (e.g., SSO mode), test clock (fixed and ticking time), web resource testing |
-| `security/` | Token templates, `@Authorise` usage, CSRF protection, login lockout and password reset cooldown, values that stay on the server (`@Invisible`, log references), SSO session contract | `reference.md` — `@Authorise` + AOP infrastructure, authorization scopes (DAO/Producer/Property/Action), CSRF protection (cookie attributes, reverse proxy requirements, wiring), login attempt counting, lockout and reset link rules, invisible properties (serialisation, deserialisation, common properties of union entities, keys and union properties, meta-properties), sensitive values in logs, SSO session contract (session identifiers, when the controller is called, results of `refresh`, SSO sessions without application sessions), runtime-generated audit tokens |
+| `security/` | Token templates, main menu item access, Security Matrix, `@Authorise` usage, CSRF protection, login lockout and password reset cooldown, values that stay on the server (`@Invisible`, log references), types of attachments, replacement of sessions and stolen authenticators, SSO session contract | `reference.md` — `@Authorise` + AOP infrastructure, authorization scopes (DAO/Producer/Property/Action), opening of masters and recent records, main menu item access (generated tokens, rules for the menu, centres, custom views and masters, adoption), Security Matrix (filtering by template, filter syntax, what check boxes affect), CSRF protection (cookie attributes, reverse proxy requirements, wiring), login attempt counting, lockout and reset link rules, invisible properties (serialisation, deserialisation, common properties of union entities, keys and union properties, meta-properties), sensitive values in logs, types of attachments and inspection of archives, replacement of sessions (long-running requests, late and lost responses, recognition of stolen authenticators and false alarms, when the authenticating cookie is sent), SSO session contract (session identifiers, when the controller is called, results of `refresh`, SSO sessions without application sessions), runtime-generated audit tokens |
 | `auditing/` | @Audited basics, generated types, test config | `reference.md` — full type hierarchy, versioning, runtime plumbing, GenAudit, Web UI |
 
 ## Development Guidelines

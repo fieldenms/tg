@@ -10,6 +10,8 @@ import org.restlet.*;
 import org.restlet.routing.Router;
 import org.restlet.routing.Template;
 import org.restlet.security.Authenticator;
+import ua.com.fielden.platform.security.IAuthorisationModel;
+import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.web.app.IWebResourceLoader;
@@ -108,7 +110,7 @@ public abstract class AbstractWebUiResources extends Application {
         attachMasterResources(guardedRouter, webApp, restUtil);
 
         // Registering custom views:
-        attachCustomViewResources(guardedRouter, restUtil);
+        attachCustomViewResources(guardedRouter, webApp, restUtil);
 
         // Registering autocompletion resources:
         attachAutocompletionResources(guardedRouter, webApp);
@@ -155,10 +157,18 @@ public abstract class AbstractWebUiResources extends Application {
         router.attach("/validation/{entityType}", new EntityValidationResourceFactory(webUiConfig, injector));
         router.attach("/master_ui/Test_TgPersistentEntityWithProperties", new MasterTestsComponentResourceFactory(injector));
         router.attach("/master_ui/{entityType}", new MasterComponentResourceFactory(webResourceLoader, restUtil, deviceProvider, dates));
+        router.attach(RecentRecordsResourceFactory.BINDING_PATH, new RecentRecordsResourceFactory(webUiConfig, injector));
     }
 
-    private void attachCustomViewResources(final Router router, final RestServerUtil restUtil) {
-        router.attach("/custom_view/{viewName}", new CustomViewResourceFactory(webResourceLoader, restUtil, deviceProvider, dates));
+    private void attachCustomViewResources(final Router router, final IWebUiConfig webUiConfig, final RestServerUtil restUtil) {
+        router.attach("/custom_view/{viewName}", new CustomViewResourceFactory(
+                webUiConfig,
+                webResourceLoader,
+                restUtil,
+                injector.getInstance(IAuthorisationModel.class),
+                injector.getInstance(ISecurityTokenProvider.class),
+                deviceProvider,
+                dates));
     }
 
     /// Attaches all resources relevant to autocompletion.
@@ -175,6 +185,7 @@ public abstract class AbstractWebUiResources extends Application {
         router.attach("/criteria/{mitype}/{saveAsName}", new CriteriaResourceFactory(webUiConfig, injector));
         router.attach("/centre/{mitype}/{saveAsName}", new CentreResourceFactory(webUiConfig, injector));
         router.attach("/centre_ui/{mitype}", new CentreComponentResourceFactory(webResourceLoader, restUtil, deviceProvider, dates));
+        router.attach(MenuItemSummaryResourceFactory.BINDING_PATH, new MenuItemSummaryResourceFactory(webUiConfig, injector));
     }
 
     /// Configures router for file resources needed for web browser client.

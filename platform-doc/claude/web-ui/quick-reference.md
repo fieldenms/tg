@@ -41,6 +41,9 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 `.order(n).asc()/.desc()`, `.width(px)/.minWidth(px)`, `.withSummary(alias, eqlExpr, titleAndDesc)`, `.withAction(config)`, `.withWordWrap()`
 
+`.withSummary(...).showOnHome()` marks a summary for the Home card of the centre's menu item.
+Without marks, the card shows the first three summaries; mark them where those do not represent the centre (see *Home cards* in `reference.md`).
+
 ## Dynamic Columns
 
 `.addProps(Entity_.collection(), DynColumnBuilder.class, prepFn, context)` + `.setFetchProvider(...)` including collectional sub-properties.
@@ -82,6 +85,54 @@ Each new master also needs a corresponding role-association row in the applicati
 
 A compound master also requires a separate `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` per compound-master menu item `M`, enforced by `@Authorise` on each menu-item DAO's `save()`.
 The open token alone does not gate menu-item activation — see *Compound master menu item access* in `security/quick-reference.md`.
+
+## Main Menu
+
+```java
+configDesktopMainMenu()
+    .addModule("Assets & Fleet").description("…").securityToken(AssetModuleToken.class)       // parent of the items' access tokens
+        .icon(…).detailIcon(…).glyph("tg-glyphs:cube").bgColor(…).captionBgColor(…)              // the glyph is optional
+        .menu()
+            .addMenuItem("Asset").description("…").centre(assetCentre).done()
+            .addMenuItem("Fleet").description("…").securityToken(FleetModuleToken.class)      // a group with a module token of its own
+                .addMenuItem("Vehicle").description("…").centre(vehicleCentre).done()
+            .done()
+        .done()
+    .done()
+```
+
+Each menu item gets a generated access token (e.g. `MiVehicle_MainMenuCanAccess_Token`), and the menu contains only the items whose tokens are granted to the user's roles.
+The same token alone decides whether the role can run the centre; `CanRead` applies to centres outside the main menu and to the Web API.
+`.securityToken(...)` is declared on modules and groups, never on items: it places the items' tokens in the Security Matrix.
+When adding a menu item, grant its token to the relevant roles in the release SQL, otherwise nobody sees it.
+See *Main menu item access* in `security/quick-reference.md`.
+
+The order of menu entries, collapsed groups, favourites and the choice of navigation are settings of each user, stored by item type (`MiVehicle`), and by title for modules and groups.
+`MenuProducer` serves them with the menu, and action entities (`MenuOrderSaveAction`, `MenuFavouriteAction` etc.) save them.
+Applications can provide initial favourites with `UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)`.
+See *Menu settings of a user* in `reference.md`.
+
+`.glyph(...)` names the single-colour icon of a module on the strip of the new navigation.
+The platform icon set `tg-glyphs` has `cube`, `wrench`, `warehouse`, `checklist-clock`, `clipboard-wrench`, `people`, `documents`, `cog`, `person-clock` and `chart`; an icon of the application's own icon set works too.
+A module without a glyph is shown with its illustration, and so is one with an unknown glyph, which is reported with a warning in the browser console.
+See *Module icons and glyphs* in `reference.md`.
+
+**New and classic navigation:** the new navigation (a strip of modules with hover and pinned panels, and Home with summaries of favourite centres) is the default, and *New navigation* in the user menu switches to the classic tiles and module drawer on all devices of the user.
+On phones, and in windows up to 900 pixels wide, the strip and a panel are in a drawer, which the hamburger button or a swipe from the left side opens.
+On iPhones, the hamburger button and the drawer are on the right, with a Back button on the left; on iPhones and iPads, swipes go back and forward, and do not open the drawer.
+The classic navigation has buttons for favourites and recent items in the toolbars, and stars in the module drawer.
+Recent also has the last 10 records that the user opened, such as a particular work order, of the persistent types that the application includes with `IWebUiBuilder.includeIntoRecentRecords(entityTypes)` (see *Recent records* in `reference.md`).
+If it includes none, Recent has only menu items.
+`IWebUiBuilder.withHomeBackground(image, colour, cssImage)` gives Home an image behind the greeting and a page colour, and CSS adjusts the placement of the image (see *Navigation* in `reference.md`).
+
+| Key | New navigation | Classic navigation |
+|---|---|---|
+| F2 | Shows or hides the pinned panel, or the drawer | Opens the module drawer |
+| F3, Ctrl+K, ⌘K | Palette: search of menu items, tile actions and recent records | The same |
+| F10 | Home | Main menu |
+| Esc | Closes the panel shown on hover | Closes the module drawer |
+
+Client code gets the menu, favourites, and recent items and records from `tg-app-template.navigation`, and changes them by firing `tg-navigation-…` events, see *Navigation* in `reference.md`.
 
 ## Topic-Specific Gotcha
 

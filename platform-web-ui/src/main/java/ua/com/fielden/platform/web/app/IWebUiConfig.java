@@ -3,6 +3,7 @@ package ua.com.fielden.platform.web.app;
 import ua.com.fielden.platform.basic.config.Workflows;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.menu.IMenuRetriever;
+import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.web.app.config.IWebUiBuilder;
@@ -98,6 +99,14 @@ public interface IWebUiConfig extends IMenuRetriever {
     /// and other Web UI views.
     ///
     void initConfiguration();
+
+    /// Generates the access tokens of all items of the desktop and mobile main menus, and registers them with [ISecurityTokenProvider].
+    /// An item in both menus has one token, whose title and parent are determined by the desktop menu.
+    ///
+    /// This method needs to be called after each execution of [#initConfiguration()].
+    /// Until then, no item of the main menu is accessible.
+    ///
+    void registerMainMenuItemTokens();
 
     /// Iterates through all registered [EntityCentre]s and creates default configurations for each of them.
     ///
@@ -201,6 +210,18 @@ public interface IWebUiConfig extends IMenuRetriever {
     ///
     IWebUiConfig setWatermarkStyle(final String watermarkStyle);
 
+    /// Sets the path of the background image of Home (see [IWebUiBuilder#withHomeBackground(Optional, Optional, Optional)]).
+    ///
+    IWebUiConfig setHomeBackgroundImage(final String image);
+
+    /// Sets the background colour of Home (see [IWebUiBuilder#withHomeBackground(Optional, Optional, Optional)]).
+    ///
+    IWebUiConfig setHomeBackgroundColor(final String color);
+
+    /// Sets the style of the background image of Home (see [IWebUiBuilder#withHomeBackground(Optional, Optional, Optional)]).
+    ///
+    IWebUiConfig setHomeBackgroundImageStyle(final String imageStyle);
+
     /// Indicates whether the server and client applications operate in independent time zones.
     ///
     /// The only difference is handling of `now`, which is calculated in the real user time zone
@@ -276,6 +297,22 @@ public interface IWebUiConfig extends IMenuRetriever {
     /// Returns the style of the watermark text.
     ///
     String watermarkStyle();
+
+    /// Returns the path of the background image of Home, which is empty if there is none.
+    ///
+    String homeBackgroundImage();
+
+    /// Returns the background colour of Home, which is empty if there is none.
+    ///
+    String homeBackgroundColor();
+
+    /// Returns the style of the background image of Home, which is empty if there is none.
+    ///
+    String homeBackgroundImageStyle();
+
+    /// Returns the entity types that the application includes into recent records, see [IWebUiBuilder#includeIntoRecentRecords(Set)].
+    ///
+    Set<Class<? extends AbstractEntity<?>>> typesIncludedIntoRecentRecords();
 
     /// Returns the set of site URLs that users may visit without confirmation.
     ///

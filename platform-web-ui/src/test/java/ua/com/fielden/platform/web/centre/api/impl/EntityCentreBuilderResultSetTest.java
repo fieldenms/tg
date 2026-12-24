@@ -3,11 +3,13 @@ package ua.com.fielden.platform.web.centre.api.impl;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static ua.com.fielden.platform.web.centre.api.actions.impl.EntityActionBuilder.action;
 import static ua.com.fielden.platform.web.centre.api.actions.multi.EntityMultiActionConfigBuilder.multiAction;
 import static ua.com.fielden.platform.web.centre.api.context.impl.EntityCentreContextSelector.context;
 import static ua.com.fielden.platform.web.centre.api.impl.EntityCentreBuilder.centreFor;
+import static ua.com.fielden.platform.web.centre.api.impl.ResultSetBuilder.ERR_NO_SUMMARY_TO_SHOW_ON_HOME;
 import static ua.com.fielden.platform.web.centre.api.resultset.PropDef.mkProp;
 import static ua.com.fielden.platform.web.interfaces.ILayout.Device.DESKTOP;
 import static ua.com.fielden.platform.web.interfaces.ILayout.Device.TABLET;
@@ -411,6 +413,17 @@ public class EntityCentreBuilderResultSetTest {
         assertNotNull(config.getResultsetExpansionCardLayout());
         assertFalse(config.getResultsetExpansionCardLayout().hasLayoutFor(DESKTOP, null));
         assertTrue(config.getResultsetExpansionCardLayout().hasLayoutFor(TABLET, LANDSCAPE));
+    }
+
+    @Test
+    public void property_without_a_summary_cannot_be_marked_to_show_on_Home() {
+        final var withoutSummary = centreFor(TgVehicle.class)
+                .addProp("price").withSummary("sum_price", "SUM(price)", "Sum").showOnHome().also()
+                .addProp("purchasePrice");
+        assertEquals(ERR_NO_SUMMARY_TO_SHOW_ON_HOME.formatted("purchasePrice"), assertThrows(EntityCentreConfigurationException.class, withoutSummary::showOnHome).getMessage());
+
+        final var customProp = centreFor(TgVehicle.class).addProp(mkProp("OF", "Defect OFF road", "OF"));
+        assertEquals(ERR_NO_SUMMARY_TO_SHOW_ON_HOME.formatted("OF"), assertThrows(EntityCentreConfigurationException.class, customProp::showOnHome).getMessage());
     }
 
 }

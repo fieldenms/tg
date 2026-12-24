@@ -25,6 +25,7 @@ import ua.com.fielden.platform.entity_centre.review.criteria.EnhancedCentreEntit
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.security.tokens.TokenUtils;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.types.either.Either;
@@ -71,9 +72,8 @@ import static ua.com.fielden.platform.data.generator.IGenerator.FORCE_REGENERATI
 import static ua.com.fielden.platform.data.generator.IGenerator.shouldForceRegeneration;
 import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.error.Result.successful;
-import static ua.com.fielden.platform.security.tokens.Template.READ;
+import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseCentreReading;
 import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseCriteria;
-import static ua.com.fielden.platform.security.tokens.TokenUtils.authoriseReading;
 import static ua.com.fielden.platform.streaming.ValueCollectors.toLinkedHashMap;
 import static ua.com.fielden.platform.types.either.Either.left;
 import static ua.com.fielden.platform.types.either.Either.right;
@@ -776,15 +776,18 @@ public class CriteriaResource extends AbstractWebResource {
 
     /// Authorises criteria entity on data reading for the whole centre and for individual guarded criteria with non-empty values.
     ///
+    /// Reading for the whole centre is authorised by the access token of its main menu item, if the centre has one, see [TokenUtils#authoriseCentreReading].
+    ///
     public static Result authoriseCriteriaEntity(
         final EnhancedCentreEntityQueryCriteria<?, ?> criteriaEntity,
         final IAuthorisationModel authorisationModel,
         final ISecurityTokenProvider securityTokenProvider
     ) {
-        final var entityAuthorisationResult = authoriseReading(getEntityType(criteriaEntity.miType()).getSimpleName(), READ, authorisationModel, securityTokenProvider);
-        return entityAuthorisationResult.isSuccessful()
+        final var miType = criteriaEntity.miType();
+        final var centreAuthorisationResult = authoriseCentreReading(of(miType), getEntityType(miType), authorisationModel, securityTokenProvider);
+        return centreAuthorisationResult.isSuccessful()
                ? authoriseCriteria(criteriaEntity.queryProperties.get(), authorisationModel, securityTokenProvider)
-               : entityAuthorisationResult;
+               : centreAuthorisationResult;
     }
 
     /// Validates Entity Centre criteria entity prior running, including crit-only single prototype validation and authorisation.

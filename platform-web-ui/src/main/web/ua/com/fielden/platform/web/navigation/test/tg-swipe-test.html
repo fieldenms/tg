@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-swipe tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="PageFixture">
+        <template>
+            <div style="position: relative; width: 400px; height: 400px;">
+                <div id="text" style="height: 40px;"></div>
+                <div id="grid" style="width: 400px; height: 40px; overflow: auto;"><div id="row" style="width: 900px; height: 20px;"></div></div>
+                <div id="list" style="width: 400px; height: 40px; overflow: auto;"><div style="height: 900px;"></div></div>
+                <div id="button" style="height: 40px; touch-action: manipulation;"></div>
+                <div id="pannable" style="height: 40px; touch-action: pan-x pan-y;"></div>
+                <div id="splitter" style="height: 40px; touch-action: none;"></div>
+                <div id="slider" style="height: 40px; touch-action: pan-y;"><span id="thumb"></span></div>
+                <div id="map" style="height: 40px; touch-action: pinch-zoom;"></div>
+                <div id="chart" style="height: 40px;"></div>
+                <div id="overlay" style="height: 40px;"></div>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import { SWIPE_AREA, SWIPE_DISTANCE, addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
+
+        suite('swipe to the right', function () {
+
+            let page, swipes, isEnabled;
+
+            const at = id => page.querySelector(`#${id}`);
+
+            const fire = (target, type, points) => {
+                const touches = points.map(([clientX, clientY], identifier) => new Touch({ identifier, target, clientX, clientY }));
+                target.dispatchEvent(new TouchEvent(type, { touches, changedTouches: touches, bubbles: true, composed: true, cancelable: true }));
+            };
+
+            /** Moves a finger through `points`, each relative to the first one, and returns the number of swipes that this has made. */
+            const move = (target, points, x = 60) => {
+                const before = swipes;
+                fire(target, 'touchstart', [[x, 100]]);
+                points.forEach(([dx, dy]) => fire(target, 'touchmove', [[x + dx, 100 + dy]]));
+                fire(target, 'touchend', []);
+                return swipes - before;
+            };
+
+            const RIGHT = [[20, 2], [50, 5], [SWIPE_DISTANCE, 6]];
+
+            setup(function () {
+                page = fixture('PageFixture');
+                swipes = 0;
+                isEnabled = true;
+                // The application has this property too, and it is not an overlay.
+                page._manager = {};
+                addRightSwipeListener(page, () => isEnabled, () => swipes++);
+            });
+
+            test('is recognised once, as soon as the finger has moved far enough', function () {
+                assert.equal(move(at('text'), RIGHT), 1);
+                assert.equal(move(at('text'), [...RIGHT, [100, 6], [200, 8]]), 1);
+                assert.equal(move(at('text'), [[20, 2], [SWIPE_DISTANCE - 1, 5]]), 0);
+            });
+
+            test('has to be nearly horizontal from its beginning, as other movements scroll', function () {
+                assert.equal(move(at('text'), [[2, 20], [80, 20]]), 0);
+                assert.equal(move(at('text'), [[30, 20], [80, 20]]), 0);
+                assert.equal(move(at('text'), [[-20, 0], [80, 0]]), 0);
+                assert.equal(move(at('text'), [[5, 9], [80, 20]]), 1);
+            });
+
+            test('is made with one finger', function () {
+                fire(at('text'), 'touchstart', [[60, 100], [200, 100]]);
+                fire(at('text'), 'touchmove', [[160, 100], [300, 100]]);
+                assert.equal(swipes, 0);
+            });
+
+            test('is abandoned if the browser takes the touch over', function () {
+                fire(at('text'), 'touchstart', [[60, 100]]);
+                fire(at('text'), 'touchcancel', []);
+                fire(at('text'), 'touchmove', [[160, 100]]);
+                assert.equal(swipes, 0);
+            });
+
+            test('is not recognised while it is of no interest', function () {
+                isEnabled = false;
+                assert.equal(move(at('text'), RIGHT), 0);
+            });
+
+            test('starts on the left side', function () {
+                ['text', 'row', 'list', 'button', 'pannable'].forEach(id => {
+                    assert.equal(move(at(id), RIGHT, SWIPE_AREA), 1, id);
+                    assert.equal(move(at(id), RIGHT, SWIPE_AREA + 1), 0, id);
+                });
+            });
+
+            test('over a grid scrolls it back, unless the grid is at its beginning', function () {
+                assert.equal(move(at('row'), RIGHT), 1);
+                at('grid').scrollLeft = 30;
+                assert.equal(move(at('row'), RIGHT), 0);
+            });
+
+            test('is left to what handles horizontal movements itself', function () {
+                ['splitter', 'slider', 'thumb', 'map'].forEach(id => assert.equal(move(at(id), RIGHT), 0, id));
+                at('chart').addEventListener('touchmove', event => event.stopImmediatePropagation());
+                assert.equal(move(at('chart'), RIGHT), 0);
+            });
+
+            test('is not recognised over overlays', function () {
+                at('overlay')._manager = {};
+                assert.equal(move(at('overlay'), RIGHT), 0);
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -16,9 +16,14 @@ import ua.com.fielden.platform.criteria.generator.ICriteriaGenerator;
 import ua.com.fielden.platform.entity.*;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.menu.Menu;
-import ua.com.fielden.platform.menu.MenuSaveAction;
+import ua.com.fielden.platform.menu.MenuFavouriteAction;
+import ua.com.fielden.platform.menu.MenuFavouritesOrderAction;
+import ua.com.fielden.platform.menu.MenuGroupCollapseAction;
+import ua.com.fielden.platform.menu.MenuNavigationAction;
+import ua.com.fielden.platform.menu.MenuOrderSaveAction;
 import ua.com.fielden.platform.menu.exceptions.MenuInitialisationException;
 import ua.com.fielden.platform.ref_hierarchy.ReferenceHierarchy;
+import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.types.try_wrapper.TryWrapper;
 import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
@@ -113,6 +118,9 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     private String panelColor = "";
     private String watermark = "";
     private String watermarkStyle = "";
+    private String homeBackgroundImage = "";
+    private String homeBackgroundColor = "";
+    private String homeBackgroundImageStyle = "";
     private WebUiBuilder webUiBuilder;
     private Injector injector;
 
@@ -147,8 +155,9 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
 
     /**
      * Holds the map between embedded entity centres' menu item types and [entity centre, entity master] pair.
+     * It is calculated upon first use, see {@link #getEmbeddedCentres()}.
      */
-    private Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> embeddedCentreMap;
+    private volatile Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> embeddedCentreMap;
 
     /**
      * Creates abstract {@link IWebUiConfig}.
@@ -257,8 +266,6 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         final EntityMaster<EntityExportAction> genericEntityExportActionMaster = StandardMastersWebUiConfig.createExportMaster(injector());
         final EntityMaster<AttachmentPreviewEntityAction> attachmentPreviewMaster = StandardMastersWebUiConfig.createAttachmentPreviewMaster(injector());
         final EntityMaster<EntityDeleteAction> genericEntityDeleteActionMaster = EntityMaster.noUiFunctionalMaster(EntityDeleteAction.class, EntityDeleteActionProducer.class, injector());
-        final EntityMaster<MenuSaveAction> genericMenuSaveMaster = EntityMaster.noUiFunctionalMaster(MenuSaveAction.class, injector());
-        final UserMenuVisibilityAssociatorWebUiConfig userMenuAssociatorWebUiConfig = new UserMenuVisibilityAssociatorWebUiConfig(injector);
         final CentreConfigurationWebUiConfig centreConfigurationWebUiConfig = new CentreConfigurationWebUiConfig(injector());
         final EntityMaster<UserDefinableHelp> userDefinableHelpMaster = StandardMastersWebUiConfig.createUserDefinableHelpMaster(injector());
         final EntityMaster<PersistentEntityInfo> persistentEntityInfoMaster = StandardMastersWebUiConfig.createPersistentEntityInfoSimpleMaster(injector());
@@ -275,9 +282,13 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         .addMaster(attachmentPreviewMaster)
         .addMaster(genericEntityDeleteActionMaster)
         .addMaster(genericEntityExportActionMaster)
-        .addMaster(genericMenuSaveMaster)
         .addMaster(menuMaster)
-        .addMaster(userMenuAssociatorWebUiConfig.master)
+        // actions that save the menu settings of a user
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuOrderSaveAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuGroupCollapseAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuFavouriteAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuFavouritesOrderAction.class, injector()))
+        .addMaster(EntityMaster.noUiFunctionalMaster(MenuNavigationAction.class, injector()))
         .addMaster(userDefinableHelpMaster)
         .addMaster(persistentEntityInfoMaster)
         .addMaster(persistentEntityInfoCompoundMaster)
@@ -304,6 +315,12 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         appDomainProvider.entityTypes().stream().filter(AuditUtils::isAudited).forEach(entityType -> {
             configApp().register(auditCentreFactory.createEmbeddedCentre(entityType));
         });
+    }
+
+    @Override
+    public final void registerMainMenuItemTokens() {
+        injector.getInstance(ISecurityTokenProvider.class).registerMainMenuItemTokens(
+                StreamUtils.concat(configDesktopMainMenu().streamMenuItemTokenSpecs(), configMobileMainMenu().streamMenuItemTokenSpecs()).toList());
     }
 
     @Override
@@ -600,23 +617,34 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
      */
     @Override
     public Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> getEmbeddedCentres() {
-        if (embeddedCentreMap == null) {
-            final String log = "    Calculating embedded centres...";
-            logger.info(log);
-            embeddedCentreMap = new ConcurrentHashMap<>();
-            for (final EntityMaster<? extends AbstractEntity<?>> master: getMasters().values()) {
-                final Optional<EntityCentre<?>> embeddedCentreOpt = master.getEmbeddedCentre();
-                if (embeddedCentreOpt.isPresent()) {
-                    final Class<? extends MiWithConfigurationSupport<?>> miType = embeddedCentreOpt.get().getMenuItemType();
-                    if (embeddedCentreMap.containsKey(miType)) {
-                        throw new EntityCentreConfigurationException(format("Centre [%s] has been added as embedded for both [%s] and [%s] masters.", miType.getSimpleName(), embeddedCentreMap.get(miType)._2.getEntityType().getSimpleName(), master.getEntityType().getSimpleName()));
-                    }
-                    embeddedCentreMap.put(miType, t2(embeddedCentreOpt.get(), master));
-                }
-            }
-            logger.info(format(log + "done [%s]", embeddedCentreMap.size()));
+        final var existingMap = embeddedCentreMap;
+        if (existingMap != null) {
+            return existingMap;
         }
-        return embeddedCentreMap;
+        // Several requests can be the first to need the map, e.g., those for the summaries of Home cards.
+        // Therefore, the map is made available to other threads only once it is complete.
+        // Threads that get here at the same time calculate equal maps.
+        final var newMap = calculateEmbeddedCentres();
+        embeddedCentreMap = newMap;
+        return newMap;
+    }
+
+    private Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> calculateEmbeddedCentres() {
+        final String log = "    Calculating embedded centres...";
+        logger.info(log);
+        final Map<Class<? extends MiWithConfigurationSupport<?>>, T2<EntityCentre<?>, EntityMaster<? extends AbstractEntity<?>>>> map = new ConcurrentHashMap<>();
+        for (final EntityMaster<? extends AbstractEntity<?>> master: getMasters().values()) {
+            final Optional<EntityCentre<?>> embeddedCentreOpt = master.getEmbeddedCentre();
+            if (embeddedCentreOpt.isPresent()) {
+                final Class<? extends MiWithConfigurationSupport<?>> miType = embeddedCentreOpt.get().getMenuItemType();
+                if (map.containsKey(miType)) {
+                    throw new EntityCentreConfigurationException(format("Centre [%s] has been added as embedded for both [%s] and [%s] masters.", miType.getSimpleName(), map.get(miType)._2.getEntityType().getSimpleName(), master.getEntityType().getSimpleName()));
+                }
+                map.put(miType, t2(embeddedCentreOpt.get(), master));
+            }
+        }
+        logger.info(format(log + "done [%s]", map.size()));
+        return map;
     }
 
     private static Result validateIdeaUri(final String webAddress) {
@@ -717,6 +745,26 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     }
 
     @Override
+    public String homeBackgroundImage() {
+        return homeBackgroundImage;
+    }
+
+    @Override
+    public String homeBackgroundColor() {
+        return homeBackgroundColor;
+    }
+
+    @Override
+    public String homeBackgroundImageStyle() {
+        return homeBackgroundImageStyle;
+    }
+
+    @Override
+    public Set<Class<? extends AbstractEntity<?>>> typesIncludedIntoRecentRecords() {
+        return webUiBuilder.typesIncludedIntoRecentRecords();
+    }
+
+    @Override
     public AbstractWebUiConfig setMinDesktopWidth(final int width) {
         this.minDesktopWidth = width;
         return this;
@@ -765,6 +813,24 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
 
     public AbstractWebUiConfig setWatermarkStyle(final String watermarkStyle) {
         this.watermarkStyle = watermarkStyle;
+        return this;
+    }
+
+    @Override
+    public AbstractWebUiConfig setHomeBackgroundImage(final String image) {
+        this.homeBackgroundImage = image;
+        return this;
+    }
+
+    @Override
+    public AbstractWebUiConfig setHomeBackgroundColor(final String color) {
+        this.homeBackgroundColor = color;
+        return this;
+    }
+
+    @Override
+    public AbstractWebUiConfig setHomeBackgroundImageStyle(final String imageStyle) {
+        this.homeBackgroundImageStyle = imageStyle;
         return this;
     }
 

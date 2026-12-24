@@ -3,7 +3,8 @@ package ua.com.fielden.platform.test;
 import com.google.inject.Injector;
 import ua.com.fielden.platform.audit.AuditingMode;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
-import ua.com.fielden.platform.ioc.NewUserEmailNotifierTestIocModule;
+import ua.com.fielden.platform.security.user.INewUserNotifier;
+import ua.com.fielden.platform.test.ioc.NewUserNotifierForTesting;
 import ua.com.fielden.platform.test.ioc.PlatformTestServerIocModule;
 
 import java.util.Properties;
@@ -26,7 +27,7 @@ public final class PlatformDomainDrivenTestCaseConfiguration implements IDomainD
                             appDomainProvider,
                             appDomainProvider.entityTypes(),
                             getProperties(properties)))
-                    .add(new NewUserEmailNotifierTestIocModule())
+                    .add(binder -> binder.bind(INewUserNotifier.class).toInstance(new NewUserNotifierForTesting()))
                     .getInjector();
 
         } catch (final Exception e) {

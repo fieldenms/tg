@@ -117,6 +117,10 @@ public class ApplicationConfigurationResource extends AbstractWebResource {
         configs.put("panelColor", webUiConfig.mainPanelColor());
         configs.put("watermark", webUiConfig.watermark());
         configs.put("watermarkStyle", webUiConfig.watermarkStyle());
+        configs.put("homeBackgroundImage", webUiConfig.homeBackgroundImage());
+        configs.put("homeBackgroundColor", webUiConfig.homeBackgroundColor());
+        configs.put("homeBackgroundImageStyle", webUiConfig.homeBackgroundImageStyle());
+        configs.put("typesIncludedIntoRecentRecords", webUiConfig.typesIncludedIntoRecentRecords().stream().map(Class::getName).sorted().toList());
         configs.putAll(userPreferencesProvider.getPreferencesFor(user));
         return configs;
     }

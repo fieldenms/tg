@@ -8,6 +8,7 @@ import org.joda.time.DateTime;
 import org.restlet.Context;
 import org.restlet.Request;
 import org.restlet.Response;
+import org.restlet.data.CacheDirective;
 import org.restlet.data.CookieSetting;
 import org.restlet.data.Method;
 import org.restlet.data.Status;
@@ -36,6 +37,11 @@ import static ua.com.fielden.platform.web.resources.webui.LoginResource.BINDING_
 /// Applications and unit tests may need to have different ways of determining current users.
 ///
 /// Method [#getUser(String)] needs to be implemented to identify the currently logged-in user, making a request.
+///
+/// A response carries the authenticating cookie only if the browser needs a new one, and only if that one is still current once the request has been processed.
+/// Processing may take many minutes, during which the browser may receive a later cookie with the responses to its other requests, log out, or log in again.
+/// A cookie that arrives after that would take the browser back to a session that is about to end, or that has ended.
+/// It is always safe not to send a cookie, as a replaced session remains valid until the new authenticator is used (see [IUserSession#currentSession(User, String, boolean, boolean)]).
 ///
 public abstract class AbstractWebResourceGuard extends org.restlet.security.Authenticator {
     private final Logger logger = LogManager.getLogger(getClass());
@@ -93,15 +99,27 @@ public abstract class AbstractWebResourceGuard extends org.restlet.security.Auth
             // This is due to the fact that for SSE requests no HTTP responses are sent, and so there is nothing to carry an updated cookie with a new authenticator back to the client.
             final boolean skipRegeneration = SseUtils.isEventSourceRequest(request);
             final Optional<UserSession> session = coUserSession.currentSession(getUser(auth.username), auth.toString(), enforceUserSessionEvictionWhenDbSessionIsMissing(), skipRegeneration);
-            if (session.isEmpty()) {
+            // An expired session may be returned if its regeneration is skipped.
+            if (session.isEmpty() || !session.get().getExpiryTime().after(constants.serverNow().toDate())) {
                 logger.warn(() -> "Authenticator validation failed for a request to a resource at URI %s (%s, %s, %s)".formatted(request.getResourceRef(), request.getClientInfo().getAddress(), request.getClientInfo().getAgentName(), request.getClientInfo().getAgentVersion()));
                 redirectGetToLoginOrForbid(request, response);
                 assignAuthenticatorCookieToExpire(response);
                 return false;
             }
 
-            // The provided authenticator was valid and a new cookie should be sent back to the client.
-            assignAuthenticatingCookie(session.get().getUser(), constants.serverNow(), session.get().getAuthenticator().get(), domainName, path, request, response);
+            // The provided authenticator was valid.
+            final Authenticator currentAuth = session.get().getAuthenticator().get();
+            // If it was replaced, a new cookie should be sent back to the client, unless it becomes outdated while the request is processed (see `doHandle`).
+            if (!currentAuth.equals(auth)) {
+                assignAuthenticatingCookie(session.get().getUser(), constants.serverNow(), currentAuth, domainName, path, request, response);
+            }
+            // Otherwise, the client already has this authenticator.
+            else {
+                identifyUser(session.get().getUser(), request);
+            }
+
+            // Guarded resources depend on the user, and so their responses must not be stored by shared caches (e.g., of a reverse proxy), which do not take the request cookie into account.
+            response.getCacheDirectives().add(CacheDirective.privateInfo());
 
         } catch (final Exception ex) {
             // Forbid the request in case of any internal exception.
@@ -114,6 +132,33 @@ public abstract class AbstractWebResourceGuard extends org.restlet.security.Auth
         }
 
         return true;
+    }
+
+    /// Processes an authenticated request, and then removes the authenticating cookie from `response` if its authenticator is no longer current.
+    ///
+    @Override
+    protected int doHandle(final Request request, final Response response) {
+        try {
+            return super.doHandle(request, response);
+        } finally {
+            removeOutdatedAuthenticatingCookie(request, response);
+        }
+    }
+
+    private void removeOutdatedAuthenticatingCookie(final Request request, final Response response) {
+        final CookieSetting cookie = response.getCookieSettings().getFirst(AUTHENTICATOR_COOKIE_NAME);
+        if (cookie == null || StringUtils.isEmpty(cookie.getValue())) {
+            return;
+        }
+        boolean current = false;
+        try {
+            current = injector.getInstance(IUserSession.class).isCurrent(cookie.getValue());
+        } catch (final Exception ex) {
+            logger.warn(() -> "Could not determine whether the new authenticator is current for a request to a resource at URI %s. It is not sent.".formatted(request.getResourceRef()), ex);
+        }
+        if (!current) {
+            response.getCookieSettings().removeAll(AUTHENTICATOR_COOKIE_NAME);
+        }
     }
 
     /// Redirects HTTP `GET` requests to the login resource, except requests from a Service Worker (those with `?checksum=true` or `?resources=true`), which are forbidden.
@@ -162,7 +207,7 @@ public abstract class AbstractWebResourceGuard extends org.restlet.security.Auth
         // Create a cookie that carries the updated authenticator back to the client.
         // Its max age is the time from `now`, which is read before this request is processed, until the authenticator expires with its session.
         // The processing time of this request therefore counts towards the session duration:
-        // if processing takes longer than the time that remains until the session expires, the next request with this authenticator is rejected, requiring explicit authentication.
+        // if processing takes longer than the time that remains until the session expires, this authenticator is of no use, and explicit authentication is required unless the client has received a later one.
         // This may limit untrusted devices, which have short sessions, but should not be a problem for trusted devices.
         // On the other hand, it serves as an additional security measure, limiting computationally intensive requests from untrusted devices.
 
@@ -178,9 +223,14 @@ public abstract class AbstractWebResourceGuard extends org.restlet.security.Auth
         // Finally associate the refreshed authenticator with the response.
         response.getCookieSettings().clear();
         response.getCookieSettings().add(newCookie);
-        
-        // Let's record the current username as the Restlet security User that forms part of the HTTP request information.
-        // This information can then be easily reused whenever the current username is required, but there is no access to the application user provider (e.g. in HTTP request filters).
+
+        identifyUser(user, request);
+    }
+
+    /// Records the current username as the Restlet security User that forms part of the HTTP request information.
+    /// This information can then be easily reused whenever the current username is required, but there is no access to the application user provider (e.g. in HTTP request filters).
+    ///
+    private static void identifyUser(final User user, final Request request) {
         final org.restlet.security.User restletUser = new org.restlet.security.User();
         restletUser.setIdentifier(user.getId().toString());
         request.getClientInfo().setUser(restletUser);

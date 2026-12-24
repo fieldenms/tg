@@ -1,11 +1,12 @@
 package ua.com.fielden.platform.web.menu.item.impl;
 
+import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.web.centre.EntityCentre;
 import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.menu.IModuleMenuConfigWithDone;
 import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig0;
-import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig1;
 import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig1WithIcon;
+import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig1WithSecurityToken;
 import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig2;
 import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig2WithDone;
 import ua.com.fielden.platform.web.menu.item.IModuleMenuConfig3;
@@ -60,8 +61,15 @@ public class MenuItemConfig implements IModuleMenuConfig0, IModuleMenuConfig1Wit
     }
 
     @Override
-    public IModuleMenuConfig1 icon(final String icon) {
+    public IModuleMenuConfig1WithSecurityToken icon(final String icon) {
         menuItem.icon(icon);
         return this;
     }
+
+    @Override
+    public IModuleMenuConfig2 securityToken(final Class<? extends ISecurityToken> securityToken) {
+        menuItem.securityToken(securityToken);
+        return this;
+    }
+
 }

@@ -2,6 +2,7 @@ package ua.com.fielden.platform.security.provider;
 
 import ua.com.fielden.platform.algorithm.search.ITreeNode;
 import ua.com.fielden.platform.security.ISecurityToken;
+import ua.com.fielden.platform.security.tokens.Template;
 
 import java.util.*;
 
@@ -29,6 +30,9 @@ public class SecurityTokenNode implements Comparable<SecurityTokenNode>, ITreeNo
     /// Short security token description.
     private final String longDesc;
 
+    /// The template of the token, which follows from its class, so it is the same for every node of the token.
+    private final Optional<Template> template;
+
     /// A convenient factory method for creating nodes that represent top level security tokens.
     // This method is mainly intended to support unit tests.
     ///
@@ -45,6 +49,7 @@ public class SecurityTokenNode implements Comparable<SecurityTokenNode>, ITreeNo
 
         this.shortDesc = shortDesc(token);
         this.longDesc = longDesc(token);
+        this.template = Template.of(token);
         this.token = token;
         this.superTokenNode = superTokenNode;
         this.subTokenNodes = new HashMap<>();
@@ -73,6 +78,12 @@ public class SecurityTokenNode implements Comparable<SecurityTokenNode>, ITreeNo
 
     public String getLongDesc() {
         return longDesc;
+    }
+
+    /// Returns the template of the token, or empty if its class matches no template, see [Template#of(Class)].
+    ///
+    public Optional<Template> getTemplate() {
+        return template;
     }
 
     public Class<? extends ISecurityToken> getToken() {

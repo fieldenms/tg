@@ -4,13 +4,13 @@ import com.google.common.base.Ticker;
 import org.junit.Before;
 import org.junit.Test;
 import ua.com.fielden.platform.security.user.IUser;
+import ua.com.fielden.platform.security.user.PasswordResetUuid;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.security.user.UserSecret;
 import ua.com.fielden.platform.security.user.UserSecretCo;
 import ua.com.fielden.platform.test.ioc.UniversalConstantsForTesting;
 import ua.com.fielden.platform.utils.IUniversalConstants;
 import ua.com.fielden.platform.web.resources.test.AbstractWebResourceWithDaoTestCase;
-import ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.PasswordResetLink;
 
 import java.time.Duration;
 import java.util.List;
@@ -18,10 +18,10 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.*;
-import static ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.findOrAssignPasswordResetUuid;
+import static ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.assignPasswordResetUuid;
 import static ua.com.fielden.platform.web.resources.webui.PasswordResetCooldown.COOLDOWN_IN_MINUTES;
 
-/// Tests for the cooldown of password resets and the reuse of reset links, as applied by [LoginInitiateResetResource].
+/// Tests for the cooldown of password resets and the replacement of reset links, as applied by [LoginInitiateResetResource].
 ///
 public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCase {
 
@@ -36,14 +36,14 @@ public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCas
 
     @Test
     public void password_reset_is_initiated_for_a_user_out_of_cooldown() {
-        final Optional<UserSecret> secret = reset("USER1");
-        assertTrue(secret.isPresent());
-        assertNotNull(secret.get().getResetUuid());
+        final Optional<PasswordResetUuid> resetUuid = reset("USER1");
+        assertTrue(resetUuid.isPresent());
+        assertTrue(co$User().isPasswordResetUuidValid(resetUuid.get().value(), constants.now().toDate()));
     }
 
     @Test
     public void password_reset_within_cooldown_is_not_initiated_and_the_reset_link_sent_before_remains_valid() {
-        final String resetUuid = reset("USER1").orElseThrow().getResetUuid();
+        final String resetUuid = reset("USER1").orElseThrow().value();
 
         // Keep the user within the cooldown period.
         ticker.advance(Duration.ofMinutes(COOLDOWN_IN_MINUTES).minusSeconds(1));
@@ -55,30 +55,18 @@ public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCas
     }
 
     @Test
-    public void password_reset_after_the_cooldown_sends_the_link_sent_before_while_it_remains_valid_long_enough() {
+    public void password_reset_after_the_cooldown_replaces_the_link_sent_before() {
         // The link expires at 10:15, 15 minutes after it is sent.
-        final String resetUuid = reset("USER1").orElseThrow().getResetUuid();
+        final String resetUuid = reset("USER1").orElseThrow().value();
 
-        // Move the user beyond the cooldown period.
+        // Move the user beyond the cooldown period, when the link would still be valid for 10 minutes.
         ticker.advance(Duration.ofMinutes(COOLDOWN_IN_MINUTES));
+        constants.setNow(dateTime("2026-10-21 10:05:00"));
+        assertTrue(co$User().isPasswordResetUuidValid(resetUuid, constants.now().toDate()));
 
-        // At 10:09:59, the link remains valid for more than 5 minutes (MIN_REUSED_LINK_VALIDITY_IN_MINUTES).
-        constants.setNow(dateTime("2026-10-21 10:09:59"));
-        assertEquals(resetUuid, reset("USER1").orElseThrow().getResetUuid());
-    }
-
-    @Test
-    public void password_reset_after_the_cooldown_replaces_the_link_sent_before_if_it_expires_soon() {
-        // The link expires at 10:15, 15 minutes after it is sent.
-        final String resetUuid = reset("USER1").orElseThrow().getResetUuid();
-
-        // Move the user beyond the cooldown period.
-        ticker.advance(Duration.ofMinutes(COOLDOWN_IN_MINUTES));
-
-        // At 10:10, the link remains valid for only 5 minutes (MIN_REUSED_LINK_VALIDITY_IN_MINUTES).
-        constants.setNow(dateTime("2026-10-21 10:10:00"));
-        final String newResetUuid = reset("USER1").orElseThrow().getResetUuid();
+        final String newResetUuid = reset("USER1").orElseThrow().value();
         assertNotEquals(resetUuid, newResetUuid);
+        assertFalse(co$User().isPasswordResetUuidValid(resetUuid, constants.now().toDate()));
         assertTrue(co$User().isPasswordResetUuidValid(newResetUuid, constants.now().toDate()));
     }
 
@@ -94,10 +82,10 @@ public class PasswordResetCooldownTest extends AbstractWebResourceWithDaoTestCas
         assertTrue(reset("UNKNOWN").isEmpty());
     }
 
-    /// Requests a password reset at the current time of [#constants], returning the secret with the reset link.
+    /// Requests a password reset at the current time of [#constants], returning the UUID of the reset link.
     ///
-    private Optional<UserSecret> reset(final String usernameOrEmail) {
-        return findOrAssignPasswordResetUuid(co$User(), cooldown, usernameOrEmail, constants).map(PasswordResetLink::secret);
+    private Optional<PasswordResetUuid> reset(final String usernameOrEmail) {
+        return assignPasswordResetUuid(co$User(), cooldown, usernameOrEmail, constants);
     }
 
     private IUser co$User() {

@@ -20,6 +20,10 @@ public class SecurityTokenTreeNodeEntity extends AbstractEntity<String> {
     private String title;
 
     @IsProperty
+    @Title(value = "Template", desc = "The name of the template of this token. Empty for a token without a template.")
+    private String template;
+
+    @IsProperty
     @Title(value = "Parent token", desc = "Desc")
     private SecurityTokenTreeNodeEntity parent;
 
@@ -35,6 +39,16 @@ public class SecurityTokenTreeNodeEntity extends AbstractEntity<String> {
 
     public String getTitle() {
         return title;
+    }
+
+    @Observable
+    public SecurityTokenTreeNodeEntity setTemplate(final String template) {
+        this.template = template;
+        return this;
+    }
+
+    public String getTemplate() {
+        return template;
     }
 
     @Observable

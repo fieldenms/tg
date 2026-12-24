@@ -90,10 +90,7 @@ export const TgSseBehavior = {
                     if (this._timerIdForDataHandling) {
                         return;
                     }
-                    const minDelay = msg.minDelay ? msg.minDelay : 0;
-                    const rndDelay = msg.delay ? random(msg.delay) + 1 : 1;
-                    console.log("min delay: ", minDelay, " rnd delay: ", rndDelay);
-                    this._execDataHandlerWithDelay(msg, minDelay + rndDelay);
+                    this._execDataHandlerWithDelay(msg, this.calcSseDelay(msg));
                 } else {
                     this.dataHandler(msg);
                 }
@@ -121,6 +118,16 @@ export const TgSseBehavior = {
             this._errorSubscription.unsubscribe();
             delete this._errorSubscription;
         }
+    },
+
+    /**
+     * Returns the number of milliseconds that the reaction to event data `msg` should be delayed by.
+     * It has a random part, so that clients do not all react at the same time.
+     */
+    calcSseDelay: function (msg) {
+        const minDelay = msg.minDelay ? msg.minDelay : 0;
+        const rndDelay = msg.delay ? random(msg.delay) + 1 : 1;
+        return minDelay + rndDelay;
     },
 
     /** Executes dataHandler with delay. */

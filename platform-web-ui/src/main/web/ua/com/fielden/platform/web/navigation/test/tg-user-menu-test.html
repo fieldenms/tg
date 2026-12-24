@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-user-menu tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="UserMenuFixture">
+        <template>
+            <tg-user-menu user-name="USER"></tg-user-menu>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-user-menu.js';
+
+        suite('user menu', function () {
+
+            let menu, events;
+
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 100));
+
+            /** Taps an element as browsers do, where a press precedes a click. */
+            const tap = async element => {
+                element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+                element.click();
+                await rendered();
+            };
+
+            setup(async function () {
+                menu = fixture('UserMenuFixture');
+                events = [];
+                ['tg-navigation-switched', 'tg-navigation-order-reset'].forEach(type => menu.addEventListener(type, event => events.push([type, event.detail])));
+                await rendered();
+            });
+
+            test('is opened by tapping the name of the user, and closed by tapping it again', async function () {
+                assert.include(menu.$.trigger.textContent, 'USER');
+                await tap(menu.$.trigger);
+                assert.isTrue(menu.$.dropdown.opened);
+                await tap(menu.$.trigger);
+                assert.isFalse(menu.$.dropdown.opened);
+                await tap(menu.$.trigger);
+                assert.isTrue(menu.$.dropdown.opened);
+            });
+
+            test('requests the other navigation and closes', async function () {
+                await tap(menu.$.trigger);
+                assert.equal(menu.$.navigationSwitch.getAttribute('aria-checked'), 'true');
+                await tap(menu.$.navigationSwitch);
+                assert.isFalse(menu.$.dropdown.opened);
+
+                menu.classicNavigation = true;
+                assert.equal(menu.$.navigationSwitch.getAttribute('aria-checked'), 'false');
+                await tap(menu.$.navigationSwitch);
+                assert.deepEqual(events, [['tg-navigation-switched', { classicNavigation: true }], ['tg-navigation-switched', { classicNavigation: false }]]);
+            });
+
+            test('offers to reset the order of modules only if it has been changed', async function () {
+                await tap(menu.$.trigger);
+                assert.isNull(menu.$.resetStrip.offsetParent);
+                menu.canResetStrip = true;
+                assert.isNotNull(menu.$.resetStrip.offsetParent);
+                await tap(menu.$.resetStrip);
+                assert.deepEqual(events, [['tg-navigation-order-reset', { module: null }]]);
+            });
+
+            test('fits into the window wherever the name of the user is', async function () {
+                const content = menu.$.dropdown.querySelector('.content');
+                menu.style.cssText = 'position: absolute; left: 0;';
+                await tap(menu.$.trigger);
+                assert.equal(content.getBoundingClientRect().left, 8);
+                assert.equal(content.offsetWidth, 300);
+                await tap(menu.$.trigger);
+                menu.style.cssText = 'position: absolute; left: 350px;';
+                await tap(menu.$.trigger);
+                assert.equal(content.offsetWidth, 300);
+                assert.approximately(content.getBoundingClientRect().right, menu.getBoundingClientRect().right, 1);
+            });
+
+            test('has the name of the user on phones, where it can be shortened in the title bar', async function () {
+                await tap(menu.$.trigger);
+                assert.isNull(menu.$.user.offsetParent);
+                menu.mobile = true;
+                assert.isNotNull(menu.$.user.offsetParent);
+                assert.equal(menu.$.user.textContent, 'USER');
+            });
+
+            test('is operated with the keyboard', async function () {
+                const press = element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }));
+                // It also opens after it has been closed by tapping the trigger.
+                await tap(menu.$.trigger);
+                await tap(menu.$.trigger);
+                assert.isFalse(menu.$.dropdown.opened);
+                press(menu.$.trigger);
+                await rendered();
+                assert.isTrue(menu.$.dropdown.opened);
+                press(menu.$.navigationSwitch);
+                assert.equal(events.length, 1);
+            });
+        });
+    </script>
+</body>
+
+</html>

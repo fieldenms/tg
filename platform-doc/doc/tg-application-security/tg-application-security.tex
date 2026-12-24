@@ -1,7 +1,12 @@
+% Screenshots 06 to 11 and 15 were taken from an application with the demonstration data of a fictional container port.
+% The user is Mira.Kendall (an administrator), except for 06, where it is Shane.Wilkes, who has role OPERATIONAL_USER.
+% They have no callouts: these are drawn by command \screen, so an image can be taken again without drawing on it.
+% Image 04 has labels of its own, which are covered by the callouts of command \relabel.
+% Label 4 of image 04 is not part of the image, so its callout has a shadow.
+% The diagrams and the example of an email are drawn by LaTeX.
 %\documentclass[a4paper,12pt,oneside,openright,final]{memoir} %twocolumn,
 \documentclass[a4paper,12pt,oneside,openright]{memoir}
 
-\let\footruleskip\undefined
 \usepackage[utf8]{inputenc}
 \usepackage[english]{babel}
 \usepackage{etex}
@@ -18,14 +23,11 @@
 \usepackage{verbatim}
 
 \usepackage{graphicx}
-\usepackage[printwatermark]{xwatermark}
-% uncomment for watermarks
-%\newwatermark[allpages,color=red!10,angle=45,scale=5,xpos=-15,ypos=30]{DRAFT}
 
 \usepackage{alltt}
 \usepackage{moreverb}
 %for more info on hyperref package see http://en.wikibooks.org/wiki/LaTeX/Packages/Hyperref
-\usepackage[colorlinks=true,linkcolor=blue, citecolor=magenta]{hyperref}
+\usepackage[colorlinks=true,linkcolor=hyperlink,citecolor=hyperlink,urlcolor=hyperlink]{hyperref}
 \usepackage{eso-pic}
 \usepackage{transparent}
 \setlength{\columnsep}{3em}
@@ -46,42 +48,28 @@
 \usepackage{moreverb}
 % tikz related packages to provide scalable graphics
 \usepackage{tikz}
-\usetikzlibrary{calc,mindmap,backgrounds,positioning,arrows,shapes,shapes.arrows,shapes.misc,automata,petri,patterns,scopes,chains,matrix,decorations.pathmorphing,shadows,calc}
+\usetikzlibrary{arrows.meta,calc,mindmap,backgrounds,positioning,arrows,shapes,shapes.arrows,shapes.misc,automata,petri,patterns,scopes,chains,matrix,decorations.pathmorphing,shadows,calc}
 
 \usepackage{geometry}
 \geometry{hmargin={15mm,15mm},vmargin={15mm,20mm}}
 
-\usepackage[pages=some]{background}
-
-\backgroundsetup{
-  scale=1.2,
-  angle=0,
-  opacity=0.4,
-  contents={
-    \includegraphics[width=1.1\paperwidth,height=1.1\paperheight, keepaspectratio]{images/00-background.png}}
-}
-
-
 %%%%%%%%%%%%% copyright %%%%%%%%%%%%%%
-\title{Application security in TG applications}
-\author{Fielden Management Services Pty. Ltd.}
-\date{}
 \usepackage{hyperxmp}
+% hyperxmp writes the author and the keywords only into the XMP metadata, unless keeppdfinfo is given, whereas viewers such as Preview show those of the Info dictionary.
 \hypersetup{
-    pdftitle={Application security in TG applications},
-    pdfauthor={Fielden Management Services Pty. Ltd.},
-    pdfsubject={An overview of key principles and approaches to security in TG applications.},
-    pdfcopyright={Copyright (C) 2019 by Fielden Management Services Pty. Ltd.  All rights reserved.}
+    keeppdfinfo,
+    pdftitle={Trident Genesis: Application Security},
+    pdfsubtitle={Authentication, authorisation and deployment},
+    pdfauthor={Fielden Management Services Pty Ltd},
+    pdfsubject={An overview of key principles and approaches to security in TG-based applications},
+    pdfkeywords={Trident Genesis, TG, application security, authentication, Single Sign-On, SSO, OpenID Connect, authorisation, data protection, Security Matrix, security tokens, user roles, TLS, deployment},
+    pdfcopyright={Copyright (C) 2026 by Fielden Management Services Pty Ltd. All rights reserved.}
 }
 
 \usepackage{xcolor}
-\makeevenhead{headings}%
-    {\thepage}{}{\slshape\bookname~\thebook\qquad\partname~\thepart\qquad\leftmark}
-    \makeoddfoot{headings}{\slshape\rightmark}{\color{gray}Copyright (C) 2019 by Fielden Management Services Pty. Ltd.  All rights reserved.}{\thepage}
-	\makeoddhead{headings}{\slshape\rightmark}{}{}
-
-\copypagestyle{headingsnobook}{headings}
-\makeevenhead{headingsnobook}{\thepage}{}{\slshape\leftmark}
+\makepagestyle{fmsstyle}% Define 'fmsstyle' page style
+  \makeevenfoot{fmsstyle}{\color{gray}Copyright \textcopyright\ 2026 by Fielden Management Services Pty Ltd.  All rights reserved.}{}{\thepage}% Even page footer
+  \makeoddfoot{fmsstyle}{\color{gray}Copyright \textcopyright\ 2026 by Fielden Management Services Pty Ltd.  All rights reserved.}{}{\thepage}% Odd page footer
 
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -91,25 +79,259 @@
 \usepackage{pifont}
 
 
+\definecolor{callout}{HTML}{FF00CD}
+\definecolor{hyperlink}{HTML}{1063AC}
+% \shadow{commands}: a shadow with a soft edge, which consists of 24 translucent layers, each smaller than the previous one.
+% The commands draw a layer, where \e is its spread in fractions of the blur of the shadow, from 1 to -1.
+\newcommand{\shadow}[1]{%
+  \foreach \k in {1,...,24} {\pgfmathsetmacro{\e}{\k<=12 ? 1-sqrt((\k-.5)/12) : sqrt((24.5-\k)/12)-1}#1}}
+% \screen{width}{image}{callouts}: a screenshot with a shadow, and with callouts, which are placed with \callout.
+\newcommand{\screen}[3]{%
+  \begin{tikzpicture}
+    \node[inner sep=0,anchor=north west] (img) {\phantom{\includegraphics[width=#1]{images/#2}}};
+    \begin{scope}[overlay]
+      \shadow{\pgfmathsetmacro{\r}{max(6*\e,0)}
+        \fill[black,opacity=.03,rounded corners=\r pt] ([shift={(-6*\e pt,6*\e pt-2pt)}]img.north west) rectangle ([shift={(6*\e pt,-6*\e pt-2pt)}]img.south east);}
+    \end{scope}
+    \node[inner sep=0,anchor=north west,draw=black!15,line width=.3pt] at (img.north west) {\includegraphics[width=#1]{images/#2}};
+    \begin{scope}[x={(img.north east)},y={(img.south west)}]#3\end{scope}
+  \end{tikzpicture}}
+% \relabel{width}{image}{pixels}{callouts}: an image, whose width in pixels is given, with callouts that cover the labels that are part of it.
+% Those labels have the same shape, and a side of 40 pixels; the callouts are slightly larger, so that the edges of the labels do not show, and have the shadows of the labels.
+\newcommand{\relabel}[4]{%
+  \begin{tikzpicture}
+    \node[inner sep=0,anchor=north west] (img) {\includegraphics[width=#1]{images/#2}};
+    \pgfmathsetlength{\calloutside}{42/#3*(#1)}\renewcommand{\calloutshadow}{0}\renewcommand{\calloutoverlap}{0}
+    \begin{scope}[x={(img.north east)},y={(img.south west)}]#4\end{scope}
+  \end{tikzpicture}}
+% \callout*[corner]{x}{y}{number}: a numbered label, whose sharp corner points at x and y, which are fractions of the width and the height from the top left corner of the screenshot.
+% The label overlaps what it points at: its sharp corner is beyond that point by \calloutoverlap, which is a fraction of the side of the label.
+% With a star, it overlaps by half as much, for texts and small icons, so that they can still be recognised.
+% The corner is nw (the default), ne, sw or se, so that the label is below or above, and to the right or to the left of what it points at.
+% The proportions are for a side of 40, where the radius of the corners is 12.5, and that of the sharp one is 2.
+\newlength{\calloutside}\setlength{\calloutside}{13pt}
+\tikzset{
+  callout nw/.style={xshift=-\calloutoverlap\calloutside,yshift=\calloutoverlap\calloutside},
+  callout ne/.style={xshift=-\calloutside+\calloutoverlap\calloutside,yshift=\calloutoverlap\calloutside},
+  callout sw/.style={xshift=-\calloutoverlap\calloutside,yshift=\calloutside-\calloutoverlap\calloutside},
+  callout se/.style={xshift=-\calloutside+\calloutoverlap\calloutside,yshift=\calloutside-\calloutoverlap\calloutside}}
+\newcommand{\calloutoverlap}{.3}
+% The opacity of each layer of the shadow.
+\newcommand{\calloutshadow}{.037}
+% \calloutpath{options}{spread}: the outline of a label, extended by the spread, with radii \nw, \ne, \se and \sw of its corners.
+\newcommand{\calloutpath}[2]{%
+  \pgfmathsetmacro{\a}{max(\nw+#2,.1)}\pgfmathsetmacro{\b}{max(\ne+#2,.1)}\pgfmathsetmacro{\c}{max(\se+#2,.1)}\pgfmathsetmacro{\d}{max(\sw+#2,.1)}%
+  \pgfmathsetmacro{\near}{-#2}\pgfmathsetmacro{\far}{40+#2}%
+  \fill[#1] (\near+\a,-\near) -- (\far-\b,-\near) arc(90:0:\b) -- (\far,-\far+\c) arc(0:-90:\c)
+    -- (\near+\d,-\far) arc(-90:-180:\d) -- (\near,-\near-\a) arc(180:90:\a) -- cycle;}
+\NewDocumentCommand{\callout}{s O{nw} m m m}{%
+  \begin{scope}[shift={(#3,#4)}]\IfBooleanT{#1}{\renewcommand{\calloutoverlap}{.15}}\begin{scope}[callout #2,x=.025\calloutside,y=.025\calloutside]
+    \def\nw{12.5}\def\ne{12.5}\def\sw{12.5}\def\se{12.5}\expandafter\def\csname #2\endcsname{2}
+    \begin{scope}[overlay,yshift=-.075\calloutside]
+      \shadow{\pgfmathsetmacro{\s}{7*\e}\calloutpath{black,opacity=\calloutshadow}{\s}}
+    \end{scope}
+    \calloutpath{callout}{0}
+    \node[text=white,inner sep=0,font=\calloutfont] at (20,-20) {#5};
+  \end{scope}\end{scope}}
+\newcommand{\calloutfont}{\usefont{T1}{phv}{m}{n}\fontsize{.64\calloutside}{.64\calloutside}\selectfont}
+
+% \ssodiagram: signing in with an identity provider, as a sequence diagram, where time runs downwards.
+% \ssomsg{y}{style}{from}{to}{number}{text}: a message between two participants; \ssonote{x}{y}{text}: what a participant does.
+\newcommand{\ssomsg}[6]{%
+  \node[sso text,above=2pt] at ({(#3+#4)/2},#1) {#6};
+  \draw[#2] (#3,#1) -- (#4,#1);
+  \node[sso number] at (#3,#1) {#5};}
+\newcommand{\ssonote}[3]{%
+  \node[sso text,anchor=west,align=left,text=black!72,font=\linespread{.95}\sffamily\footnotesize\itshape] at (#1+.25,#2) {#3};
+  \fill[black!70] (#1-.07,#2-.07) rectangle (#1+.07,#2+.07);}
+\newcommand{\ssodiagram}{%
+  \begin{tikzpicture}[
+      sso participant/.style={draw=black!70,fill=black!7,rounded corners=1.5pt,minimum width=3.4cm,minimum height=.9cm,font=\sffamily\small\bfseries},
+      sso browser/.style={-{Stealth[length=1.9mm,width=1.5mm]},line width=.6pt},
+      sso direct/.style={sso browser,line width=1.1pt,hyperlink},
+      sso text/.style={align=center,inner sep=1.5pt,fill=white,font=\linespread{.95}\sffamily\footnotesize},
+      sso number/.style={circle,fill=black!82,text=white,inner sep=.5pt,minimum size=4.2mm,font=\sffamily\scriptsize\bfseries}]
+    \foreach \x/\name in {0/Identity provider,5.2/Browser,10.4/TG application} {
+      \draw[black!40,line width=.4pt] (\x,0) -- (\x,-8.6);
+      \node[sso participant] at (\x,0) {\name};}
+    \ssomsg{-1.2}{sso browser}{5.2}{10.4}{1}{opens the application}
+    \ssomsg{-2}{sso browser}{10.4}{5.2}{2}{redirect to the identity provider}
+    \ssomsg{-2.8}{sso browser}{5.2}{0}{3}{sign-in request}
+    \ssonote{0}{-3.5}{the user authenticates,\\unless already signed in}
+    \ssomsg{-4.5}{sso browser}{0}{5.2}{4}{code}
+    \ssomsg{-5.1}{sso browser}{5.2}{10.4}{5}{code}
+    \ssomsg{-5.9}{sso direct}{10.4}{0}{6}{code, proof of the identity of the application}
+    \ssomsg{-6.7}{sso direct,dashed}{0}{10.4}{7}{tokens}
+    \ssonote{10.4}{-7.4}{validates the tokens,\\finds the user}
+    \ssomsg{-8.1}{sso browser}{10.4}{5.2}{8}{starts a session}
+    \draw[sso browser] (-1.7,-9.1) -- +(.9,0) node[sso text,right] {through the browser};
+    \draw[sso direct] (3.2,-9.1) -- +(.9,0) node[sso text,text=black,right] {directly, without the browser};
+    \draw[sso direct,dashed] (9.2,-9.1) -- +(.9,0) node[sso text,text=black,right] {response};
+  \end{tikzpicture}}
+
+% The parts of the diagrams of environments, where coordinates are in centimetres.
+% \zone{left}{top}{right}{bottom}{title}: a box with a title.
+\newcommand{\zone}[5]{%
+  \draw[rounded corners=2pt,line width=.8pt,fill=white] (#1,#2) rectangle (#3,#4);
+  \draw[line width=.8pt] (#1,#2-.6) -- (#3,#2-.6);
+  \node[env title] at ({(#1+#3)/2},#2-.3) {#5};}
+% \firewall{left}{top}{bottom}: a wall, with its name below it.
+\newcommand{\firewall}[3]{%
+  \fill[white] (#1,#2) rectangle (#1+.55,#3);
+  \draw[black!55,pattern=bricks,pattern color=black!55] (#1,#2) rectangle (#1+.55,#3);
+  \node[env text,below=2pt] at (#1+.275,#3) {Firewall};}
+\tikzset{
+  env title/.style={inner sep=0,font=\sffamily\footnotesize\bfseries},
+  env text/.style={align=center,inner sep=1.5pt,font=\linespread{.95}\sffamily\footnotesize},
+  env part/.style={env text,draw=black!70,fill=black!7,rounded corners=2pt,minimum width=3cm,minimum height=1cm},
+  env database/.style={env text,draw=black!70,fill=black!7,cylinder,shape border rotate=90,aspect=.18,minimum width=2.4cm,minimum height=1.7cm},
+  env link/.style={line width=.8pt,draw=black!60},
+  env label/.style={env text,fill=white}}
+% \linkcallout{x}{y}{number}: a label in the middle of a link.
+\newcommand{\linkcallout}[3]{\callout{#1-.092}{#2+.092}{#3}}
+% \contextdiagram: the security context of an application.
+\newcommand{\contextdiagram}{%
+  \begin{tikzpicture}
+    \zone{0}{0}{3.7}{-8.8}{Internet}
+    \zone{4.7}{0}{17.95}{-8.8}{Cloud Environment}
+    \zone{7.5}{-.9}{12.1}{-8.5}{Virtual Machine}
+    \zone{8.1}{-1.8}{11.5}{-3.8}{Docker Container}
+    \zone{8.1}{-4.8}{11.5}{-8.2}{Docker Container}
+    \zone{14.6}{-.9}{17.7}{-8.5}{Database Services}
+    \node[env part,minimum width=3.1cm] (computer) at (2,-2.2) {Web browser\\on a computer};
+    \node[env part,minimum width=3.1cm] (mobile) at (2,-4) {Web browser\\on a mobile device};
+    \node[env part,minimum width=3.1cm] (idp) at (2,-7.6) {Identity provider\\(for SSO)};
+    \node[env part,minimum width=2.8cm] (proxy) at (9.8,-3.1) {Reverse proxy and\\load balancer};
+    \node[env part,minimum width=2.8cm,minimum height=2.4cm] (app) at (9.8,-6.8) {Application server};
+    \node[env database] (db) at (16.15,-6.4) {SQL Server or\\PostgreSQL};
+    \draw[env link] (computer.east) -| (4.2,-3.1);
+    \draw[env link] (mobile.east) -| (4.2,-3.1);
+    \draw[env link] (4.2,-3.1) -- (proxy.west);
+    \draw[env link] (idp.east) -- (idp.east -| app.west);
+    \draw[env link] (mobile.south) -- (idp.north);
+    \draw[env link] (9.8,-3.8) -- (9.8,-4.8);
+    \draw[env link] (11.2,-6.45) -- (11.2,-6.45 -| db.west);
+    \firewall{5.25}{-.9}{-8}
+    \firewall{13.5}{-.9}{-8}
+    \node[env text,above] at (6.65,-2.87) {HTTPS};  \linkcallout{6.65}{-3.1}{1}
+    \node[env text,above] at (6.65,-7.37) {HTTPS};  \linkcallout{6.65}{-7.6}{1}
+    \node[env text,above] at (12.8,-6.22) {TLS};    \linkcallout{12.8}{-6.45}{1}
+    \node[env text,right] at (2.25,-5.8) {HTTPS};    \linkcallout{2}{-5.8}{1}
+    \node[env text,right] at (9.85,-4.3) {HTTP};
+    \callout[ne]{.45}{-2}{3}
+    \callout[ne]{.45}{-3.8}{3}
+    \callout[ne]{.45}{-7.4}{3}
+    \callout[ne]{8.1}{-5.74}{2}
+    \callout[ne]{8.1}{-6.34}{3}
+    \callout[ne]{8.1}{-6.94}{4}
+    \callout{11.5}{-5.74}{5}
+    \callout{11.5}{-6.94}{6}
+    \callout[ne]{4.7}{-.38}{7}
+  \end{tikzpicture}}
+% \deploymentdiagram: an environment that consists of a single virtual machine.
+\newcommand{\deploymentdiagram}{%
+  \begin{tikzpicture}
+    \zone{0}{0}{4}{-10.65}{Internet}
+    \zone{5.2}{0}{17.95}{-10.65}{Cloud Environment}
+    \zone{8.3}{-1}{12.5}{-10.35}{Virtual Machine}
+    \zone{8.6}{-1.9}{12.2}{-5}{Docker Container}
+    \zone{8.6}{-6.1}{12.2}{-9.2}{Docker Container}
+    \zone{14.3}{-1}{17.7}{-10.35}{Database Services}
+    \node[env part] (le) at (2,-3.05) {Let's Encrypt};
+    \node[env part] (browsers) at (2,-4.45) {Web browsers};
+    \node[env part] (idp) at (2,-7.3) {Identity provider};
+    \node[env part] (monitoring) at (2,-8.7) {Application\\monitoring};
+    \node[env part,minimum height=2.1cm] (proxy) at (10.4,-3.75) {Reverse proxy and\\load balancer};
+    \node[env part,minimum height=2.1cm] (app) at (10.4,-8) {Application server};
+    \node[env part,minimum width=2cm,minimum height=.7cm] (settings) at (10.4,-9.85) {Settings};
+    \node[env database] (db) at (16,-7.95) {SQL Server or\\PostgreSQL};
+    \foreach \p/\q in {le/proxy,browsers/proxy,idp/app,monitoring/app} {\draw[env link] (\p.east) -- (\p.east -| \q.west);}
+    \draw[env link] (browsers.south) -- (idp.north);
+    \draw[env link] (10.4,-5) -- (10.4,-6.1);
+    \draw[env link] (settings.north) -- (10.4,-9.2);
+    \draw[env link] (app.east) -- (app.east -| db.west);
+    \firewall{5.6}{-1}{-9.85}
+    \firewall{13.3}{-1}{-9.85}
+    \node[env label] at (7.22,-3.05) {HTTP\\port 80};
+    \node[env label] at (7.22,-4.45) {HTTPS\\port 443};
+    \node[env label] at (7.22,-7.3) {HTTPS\\outbound};
+    \node[env label] at (7.22,-8.7) {SSH tunnel\\port 22};
+    \node[env label] at (2,-5.87) {HTTPS};
+    \node[env label] at (10.4,-5.55) {HTTP};
+    \node[env label] at (12.9,-8) {TLS};
+    \begin{scope}[overlay]\callout[ne]{0}{-.38}{1}\end{scope}
+    \callout[ne]{5.2}{-.38}{2}
+    \callout[ne]{8.3}{-1.38}{3}
+    \callout[ne]{14.3}{-1.38}{4}
+    \callout[ne]{8.6}{-2.28}{5}
+    \callout[ne]{8.6}{-6.48}{6}
+    \callout[ne]{9.4}{-9.65}{7}
+    \callout[ne]{.5}{-2.85}{8}
+    \callout[ne]{.5}{-4.25}{9}
+    \callout[ne]{.5}{-8.5}{11}
+    \callout[ne]{.5}{-7.1}{10}
+  \end{tikzpicture}}
+
+% \email{from}{subject}{to}{text}: an email.
+\newcommand{\email}[4]{%
+  \begin{tikzpicture}
+    \node[draw=black!15,line width=.3pt,inner sep=10pt,text width=.92\linewidth,align=left,font=\sffamily\footnotesize] (email) {%
+      \setlength{\tabcolsep}{0pt}\renewcommand{\arraystretch}{1.25}%
+      \begin{tabular}{>{\color{black!55}}l@{\hspace{8pt}}l}
+        From & #1\\
+        Subject & \textbf{#2}\\
+        To & #3
+      \end{tabular}\\[4pt]
+      {\color{black!30}\rule{\linewidth}{.4pt}}\\
+      \setlength{\parskip}{7pt}#4};
+    \begin{scope}[on background layer,overlay]
+      \shadow{\pgfmathsetmacro{\r}{max(6*\e,0)}
+        \fill[black,opacity=.03,rounded corners=\r pt] ([shift={(-6*\e pt,6*\e pt-2pt)}]email.north west) rectangle ([shift={(6*\e pt,-6*\e pt-2pt)}]email.south east);}
+      \fill[white] (email.north west) rectangle (email.south east);
+    \end{scope}
+  \end{tikzpicture}}
+
 \newcommand*{\titleTH}{\begingroup% T&H Typography
 \raggedleft
 \vspace*{\baselineskip}
 {\Large ~}\\[0.167\textheight]
 {\bfseries Trident Genesis}\\[\baselineskip]
-{\textcolor{basiccolor}{\Huge Application security}}\\[\baselineskip]
-{\small authentication, authorisation and deployment}\par
+{\textcolor{basiccolor}{\Huge Application Security}}\\[\baselineskip]
+{\small Authentication, authorisation and deployment}\\[\baselineskip]
+{\small\textcolor{black!55}{Applies to Trident Genesis 2.6.0\\ December 2026}}\par
+
+\vspace*{1cm}
+\includegraphics[height=4cm]{images/fms-logo.png}\par	% Fielden Logo
+
 \vfill
-{\Large Fielden Management Services Pty Ltd}\par
-\vspace*{1\baselineskip}
-{March 14, 2019}\par
+Fielden Management Services Pty Ltd\\[0.2cm]
+PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
++61 3 9863 7160\\[0.2cm]
+\url{https://www.fielden.com.au}\\
+\url{mailto:contact@fielden.com.au}\par
 \endgroup}
 
 
 \begin{document}
+\pagestyle{fmsstyle}
+\aliaspagestyle{chapter}{fmsstyle}
+
 \titleTH
 \thispagestyle{empty}
 \clearpage
 \counterwithout{figure}{chapter}
+% Sections are not numbered, but are listed in the table of contents, where they look like the bibliography, which is a chapter.
+\setsecnumdepth{chapter}
+\settocdepth{subsection}
+\setlength{\cftsectionindent}{0em}
+\setlength{\cftbeforesectionskip}{.6em}
+\renewcommand{\cftsectionfont}{\bfseries}
+\renewcommand{\cftsectionpagefont}{\bfseries}
+\renewcommand{\cftsectionleader}{\hfill}
+\setlength{\cftsubsectionindent}{1.5em}
+\setlength{\cftbeforechapterskip}{.6em}
+\tableofcontents*
+\clearpage
 
 \lstset{language=Java,
 	  escapechar=\%,
@@ -117,265 +339,215 @@
 
 \onehalfspacing
 
-\section*{Introduction}\label{sec:00}
-	Web-facing applications are exposed to a lot more risk than Intranet applications, and thus require a lot more resilience to malicious users hacking the security system, and the ability to withstand both eavesdropping and interrogative adversaries.
+\section{Introduction}\label{sec:00}
+	Web-facing applications are exposed to a lot more risk than Intranet applications, and thus require a lot more resilience to malicious users, and the ability to withstand both eavesdropping and interrogative adversaries.
 	Application security cannot be an ``afterthought'' and simply must be woven into the underlying software architecture and application lifecycle.
-	The primary objective of this document is to provide an overview of the security system for applications that are based on Trident Genesis (TG), and how our software engineering process facilitates the development of reliable and secure applications.
+	This document provides an overview of the security system for applications that are based on Trident Genesis (TG).
+	It is intended for those who evaluate, administer or host such applications, and describes what is protected, by what means, and what remains the responsibility of the organisation that runs an application.
+
 	Having Trident Genesis as their foundation, applications can leverage its wide range of intrinsic capabilities to:
 
 	\begin{itemize}
 	\item ensure secure communication,
-	\item sanitise input data and ensure its validity,
-	\item authenticate requests,
+	\item authenticate users, either with the identity provider of their organisation or with a password,
 	\item establish and protect authorisation boundaries,
-	\item filter responses to prevent the leaking of sensitive data, and
-	\item audit access to web resources
+	\item validate and sanitise input data,
+	\item prevent the leaking of sensitive data, and
+	\item audit access to the application and changes to its data.
 	\end{itemize}
 
-	We also touch on the question of security pertaining to the deployment environment for TG applications.
-    Hosting of cloud-native applications is either based on virtual machines (VMs) or containers, and there is an on-going debate as to what approach is more secure and what can be improved.
-	The environment that we recommend for deploying TG applications follows a hybrid approach, whereby VMs are used for isolation and Docker containers are used for controlled sharing and reliable continuous delivery.
-
-\section*{Security Objectives}\label{sec:01}
+\section{Security objectives}\label{sec:01}
 
 	The following primary security objectives are defined for all TG applications.
-	As such they identify the primary security-related activities that are included into our current software engineering processes, and are enabled by the underlying software development technology\footnote{The numbers specified in brackets after each security objective title are used later on to designate elements of the security diagram relating to the corresponding security objectives.)}.
+	The numbers in brackets designate the corresponding parts of the security diagram in \hyperref[sec:01:fig:1]{Fig.~\ref*{sec:01:fig:1}}, which outlines a typical security context for TG applications.
 
-	\paragraph{Secure communication (1).}
-	    Communication between the client (web browser) and the application server, and the application server and the databases server, needs to be encrypted.
-		Transport Layer Security (TLS) is a cryptographic protocol for establishing a secure communication channel to prevent the interception of critical or sensitive information across the network.
-		SSL allows the client and the server (both application and database servers) to authenticate each other's identities.
-		After the participants are authenticated, SSL provides encrypted connections between them for secure message transmission.
-
-	\paragraph{Validating user inputs (2).}
-		When engineering applications that access and accept data, it should always be assumed that all user input is malicious until proven otherwise.
-		For example, one well-known type of attack that can occur is called SQL injection, where user input representing malicious code is added to strings that are later passed to a database server for execution.
-		In TG applications this type of attack is completely avoided due to its model-based architecture.
-		All user input is processed by the application server, which converts it to typed data as defined by the model and, if successful, this typed data is validated based on the business rules that are defined for the model.
-		It is important to emphasise that the same validation rules are applied regardless of the request's origin -- be that user input via a web browser, or a GraphQL API request issued by a 3rd party server.
-		In addition, Entity Query Language (EQL) is used, instead of SQL, for data interrogation.
-		EQL is one level higher than SQL, and it guarantees that data queries are never concatenated from strings, and the use of typed parameters is automatically ensured throughout the application code.
-
-	\paragraph{Authentication (3).}
-		Application users should be certain that they are accessing the right application on the correct server, and that their communication with the server is secure.
-		The HTTP protocol over TLS provides a complete solution for this.
-		At the same time, the application server needs to be protected from anonymous access, which requires a client authentication mechanism.
-		There are no standard reliable HTTP mechanisms for user authentication.
-		However, there are very reasonable approaches on top of HTTP that have proven to be highly reliable.
-		Both server and user authentication is discussed in more detail later in this document.
-
-	\paragraph{Authorisation (4).}
-		Access control to application resources and operations is defined through a mechanism of authorisation.
-	  	In TG applications, the authorisation mechanism utilises a combination of \emph{role-based} (RBAC) and \emph{rule-based} (RAC) access control models.
-		Roles are defined by application administrators and each user can have multiple roles assigned to them.
-		The concept of \emph{security tokens} is used to define authorisation boundaries, access to, which is controlled by user roles.
-		Authorisation boundaries can be as granular as the modification of an individual entity property (a data field).
-		The RAC model provides a way to implement domain-specific access control rules that cannot be otherwise achieved by using the RBAC model.
-
-	\paragraph{Filter responses to prevent leaking of sensitive data (5).}
-		Filtering of responses is related to \emph{access control}, but deserves to be recognised as a separate objective.
-		There are two cases where the data to be returned as part of a request needs filtering~-- if it represents a secret that should never be transmitted to the client (e.g. a hash code of a user password), and if some portion of the data that is requested by the user should not be revealed to that user (e.g. work orders performed by competing consultants).
-		TG applications have native support for handling both cases.
-		The first case is handled by simply annotating the relevant entity properties (data fields) with the \texttt{@Secret} annotation, and the data marshalling mechanism automatically restricts passing such data to the client.
-		The second case is handled by the mechanism of \emph{user-driven} filtering that provides a way to configure application-wide filtering conditions, which are recognised by EQL when preparing SQL queries.
-		This means that only data that should be visible to the user making the request is retrieved from the database server.
-
-	\paragraph{Auditing access to web resources (6).}
-		Unlike access control, which is responsible for permitting or restricting access to resources, access auditing is responsible for recording all access attempts~-- successful or not.
-		Every authenticated request in TG applications gets logged, including information about who made the request, details of the request, and its response.
-		This information can be used for retrospective analysis and audit to identify what information was accessed by what user in the event of a security breach.
-		The same information is useful for identifying usage patterns by different users, what resources represent performance bottlenecks and need to be optimised, etc.
-		Potentially, auditing information can also be used for identifying anomalies in usage patterns to recognise, stop or prevent attacks on the system.
-
-	\paragraph{Configuration management (7).}
-		Many questions arise when it comes to actually running an application -- which databases does the application connect to, how TLS is enabled, how upgrades are performed, how application configuration (e.g. database URI and credentials) are secured, etc.
-		Configuration management refers to how these operational issues are handled.
-		The specific details may vary depending on different deployment environments.
-		However, many important principles stay the same.
-		Later in this document we review a configuration management approach, which can be used as a pattern in relation to TG applications.
-
-	\bigskip
-	The sections that follow cover some of the above security objectives in greater details.
-	\hyperref[sec:01:fig:1]{Fig.~\ref*{sec:01:fig:1}}~represents a high-level security diagram, which outlines a typical security context for TG applications.
-	Numbered labels designate those parts of the diagram that correspond to the security objectives discussed above.
+	\begin{description}
+	\item[Secure communication (1).]
+		Communication between web browsers and the application server, and between the application server and the database server, is encrypted, and users can be certain that they are accessing the right application.
+	\item[Validating user inputs (2).]
+		All user input is assumed to be malicious until proven otherwise.
+	\item[Authentication (3).]
+		The application is protected from anonymous access, and every request is associated with a known user.
+	\item[Authorisation (4).]
+		Users can access only those data and actions that are granted to their roles.
+	\item[Preventing leaks of sensitive data (5).]
+		Data that a user should not see are not sent to that user, and secrets are not sent to anybody.
+	\item[Auditing (6).]
+		It is possible to find out who accessed the application, and who changed its data.
+	\item[Configuration management (7).]
+		Applications are deployed, configured and updated in a controlled way, and their secrets are kept safe.
+	\end{description}
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=1\linewidth]{images/01-security-diagram.png}
+	\contextdiagram
 	\caption{A high-level security diagram for TG applications.}\label{sec:01:fig:1}
 	\end{figure}
 
-\section*{Secure communication and authentication}\label{sec:02}
+\section{Secure communication}\label{sec:02}
 
-\subsection*{Server Authentication for User Protection}
-
-	Application users should be certain that they are accessing the right application on the correct server, and that their communication with the server is secure.
-	This basically means three things:
+	Web browsers communicate with TG applications only over HTTPS, which is the HTTP protocol over Transport Layer Security (TLS).
+	It ensures that:
 
 	\begin{itemize}
-	\item The server is \emph{authentic}.
-	\item The \emph{data integrity} of the communicated information is ensured.
-	\item The communication channel is \emph{encrypted}.
+	\item the server is \emph{authentic}, which the browser verifies by means of the certificate of the server;
+	\item the communicated data cannot be altered on the way without this being detected; and
+	\item the communication is \emph{encrypted}, so that an eavesdropping adversary cannot understand it.
 	\end{itemize}
 
-	The HTTP protocol over TLS (Transport Layer Security, aka SSL, Secure Sockets Layer) provides a complete solution to the above requirements.
-	Thus, HTTPS protocol support by the TG Application Server is the most rigorous solution to the problem of Server Authentication.
+	A certificate is issued by a Certificate Authority (CA) for one or more domain names.
+	Browsers check that the certificate is signed by a CA that they trust, and that it was issued for the domain name of the application.
+	If either is not the case, the user is warned that the server may be an imposter.
+	The private key that belongs to a certificate must be known only to the server, and should be different for different servers.
 
-\subsubsection*{How HTTPS works}
-	Without going into too much detail, it is beneficial to have a general understanding of HTTPS security and how it actually makes communication safe.
-	There are two parts to the TLS mechanism.
-	One has to do with encrypting the communication channel, the other has to do with certification, which identifies the server as the entity it claims to be. Let's start with channel encryption.
+	\paragraph{TLS termination.}
+	We recommend running TG applications behind a reverse proxy, such as HAProxy, which maintains certificates, and is responsible for encrypting and decrypting the traffic.
+	This moves the responsibility for TLS away from the application, and lets it be configured in one place.
+	Certificates can be obtained from Let's Encrypt~\cite{LEC} -- a non-profit certificate authority that issues them at no charge, and whose certificates are renewed automatically.
+	The reverse proxy and the application communicate within the same protected environment, which is described in section \hyperref[sec:04]{Deployment and shared responsibility}.
 
-	\paragraph{Channel encryption.}
-	The TLS framework employs the use of Asymmetric~\cite{PKC} and Symmetric~\cite{SKC} Cryptography.
-	Asymmetric cryptography uses two keys -- public and private -- for encryption and decryption of messages.
-	If a message gets encrypted with a private key it can only be decrypted with the corresponding public key, and vice versa.
-	The public key, as the name suggests, gets sent to the client application (e.g. a web browser) via an open channel.
-	Any eavesdropping adversary would be able to see it, and that is completely fine. The private key remains private to the server.
-	So, unless the server is hacked, only the server should be in possession of the private key.
+	The strength of the resulting configuration should be verified with independent tools.
+	For example, there are free online services that report on the quality of the TLS configuration of a website, and on the security headers of its responses.
+	Such a verification should be repeated from time to time, as the recommendations change.
 
-	Thus, once the client has received a public key, all the information encrypted by the client and sent back to the server can only be decrypted by the server.
-	However, any information encrypted and sent by the server can be decrypted not only by the client, but also by the eavesdropping adversary, who might have captured the public key during its initial transmission to the client.
+	\paragraph{Communication with the database.}
+	It is equally important to secure communication between the application server and the database server.
+	This is especially relevant for cloud environments, which should strictly limit who can and cannot connect to these servers.
+	Microsoft SQL Server and PostgreSQL natively support TLS, which should be used to encrypt the communication as well as to verify the identity of the server.
+	This is configured in the settings of the application and on the database server.
+	Alternatively, SSH tunnelling can be used to encrypt the network connection between the application and database servers.
 
-	This is where symmetric cryptography comes into place.
-	Symmetric cryptography uses a single key for encoding/decoding, and is much faster than asymmetric cryptography.
-	Therefore upon receiving a public key, the client generates a key for symmetric cryptography, encodes it with its public key and sends back to the server.
-	Thus the key provided for symmetric cryptography would only be decrypted at the server end.
-	At this stage both client and server have a shared key and start using it to encode/decode all further communication.
-	An eavesdropping adversary would not be able to understand any of the information being communicated in this way.
+\section{Authentication}\label{sec:auth}
 
-	\paragraph{Server Certification.}
-	Another part of the TLS framework has to do with server identification, and this is where certification plays its role.
-	As part of the HTTPS handshake between the client and server, the server presents a certificate of authenticity.
-	This certificate has to be signed by a Certificate Authority (CA), or it could be self-signed.
+	The application has its own register of users, which is maintained by its administrators.
+	Only active users of this register can access the application, whichever way they authenticate.
+	There are two ways, and the choice between them is a matter of application configuration:
 
-	A client, such as a web browser, has the means for checking whether it can trust the presented certificate.
-	If the certificate is signed by a CA, the client checks against its reference of trusted CAs and makes a decision to trust, or not to trust, the presented certificate.
-	If the certificate is self-signed, all web browsers would reject it unless it was added to a list of exceptions (i.e. the user explicitly informed the browser to trust the certificate).
+	\begin{itemize}
+	\item \emph{Single Sign-On} (SSO)~\cite{SSO}, where users sign in with the identity provider of their organisation.
+	\item \emph{Reduced Sign-On} (RSO), where users log in to the application with a username and password, but do so rarely on the devices that they trust.
+	\end{itemize}
 
-	If the certificate is rejected then all communication with the server is stopped, as it could be an imposter trying to emulate the actual server that the client intends to connect to.
-	However if the certificate is accepted, the client carries on with an HTTPS handshake (exchanges the keys etc.).
+	We recommend SSO to organisations that have an identity provider, and RSO otherwise.
+	With SSO, accounts, passwords and multi-factor authentication are managed in one place, and people who leave the organisation lose access to the application together with everything else.
+	This includes external people, such as contractors, who can be invited to the identity provider as guests.
 
-	An interesting thing about CAs is that any organisation (or person for that matter) could become a CA and start signing, for example, its own server certificates.
-	Customers may choose to trust a particular not well known CA (e.g. FMS) by adding the corresponding CA certificate to their OS or browser.
-	So this all boils down to trust, and has nothing to do with the actual encryption of the communication channel.
+	With SSO enabled, users can sign in only with the identity provider, unless an administrator permits a particular user to log in with a password.
+	There are two main reasons to do so:
 
-	Please note that each server certificate is issued for a single fully qualified domain name (FQDN).
-	This information is used by browsers to check that the FQDN part of the URI they are accessing matches the \texttt{Common Name} property of the presented certificate.
-	Certificates for different servers should always be issued by signing Public/Private Keys that are unique to those servers (i.e. no server certificate should reuse the same key pair).
+	\begin{itemize}
+	\item access to the application when the identity provider is inaccessible, which is described in section \hyperref[sec:emergency]{Emergency access}; and
+	\item \emph{base users}, which do not represent a person, and are used to maintain the configurations that are shared with the users based on them.
+	\end{itemize}
 
-\subsubsection*{Communication over HTTPS}
+	The access of such users to the application does not depend on the identity provider, so it needs to be ended in the application.
+	For a person who no longer needs access, this is done by deactivating their user, which ends their sessions and removes their password.
 
-	\paragraph{Java KeyStore.}
-	Jetty, which is a Servlet Engine and an HTTP Server used as the basis for TG Application Server, together with Restlet (a framework used for implementing the Resource Oriented architecture of TG Application Server), support TLS infrastructure, and can be configured to enable communication over HTTPS.
+	Base users cannot be deactivated while there are active users based on them, and would lose their password.
+	Instead, a base user that is not in use should be restricted to SSO, with property ``SSO only?''.
+	Nobody can then sign in as that user, provided that its email address does not belong to an account at the identity provider, and that nobody has signed in as that user with SSO before.
+	The password is kept, and can be used again once the restriction is removed.
+	The restriction does not end the sessions that are already open, so those who used the base user should log out first.
 
-	A Java KeyStore (JKS) infrastructure is used for that (as in the case of any Java application) to establish a TLS infrastructure.
-	The server's Public/Private Keys and its Certificate, which are used to establish HTTPS communication, are stored in a keystore file.
-	A keystore file should be protected by a password. Access to Private Keys, which are stored there, is protected by yet another password.
+\subsection{Single Sign-On}\label{sec:sso}
 
-	The keystore file password is mainly used to check file integrity when accessing it in order to make sure that it was not tampered with.
-	It also provides an additional layer of protection in case the keystore file gets leaked or stolen.
-	The Private Key password is there to protect the Private Keys that are stored in a keystore file.
-	This introduces yet another security layer to protect the most essential information, which is used for establishing secure communication between the client and server software.
-	It a keystore gets stolen and cracked then eavesdropping adversaries in possession of this information could easily read all communication, and could even set up a fake server to obtain user names and passwords by redirecting users to the counterfeit service.
+	SSO is implemented by means of OpenID Connect~\cite{OIDC}, which is supported by Microsoft Entra ID, Okta and other identity providers.
+	It is provided by a library for TG applications, \texttt{tglib-sso}, and this section describes applications that use it.
+	The application never sees the password of a person who signs in this way.
 
-	In most cases, the keystore file is located on the same physical server as the application server, and is protected by the underlying OS.
-	Thus, if the server security is sound there would be no way to steal the keystore file.
-
-	Another important concern is how to handle passwords to a keystore file and Private Keys.
-	One common anti-pattern is to store those passwords in a class file as part of the source.
-	This leads to two possible ways for an adversary to access the passwords.
-	Firstly, the application source might get stolen (e.g. a GitHub repo gets hacked).
-	In this case an adversary would obtain the passwords from the source files.
-	Secondly, packed jar files of the application server might get leaked as a result of some (even accidental) security breach (e.g. jar files were uploaded to an insecure FTP server).
-	By decompiling classes from jars, an adversary could obtain the passwords.
-
-	The most reasonable option is to provide those password as an application server parameter during its start up.
-	Securing application configurations falls into the domain of configuration management, and is usually specific to a deployment environment.
-
-	In addition, different TLS certificates are used for development and deployment purposes, and kept in different keystore files.
-	In fact, the deployment keystore file should only be kept at the deployment server, and it would be best if the only person who knows the password to that keystore and Public Keys is the administrator of the deployment server.
-	This way the chance of any accidental information leaks would be significantly reduced.
-
-	\paragraph{Let's Encrypt.}
-	An alternative to maintaining JKS files is to use Let's Encrypt -- a non-profit certificate authority that provides X.509 certificates for TLS at no charge~\cite{LEC}.
-	This approach is arguable more secure and easier to maintain due to an automated process for certificate renewal.
-	Also, using this approach fosters better modularity by moving responsibility for maintaining the TLS infrastructure away from the application.
-	For example, a reverse proxy such as HAProxy can be responsible for maintaining the TLS infrastructure.
-	This approach proved to be reliable in real life production deployments of TG applications, and is recommended as a default option.
-
-	\paragraph{TLS and Security Reports.}
-	\hyperref[sec:02:fig:audit-01]{Fig.~\ref*{sec:02:fig:audit-01}} and \hyperref[sec:02:fig:audit-02]{Fig.~\ref*{sec:02:fig:audit-02}} provide a summary for website security and TLS strength in a typical TG application.
-
-	\begin{figure}[h!tbp]
-		\centering
-		\includegraphics[width=1\linewidth]{images/13-security-report-summary.png}
-		\caption{Security report summary.}\label{sec:02:fig:audit-01}
-	\end{figure}
-	
-	\begin{figure}[h!tbp]
-		\centering
-		\includegraphics[width=1\linewidth]{images/14-ssl-report.png}
-		\caption{TLS report summary.}\label{sec:02:fig:audit-02}
-	\end{figure}
-
-\subsection*{Client Authentication for Server Protection}
-
-	The previous section describes a way to protect the user from connecting to an untrusted server and from an eavesdropping adversary listening to the data being exchanged.
-	This, however, does not protect the server from being accessed by an interrogative adversary who would want to access the data that is stored at the server side.
-	There are no bulletproof methods against user imposters, but there are approaches that would most certainly make it really challenging to break.
-
-	If a server needs to be protected from anonymous access, a client authentication mechanism would need to be put in place.
-	Unfortunately, unlike the case of HTTPS, there are no standard reliable HTTP mechanisms for user authentication.
-	However, there are very reasonable approaches on top of HTTP that proved to be highly reliable.
-	Article ``Dos and Don’ts of Client Authentication on the Web''~\cite{MIT} by MIT Laboratory for Computer Science provides a really good insight into the problem with client authentication and offers one possible solution that was well analysed from different penetration perspectives.
-	TG employs a system based on the proposed approach, but with its own modification to further harden the scheme.
-
-	The rest of this discussion is presented in several subsections, each addressing specific concerns of the methodology that was developed for client authentication.
-
-\subsubsection*{Login and 2-factor authentication}
-	It is assumed that before the first time any user attempts to login to the system, they've been registered by a system administrator and have been provided with their username.
-	No passwords are specified for such first time users.
-	After successful registration, each user receives an email advising their registration details and asking them to setup their password.
-	\hyperref[sec:02:fig:2]{Fig.~\ref*{sec:02:fig:2}} depicts an example of such an email.
+	\paragraph{Signing in.}
+	\hyperref[sec:sso:fig:1]{Fig.~\ref*{sec:sso:fig:1}} shows what happens when a user without a session opens the application.
+	The application redirects the browser to the identity provider~(1--3), where the user authenticates in the way that the organisation requires, unless they are already signed in there.
+	The identity provider sends the browser back to the application with a code~(4, 5), which can be used only once and is of no use to anybody but the application.
+	The application exchanges this code directly with the identity provider~(6) for tokens~(7), which state who the person is.
+	It validates them, finds the corresponding user, and starts a session~(8).
+	The tokens that give access to the identity provider never reach the browser.
+	Only the ID token, which states who the person is, passes through it upon logout, to tell the identity provider which session to end.
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=1\linewidth]{images/02-new-user-registration-email.png}
+	\ssodiagram
+	\caption{Signing in with an identity provider.}\label{sec:sso:fig:1}
+	\end{figure}
+
+	\paragraph{Matching a person to a user.}
+	SSO never creates users: a person who is not registered in the application cannot sign in, even if the identity provider recognises them.
+	At the first sign-in, the person is matched to the single active user with their email address.
+	With Microsoft Entra ID, their sign-in name is used as the email address, and so the two have to be the same.
+	From then on, that user is linked to the permanent identity of the person at the identity provider, rather than to their email address, which can change or be given to somebody else.
+	If this happens, the new holder of the address does not obtain access to the account of the previous one.
+
+	\paragraph{Staying signed in.}
+	While a session is in use, the application confirms it with the identity provider every few minutes.
+	If the identity provider refuses, because the account of the person was disabled or their sessions were revoked, the session in the application ends too.
+	Disabling an account at the identity provider is therefore sufficient to end access to the application within minutes.
+
+	If the identity provider cannot be reached, sessions that it confirmed recently (within 15 minutes by default) are kept, so that a short outage does not interrupt those who are at work.
+	Other sessions end, and nobody can sign in with the identity provider until it is available again, which is when \hyperref[sec:emergency]{emergency access} is needed.
+	This also limits for how long an outage can delay the end of access for a person whose account was disabled.
+
+	\paragraph{Signing out.}\label{sec:signing-out}
+	Logging out of the application ends the session in the application, and then redirects the browser to the identity provider to sign out there too, which may prompt the user to confirm this.
+	The redirection is a matter of configuration, and should be enabled if the application is used on shared devices.
+	Signing out at the identity provider ends the session in the application at once, if the identity provider is configured to notify the application.
+	Otherwise, the session may continue, as some identity providers keep confirming it, so users should log out of the application itself.
+	Administrators can review the sessions that were started with SSO, and end them.
+
+	\paragraph{Protection of the sign-in.}
+	The following table summarises the main threats that are specific to SSO, and the measures against them.
+
+	\begin{center}
+	\small\singlespacing
+	\begin{tabular}{>{\raggedright}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.55\textwidth}}
+	\toprule
+	Threat & Measure \\
+	\midrule
+	Somebody intercepts the code that the browser carries. & The code can be used only by the application, and only for the sign-in that it was issued for (PKCE~\cite{PKCE}). \\
+	\addlinespace
+	Somebody makes a user sign in to an account that is not theirs. & A sign-in can be completed only in the browser that started it. \\
+	\addlinespace
+	A token is forged, altered, or issued for another application. & The signature, issuer, audience and validity period of a token are verified, and that it belongs to this sign-in. \\
+	\addlinespace
+	Another system pretends to be the application. & The application proves its identity with a private key, so there is no shared password that could be disclosed. \\
+	\addlinespace
+	A person uses an email address that is not theirs. & With Microsoft Entra ID, the sign-in name is used, which the organisation manages. With other identity providers, only email addresses that they state to be verified are accepted. \\
+	\addlinespace
+	Tokens are read from the database or its backup. & Tokens are stored encrypted, with a key that is not in the database. \\
+	\bottomrule
+	\end{tabular}
+	\end{center}
+
+	The registration of an application with an identity provider, and its configuration, are described in a separate guide, which is available on request.
+
+\subsection{Login with a password}\label{sec:rso}
+
+	Users who log in with a password are registered by a system administrator, who does not specify a password for them.
+	Instead, each new user receives an email with a link to set their password.
+	\hyperref[sec:02:fig:2]{Fig.~\ref*{sec:02:fig:2}} depicts an example of such an email.
+	The link contains a cryptographically random token, which validates that the person who is setting the password is in fact the registered user, and is valid for 24 hours.
+	Only a hash code of the token is stored, so the link cannot be reconstructed from the database or its backup.
+
+	\begin{figure}[h!tbp]
+	\centering
+	\email{eam@portcorrigan.example}{[Port Corrigan EAM] You have been registered as a new user}{Shane.Wilkes@portcorrigan.example}{%
+	You have been registered as a new user in Port Corrigan EAM.\par
+	In order to log into the system you need to use the following link within the next day to setup your password:\par
+	\textcolor{hyperlink}{https://eam.portcorrigan.example/reset_password/Shane.Wilkes-\ldots}\par
+	If you don't use this link within 24 hours, it will expire. To get a new password setup link, visit \textcolor{hyperlink}{https://eam.portcorrigan.example/forgotten}\par
+	Thanks,\\Your support team}
 	\caption{An email for a newly registered user.}\label{sec:02:fig:2}
 	\end{figure}
 
-	When users access the system, they are presented with a login prompt where they can sign in by entering their credentials or, as it would be in case of first time users, choose to sign up.
-	The sign up functionality provides users with a prompt to enter their username (provided to them by a system administrator) and the password of their choosing (see more regarding this in the next subsection).
+	Passwords are never stored.
+	The application keeps only a hash code of a password, which is computed using PBKDF2~\cite{PBKDF2} with HMAC-SHA256 and a random salt that is unique to each user.
 
-	In order to validate that the person who is signing up is in fact a valid user and not an imposter, a cryptographically random token gets sent to the user's email address and should be presented by the user to complete the sign up process.
-	As the result of successful sign up, the user's system record gets updated with a HMAC-SHA1 hash code of their password.
+	\paragraph{Password strength.}
+	If user passwords can be easily guessed then no matter how reliable the rest of the security system is, an adversary would have one less barrier to break.
+	TG applications estimate how long it would take to guess a password (\cite{NIST}, \cite{DROPBOX}), which is both stronger and easier for users to follow than rules about its characters.
+	Only those passwords are accepted that are estimated to withstand more than a year of continuous guessing at the rate of 10 attempts per second.
 
-	Once a user is signed up, they are required to login explicitly.
-	Each explicit login can be done in conjunction with 2-factor authentication~(2FA), where the user should enter a one-time passcode generated using HOTP~\cite{HOTP} or TOTP~\cite{TOTP} algorithms.
-	The delivery mechanism for passcodes could be an SMS or a mobile app such as Google Authenticator.
-	Alternatively, if neither SMS capability nor mobile authentication app is available, there could always be a weaker 1.5-factor authentication put in place, whereby passcodes are provided to users via email.
-
-	Upon login, the user may choose to mark the device that is used for accessing the application as trusted.
-	This tells the system not to require explicit login on this device in the future.
-	More about this capability is discussed in later sections.
-
-	\paragraph*{Password strength}
-	The resilience of user passwords to guessing is one of the essential security aspects.
-	If user passwords can be easily guessed then no matter how clever and bulletproof is the rest of the application security subsystem, an adversary would have one less barrier to break before gaining access to the application.
-	This would be almost like having no user passwords at all.
-	The 2-factor authentication makes this a bit harder for an adversary to use the password without access to the user's phone, but through social engineering this kind of information can also be obtained.
-	Therefore, it is best for all parts of the security puzzle if the password is really hard to break or guess.
-
-	There are information entropy based approaches to measuring the strength of passwords (e.g.~\cite{NIST}, \cite{DROPBOX}).
-	This approach is both stronger and easier for users to follow when compared with rule-based approaches.
-	The lower threshold for password strength in TG applications is configurable.
-
-	The strength of user passwords is only checked when users sign up or change their passwords.
-	Password strength is checked at both the client and server sides.
-	At the client side users are provided with instantaneous strength estimation feedback upon entering their password.
-	\hyperref[sec:02:fig:1]{Fig.~\ref*{sec:02:fig:1}} illustrates the situation where a password entered by a user was recognised as ``strong''.
-	This way users know that their passwords are reliable and would not be rejected by the server upon submit.
+	The strength is checked by the server when a password is set or changed.
+	Users also get instantaneous feedback upon entering their password, as illustrated in \hyperref[sec:02:fig:1]{Fig.~\ref*{sec:02:fig:1}}, where the password was recognised as ``strong''.
 
 	\begin{figure}[h!tbp]
 	\centering
@@ -383,43 +555,34 @@
 	\caption{Password strength indication.}\label{sec:02:fig:1}
 	\end{figure}
 
-\paragraph*{Preventing rapid-fire login attempts and account lockout.}
+	\paragraph{Repeated login attempts and account lockout.}
+	Guessing a password by brute force requires a large number of attempts.
+	TG applications make this impractical by the following rules:
 
-	Success of brute force methods for guessing passwords is largely based on the number of passwords that can be fed into the system in a given timeframe.
-	If the target application does not restrict the number of passwords that can be presented for a given user, then the password will be guessed very quickly on modern hardware.
-
-	The 2-factor or even 1.5-factor authentication helps a great deal to increase the number of combinations that would need to be presented to the system during a brute force attack.
-	However, depending on the computational power used for attacking, such approach could still be practical.
-
-	A better approach would be to slowdown the rate at, which passwords can be presented to the system for a given user.
-	For example, three unsuccessful sequential entries for the same user could result in a 1 minute delay before another password could be presented for the same user.
-	The delay time may increase exponentially with an increase in the number of unsuccessful sequential tries for the same username.
-	Such an approach makes brute force attacks impractical.
-
-	TG applications implement the following rules:
 	\begin{itemize}
-	\item[--] 3 attempts within the first 15 seconds are permitted without any delay; and
-	\item[--] 1 attempt per 15 seconds is permitted after that; and
-	\item[--] lockout a user account after 6 unsuccessful attempts.
+	\item[--] the first 2 unsuccessful attempts for the same username have no effect on the attempts that follow;
+	\item[--] each further unsuccessful attempt blocks that username for 15 seconds, and an attempt within this time starts the 15 seconds afresh; and
+	\item[--] a user account is locked out after 6 unsuccessful attempts within 24 hours.
 	\end{itemize}
 
-	In addition, the possibility for timing-based attacks during login to identify valid and invalid users is reduced by performing equivalent computations to take the same time for all login attempts.
+	These rules are applied by each application server, and start afresh when it is restarted.
 
-\subsubsection*{Restoring or resetting a password}
-	The process of password restoring is almost identical to the sign up procedure.
-	\hyperref[sec:02:fig:3]{Fig.~\ref*{sec:02:fig:3}} illustrates how users can initiate the password restoring/resetting process by going to ``Forgotten password''~(4), and specifying their user name or email address.
+	A locked out user account is deactivated and its password is removed.
+	To regain access, the account needs to be activated by a system administrator, and its user needs to set a new password.
+	A base user with active users based on it only loses its password, as it cannot be deactivated, and needs only a new password to regain access.
+
+	The responses of the application, and the time that they take, are alike for existing and non-existing users, so that they cannot be used to find out valid usernames.
+
+	\paragraph{Resetting a password.}
+	Users who forgot their password choose ``Forgot password?''~(4) on the login page, and enter their username or email address~(5), as illustrated in \hyperref[sec:02:fig:3]{Fig.~\ref*{sec:02:fig:3}}.
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=1\linewidth]{images/04-login-or-forgotten-password.png}
-	\caption{Restoring a forgotten password.}\label{sec:02:fig:3}
+	\relabel{1\linewidth}{04-login-or-forgotten-password.png}{1186}{\callout[ne]{0.1223}{0.4972}{1}\callout[ne]{0.1214}{0.6616}{2}\callout[ne]{0.1214}{0.7826}{3}\callout[ne]{0.6088}{0.5671}{5}\renewcommand{\calloutshadow}{.037}\renewcommand{\calloutoverlap}{.3}\callout*{0.3670}{0.6560}{4}}
+	\caption{Login~(1, 3) on a trusted device~(2), and resetting a forgotten password~(4, 5).}\label{sec:02:fig:3}
 	\end{figure}
 
-
-	The web page that is presented after submitting a reset request is identical for successful and unsuccessful requests.
-	This is required to harden applications against enumerating of valid users or their email addresses.
-	\hyperref[sec:02:fig:4]{Fig.~\ref*{sec:02:fig:4}} provides an example of such a web page.
-	Further to that, TG applications implement the randomisation of the request/response time that is based on the real-time statistics for valid requests in order to reduce the risk of timing-based attacks whereby response times for valid and invalid users get analysed.
+	The web page that is presented afterwards (\hyperref[sec:02:fig:4]{Fig.~\ref*{sec:02:fig:4}}) is identical whether or not there is such a user, and the response time is randomised, so that a reset request does not disclose this either.
 
 	\begin{figure}[h!tbp]
 	\centering
@@ -427,173 +590,125 @@
 	\caption{Password reset.}\label{sec:02:fig:4}
 	\end{figure}
 
-	If a request to reset their password was submitted successfully, the user should receive an email containing a URI with a cryptographically random token.
-	The hash code of this token (but not the token itself) is persisted at the server side against the user, to be used in the password resetting process for validation, and has an expiration time (15 minutes by default).
-	Clicking the hyperlink with a valid token loads a web page as in \hyperref[sec:02:fig:3]{Fig.~\ref*{sec:02:fig:3}}, where a new password can be specified.
+	The user receives an email with a link, which is valid for 15 minutes and can be used only once to set a new password.
+	As with the link for a new user, only a hash code of its token is stored.
+	A reset can be requested at most once in 5 minutes for the same user, and each new link replaces the one sent before.
+	This limit, too, is applied by each application server, and starts afresh when it is restarted.
+	Resetting a password ends all sessions of the user, on all devices, and the user needs to log in with the new password.
 
-	As with the sign up procedure, the user needs to log in explicitly after successfully resetting their password.
-	At his stage, and if enabled, a 2FA mechanism should require the user to enter a valid passcode.
+	\paragraph{Trusted devices.}
+	Upon login with a password, users indicate whether the device they are using can be trusted~(2).
+	On a \emph{trusted} device, a session lasts for days, and its duration is counted from the last use, so that those who use the application regularly do not need to log in again.
+	On an \emph{untrusted} device, a session expires after several minutes without use.
+	Both durations are configured for an application.
 
-\subsection*{Reduced Sign-On instead of Single Sign-On}
-	A quote from a Wikipedia entry states the following about the very nature of single sign-on~(SSO):
+	This provides a convenience similar to SSO on the devices that belong to the user, and a secure way to access the application from other devices, such as a tablet that is shared between multiple users.
+	Even so, users should always log out of the application on untrusted devices.
 
-	\begin{quote}
-	Single sign-on (SSO) is a property of access control of multiple related, but independent software systems.
-	With this property a user logs in once and gains access to all systems without being prompted to log in again at each of them.
-	\end{quote}
+	With SSO, users are not asked whether the device can be trusted, and their sessions last as long as those on a trusted device.
+	This is because the identity provider decides whether a session can continue: the application confirms the session while it is in use, and also when it is used again after a break, as described in section \hyperref[sec:sso]{Single Sign-On}.
+	Restrictions for particular devices, such as those that do not belong to the organisation, are therefore a matter for the policies of the identity provider.
+	On a shared device, users should always log out of the application.
+	If the redirection that is described in \hyperref[sec:signing-out]{Signing out} is enabled, this also signs them out at the identity provider, or prompts them to do so.
+	Otherwise, they need to sign out there too, as whoever uses the device next could sign in as them.
+	Closing the browser is not sufficient, as it does not end the session.
 
-	SSO implies a mutual trust between multiple software systems that are potentially developed by different vendors.
-	If one of such trusted systems gets hacked, the adversary automatically gains access to all other systems in the same SSO circle of trust.
+\subsection{Emergency access}\label{sec:emergency}
 
-	A widely adopted alternative to this quite vulnerable approach is Reduced Sign-On~(RSO).
-	The main idea behind it is to reduce the number of times users need to enter their name and password, but require the users to login explicitly (at least once) to the independent software systems separately.
-	This approach is especially applicable for Web-facing software systems, where weakness in one trusted application would give an adversary unrestricted access to the rest of the applications on the same server.
+	An identity provider can become inaccessible because of an attack or a failure.
+	Nobody can then sign in with SSO, including the administrators of the application.
+	Organisations that use SSO should therefore have \emph{break-glass} access, which is a small number of users who are permitted to log in with a password.
+	Neither their login nor their sessions involve the identity provider.
 
-	Although TG applications can be integrated with identity providers (e.g. a corporate ADFS~\cite{ADFS}) by means of SAML~\cite{SAML} to achieve SSO, the default security subsystem in TG applications follows the RSO principle, and employs the concept of \emph{trusted devices} to identify devices where login sessions may remain valid for a long time without the need to explicitly re-authenticate.
-	Upon login, users indicate whether their current device (PC, tablet etc.) can be trusted for future sessions.
-	If so, session authenticators (discussed below) for those devices would be remembered as \emph{trusted} by the application, and all future attempts to access the application from trusted devices would not require the user to login explicitly again.
+	Such access needs to be prepared before it is needed:
 
-	\emph{Untrusted devices} would also not require an explicit login for the duration of an uninterrupted/continuous user session.
-	Once the user was logged in, each request to a TG application is recognised as a part of an \emph{uninterrupted} session if the time between sequential requests is sufficiently short (e.g. 5 minutes).
-	If a session from an untrusted device expires (e.g. the 5 minute timeframe has lapsed between sequential requests), the user is required to login explicitly again.
-	The same is true for trusted devices, but the expiration time is much longer (e.g. days rather than minutes, configurable).
-
-	This approach with trusted and untrusted devices provides a way to accomplish reduced sign-on in different scenarios.
-	For trusted devices, it provides users with a convenience almost identical to SSO, whereby users do not need to login repeatedly.
-	And at the same time, it provides a convenient and secure way for users to access the application from devices that cannot be fully trusted at times where there is no other alternative (e.g. a computer that is shared between multiple users).
-
-\subsubsection*{Session management}
-	Upon a successful user login, the server issues a specially designed token to the client.
-	This token is used to automatically authenticate the same user for subsequent requests.
-	Such tokens are often referred to as \emph{security tokens} or simply \emph{authenticators}.
-	Their main purpose is to protect user passwords by removing the need to transmit the passwords over a communication channel as part of each request.
-	This significantly reduces the chances for user passwords to be stolen.
-	Authenticators play a key role to designate and track user sessions within the application, and provide a way to differentiate between trusted and untrusted devices.
-
-	\paragraph{Authenticator structure and lifecycle.}
-	Authenticators in TG applications consist of a username, series identifier and expiration time, and a hash code of these three parts (HMAC-SHA1), all separated by double colons:
-	\begin{verbatim}
-	username::series identifier :: expiration time :: HMAC-SHA1
-	\end{verbatim}
-
-	The \texttt{username} part should correspond to the name provided by the user upon an explicit login.
-	It is considered to be ``easily guessable''.
-	That is, any usernames for registered users in the system can be easily obtained by an adversary by means of algorithmic generation.
-
-	The \texttt{series identifier} part is a cryptographically strong random string, which uniquely identifies a user session in a way that is extremely difficult to guess.
-	It is used in addition to the username in order to make authenticators more difficult to forge, in a way that is explained a bit later.
-	New series identifiers are generated for each request, replacing the previous identifier associated with the corresponding user identifier.
-	Series identifiers are persisted into the session table.
-	However, to prevent leaking of identifiers in the event of a stolen database, instead of the actual series identifiers, their HMAC codes are stored (the same protection as with user passwords).
-	The same username can be associated with several series identifiers in case of several devices being used by the user (e.g. the user's tablet and a workstation).
-
-	The \texttt{expiration time} part holds the unix timestamp (number of milliseconds since 1970-01-01) when the session becomes stale (i.e. expires).
-	It allows for a quick check to be performed in order to identify requests against expired sessions without doing any database lookups.
-	This is especially convenient due to the RESTful nature of TG applications, which do not keep user sessions at the server side.
-
-	The \texttt{HMAC-SHA1} part is the hash code of the string that is built as a concatenation of the first three parts.
-	It is the corner stone of the authenticator's verification to ensure that the presented authenticator is indeed the same as was generated by the system, and was not tampered with.
-	Hash codes for authenticators are generated using a secret key (2048 or 4096 bits long), which is known only at the server side.
-	Therefore, if at least one character in the authenticator was tampered with, it would be identified immediately.
-
-	As can be deduced from the above, authenticators have several mutually checked layers of protection:
 	\begin{itemize}
-	\item Series identifiers are cryptographically random and thus difficult to guess in order to forge valid authenticators.
-	Even if authenticators get intercepted by an adversary, and are used to synthesise authenticators for other users, then due to series identifier uniqueness this would be automatically recognised as an attack.
-	Because series identifier are associated with usernames, it is possible to identify whose authenticators were intercepted or leaked, and a symmetrical protective action could be taken (e.g. invalidate all sessions or even disable user accounts associated with the stolen authenticators until the situation has been investigated).
-
-	\item The use of information hashing as part of authenticators provides a quick and reliable way to verify authenticity of authenticators without any database lookups.
-	So even if series identifier/username associations are somehow obtained and new authenticators are forged, the knowledge of a secret key would be required to generate a valid hash code.
-	In order to obtain a secret key a sophisticated server attack would be required.
-	At the same time, if a secret key gets obtained by an adversary, users would still remain relatively safe due to the use of random difficult-to-guess series identifiers that are required to forge valid authenticators.
+	\item There should be at least two such users who can administer other users, in case one of them is locked out.
+	Their usernames should be difficult to guess, so that nobody can lock them out on purpose.
+	\item Their passwords should be set in advance, and kept in a secure place that is accessible without the identity provider.
+	The link for setting a password is sent by email, which may be inaccessible for the same reason as the identity provider.
+	\item Their email addresses should belong to mailboxes that do not depend on the identity provider, as those who control a mailbox can reset the password.
+	\item Those who may need this access should know the address of the login page for passwords, which is \texttt{/login?auth=RSO}.
+	The usual login page redirects to the identity provider.
+	\item The access should be tested from time to time.
 	\end{itemize}
 
-	Another important aspect of the authenticator lifecycle is the fact that \texttt{series identifiers} get regenerated upon each request.
-	Effectively, by presenting a valid authenticator, a new authenticator gets issued with a newly generated \texttt{series identifier}, and this new authenticator is sent back to the client as part of the response.
-	Any previous authenticators for the same user are invalidated.
-	This property of authenticators is referred to as \emph{continuity} -- it helps to reduce the risk associated with stolen authenticators.
+	These users should be used only in an emergency or for testing, because the multi-factor authentication of the identity provider does not apply to them.
+	Any unexpected login should be investigated, and the passwords should be changed after each use.
 
-	\paragraph{Safekeeping of authenticators.}
-	Authenticators identify users in exactly the same way as usernames and passwords.
-	This means that authenticators need to be protected from being stolen or leaked.
+	In an emergency, administrators who log in this way can deactivate the users whose accounts were compromised, and permit others to log in with a password until the identity provider is available again.
+	Those others then set their passwords themselves, by choosing ``Forgot password?'' at \texttt{/login?auth=RSO}.
+	The link for this is sent by email, so they need to be able to receive it.
 
-	The most obvious way to steal authenticators would be eavesdropping on the communication channel.
-	However, this is avoided by using HTTPS, which should be taken for granted in the case of all TG applications.
-	Another, less obvious way, is obtaining authenticators from either the server or the client side, where authenticators have to be persisted for reuse.
+\subsection{Sessions}\label{sec:sessions}
 
-	In case of the server side, persisting of authenticators is required for validation.
-	This is especially essential to identify stolen authenticators as explained later.
-	Safekeeping authenticators at the server side is achieved by hashing their series identifier part before persisting.
-	This way, it is impossible to reconstruct the original value by the very nature of cryptographic hashing (hash codes cannot be decoded, they are one way encoding only).
-	One needs to have the original value in order to obtain the corresponding hash code.
-	Therefore, when a client request presents a series identifier as part of its authenticator, its hash code gets computed and then the hash code is compared against the persisted value.
-	It is important to note that such approach also reduces the risk of Remote Timing Attacks~\cite{RTA}.
+	Upon a successful login, whether with an identity provider or with a password, the server starts a session, and issues an \emph{authenticator} to the browser.
+	The browser presents it with each request, so that passwords do not need to be transmitted again.
+	A request without a valid authenticator is either redirected to the login page or denied.
 
-	For the client request to be authenticated it needs to include a valid authenticator.
-	If a client request does not have an authenticator it results in HTTP error 401 (unauthorised).
-	This means that once issued by the server, the authenticator has to be persisted also at the client side and be automatically included as part of the request each time the user attempts to access the server.
-	This is achieved by means of persistent cookies.
+	\paragraph{Authenticators.}
+	An authenticator consists of the username, a cryptographically random identifier of the session with a reference to the previous session, the version of the session record, and a hash code of these parts (HMAC-SHA256), which is computed with a secret key that is known only at the server side.
+	It is protected in several ways:
 
-	In order to protect cookies at the client side, mainly from being used in cross-site scripting (XSS)~\cite{XXS} attacks, they are marked as \texttt{HttpOnly} cookies.
-	This informs the browser that such cookie should only be accessed by the originating server, and any attempt to access them from client-side scripts is strictly forbidden.
-	More about this can be read in~\cite{OWASP_HttpOnly} and in~\cite{HttpOnly}.
+	\begin{itemize}
+	\item
+		An authenticator that was altered or forged is recognised by its hash code.
+		If it refers to an existing session, then all sessions of the affected user are ended.
+	\item
+		The random identifier is replaced every few minutes while a session is in use, and the browser receives a new authenticator.
+		The previous one remains valid until the browser uses the new one, as a response may be delayed or lost, and for a few minutes after that.
+		If it is presented later, it is treated as stolen, and all sessions of the affected user are ended.
+	\item
+		The database contains only hash codes of these identifiers, so authenticators cannot be reconstructed from the database or its backup.
+	\item
+		The browser keeps the authenticator in a cookie that is not accessible to scripts (\texttt{HttpOnly}~\cite{HttpOnly}), which protects it from cross-site scripting~\cite{XSS}, and is sent only over HTTPS (\texttt{Secure}).
+	\item
+		Values that would be sufficient to use or to end a session are not written to logs.
+	\end{itemize}
+
+	\paragraph{Forged requests.}
+	Another web site could try to make the browser of a user send a request to the application, relying on the session of that user.
+	This is known as cross-site request forgery~\cite{CSRF}.
+	TG applications reject requests from other web sites that could change data, and browsers are instructed not to include the authenticator with such requests (\texttt{SameSite}).
 
 	\paragraph{What happens if an authenticator gets stolen?}
-	Although, extremely unlikely, it is still possible to envisage a situation where users may have their authenticator stolen.
-	In this subsection we'd like to discuss what is the worst case scenario under this condition and what can be done to mitigate such risks.
-	There are two possible cases -- an authenticator is stolen from an untrusted devices, and from a trusted device:
+	Due to the use of HTTPS and cookies that are not accessible to scripts, an adversary would need access to the device of the user to obtain an authenticator.
+	Although unlikely, this is still possible, and presenting a stolen authenticator from another device would give the adversary the same access as the user has.
 
-	\begin{itemize}
-	\item\textbf{Untrusted Device.}
-	Due to a very short session life (minutes) for untrusted devices, an adversary can only obtain a still valid session if they have access to the authenticated device immediately after the user performed the last request from that device.
-	In this case, an adversary would have full access to the same application functionality and data as the original user.
-	Again, this is a very unlikely event, but still possible.
+	The replacement of authenticators limits this.
+	Once the browser of the user has moved on to a later authenticator, a stolen one is accepted for a few minutes at most, and using it after that ends all sessions of the user.
+	If the adversary is the first to use it, the same happens when the user returns, which ends the session of the adversary.
+	In either case, the user needs to log in again, so an unexpected request to log in on a trusted device may be a sign of a stolen authenticator.
+	With SSO, a user who is still signed in at the identity provider may be signed in again without a prompt, and so may not notice this.
+	The application logs every theft that it recognises.
+	An adversary who uses a stolen authenticator while the user is working may not be recognised, so a suspected theft should always be acted upon.
 
-	In order to prevent this from happening, the user must logout from the application once the work they were doing from an untrusted device is completed.
-	If this does not happen, it would only be possible to recognise potentially unauthorised access by performing usage pattern analysis (e.g. too intensive system usage due to multiple simultaneous or close to each other requests that are not typical for a normal user activity, the same user may have started using the system from a different device, but there is still some activity associated with another session).
+	In such cases, users who log in with a password should reset it, which ends all their sessions, including the one of the adversary.
+	An administrator can achieve the same for any user by deactivating that user.
+	With SSO, a session also ends when it is revoked at the identity provider, or ended by an administrator.
 
-	\item\textbf{Trusted Device.}
-	Authenticators on the trusted devices don't expire quickly and therefore represent a higher risk than authenticators on the untrusted devices.
-	Due to the use of HTTPS for communication and \texttt{HttpOnly} cookies for storing authenticators at the client side, the only way for an adversary to obtain an authenticator from a trusted device is to have direct access to that device.
-
-	If an adversary, after gaining access, would keep using the same trusted device, then the only way to identify unauthorised access is by analysing the usage patterns as in the case of untrusted devices.
-	However, a more likely scenario is where an authenticator is stolen from a trusted device, and then used to access the application from a different device by presenting the stolen authenticator.
-
-	In this case, there are two possible scenarios -- the usage pattern analysis as before, or the legitimate user tries to access the system from the same trusted device from where the authenticator was stolen.
-	The latter case can be easily identified as an attack due to the property of continuity for authenticators.
-	Basically, if an authenticator verified by HMAC code is presented, but the series identifier is no longer associated with the username due to its regeneration upon every request, then all user sessions would be invalidated and an explicit login required.
-	This would prevent the adversary from any further access to the application.
-	\end{itemize}
-
-\subsection*{Securing communication between applications and databases}
-	The need to secure the connection between web clients and the application server is obvious.
-	However, it might be equally important to secure communication between the application server and the database server.
-	This is especially relevant for cloud environments where these servers are usually virtual servers and should strictly limit who can and cannot connect to them.
-
-	Most popular RDBMS vendors these days provide capabilities to encrypt client/server\footnote{\emph{Client} is in this case the application server, and \emph{server} is the database server.} communications for increased security.
-	For example, Microsoft SQL Server and PostgreSQL natively support TLS, which can be used to encrypt the communication as well as to perform identity verification of clients and servers.
-	Alternatively, if for some reason the target RDBMS does not support TLS or setting up the TLS infrastructure for individual applications yields too much administrative overhead, it is always possible to use SSH tunnelling to encrypt the network connection between the application and RDBMS servers.
-
-\section*{Authorisation}\label{sec:03}
+\section{Authorisation}\label{sec:03}
 
 	Authorisation represents the next layer of security after authentication.
 	It governs \emph{access control} by identifying whether authenticated requests have sufficient privileges to access or execute the functionality of the application that is specified in the request.
 	This section discusses how \emph{user roles} and \emph{security tokens} are used by TG applications to manage access control.
 
-\subsection*{User roles and security tokens}
+\subsection{User roles and security tokens}
 
 	\paragraph{User Roles.}
 	Each application user may have 0 or more roles associated with them.
 	Active users should really have at least 1 role.
 	Editing data and executing actions, including the majority of the standard actions such as ``Delete'', requires an appropriate user role.
-	\hyperref[sec:03_01:fig:1]{Fig.~\ref*{sec:03_01:fig:1}} illustrates an attempt to delete selected entities by a user without a role.
-	Upon clicking the ``Delete'' action~(1) and confirming the intent, the user is toasted with a permission error~(2), which can be viewed in an information dialog~(3) by clicking the toast.
+	\hyperref[sec:03_01:fig:1]{Fig.~\ref*{sec:03_01:fig:1}} illustrates an attempt to delete a meter reading by a user whose role does not permit this.
+	Upon clicking the ``Delete'' action~(1) and confirming the intent, the user is toasted with a permission error~(2).
+	Clicking anywhere on the toast opens an information dialog with the full message~(3); ``MORE'' on the toast indicates that there is more to see.
 	Permission errors are thrown either because the user has no active roles or their roles were not granted access to the corresponding \emph{security tokens}, which are discussed a bit further in this section.
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=\linewidth]{images/06-permission-denied.png}
-	\caption{A permission error for a user with no active roles or the right security token permission.}\label{sec:03_01:fig:1}
+	\screen{.485\linewidth}{06-permission-denied-message.png}{\callout*{.122}{.07}{1}\callout[sw]{.556}{.915}{2}}\hfill
+	\screen{.485\linewidth}{06-permission-denied-dialog.png}{\callout{.3}{.601}{3}}
+	\caption{A permission error for a user whose role does not have the required security token.}\label{sec:03_01:fig:1}
 	\end{figure}
 
 	\hyperref[sec:03_01:fig:2]{Fig.~\ref*{sec:03_01:fig:2}} shows User Role Centre and Master.
@@ -608,21 +723,19 @@
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=0.8\linewidth]{images/07-new-user-role.png}
-	\caption{Adding roles to a user.}\label{sec:03_01:fig:2}
+	\screen{0.8\linewidth}{07-new-user-role.png}{}
+	\caption{User Role Centre and Master.}\label{sec:03_01:fig:2}
 	\end{figure}
 
-	Roles are associated with users by using a secondary action in User Centre.
-	\hyperref[sec:03_01:fig:3]{Fig.~\ref*{sec:03_01:fig:3}} depicts ``Add/Remove Roles'' dialog, which appears when the secondary action is clicked~(1).
-	Those roles that are already associated with the current user appear at the top of the list as ticked items~(2).
-	The rest of the items are sorted alphabetically.
-	Roles can be found in the list by either scrolling or searching in the ``Type to search\ldots'' field at the top of the list.
-	Searching uses both role titles and their descriptions to find matching values.
-	Once the all the necessary roles are ticked, clicking ``SAVE''~(3) saves changes and associates the user with the selected roles.
+	Roles are associated with users in User Master, which opens by clicking the edit action of a user in User Centre.
+	\hyperref[sec:03_01:fig:3]{Fig.~\ref*{sec:03_01:fig:3}} depicts its view ``Roles''~(1), which lists the roles of the user.
+	A role is added by clicking the ``Add new'' action~(2), choosing the role~(3), and saving the changes~(4).
+	Existing associations can be deactivated, and activated again, by editing them in the list.
+	A role takes part in the authorisation of a user only if both the role and its association with the user are active.
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=0.8\linewidth]{images/08-adding-roles-to-users.png}
+	\screen{0.8\linewidth}{08-adding-roles-to-users.png}{\callout*{.122}{.224}{1}\callout*{.294}{.149}{2}\callout*{.443}{.459}{3}\callout{.677}{.785}{4}}
 	\caption{Adding roles to a user.}\label{sec:03_01:fig:3}
 	\end{figure}
 
@@ -630,15 +743,15 @@
 	\emph{Security tokens} demarcate \emph{authorisation boundaries} within the system, and together with \emph{user roles} they form Security Matrix, which identifies what boundaries are accessible for which roles.
 	The union of authorisation boundaries that are accessible to all  \emph{user roles} for a specific \emph{user}, defines authorisation boundaries for that user.
 
-	\hyperref[sec:03_01:fig:4]{Fig.~\ref*{sec:03_01:fig:4}} depicts Security Matrix for a subset of security tokens and roles defined for one of our TG applications.
+	\hyperref[sec:03_01:fig:4]{Fig.~\ref*{sec:03_01:fig:4}} depicts Security Matrix for a subset of security tokens and roles defined for an example application.
 	Security tokens are represented as a 2-level tree~(1).
 	The first level represents logical grouping of security tokens.
-	They correspond to application modules.
+	They correspond to application modules, or to groups of menu items within a module.
 	Tree nodes on the second level are the actual security tokens.
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=0.9\linewidth]{images/09-security-matrix.png}
+	\screen{0.9\linewidth}{09-security-matrix.png}{\callout*[sw]{0.165}{0.388}{1}\callout*[ne]{0.672}{0.300}{2}\callout*[ne]{0.674}{0.397}{3}}
 	\caption{Security Matrix.}\label{sec:03_01:fig:4}
 	\end{figure}
 
@@ -649,42 +762,84 @@
 	Ticked checkboxes represent \emph{access}.
 	And finally, checkboxes with a ``minus'' icon represent a group access, where some of security tokens are accessible and some are not.
 
-	For example, the checkbox at the intersection of role ``ADMIN'' and module ``Timesheets'' in \hyperref[sec:03_01:fig:4]{Fig.~\ref*{sec:03_01:fig:4}} is ticked.
+	For example, the checkbox at the intersection of role ``ADMIN'' and module ``Analysis \& Reporting'' in \hyperref[sec:03_01:fig:4]{Fig.~\ref*{sec:03_01:fig:4}} is ticked.
 	As can be easily observed, all security tokens in that group are also ticked for role ``ADMIN''.
-	The checkbox at the intersection of role ``CTRT'' and module ``Timesheets'' is unticked -- no security tokens are accessible for this role.
-	Role ``CTRT_INV'' has partial access to module ``Timesheets'' -- the checkbox is a ``minus'' and only some security tokens under ``Timesheets'' are ticked.
+	Role ``TECHNICIAN'' has partial access to module ``Analysis \& Reporting'' -- the checkbox is a ``minus'' and only some security tokens under ``Analysis \& Reporting'' are ticked.
+	The checkbox at the intersection of role ``TECHNICIAN'' and security token ``Asset Cost Report Can Read'' is unticked -- this security token is not accessible for this role.
 
 	The tree with security tokens also has actionable checkboxes to the left of each node.
 	Similarly as before, these checkboxes indicate whether a security token, or a group of security tokens, is fully applied (ticked), partially applied (minus) or not applied (empty) to all of the user roles.
 	Ticking/unticking these checkboxes affects all visible user roles\footnote{Security Matrix supports filtering by user roles and security tokens. Actioning checkboxes affect only the visible data.}.
 	In the case of group nodes, the effect is applied to all visible security tokens in that group and all visible user roles.
 
-	All security tokens belong to 1 of 6 possible authorisation boundary types and each pertains to a separate entity.
-	The titles of security tokens identify both an entity and an authorisation boundary that they belong to.
+	Most security tokens belong to one of the authorisation boundary types below, and each pertains to a separate entity or menu item.
+	The titles of security tokens identify both an entity, or a menu item, and an authorisation boundary that they belong to.
+	The other security tokens serve a specific purpose, which their titles describe.
 	The following list explains all authorisation boundary types.
 
 	\begin{enumerate}
-		\item\textbf{Deletion of Entities} -- an authorisation boundary type that guards deletion of data; titles of security tokens demarcating this type of boundaries contain \texttt{Can Delete}; for example, \texttt{Holiday Can Delete} guards deletion of holidays; some entities such as \texttt{Work Activity} cannot be deleted by their nature, and hence there is no security token \texttt{Work Activity Can Delete}.
+		\item\textbf{Access to main menu items} -- guards access to individual items of the main menu.
+		The titles of these security tokens start with \texttt{Main Menu} and end with \texttt{Can Access}.
+		For example, \texttt{Main Menu: PM Routine Can Access} guards access to menu item ``PM Routine''.
+		Users see a menu item if its security token is granted to at least one of their active roles.
+		The same security token authorises running the centre that the menu item opens, and exporting its data, so it should be granted only to the roles that may read these data.
+		Changing the data requires other security tokens.
 
-		\item\textbf{Saving of Entity changes} -- an authorisation boundary type that guards saving of new and modified data; titles of corresponding security tokens contain \texttt{Can Save}; for example, \texttt{Holiday Can Save} guards saving of new and modification of existing holidays.
+		\item\textbf{Reading of Entities} -- guards reading of data other than by means of the main menu, such as in centres that are embedded in Entity Masters, and with the Web API.
+		The titles of these security tokens contain \texttt{Can Read}.
+		For example, \texttt{Holiday Can Read} guards reading of holidays.
+		A title with \texttt{Can Read Model}, such as \texttt{Holiday Can Read Model}, pertains to the description of an entity and its properties, and not to data.
+		A title with \texttt{Can Read property} pertains to an individual property, such as a cost, and guards its values in centres and with the Web API.
+		Entity Masters that show the property are guarded by their own security tokens.
 
-		\item\textbf{Modification of Entity properties} -- an type that represents fine-grained authorisation boundaries, guarding changes to individual entity properties; titles of corresponding security tokens contain \texttt{Can Modify}; for example, \texttt{Person Can Modify property [User]} determines if property ``User'' of entity \texttt{Person} can be changed; some user roles may have the authority to change and save changes to any property entity \texttt{Person}, except its property ``User''.
+		\item\textbf{Deletion of Entities} -- guards deletion of data.
+		The titles of these security tokens contain \texttt{Can Delete}.
+		For example, \texttt{Holiday Can Delete} guards deletion of holidays.
+		Some entities, such as \texttt{Work Order}, cannot be deleted by their nature, and hence there is no security token \texttt{Work Order Can Delete}.
 
-		\item\textbf{Execution of Actions} -- an authorisation boundary type that guards execution of action, be that top-level, primary, secondary or property action; titles of corresponding security tokens contain \texttt{Can Execute}; for example \texttt{Rotable Swap Action Can Execute} guards the ability to execute \texttt{Rotable Swap Action}.
+		\item\textbf{Saving of Entity changes} -- guards saving of new and modified data.
+		The titles of these security tokens contain \texttt{Can Save}.
+		For example, \texttt{Holiday Can Save} guards saving of new and modification of existing holidays.
+		Where these need to be authorised separately, there are security tokens with \texttt{Can Save New} and \texttt{Can Save Modified}.
 
-		\item\textbf{Opening Entity Masters} -- an authorisation boundary type that guards the ability to open Entity Masters, be that simple or compound ones; titles of corresponding security tokens contain \texttt{Can Open}; for example, \texttt{Work Activity Master Can Open} guards the ability to open Work Activity Master; users may have the authority to search and view work activities in Work Activity Centre, but may have no authority to load those work activities into the corresponding master; the same security token guards the ability to create new work activities via Work Activity Master.
+		\item\textbf{Modification of Entity properties} -- guards changes to individual entity properties, which makes authorisation fine-grained.
+		The titles of these security tokens contain \texttt{Can Modify}.
+		For example, \texttt{Person Can Modify property [User]} determines if property ``User'' of entity \texttt{Person} can be changed.
+		Some user roles may have the authority to change and save changes to any property of entity \texttt{Person}, except its property ``User''.
 
-		\item\textbf{Access to Compound Entity Masters menu} -- an authorisation boundary type that guards access to individual menu items on Compound Entity Masters, effectively providing fine-grained control over what parts of any Compound Entity Master can and cannot be accessed by users; titles of corresponding security tokens contain \texttt{Can Access}; for example, \texttt{Work Activity Master Purchase Orders Menu Item Can Access} guards the ability to access menu item ``Purchase Orders'' on Work Activity Master.
+		\item\textbf{Execution of Actions} -- guards execution of actions, be that top-level, primary, secondary or property actions.
+		The titles of these security tokens contain \texttt{Can Execute}.
+		For example, \texttt{Rotable Swap Action Can Execute} guards the ability to execute \texttt{Rotable Swap Action}.
+
+		\item\textbf{Opening Entity Masters} -- guards the ability to open Entity Masters, be that simple or compound ones.
+		A compound master is guarded only if the application specifies the token for it.
+		The titles of these security tokens contain \texttt{Can Open}.
+		For example, \texttt{Work Order Master Can Open} guards the ability to open Work Order Master.
+		Users may have the authority to search and view work orders in Work Order Centre, but may have no authority to load those work orders into the corresponding master.
+		The same security token guards the ability to create new work orders via Work Order Master.
+
+		\item\textbf{Access to Compound Entity Masters menu} -- guards access to individual menu items on Compound Entity Masters.
+		This provides fine-grained control over what parts of any Compound Entity Master can and cannot be accessed by users.
+		The titles of these security tokens contain \texttt{Menu Item Can Access}.
+		For example, \texttt{Work Order Master Attachments Menu Item Can Access} guards the ability to access menu item ``Attachments'' on Work Order Master.
 	\end{enumerate}
 
 	Security Matrix provides the ability to filter by security tokens and user roles (case insensitive), which can be convenient when there is a need to work with a specific subset of user roles or security tokens.
 	Filtering is performed by matching the values specified anywhere in the security token titles and user role titles.
-	Multiple filtering values can be specified by separated them with a comma.
+	Multiple filtering values can be specified by separating them with a comma.
+	Characters \texttt{*} and \texttt{\%} are wildcards that stand for any characters.
+	A value with a wildcard matches the whole title; for example, \texttt{*Can Access} matches the titles that end with ``Can Access''.
+
+	Security tokens can also be filtered by their kind with the toggles below the filters.
+	There is a toggle for each kind of security tokens, such as ``Can Access $\cdot$ main menu'', ``Can Access $\cdot$ master menu'', ``Can Read'' or ``Can Save'', and toggle ``Special'' for those that serve a specific purpose, each with the number of security tokens of that kind.
+	Several toggles can be selected together, and toggle ``All'' clears the selection.
+	The states of checkboxes reflect only the visible security tokens and user roles.
+	While security tokens are filtered, each group is followed by the number of visible security tokens in it, which are the ones affected by ticking/unticking the group.
 
 	\hyperref[sec:03_01:fig:5]{Fig.~\ref*{sec:03_01:fig:5}} depicts the result of Security Matrix filtering.
 	Field~(1) is used to filter Security Matrix by security tokens, and in this case it contains value ``holiday''.
 	Field~(2) is used for filtering by user roles, which is empty.
-	As can be observed, Security Matrix displays~(3) only those security tokens that contains value ``holiday'' (highlighted in bold) and the corresponding grouping node.
+	As can be observed, Security Matrix displays~(3) only those security tokens that contain value ``holiday'' (highlighted) and the corresponding grouping node.
 	All existing user roles (active or not)~(4) are present as there was no filtering applied to them.
 	Any changes to security token accessibility would affect only the visible tokens and roles.
 	For example, ticking group node ``Administration'' would assign access for all currently visible user roles to all currently visible security tokens.
@@ -692,7 +847,7 @@
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=0.9\linewidth]{images/10-security-matrix-filtering.png}
+	\screen{0.9\linewidth}{10-security-matrix-filtering.png}{\callout[sw]{0.300}{0.048}{1}\callout[sw]{0.800}{0.048}{2}\callout*[sw]{0.155}{0.428}{3}\callout*[se]{0.682}{0.338}{4}\callout{0.616}{0.947}{5}}
 	\caption{Filtering in Security Matrix.}\label{sec:03_01:fig:5}
 	\end{figure}
 
@@ -700,125 +855,223 @@
 	Security Matrix is a convenient tool where the relationships between multiple security tokens and multiple user roles can be setup and saved in a single transaction.
 
 	As another example of filtering in Security Matrix, \hyperref[sec:03_01:fig:6]{Fig.~\ref*{sec:03_01:fig:6}} depicts the result of filtering by both security tokens and user roles with multiple matching values, which are separated by a comma.
+	Value \texttt{person*can delete} matches the titles that start with ``person'' and end with ``can delete''.
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=0.9\linewidth]{images/11-security-matrix-filtering-can-modif-and-roles.png}
+	\screen{0.9\linewidth}{11-security-matrix-filtering-tokens-and-roles.png}{}
 	\caption{More filtering in Security Matrix.}\label{sec:03_01:fig:6}
 	\end{figure}
 
-\section*{Configuration management}\label{sec:04}
-	Configuration management is a systems engineering process for establishing and maintaining consistency of a product's performance, functional and physical attributes with its requirements, design and operational information throughout its life~\cite{CM}.
-	Until virtualisation was introduced, configuration management of applications and their environments was a complex process with multiple complicated, often manual, steps.
-	Ubiquitous use of the cloud as the computing platform of choice led to the development of specialised configuration management tools such as Puppet and Chef.
-	Running software in containers such as Docker offers an alternative approach that in many respects is simpler and more reliable.
+	\paragraph{Access to the main menu.}
+	The main menu of each user consists of the items that are accessible to their active roles.
+	Access is granted to user roles in Security Matrix, and applies to all users with these roles.
 
-	We highly recommend using Docker for deploying TG applications.
-	This provides a number of benefits:
-\begin{enumerate}
-	\item Exactly the same image that is tested in the integration development environment is deployed to the User Acceptance Testing (UAT) environment, and then deployed to the production environment.
-	\item Deployment consists of simply backing up the database, changing the Docker image tag in the startup script, and then restarting the container/s.
-	\item Rollbacks consist of simply restoring the database from the previous backup, changing the Docker image tag to the previous version, and restarting the container/s.
-	\item An appropriate Java Runtime and other dependencies are included in the Docker image -- configuration happens at build time rather than deployment time, which significantly reduces system maintenance overheads.
-	\item Any TG application can run anywhere that Docker is supported -- all that is needed is a relatively up-to-date Docker installation and a network connection.
-	\item Any number of containers can be spun up to cater for increased application load.
-	      Unused or idle containers can be spun down to save on infrastructure operating costs.
-	\item Distribution of updates is handled by Docker -- no more zipping/unzipping multiple files and copying directories around, or dealing with failed dependency downloads at deployment time.
-	\item Initial installation is a breeze -- just a few small changes to a configuration file in a template deployment directory and spin up a new container.
-\end{enumerate}
+	Toggle ``Can Access $\cdot$ main menu''~(1) in \hyperref[sec:03_01:fig:7]{Fig.~\ref*{sec:03_01:fig:7}} limits Security Matrix to the security tokens of main menu items.
+	To grant a user role access to all menu items of a module, select this toggle, tick the checkbox at the intersection of the module~(2) and the role~(3), and click ``SAVE''~(4).
+	As checkboxes affect only the visible security tokens, the role gets access to the menu items of the module and to nothing else.
+	The items of some groups have a row of their own, and the title of a row may differ from that of the module or group.
+	For example, the items of module ``Equipment / Fleet \& Facilities'' are under ``Assets'', ``Equipment'', ``Fleet'' and ``Facilities'', and each of these rows needs to be ticked.
+	An item that belongs to several modules is listed once.
+	In this example, role ``TECHNICIAN'' has access to 3 out of 10 menu items of module ``Preventive Maintenance'', and role ``MAINTENANCE_PLANNER'' has access to all of them.
 
-	Deployment environments for Docker vary in functionality and complexity, and can be represented by a single Virtual Machine (VM) with just a couple of Docker containers or a cluster of VMs with hundreds of containers orchestrated by Docker Swarm or Kubernetes.
-	Unless an orchestrated Docker environment is readily available, deploying a TG application to a Docker environment with a single VM represents a simple approach that has been proven in a production environment.
+	\begin{figure}[h!tbp]
+	\centering
+	\screen{0.9\linewidth}{15-security-matrix-main-menu.png}{\callout[sw]{0.181}{0.0765}{1}\callout*[sw]{0.203}{0.531}{2}\callout*[se]{0.764}{0.251}{3}\callout{0.610}{0.955}{4}}
+	\caption{Security tokens of main menu items.}\label{sec:03_01:fig:7}
+	\end{figure}
 
-	\hyperref[sec:04:fig:1]{Fig.~\ref*{sec:04:fig:1}}~depicts a networking/security diagram for such a simple environment.
+	A centre whose menu item is no longer accessible to a user cannot be run or refreshed from the moment when the change is saved, even if the user has it open.
+	A custom view that is already open may remain so until the application is reloaded, and Entity Masters are guarded by security tokens of their own.
+	A module without accessible menu items is not shown in the new navigation, and is a read-only tile in the classic one.
+	The document \emph{Trident Genesis: Main Menu User Guide} describes both.
+
+\section{Data protection}\label{sec:data}
+
+	Authorisation determines what users can access.
+	This section describes how the data are protected from malicious input and from leaking, and how access and changes are recorded.
+
+	\paragraph{Validation of input.}
+	All user input is converted by the application server to typed data as defined by the model of the application, and is then validated by the business rules that are defined for the model.
+	The same rules are applied regardless of what part of the application changes the data.
+
+	One well-known type of attack is SQL injection, where user input representing malicious code is added to strings that are later passed to a database server for execution.
+	TG applications avoid it by their model-based architecture.
+	Instead of SQL, they use Entity Query Language (EQL), where user input is always passed to the database server as typed values, and never as text that could change a query.
+
+	\paragraph{Sanitisation of text.}
+	Text that contains malicious scripts could affect other users when it is displayed to them, which is known as cross-site scripting~\cite{XSS}.
+	The application server verifies all text values, including formatted text, and rejects those with unsafe content.
+
+	\paragraph{Attachments.}
+	Files that users upload are verified before they are stored:
+
+	\begin{itemize}
+	\item the type of a file is determined from its content, and not only from its name; files of the types that are not permitted by the configuration of the application are rejected, also if they are inside of a ZIP, TAR or GZIP archive; archives themselves are not accepted by default, and one that cannot be checked, or contains another archive, is rejected;
+	\item the size of a file is limited; and
+	\item files can be scanned for malware, for which the application needs to be deployed with a malware scanner such as ClamAV; if a file cannot be scanned, it is not accepted.
+	\end{itemize}
+
+	Files are offered for downloading rather than displayed, except for the types that can be previewed safely, and scripts in them cannot access the application.
+
+	\paragraph{Secrets.}
+	Some data should never be transmitted to the client, such as identifiers and tokens that grant access.
+	These data can be designated as invisible in the model of the application, which makes them unavailable in any part of the user interface and in the Web API.
+
+	\paragraph{Filtering by user.}
+	Some data should be visible to some users, but not to others.
+	For example, a contractor should not see the work orders of competing contractors.
+	TG applications can define conditions that determine what data are visible to the current user.
+	These conditions become a part of the queries that retrieve data for the user, so the data that should not be visible are not even retrieved from the database server.
+
+	\paragraph{Web API.}
+	Applications can provide access to their data for other systems by means of the Web API (GraphQL).
+	It is read-only, needs to be enabled in the configuration of an application, and is governed by the \texttt{Can Read} and \texttt{Can Read Model} security tokens.
+	Access to the Web API does not depend on access to the main menu: a user without a menu item can still read its data with the Web API or an agent, if their roles have these tokens.
+	To withdraw access to data, both kinds of security tokens need to be revoked.
+	The depth of queries is limited, to protect the application from excessive load.
+
+	\paragraph{AI agents.}
+	Applications can also provide access to their data for AI agents by means of the Model Context Protocol (MCP)~\cite{MCP}.
+	An agent always acts on behalf of a user of the application, and can read only the data that this user can read with the Web API.
+
+	To connect an agent, a user logs in to the application in the usual way, with SSO or with a password, and explicitly allows the agent to act on their behalf.
+	Only the AI applications that are registered in the configuration of the application can be connected.
+	The agent is then issued with an access token, which identifies the user, expires, and is revoked if the user gets deactivated.
+
+	Each request of the agent is processed as a request of the user, with the same authorisation mechanism.
+	The security tokens that are granted to the active roles of the user, and the conditions that determine what data are visible to the user, apply to the agent too.
+	MCP is based on the Web API, so agents can read data, but not change them.
+
+	\paragraph{Auditing of changes.}
+	Applications can designate the entities whose changes are audited.
+	Each time such an entity is created or its audited properties are changed, the application records who did it and when, what was changed, and the resulting values.
+	The records are created automatically, in the same way for all parts of the application, and cannot be edited by users.
+	They can be reviewed in the application by the users who are authorised to do so.
+	An audited entity can be deleted only if nothing else refers to it, including the audit records of other entities.
+	Its own audit records are deleted together with it, so the right to delete audited entities should be granted with care.
+
+	\paragraph{Auditing of access.}
+	Applications can also record every authenticated request, including information about who made the request, details of the request, and its response.
+	This information can be used to identify what was accessed by what user in the event of a security breach, and to recognise unusual usage patterns.
+
+\section{Deployment and shared responsibility}\label{sec:04}
+
+	The security of an application depends not only on the application, but also on the environment where it runs.
+	We highly recommend using Docker containers for deploying TG applications, with virtual machines (VMs) for isolation.
+	This approach has the following benefits for security:
+
+	\begin{itemize}
+	\item exactly the same image that was tested is deployed to the User Acceptance Testing (UAT) environment, and then to the production environment;
+	\item an appropriate Java Runtime and other dependencies are included in the image, so they are tested and updated together with the application;
+	\item updates follow a repeatable procedure: the database is backed up, the SQL scripts that come with the update, if any, are applied, the version of the image is changed, and the container is restarted; to revert an update, the previous version of the image is used, and if the update changed the structure of the database, the corresponding rollback SQL scripts are applied; and
+	\item UAT, training and production environments are identical, but separate.
+	\end{itemize}
+
+	\paragraph{A typical environment.}
+	Deployment environments vary from a single VM with just a couple of containers to a cluster of VMs that are orchestrated by Docker Swarm or Kubernetes.
+	\hyperref[sec:04:fig:1]{Fig.~\ref*{sec:04:fig:1}}~depicts a simple environment, which has been proven in production.
+
 	There are two zones on this diagram -- Internet~(1) and Cloud Environment~(2), which could be on-prem or a public cloud.
 	Virtual Machine~(3) represents the Docker environment, and Database Services~(4) can be either a database service such as Microsoft Azure SQL, or a database server running, for example, Microsoft SQL Server or PostgreSQL.
 
 	The first Docker container~(5) represents a reverse proxy and a load balancer such as HAProxy.
-	In the proposed configuration it is also responsible for TLS termination of web requests (HTTPS)~-- encrypting and decrypting the traffic -- as well as maintaining certificates using the Let's Encrypt service~(8).
+	It is also responsible for TLS termination of web requests (HTTPS), and for maintaining certificates using the Let's Encrypt service~(8).
 	The second Docker container~(6) is the actual TG application.
-	Running instances of TG application servers behind HAProxy that is both a load balancer and TLS termination proxy provides an easy way to scale the deployment up when and if required by spinning off new Docker containers.
-	This configuration is also well suited for maintaining separate identical environments for UAT, training and production use.
+	If SSO is used, both web browsers and the application communicate with the identity provider~(10).
 
 	\begin{figure}[h!tbp]
 	\centering
-	\includegraphics[width=0.99\linewidth]{images/12-more-detailed-security-diagram.png}
+	\deploymentdiagram
 	\caption{A single VM Docker deployment environment.}\label{sec:04:fig:1}
 	\end{figure}
 
-	Application settings~(7), including DB URI and login credentials, are stored outside the Docker image for a TG application.
-	There are several approaches as to how these settings can be passed to the Docker container.
-	In the simplest form application settings can be stored in a text file on the VM running Docker containers.
-	If the VM can be trusted then this file can potentially be stored as a plain text.
-	A better approach would be to encrypt the file in order to avoid accidental unauthorised access to its content.
-	A key to decrypt this file would still need to be passed into the TG application.
+	In all cases, communication is tightly controlled by firewalls, which limit both ports and IP addresses that are permitted.
+	Unlike normal HTTPS traffic~(9), which is not limited to specific IP addresses, application monitoring~(11) should be restricted to a small number of IP addresses, and can be secured by an SSH tunnel.
 
-	More sophisticated approaches for handling application secrets exist and can be utilised if required.
-	For example, Docker Swarm secrets~\cite{DSS} or HashiCorp Vault~\cite{HCV}.
-	However, these approaches do introduce additional administrative overheads.
+	\paragraph{Settings and secrets.}
+	Application settings~(7) are stored outside of the image of an application.
+	Secrets, such as database credentials and the keys that protect sessions, should be passed to the container when it starts, and should never be a part of the source code or of the image.
+	They should be available only to those who administer the environment, and be different for each environment.
+	Secrets can be managed by the tools of the environment, such as Docker Swarm secrets~\cite{DSS}, or by a dedicated secrets manager, such as Azure Key Vault, AWS Secrets Manager, HashiCorp Vault~\cite{HCV} or OpenBao~\cite{OBAO}.
 
-	In all cases, communication is tightly controlled by firewalls, which limits both ports and IP addresses that are permitted.
-	For example, a secure real-time application monitoring~(10) can be achieved by establishing an SSH tunnel.
-	Unlike normal HTTPS traffic(9) that is not limited to specific IP addresses, application monitoring requests should be restricted to a small number of IP addresses.
+	\paragraph{Shared responsibility.}
+	The following table summarises what TG applications provide, and what remains the responsibility of the organisation that runs an application, or of its hosting provider.
+
+	\begin{center}
+	\small\singlespacing
+	\begin{tabular}{>{\raggedright}p{0.16\textwidth}>{\raggedright}p{0.36\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}}
+	\toprule
+	Area & TG applications provide & The organisation is responsible for \\
+	\midrule
+	Communication & Operation over HTTPS, and support for encrypted connections to the database & Domain names, certificates, the reverse proxy, firewalls, and encryption of the connections to the database \\
+	\addlinespace
+	Authentication & SSO, login with a password, protection of sessions & With SSO: the accounts, multi-factor authentication and policies of the identity provider, and emergency access \\
+	\addlinespace
+	Users and roles & A register of users, user roles and Security Matrix & Granting access only to those who need it, and deactivating the users who no longer do \\
+	\addlinespace
+	Data & Validation, filtering, encryption of the tokens of SSO & Backups, and encryption of the database and of the storage for attachments \\
+	\addlinespace
+	Attachments & Verification of files, integration with a malware scanner & Operating the scanner, and choosing what types of files are permitted \\
+	\addlinespace
+	Secrets & Reading secrets from the environment & Generating, storing and changing them \\
+	\addlinespace
+	Auditing & Records of changes and access & Reviewing the records, and deciding for how long they are kept \\
+	\addlinespace
+	Updates & New versions of the application & Installing them in time, and updating the operating system, the database server and Docker \\
+	\bottomrule
+	\end{tabular}
+	\end{center}
+
+	\paragraph{Reporting a vulnerability.}
+	If you believe that you have found a security vulnerability in Trident Genesis or an application that is based on it, please send an email to \href{mailto:security@fielden.com.au}{security@fielden.com.au}, rather than reporting it publicly.
+
 %
 % ---- Bibliography ----
 %
 \begin{thebibliography}{5}
 
-\bibitem{PKC} Public Key Cryptography,
-\href{http://en.wikipedia.org/wiki/Public-key_cryptography}{Online}
-
-\bibitem{SKC} Symmetric Key Cryptography,
-\href{http://en.wikipedia.org/wiki/Symmetric-key_algorithm}{Online}
-
 \bibitem{LEC} Let's Encrypt,
 \href{https://letsencrypt.org}{Online}
-
-\bibitem{MIT} Dos and Don'ts of Client Authentication on the Web,
-\href{https://pdos.csail.mit.edu/papers/webauth:sec10.pdf}{Online}
-
-\bibitem{HOTP} HMAC-based one-time password algorithm,
-\href{https://en.wikipedia.org/wiki/HMAC-based_One-time_Password_algorithm}{Online}
-
-\bibitem{TOTP} Time-based one-time password algorithm,
-\href{https://en.wikipedia.org/wiki/Time-based_One-time_Password_algorithm}{Online}
-
-\bibitem{NIST} Password strength: NIST special publication 800-63,
-\href{http://en.wikipedia.org/wiki/Password_strength#NIST_Special_Publication_800-63}{Online}
-
-\bibitem{DROPBOX} Dropbox approach to passwords,
-\href{https://blogs.dropbox.com/tech/2012/04/zxcvbn-realistic-password-strength-estimation}{Online}
 
 \bibitem{SSO} Single Sign-On,
 \href{https://en.wikipedia.org/wiki/Single_sign-on}{Online}
 
-\bibitem{ADFS} Active Directory Federation Services,
-\href{https://en.wikipedia.org/wiki/Active_Directory_Federation_Services}{Online}
+\bibitem{OIDC} OpenID Connect,
+\href{https://openid.net/developers/how-connect-works/}{Online}
 
-\bibitem{SAML} Security Assertion Markup Language,
-\href{https://en.wikipedia.org/wiki/Security_Assertion_Markup_Language}{Online}
+\bibitem{PKCE} Proof Key for Code Exchange (RFC 7636),
+\href{https://datatracker.ietf.org/doc/html/rfc7636}{Online}
 
-\bibitem{RTA} Remote Timing Attack,
-\href{http://en.wikipedia.org/wiki/Timing_attack}{Online}
+\bibitem{PBKDF2} PBKDF2,
+\href{https://en.wikipedia.org/wiki/PBKDF2}{Online}
 
-\bibitem{XXS} Cross-site scripting,
-\href{http://en.wikipedia.org/wiki/Cross-site_scripting}{Online}
+\bibitem{NIST} Password strength: NIST special publication 800-63,
+\href{https://en.wikipedia.org/wiki/Password_strength#NIST_Special_Publication_800-63}{Online}
+
+\bibitem{DROPBOX} Dropbox approach to passwords,
+\href{https://blogs.dropbox.com/tech/2012/04/zxcvbn-realistic-password-strength-estimation}{Online}
 
 \bibitem{HttpOnly} Protecting your cookies with HttpOnly,
-\href{http://blog.codinghorror.com/protecting-your-cookies-httponly/}{Online}
+\href{https://blog.codinghorror.com/protecting-your-cookies-httponly/}{Online}
 
-\bibitem{OWASP_HttpOnly} OWASP on HttpOnly,
-\href{https://www.owasp.org/index.php/HttpOnly}{Online}
+\bibitem{XSS} Cross-site scripting,
+\href{https://en.wikipedia.org/wiki/Cross-site_scripting}{Online}
 
-\bibitem{CM} Configuration management,
-\href{https://en.wikipedia.org/wiki/Configuration_management}{Online}
+\bibitem{CSRF} Cross-site request forgery,
+\href{https://en.wikipedia.org/wiki/Cross-site_request_forgery}{Online}
+
+\bibitem{MCP} Model Context Protocol,
+\href{https://modelcontextprotocol.io/}{Online}
 
 \bibitem{DSS} Docker Swarm Secrets,
 \href{https://docs.docker.com/engine/swarm/secrets/}{Online}
 
 \bibitem{HCV} HashiCorp Vault,
-\href{https://www.vaultproject.io/}{Online}
+\href{https://developer.hashicorp.com/vault}{Online}
 
+\bibitem{OBAO} OpenBao,
+\href{https://openbao.org/}{Online}
 
 \end{thebibliography}
 %

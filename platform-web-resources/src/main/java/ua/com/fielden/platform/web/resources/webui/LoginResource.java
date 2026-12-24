@@ -108,11 +108,15 @@ public class LoginResource extends AbstractWebResource {
             if (oAuth.isPresent()) {
                 final Authenticator auth = oAuth.get();
                 up.setUsername(auth.username, coUser);
-                final Optional<UserSession> session = coUserSession.currentSession(up.getUser(), auth.toString(), false);
+                // A missing session is not a sign of theft: the cookie may remain from a session that was ended from another device, where the user has logged in since.
+                final Optional<UserSession> session = coUserSession.currentSession(up.getUser(), auth.toString(), false, false);
                 // if authenticated session could be obtained, then we simply redirect request to "/"
                 if (session.isPresent()) {
-                    // response needs to be provided with an authenticating cookie
-                    assignAuthenticatingCookie(session.get().getUser(), constants.serverNow(), session.get().getAuthenticator().get(), domainName, path, getRequest(), getResponse());
+                    // The response carries the authenticator only if it is a new one, and the browser has not received a later one meanwhile, as is the case with responses to other requests (see `AbstractWebResourceGuard`).
+                    final Authenticator currentAuth = session.get().getAuthenticator().orElseThrow();
+                    if (!currentAuth.equals(auth) && coUserSession.isCurrent(currentAuth.toString())) {
+                        assignAuthenticatingCookie(session.get().getUser(), constants.serverNow(), currentAuth, domainName, path, getRequest(), getResponse());
+                    }
                     // response needs to provide redirection instructions
                     getResponse().redirectSeeOther("/");
                     return new EmptyRepresentation();

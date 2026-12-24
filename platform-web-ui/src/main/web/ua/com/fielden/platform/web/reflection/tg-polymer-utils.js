@@ -91,6 +91,15 @@ export function getRelativePos (x, y, container) {
 };
 
 /**
+ * Returns the horizontal offset for a dropdown of `width`, which is aligned with the right edge of `target`.
+ * If there is not enough space to the left of that edge, as on phones, the dropdown is moved to the right, so that it fits into the window.
+ */
+export const offsetWithinWindow = function (target, width) {
+    const margin = 8;
+    return Math.min(0, target.getBoundingClientRect().right - Math.min(margin + width, window.innerWidth - margin));
+};
+
+/**
  * Scrolls the given container up or down if the y-coordinate is near the top or bottom edge of the scrollable area.
  */
 export function scrollContainerIfPointNearTheEdge(scrollContainer, y) {
@@ -422,11 +431,29 @@ export const isIPadOs = function () {
 };
 
 /**
+ * Determines whether the client is running on an iPhone or an iPad, where a swipe from the left edge of the screen goes back, and one from the right edge goes forward.
+ */
+export const isIos = () => isIPhoneOs() || isIPadOs();
+
+/**
+ * Determines whether the menu is on the right, which leaves the left side for going back, as is customary on iPhones.
+ * Module pages of the classic navigation and dialogs with a menu are laid out in the same way there.
+ */
+export const isMenuOnRight = () => isMobileApp() && isIPhoneOs();
+
+/**
+ * Determines whether the browser runs on macOS, or on iPadOS, which identifies itself as macOS and has the same keys.
+ */
+export const isMacOs = function () {
+    return window.navigator.platform === 'MacIntel';
+};
+
+/**
  * Determines whether the browser is Safari running on macOS.
  */
 export const isMacSafari = function () {
     const ua = window.navigator.userAgent;
-    const isMac = window.navigator.platform === 'MacIntel';
+    const isMac = isMacOs();
     const isSafari = /Safari/.test(ua) && !/(Chrome|CriOS|Chromium|Edg)/.test(ua);
     return isMac && isSafari;
 };
@@ -580,4 +607,39 @@ export const isHistoryEntryNumbered = function (state) {
 export const rewriteHistoryEntryUri = function (uri) {
     window.history.replaceState(window.history.state, '', uri);
     window.dispatchEvent(new CustomEvent('location-changed', { detail: { avoidStateAdjusting: true } }));
+};
+/**
+ * The longest time that `rippleFaded` waits for a ripple, in milliseconds.
+ * A ripple that is held down, as on keyboard focus of elements with `PaperInkyFocusBehavior`, does not fade until it is released.
+ */
+const RIPPLE_FADE_LIMIT = 1000;
+
+/**
+ * Returns a promise that resolves once the ripple of `element`, e.g. a `paper-button` that has just been tapped, has faded, or after `RIPPLE_FADE_LIMIT`, whichever comes first.
+ * It resolves at once if `element` has no ripple that is animating.
+ *
+ * An action that stops the page, such as a reload with the confirmation of the browser, should wait for it, as the ripple would otherwise freeze midway while the page is stopped.
+ * The ripple of `PaperRippleBehavior` fires `transitionend` once it has faded.
+ *
+ * @param {Element} element - an element that may have a ripple, as `PaperRippleBehavior` provides
+ */
+export const rippleFaded = function (element) {
+    const ripple = element && typeof element.hasRipple === 'function' && element.hasRipple() ? element.getRipple() : null;
+    if (!ripple || !ripple.animating) {
+        return Promise.resolve();
+    }
+    return new Promise(resolve => {
+        const finish = () => {
+            clearTimeout(limit);
+            ripple.removeEventListener('transitionend', faded);
+            resolve();
+        };
+        const faded = () => {
+            if (!ripple.animating) {
+                finish();
+            }
+        };
+        const limit = setTimeout(finish, RIPPLE_FADE_LIMIT);
+        ripple.addEventListener('transitionend', faded);
+    });
 };

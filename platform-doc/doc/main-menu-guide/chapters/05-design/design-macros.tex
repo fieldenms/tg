@@ -1,0 +1,77 @@
+% Styles of the diagrams of the design chapter (class-diagram-*.tex, component-diagram.tex, update-page-flow.tex).
+% Requires TikZ with libraries arrows.meta, backgrounds, calc, fit, shapes.multipart and shapes.symbols (see main-menu-guide.tex).
+
+% Layers for the frames of the component diagram, behind the elements that they contain: cm0 for the outermost frame, cm1 and cm2 for those nested in it.
+% component-diagram.tex puts them before the main layer.
+\pgfdeclarelayer{cm0}
+\pgfdeclarelayer{cm1}
+\pgfdeclarelayer{cm2}
+
+\definecolor{cdweb}{HTML}{FFF1CC}
+\definecolor{cddao}{HTML}{FFFFFF}
+\definecolor{cdpojo}{HTML}{DCEBF7}
+\definecolor{cdplatform}{HTML}{E4E4E4}
+\definecolor{rfconfirmed}{HTML}{DCEFDD}
+\definecolor{rfkept}{HTML}{FFF1CC}
+\definecolor{rffailed}{HTML}{F6D9D9}
+\definecolor{cmmodule}{HTML}{F3EEF8}
+
+% \cdname[stereotype]{name}: the name of a type, under its stereotype, if any.
+\newcommand{\cdname}[2][]{\ifx&#1&\else{\mdseries\scriptsize\guillemotleft #1\guillemotright}\\[-1pt]\fi #2}
+% \cdtext: begins the second part of a type, which states what the type is responsible for.
+\newcommand{\cdtext}{\nodepart{two}\mdseries\scriptsize}
+
+\tikzset{
+    cd diagram/.style={
+        x=1cm, y=1cm,
+        every node/.style={font=\linespread{0.92}\sffamily\scriptsize},
+        execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax},
+    },
+    % A type: its name, and what it is responsible for.
+    cd type/.style={draw=black!70, line width=0.5pt, rectangle split, rectangle split parts=2, rectangle split part align={center, center},
+                    text width=4.7cm, align=flush center, inner sep=3pt, fill=cddao,
+                    font=\linespread{0.92}\sffamily\footnotesize\bfseries},
+    cd wide/.style={cd type, text width=7.2cm},
+    cd web/.style={fill=cdweb},
+    cd pojo/.style={fill=cdpojo},
+    cd dao/.style={fill=cddao},
+    cd platform/.style={fill=cdplatform},
+    cd uses/.style={-{Straight Barb[length=1.7mm, width=2.0mm]}, line width=0.6pt, black!85},
+    cd implements/.style={-{Triangle[open, length=2.4mm, width=2.6mm]}, line width=0.6pt, dashed, black!85},
+    cd label/.style={inner sep=1.5pt, fill=white, text=black!75, align=center, font=\linespread{0.92}\sffamily\scriptsize\itshape},
+    cd legend/.style={inner sep=2pt, anchor=west, text=black, font=\sffamily\scriptsize},
+    %
+    rf diagram/.style={
+        x=1cm, y=1cm,
+        >={Stealth[length=1.9mm, width=1.5mm]},
+        every node/.style={font=\linespread{0.92}\sffamily\scriptsize},
+        execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax},
+    },
+    rf start/.style={draw=black!70, rounded corners=7pt, fill=black!78, text=white, text width=3.3cm, align=center, inner sep=4pt, font=\linespread{0.92}\sffamily\scriptsize\bfseries},
+    rf decision/.style={draw=black!70, line width=0.5pt, signal, signal to=east and west, signal pointer angle=150, fill=white, text width=2.75cm, align=center, inner xsep=1pt, inner ysep=4pt},
+    rf step/.style={draw=black!70, line width=0.5pt, rounded corners=2pt, fill=black!7, text width=3.3cm, align=center, inner sep=4pt},
+    rf outcome/.style={draw=black!60, line width=0.5pt, rounded corners=6pt, text width=1.65cm, align=center, inner sep=3pt, font=\linespread{0.92}\sffamily\scriptsize\bfseries},
+    rf confirmed/.style={rf outcome, fill=rfconfirmed},
+    rf kept/.style={rf outcome, fill=rfkept},
+    rf failed/.style={rf outcome, fill=rffailed},
+    rf flow/.style={->, line width=0.6pt, black!85},
+    rf label/.style={inner sep=1.5pt, fill=white, text=black!75, align=left, font=\linespread{0.92}\sffamily\scriptsize\itshape},
+    rf note/.style={draw=black!45, dashed, line width=0.4pt, rounded corners=2pt, text width=5.45cm, align=left, inner sep=4pt, text=black!80},
+    rf joint/.style={circle, fill=black!85, inner sep=0pt, minimum size=1.3mm},
+    %
+    % The component diagram: elements contain the elements drawn inside them.
+    cm diagram/.style={
+        x=1cm, y=1cm,
+        every node/.style={font=\linespread{0.92}\sffamily\scriptsize},
+        execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax},
+    },
+    cm element/.style={draw=black!70, line width=0.5pt, rounded corners=2pt, fill=white, inner sep=3pt},
+    % The frame of an element, fitted around its name, its behaviours and the elements in it.
+    cm frame/.style={cm element, inner sep=4pt},
+    cm name/.style={anchor=north west, inner sep=2pt, align=left, font=\linespread{0.92}\sffamily\footnotesize\bfseries},
+    cm behaviours/.style={anchor=north west, inner sep=2pt, align=left, text=black!70, font=\linespread{0.92}\sffamily\scriptsize\itshape},
+    % An element without further content shown, as wide as its text.
+    cm leaf/.style={draw=black!60, line width=0.4pt, rounded corners=1.5pt, fill=black!5, align=left, anchor=north west, inner sep=2.5pt, font=\linespread{0.92}\sffamily\scriptsize},
+    cm module/.style={draw=black!60, line width=0.4pt, fill=cmmodule, align=left, inner sep=3pt, text width=3.9cm},
+    cm uses/.style={-{Straight Barb[length=1.5mm, width=1.8mm]}, line width=0.5pt, black!70, dashed},
+}

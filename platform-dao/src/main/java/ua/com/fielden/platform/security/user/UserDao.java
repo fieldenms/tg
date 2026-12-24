@@ -7,6 +7,7 @@ import com.nulabinc.zxcvbn.Zxcvbn;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
+import ua.com.fielden.platform.cypher.Checksum;
 import ua.com.fielden.platform.cypher.SessionIdentifierGenerator;
 import ua.com.fielden.platform.dao.CommonEntityDao;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
@@ -20,8 +21,9 @@ import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.entity.query.model.OrderingModel;
 import ua.com.fielden.platform.error.Result;
-import ua.com.fielden.platform.menu.WebMenuItemInvisibility;
-import ua.com.fielden.platform.menu.WebMenuItemInvisibilityCo;
+import ua.com.fielden.platform.menu.UserFavouriteMenuItem;
+import ua.com.fielden.platform.menu.UserMenuSection;
+import ua.com.fielden.platform.menu.UserMenuSettings;
 import ua.com.fielden.platform.pagination.IPage;
 import ua.com.fielden.platform.processors.verify.annotation.SkipVerification;
 import ua.com.fielden.platform.security.Authorise;
@@ -39,11 +41,9 @@ import ua.com.fielden.platform.utils.EntityUtils;
 
 import java.util.*;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Optional.*;
-import static java.util.stream.Collectors.toSet;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
@@ -56,7 +56,6 @@ import static ua.com.fielden.platform.security.user.UserSecret.SECRET_RESET_UUID
 import static ua.com.fielden.platform.security.user.UserSecretCo.INITIAL_USER_UUID_EXPIRATION_IN_MINUTES;
 import static ua.com.fielden.platform.security.user.UserSecretCo.resetUuidExpirationTime;
 import static ua.com.fielden.platform.utils.CollectionUtil.listOf;
-import static ua.com.fielden.platform.utils.EntityUtils.fetchNotInstrumentedWithKeyAndDesc;
 
 /// DAO implementation of [IUser].
 ///
@@ -149,19 +148,6 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
             coUserSecrete.batchDelete(listOf(user.getId()));
         }
 
-        // User becomes a based-on user or has its base user changed -- need to handle menu invisibility.
-        // If a based-on user is new, became active, or changed its base user, then we need remove any previous invisible menu items and create new ones
-        // for menu items, which are invisible for all based-on users for the current base user (and which is now also a base user for the user instance being saved).
-        final List<String> menuItemsToSave = new ArrayList<>();
-        // The user is new or it either has a base user or an active flag changed.
-        final boolean newOrHasBaseUserOrActivePropsChanged = !user.isPersisted() ||
-                                                             (user.isPersisted() && (user.getProperty(BASED_ON_USER).isDirty() || user.getProperty(ACTIVE).isDirty()));
-        if (!user.isBase() && user.isActive() && newOrHasBaseUserOrActivePropsChanged) {
-            final WebMenuItemInvisibilityCo coMenuItemInvisibility = co(WebMenuItemInvisibility.class);
-            coMenuItemInvisibility.batchDelete(select(WebMenuItemInvisibility.class).where().prop("owner").eq().val(user).model());
-            menuItemsToSave.addAll(invisibleMenuItems(user));
-        }
-
         // If a new active user is being created then need to send an activation email, but only if the user is not restricted to SSO only for an application in the SSO mode.
         // This is possible only if an email address is associated with the user, which is required for active users.
         // There could also be a situation where an inactive existing user, who did not have their password set in the first place, is being activated... this also warrants an activation email.
@@ -177,10 +163,6 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
             savedUser = super.save(user, maybeFetch);
         }
 
-        // Save menu item invisibility for a user, this may require fetching the user in case savedUser is only an ID (i.e. left).
-        final User menuOwner = savedUser.isLeft() ? co(User.class).findById(savedUser.asLeft().value(), WebMenuItemInvisibilityCo.FETCH_PROVIDER.<User>fetchFor("owner").fetchModel()) : savedUser.asRight().value();
-        saveMenuItemInvisibility(menuItemsToSave, menuOwner);
-
         return savedUser;
     }
 
@@ -188,50 +170,6 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     ///
     private boolean notRestrictedToSsoOnly(final User user) {
         return !ssoMode() || !user.isSsoOnly();
-    }
-
-    /// Saves new [WebMenuItemInvisibility] for menu item URIs specified in menuItems, and the specified non-base user.
-    ///
-    private void saveMenuItemInvisibility(final List<String> menuItems, final User menuOwner) {
-        final WebMenuItemInvisibilityCo co$ = co$(WebMenuItemInvisibility.class);
-        co$.batchInsert(menuItems.stream().map(menuItem -> co$.new_().setOwner(menuOwner).setMenuItemUri(menuItem)), 200);
-    }
-
-    /// Returns menu item URIs to save as invisible menu items for the specified `user`.
-    /// This is needed when the user has their base user changed, it is a new user, or the user is being activated.
-    /// The user should be non-base user.
-    ///
-    private List<String> invisibleMenuItems(final User user) {
-        // First find all active non-base users for the specified non-base user.
-        final Set<User> availableUsers = findBasedOnUsers(user.getBasedOnUser(), fetchKeyAndDescOnly(User.class));
-        // Then find all invisible menu items for non-base users based on the same user as the base user for the specified user.
-        final Map<String, Set<User>> invisibleMenuItems = getInvisibleMenuItemsForBaseUser(user.getBasedOnUser());
-        // Find all menu items that are invisible for all non-base users of the specified user's base user.
-        return invisibleMenuItems.entrySet().stream()
-            .filter(entry -> entry.getValue().containsAll(availableUsers))
-            .map(Map.Entry::getKey).collect(Collectors.toList());
-    }
-
-    @Override
-    public Set<User> findBasedOnUsers(final User baseUser, final fetch<User> userFetch) {
-        return new LinkedHashSet<>(co(User.class).getAllEntities(from(
-                select(User.class).where()
-                .prop(ACTIVE).eq().val(true).and()
-                .prop(BASE).eq().val(false).and()
-                .prop(BASED_ON_USER).eq().val(baseUser).model())
-                .with(userFetch).with(orderBy().prop(KEY).asc().model()).model()));
-    }
-
-    /// Returns all invisible menu items for active non-base users based on given base user.
-    ///
-    private Map<String, Set<User>> getInvisibleMenuItemsForBaseUser(final User baseUser) {
-        final WebMenuItemInvisibilityCo coMenuItemInvisibility = co(WebMenuItemInvisibility.class);
-        final EntityResultQueryModel<WebMenuItemInvisibility> query = select(WebMenuItemInvisibility.class).where()
-                .prop("owner.basedOnUser").eq().val(baseUser).and()
-                .prop("owner.active").eq().val(true).model();
-        try (Stream<WebMenuItemInvisibility> stream = coMenuItemInvisibility.stream(from(query).with(fetchNotInstrumentedWithKeyAndDesc(WebMenuItemInvisibility.class).fetchModel()).model())) {
-            return stream.collect(Collectors.groupingBy(WebMenuItemInvisibility::getMenuItemUri, Collectors.mapping(WebMenuItemInvisibility::getOwner, toSet())));
-        }
     }
 
     private Boolean passwordNotAssigned(final User user) {
@@ -424,7 +362,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
         }
 
         final EntityResultQueryModel<User> query = select(UserSecret.class)
-                .where().prop("resetUuid").eq().val(uuid)
+                .where().prop("resetUuid").eq().val(hashResetUuid(uuid))
                 .yield().prop("key").modelAsEntity(User.class);
 
         final User user = getEntity(from(query).with(fetchAll(User.class)).model());
@@ -432,7 +370,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     }
 
     @Override
-    public Optional<UserSecret> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
+    public Optional<PasswordResetUuid> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
         return findUserForPasswordReset(usernameOrEmail).map(user -> assignPasswordResetUuid(user, expirationTime));
     }
 
@@ -453,26 +391,20 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     }
 
     @Override
-    public UserSecret assignPasswordResetUuid(final User user, final Date expirationTime) {
-        final UserSecretCo co$UserSecret = co$(UserSecret.class);
-        return assignPasswordResetUuid(user, findOrCreateNewSecret(user, co$UserSecret), expirationTime, co$UserSecret);
-    }
-
-    @Override
-    public UserSecret findOrAssignPasswordResetUuid(final User user, final Date validUntil, final Date expirationTime) {
-        final UserSecretCo co$UserSecret = co$(UserSecret.class);
-        final UserSecret secret = findOrCreateNewSecret(user, co$UserSecret);
-        final boolean keepAssigned = resetUuidExpirationTime(secret.getResetUuid())
-                .filter(assignedExpirationTime -> validUntil.before(assignedExpirationTime) && !assignedExpirationTime.after(expirationTime))
-                .isPresent();
-        return keepAssigned ? secret : assignPasswordResetUuid(user, secret, expirationTime, co$UserSecret);
-    }
-
-    private UserSecret assignPasswordResetUuid(final User user, final UserSecret secret, final Date expirationTime, final UserSecretCo co$UserSecret) {
+    public PasswordResetUuid assignPasswordResetUuid(final User user, final Date expirationTime) {
         final long expirationTimeMillis = expirationTime.getTime();
         final String uuid = "%s%s%s%s%s".formatted(user.getKey(), SECRET_RESET_UUID_SEPERATOR, crypto.nextSessionId(), SECRET_RESET_UUID_SEPERATOR, expirationTimeMillis);
         final var encodedUuid = UrlEscapers.urlFragmentEscaper().escape(uuid);
-        return co$UserSecret.save(secret.setResetUuid(encodedUuid));
+        final UserSecretCo co$UserSecret = co$(UserSecret.class);
+        final UserSecret secret = findOrCreateNewSecret(user, co$UserSecret);
+        return new PasswordResetUuid(encodedUuid, co$UserSecret.save(secret.setResetUuid(hashResetUuid(encodedUuid))));
+    }
+
+    /// Returns the hash of a password reset UUID, which is stored in place of the UUID.
+    /// A reset UUID has a random identifier that is infeasible to guess, so a fast hash function without a salt is sufficient, unlike for passwords.
+    ///
+    private static String hashResetUuid(final String uuid) {
+        return Checksum.sha256(uuid.getBytes(UTF_8));
     }
 
     @Override
@@ -511,9 +443,6 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
             throw new InvalidStateException(ERR_DELETING_USERS_WITH_ROLES);
         }
 
-        final EntityResultQueryModel<WebMenuItemInvisibility> qMainMenuItemInvisibility = select(WebMenuItemInvisibility.class).where().prop("owner.id").in().values(userIds).model();
-        this.co$(WebMenuItemInvisibility.class).batchDelete(qMainMenuItemInvisibility);
-
         final EntityResultQueryModel<EntityLocatorConfig> qEntityLocatorConfig = select(EntityLocatorConfig.class).where().prop("owner.id").in().values(userIds).model();
         this.co$(EntityLocatorConfig.class).batchDelete(qEntityLocatorConfig);
 
@@ -522,6 +451,11 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
 
         final EntityResultQueryModel<EntityCentreConfig> qEntityCentreConfig = select(EntityCentreConfig.class).where().prop("owner.id").in().values(userIds).model();
         this.co$(EntityCentreConfig.class).batchDelete(qEntityCentreConfig);
+
+        // The menu settings of users.
+        co$(UserMenuSettings.class).batchDelete(select(UserMenuSettings.class).where().prop(USER + "." + ID).in().values(userIds).model());
+        co$(UserMenuSection.class).batchDelete(select(UserMenuSection.class).where().prop(USER + "." + ID).in().values(userIds).model());
+        co$(UserFavouriteMenuItem.class).batchDelete(select(UserFavouriteMenuItem.class).where().prop(USER + "." + ID).in().values(userIds).model());
 
         // let's remove secrets for all users
         co$(UserSecret.class).batchDelete(userIds);

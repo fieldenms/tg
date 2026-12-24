@@ -17,6 +17,8 @@ import ua.com.fielden.platform.utils.EntityUtils;
  */
 public final class Authenticator {
     public static final String AUTHENTICATOR_SEPARATOR = "::";
+    /// Precedes the ID of the replaced session in a series ID (see [#mkSeriesId(String, long)]).
+    private static final char REPLACED_SESSION_SEPARATOR = '.';
 
     public final String username;
     public final String seriesId;
@@ -84,6 +86,22 @@ public final class Authenticator {
             .append(seriesId).append(AUTHENTICATOR_SEPARATOR)
             .append(version).toString();
 
+    }
+
+    /// Makes a series ID for a session that replaces the one with ID `replacedSessionId` (see [#replacedSessionId()]).
+    ///
+    /// @param uniqueId  a cryptographically strong identifier, which on its own is the series ID of a session that does not replace another one
+    ///
+    public static String mkSeriesId(final String uniqueId, final long replacedSessionId) {
+        return uniqueId + REPLACED_SESSION_SEPARATOR + replacedSessionId;
+    }
+
+    /// The ID of the session that was replaced with the session of this authenticator, or an empty result if no session was replaced, as upon login.
+    /// The value can be relied upon only if the authenticator has been verified by its hash.
+    ///
+    public Optional<Long> replacedSessionId() {
+        final int index = seriesId.lastIndexOf(REPLACED_SESSION_SEPARATOR);
+        return index < 0 ? Optional.empty() : Optional.of(Long.parseLong(seriesId, index + 1, seriesId.length(), 10));
     }
 
     /**

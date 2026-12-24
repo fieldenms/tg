@@ -1,0 +1,270 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-app-template tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="ApplicationFixture">
+        <template>
+            <div style="position: relative; width: 1000px; height: 600px;"></div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/app/tg-app-template.js';
+        import { MISSING_ITEM } from '/resources/navigation/tg-navigation-behavior.js';
+
+        const item = (key, itemType, position) => ({ key, desc: `${key} Centre`, itemType, position, menu: [], view: null });
+
+        const module = (key, position, menu) => ({ key, desc: key, position, icon: 'icons:home', detailIcon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions: [], menu });
+
+        // The server provides only accessible items: the user has no access to any item of `Finance`, nor to `Stock` of `Work`, unlike that of `Stores`.
+        // `Suppliers` is in both `Work` and `Stores`.
+        const menu = classicNavigation => ({
+            classicNavigation,
+            menu: [
+                module('Work', 0, [item('Orders', 'MiOrder', 0), { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause', 0)] }, item('Suppliers', 'MiSupplier', 2)]),
+                module('Stores', 1, [item('Stock', 'MiStock', 0), item('Suppliers', 'MiSupplier', 1)]),
+                module('Finance', 2, [])
+            ],
+            favourites: []
+        });
+
+        /**
+         * Browsers disregard or refuse changes of the history of a page that are too frequent: more than 100 in 10 seconds in Safari, and 200 in others.
+         */
+        const HISTORY_LIMIT = navigator.userAgent.includes('Safari') && !navigator.userAgent.includes('Chrome') ? 100 : 200, HISTORY_PERIOD = 10000;
+
+        /** The greatest number of changes that a test makes. */
+        const CHANGES_OF_TEST = 25;
+
+        /** The times of recent changes of the history. */
+        let changes = [];
+
+        ['pushState', 'replaceState'].forEach(name => {
+            const change = window.history[name];
+            window.history[name] = function (...args) {
+                changes.push(performance.now());
+                change.apply(this, args);
+            };
+        });
+        window.addEventListener('hashchange', () => changes.push(performance.now()));
+
+        /** Waits, if necessary, until the next test can change the history as many times as it needs to. */
+        const historyAvailable = async () => {
+            const excess = changes.length + CHANGES_OF_TEST - HISTORY_LIMIT;
+            if (excess > 0) {
+                await new Promise(resolve => setTimeout(resolve, changes[excess - 1] + HISTORY_PERIOD - performance.now()));
+            }
+            changes = changes.filter(time => performance.now() - time < HISTORY_PERIOD);
+        };
+
+        [false, true].forEach(classicNavigation => suite(`transitions in the ${classicNavigation ? 'classic' : 'new'} navigation`, function () {
+
+            const uri = window.location.href;
+            const { addEventListener } = window;
+
+            let application, listeners, transitions, messages;
+
+            const until = async condition => {
+                for (let attempt = 0; attempt < 500 && !condition(); attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+                assert.isTrue(condition(), `${condition}`);
+            };
+
+            /** Opens `path` in the way a link does, and waits for the application to make the transition. */
+            const open = async path => {
+                transitions = [];
+                window.location.hash = `#${path}`;
+                await until(() => transitions.includes(path));
+            };
+
+            /** Loads the application from `path`. */
+            const load = async path => {
+                window.history.replaceState(null, '', `/#${path}`);
+                application = document.createElement('tg-app-template');
+                // There is no server to provide the menu.
+                application.retrieve = () => {};
+                const { _performTransition } = application;
+                application._performTransition = function (...args) {
+                    _performTransition.apply(this, args);
+                    transitions.push(this._route.path);
+                };
+                fixture('ApplicationFixture').appendChild(application);
+                // Animations between modules finish at once, as they would otherwise take most of the time, and browsers do not play them in hidden tabs.
+                const { pages } = application.$;
+                pages.playAnimation = (type, detail) => setTimeout(() => pages.fire('neon-animation-finish', detail, { bubbles: false }));
+                const { openToastForError } = application.toaster;
+                application.toaster.openToastForError = (message, ...args) => {
+                    messages.push(message);
+                    openToastForError(message, ...args);
+                };
+                await until(() => !!application._route.path);
+                application.menuConfig = menu(classicNavigation);
+                await until(() => transitions.includes(path));
+            };
+
+            const selectedModule = () => application.$.pages.selected;
+            const viewOf = module => application.shadowRoot.querySelector(`tg-app-view[name="${module}"]`);
+            const selectedPage = () => viewOf(selectedModule()).getSelectedPage();
+            const selected = () => [selectedModule(), selectedPage()];
+
+            setup(async function () {
+                this.timeout(2 * HISTORY_PERIOD);
+                await historyAvailable();
+                [listeners, transitions, messages] = [[], [], []];
+                window.addEventListener = (...args) => {
+                    listeners.push(args);
+                    addEventListener.apply(window, args);
+                };
+            });
+
+            teardown(function () {
+                // An application is not expected to be removed, and so it continues to listen to changes of the address.
+                window.addEventListener = addEventListener;
+                listeners.forEach(args => window.removeEventListener(...args));
+                window.history.replaceState(null, '', uri);
+            });
+
+            test('a link to an item without access is reported, if there are no other items in its module', async function () {
+                await load('/Finance/Budgets');
+                assert.deepEqual(messages, [MISSING_ITEM]);
+                assert.equal(selectedModule(), 'Finance');
+                const toast = application._toastGreeting().getDocumentToast('toast');
+                assert.isTrue(toast.opened);
+                assert.equal(toast.text, MISSING_ITEM);
+                const { label } = toast.$;
+                assert.isAtMost(label.scrollWidth, label.clientWidth, 'The message should not be cut off.');
+            });
+
+            test('a link to a module that does not exist is reported, and leads to the main menu', async function () {
+                await load('/Former%20Work/Orders');
+                assert.deepEqual(messages, [MISSING_ITEM]);
+                assert.equal(selectedModule(), 'menu');
+                await open('/Work/Orders');
+                assert.equal(selectedPage(), 'Orders');
+                assert.lengthOf(messages, 1);
+            });
+
+            test('a link to an item without access is reported, if there are other items in its module or group', async function () {
+                await load('/Work/Budgets');
+                assert.deepEqual(messages, [MISSING_ITEM]);
+                assert.equal(selectedModule(), 'Work');
+                await open('/Work/Set%20Up/Budgets');
+                assert.deepEqual(messages, [MISSING_ITEM, MISSING_ITEM]);
+            });
+
+            test('a link to an item without access is reported, if the current item has the same title in another module', async function () {
+                await load('/Stores/Stock');
+                assert.equal(selectedPage(), 'Stock');
+                assert.deepEqual(messages, []);
+                await open('/Work/Stock');
+                assert.deepEqual(messages, [MISSING_ITEM]);
+            });
+
+            test('links to accessible items, modules, groups and the main menu are not reported', async function () {
+                await load('/Work/Orders/8469d323-1b2c?status=A/B');
+                assert.equal(selectedPage(), 'Orders');
+                await open('/Work/Set%20Up/Causes');
+                assert.equal(selectedPage(), 'Set%20Up/Causes');
+                for (const path of ['/Work/Set%20Up', '/Stores', '/menu', '/Work/_', '/Stores/Stock']) {
+                    await open(path);
+                }
+                assert.equal(selectedPage(), 'Stock');
+                assert.deepEqual(messages, []);
+            });
+
+            test('a link is reported each time it is opened, but not when Back closes a dialog that was opened over it', async function () {
+                await load('/Finance/Budgets');
+                // The application returns to the current page after closing a dialog, see `_routeChanged`.
+                transitions = [];
+                application._changePage();
+                assert.deepEqual([transitions, messages], [['/Finance/Budgets'], [MISSING_ITEM]]);
+                await open('/menu');
+                await open('/Finance/Budgets');
+                assert.deepEqual(messages, [MISSING_ITEM, MISSING_ITEM]);
+            });
+
+            test('an item is opened from the item with the same title in another module', async function () {
+                await load('/Stores/Suppliers');
+                assert.deepEqual(selected(), ['Stores', 'Suppliers']);
+                await open('/Work/Suppliers');
+                assert.deepEqual(selected(), ['Work', 'Suppliers']);
+                await open('/Work/Orders');
+                await open('/Stores/Stock');
+                await open('/Stores/Suppliers');
+                // The page that was selected in the module before is another one.
+                await open('/Work/Suppliers');
+                assert.deepEqual(selected(), ['Work', 'Suppliers']);
+                assert.deepEqual(messages, []);
+            });
+
+            /** Selects an item of `Work` in the way a card on Home does, and waits for the application to make the transition to `path`. */
+            const select = async (title, run, path = `/Work/${title}`) => {
+                transitions = [];
+                const work = application.navigation.modules.find(module => module.key === 'Work');
+                application.fire('tg-navigation-item-selected', { item: work.entries.find(entry => entry.title === title), run });
+                await until(() => transitions.includes(path));
+            };
+
+            /** Returns the pages that are selected in `Work` from now on, each with whether it is to be run. */
+            const pagesOfWork = () => {
+                const pages = [];
+                viewOf('Work').$.view._selectPage = (page, params, run) => pages.push([page, run]);
+                return pages;
+            };
+
+            // Only cards on Home request to run centres, and the classic navigation does not have them.
+            if (!classicNavigation) {
+                test('an item that is opened from the item with the same title in another module is run if this is requested', async function () {
+                    await load('/Stores/Suppliers');
+                    const pages = pagesOfWork();
+                    await select('Suppliers', true);
+                    assert.deepEqual(pages, [['Suppliers', true]]);
+                    assert.isNull(application._pendingRunPath);
+                });
+
+                test('an item is opened with the configuration that was last loaded, and is run only if this is requested', async function () {
+                    await load('/menu');
+                    const pages = pagesOfWork();
+                    viewOf('Work').$.view.centreConfigInfo = { Suppliers: { configUuid: '8469d323-1b2c', saveAsName: '', saveAsDesc: '' } };
+                    // From another module, from the item with the same title in another module, and from the same module.
+                    for (const path of ['/Stores/Stock', '/Stores/Suppliers', '/Work/Orders']) {
+                        await open(path);
+                        pages.length = 0;
+                        await select('Suppliers', true, '/Work/Suppliers/8469d323-1b2c');
+                        assert.equal(window.location.hash, '#/Work/Suppliers/8469d323-1b2c');
+                        assert.deepEqual(pages, [['Suppliers/8469d323-1b2c', true]], path);
+                    }
+                    // The request is not for the items that are opened next.
+                    pages.length = 0;
+                    await select('Orders', false);
+                    await select('Suppliers', false, '/Work/Suppliers/8469d323-1b2c');
+                    assert.deepEqual(pages, [['Orders', false], ['Suppliers/8469d323-1b2c', false]]);
+                });
+            }
+
+            test('the current page is not opened again when Back closes a dialog that was opened over it', async function () {
+                await load('/Stores/Suppliers');
+                await open('/Work/Suppliers');
+                const pages = pagesOfWork();
+                transitions = [];
+                application._changePage();
+                assert.deepEqual([transitions, pages], [['/Work/Suppliers'], []]);
+            });
+        }));
+    </script>
+</body>
+
+</html>

@@ -3,12 +3,12 @@ package ua.com.fielden.platform.menu;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.*;
 import ua.com.fielden.platform.entity.annotation.Observable;
+import ua.com.fielden.platform.security.user.UserRole;
 
-import java.util.*;
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 
 import static java.util.Collections.unmodifiableList;
-import static java.util.Collections.unmodifiableSet;
 
 /**
  * Represents device-profile-specific application menu with tiles and actions on them.
@@ -18,15 +18,11 @@ import static java.util.Collections.unmodifiableSet;
  */
 @KeyType(String.class)
 @CompanionObject(MenuCo.class)
-public class Menu extends AbstractEntity<String> implements IMenuManager {
+public class Menu extends AbstractEntity<String> {
 
     @IsProperty(ModuleMenu.class)
     @Title("Menu")
     private final List<ModuleMenu> menu = new ArrayList<>();
-
-    @IsProperty
-    @Title("Edit menu items")
-    private boolean canEdit;
 
     @IsProperty
     @Title("Desktop layout")
@@ -51,6 +47,56 @@ public class Menu extends AbstractEntity<String> implements IMenuManager {
     @IsProperty
     @Title("User name")
     private String userName;
+
+    /// The active roles of the current user with their titles and descriptions, in the alphabetical order of the titles.
+    /// Only roles whose association with the user is active too are included, as only those authorise the user.
+    ///
+    @IsProperty(UserRole.class)
+    @Title(value = "Roles", desc = "The active roles of the current user.")
+    private final List<UserRole> roles = new ArrayList<>();
+
+    /// The favourite items of the current user in their order, each identified by [ModuleMenuItem#getItemType()].
+    /// All of them are in this menu.
+    ///
+    @IsProperty(String.class)
+    @Title(value = "Favourites", desc = "The favourite menu items of the current user.")
+    private final List<String> favourites = new ArrayList<>();
+
+    @IsProperty
+    @Title(value = "Classic Navigation?", desc = "Determines whether the current user has chosen the classic navigation over the new one.")
+    private boolean classicNavigation;
+
+    @Observable
+    public Menu setClassicNavigation(final boolean classicNavigation) {
+        this.classicNavigation = classicNavigation;
+        return this;
+    }
+
+    public boolean isClassicNavigation() {
+        return classicNavigation;
+    }
+
+    @Observable
+    public Menu setFavourites(final List<String> favourites) {
+        this.favourites.clear();
+        this.favourites.addAll(favourites);
+        return this;
+    }
+
+    public List<String> getFavourites() {
+        return unmodifiableList(favourites);
+    }
+
+    @Observable
+    public Menu setRoles(final List<UserRole> roles) {
+        this.roles.clear();
+        this.roles.addAll(roles);
+        return this;
+    }
+
+    public List<UserRole> getRoles() {
+        return unmodifiableList(roles);
+    }
 
     @Observable
     public Menu setUserName(final String userName) {
@@ -113,58 +159,14 @@ public class Menu extends AbstractEntity<String> implements IMenuManager {
     }
 
     @Observable
-    public Menu setCanEdit(final boolean canEdit) {
-        this.canEdit = canEdit;
-        return this;
-    }
-
-    public boolean getCanEdit() {
-        return canEdit;
-    }
-
-    @Observable
     public Menu setMenu(final List<ModuleMenu> menu) {
         this.menu.clear();
         this.menu.addAll(menu);
         return this;
     }
 
-    @Override
     public List<ModuleMenu> getMenu() {
         return unmodifiableList(menu);
-    }
-
-    @Override
-    public Optional<ModuleMenu> getMenuItem(final String title) {
-        return menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst();
-    }
-
-    @Override
-    public boolean removeMenuItem(final String title) {
-        return menu.removeIf(menuItem -> menuItem.getKey().equals(title));
-    }
-
-    @Override
-    public void makeMenuItemInvisible(final String title) {
-    }
-
-    @Override
-    public void makeMenuItemSemiVisible(final String title) {
-    }
-
-    @Override
-    public String getTitle() {
-        return getKey();
-    }
-
-    @Override
-    public boolean isVisible() {
-        return true;
-    }
-
-    @Override
-    public boolean isSemiVisible() {
-        return false;
     }
 
 }

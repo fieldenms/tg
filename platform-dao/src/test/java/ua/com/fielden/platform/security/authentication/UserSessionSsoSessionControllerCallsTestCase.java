@@ -45,6 +45,8 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
             OTHER_SID = "7da108eb-9dcd-4baa-88d3-51d3daed5ba5";
     private static final String START = "2015-04-23 13:00:00";
     private static final int CONCURRENT_REQUESTS = 4;
+    /// In minutes; longer than any session lasts without being used.
+    private static final int FOUR_DAYS = 4 * 24 * 60;
 
     private final UserSessionDao coSession = (UserSessionDao) co$(UserSession.class);
     private final UniversalConstantsForTesting constants = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
@@ -480,6 +482,180 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
         // The requests that follow are rejected.
         assertFalse(coSession.currentSession(user, authenticator, false, false).isPresent());
         assertThat(controller.refreshedSids()).hasSize(refreshes);
+    }
+
+    // ------------------------------------------------------------ SSO sessions: replaced sessions
+    // Tests that apply equally to password sessions belong to `UserSessionReplacementTestCase`.
+
+    /// Once the browser uses the authenticator of the new session, the one that was replaced is accepted for 5 more minutes.
+    /// After that, it is recognised as stolen, whether or not the OP would confirm the SSO session, so the controller is not called.
+    /// This is so for a request that skips regeneration too, as a request for server-sent events does.
+    ///
+    @Test
+    public void replaced_authenticator_of_an_sso_session_is_rejected_without_calling_the_controller_after_its_successor_was_used() {
+        for (final boolean skipRegeneration : new boolean[] {true, false}) {
+            final String replaced = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+            passMinutes(3);
+            final String successor = authenticatorOf(request(replaced));
+            passMinutes(3);
+            final String current = authenticatorOf(request(successor));
+            assertThat(List.of(replaced, successor, current)).doesNotHaveDuplicates();
+            controller.reset();
+
+            passMinutes(6);
+
+            assertFalse(coSession.currentSession(currentUser(), replaced, false, skipRegeneration).isPresent());
+            assertThat(controller.refreshedSids()).isEmpty();
+            assertThat(controller.invalidatedSids()).isEmpty();
+        }
+    }
+
+    /// The same as [#replaced_authenticator_of_an_sso_session_is_rejected_without_calling_the_controller_after_its_successor_was_used], but the session had expired by the time it was replaced.
+    ///
+    @Test
+    public void authenticator_of_an_expired_sso_session_is_rejected_after_its_successor_was_used() {
+        final String replaced = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+        passMinutes(FOUR_DAYS);
+        final String successor = authenticatorOf(request(replaced));
+        passMinutes(3);
+        final String current = authenticatorOf(request(successor));
+
+        passMinutes(6);
+
+        assertEquals(SID, request(current).getSid());
+        controller.reset();
+        assertFalse(coSession.currentSession(currentUser(), replaced, false, false).isPresent());
+        assertThat(controller.refreshedSids()).isEmpty();
+    }
+
+    /// A browser that did not receive the new authenticator continues with the replaced one, which can be confirmed by the OP like any other that has expired.
+    ///
+    @Test
+    public void replaced_authenticator_of_an_sso_session_is_accepted_after_a_long_break_if_its_successor_was_not_used() {
+        final String replaced = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+        passMinutes(3);
+        request(replaced);
+
+        passMinutes(FOUR_DAYS);
+        request(replaced);
+        passMinutes(FOUR_DAYS);
+        request(replaced);
+    }
+
+    /// A user works for a while, during which the session is replaced many times, and returns after a break that is longer than the duration of a session.
+    ///
+    @Test
+    public void last_authenticator_of_an_sso_session_is_accepted_after_a_long_break() {
+        String authenticator = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+        for (int i = 0; i < 10; i++) {
+            passMinutes(3);
+            final String next = authenticatorOf(request(authenticator));
+            assertNotEquals(authenticator, next);
+            authenticator = next;
+        }
+
+        passMinutes(FOUR_DAYS);
+        authenticator = authenticatorOf(request(authenticator));
+        passMinutes(FOUR_DAYS);
+        request(authenticator);
+        assertThat(controller.invalidatedSids()).isEmpty();
+    }
+
+    /// Requests that are made at the same time may each save a session to replace the same one, and the browser keeps the authenticator of any one of them.
+    /// None of them was replaced, although others with the same `sid` were established later, so any of them continues after a long break.
+    ///
+    @Test
+    public void every_authenticator_returned_to_concurrent_requests_is_accepted_after_a_long_break() throws Exception {
+        final User user = currentUser();
+        final String replaced = authenticatorOf(coSession.newSession(user, true, SID));
+        passMinutes(3);
+        final var returned = requestConcurrently(user, replaced).stream().map(session -> authenticatorOf(session.orElseThrow())).distinct().toList();
+        assertThat(returned).isNotEmpty().doesNotContain(replaced);
+
+        passMinutes(FOUR_DAYS);
+
+        returned.forEach(this::request);
+    }
+
+    /// The application is opened after a long break, which sends several requests with the same authenticator of an expired session.
+    ///
+    @Test
+    public void concurrent_requests_with_the_authenticator_of_an_expired_sso_session_are_all_accepted() throws Exception {
+        final User user = currentUser();
+        final String expired = authenticatorOf(coSession.newSession(user, true, SID));
+        passMinutes(FOUR_DAYS);
+
+        assertThat(requestConcurrently(user, expired)).hasSize(CONCURRENT_REQUESTS).allMatch(Optional::isPresent);
+        // Requests that follow at once, but do not find the session in the cache.
+        cache.invalidateAll();
+        assertThat(requestConcurrently(user, expired)).hasSize(CONCURRENT_REQUESTS).allMatch(Optional::isPresent);
+    }
+
+    /// An OP may use the same `sid` for all sign-ins from a browser, e.g., when several tabs sign in at once.
+    /// The browser keeps the authenticator of one of them, which was not replaced by the others.
+    ///
+    @Test
+    public void every_authenticator_of_sign_ins_that_share_sid_is_accepted_after_a_long_break() {
+        final List<String> authenticators = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            authenticators.add(authenticatorOf(coSession.newSession(currentUser(), true, SID)));
+            passMinutes(10);
+        }
+
+        passMinutes(FOUR_DAYS);
+
+        authenticators.forEach(this::request);
+    }
+
+    /// A replaced authenticator that is presented after its successor was used, and its session has expired, was most likely stolen.
+    /// This ends all sessions of the user, including those that have expired and could otherwise be confirmed by the OP, and password sessions.
+    ///
+    @Test
+    public void stolen_authenticator_of_an_sso_session_ends_all_sessions_of_the_user() {
+        final String otherDevice = authenticatorOf(coSession.newSession(currentUser(), true, OTHER_SID));
+        final String replaced = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+        passMinutes(3);
+        final String successor = authenticatorOf(request(replaced));
+        passMinutes(3);
+        final String current = authenticatorOf(request(successor));
+        passMinutes(FOUR_DAYS);
+        final String password = authenticatorOf(coSession.newSession(currentUser(), true, null));
+
+        assertFalse(coSession.currentSession(currentUser(), replaced, false, false).isPresent());
+
+        assertEquals(0, countSessionsOf(currentUser()));
+        for (final String authenticator : List.of(current, otherDevice, password)) {
+            assertFalse(coSession.currentSession(currentUser(), authenticator, false, false).isPresent());
+        }
+    }
+
+    /// If the refresh breaks the contract, the request proceeds with the presented session, so the browser keeps its authenticator, although a new session has been saved.
+    /// It is accepted after a break, once the refresh is successful.
+    ///
+    @Test
+    public void authenticator_that_was_returned_because_the_refresh_failed_is_accepted_after_a_long_break() {
+        final String authenticator = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+        passMinutes(3);
+        controller.failRefreshWith(new IllegalStateException("Purposeful refresh failure."));
+        assertEquals(authenticator, authenticatorOf(request(authenticator)));
+        assertEquals(2, countSessionsWithSid(SID));
+        controller.failRefreshWith(null);
+
+        passMinutes(FOUR_DAYS);
+
+        assertNotEquals(authenticator, authenticatorOf(request(authenticator)));
+    }
+
+    private static String authenticatorOf(final UserSession session) {
+        return session.getAuthenticator().orElseThrow().toString();
+    }
+
+    /// Makes a request of the current user with `authenticator`, as the web resource guard does, and returns its session.
+    /// Fails if the request is rejected.
+    ///
+    private UserSession request(final String authenticator) {
+        return coSession.currentSession(currentUser(), authenticator, false, false)
+                .orElseThrow(() -> new AssertionError("The request should have been accepted."));
     }
 
     // ------------------------------------------------------------ SSO sessions: invalidation

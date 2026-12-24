@@ -72,6 +72,11 @@ public class ResultSetBuilderWrapperForEditors<T extends AbstractEntity<?>> impl
     }
 
     @Override
+    public IWithSummary<T> showOnHome() {
+        return builder.showOnHome();
+    }
+
+    @Override
     public IResultSetBuilder5WithPropAction<T> withActionSupplier(final Supplier<Optional<EntityActionConfig>> actionConfigSupplier) {
         return builder.withActionSupplier(actionConfigSupplier);
     }

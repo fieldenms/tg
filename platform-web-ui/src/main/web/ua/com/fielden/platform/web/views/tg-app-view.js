@@ -32,9 +32,7 @@ const template = html`
         </div>
     </div>
     <div class="flex layout vertical">
-        <tg-view-with-menu class="fit" id="view" menu="[[menu]]" menu-item="[[menuItem]]" can-edit="[[canEdit]]" menu-save-callback="[[menuSaveCallback]]" selected-module="[[selectedModule]]" selected-submodule="{{selectedSubmodule}}">
-            <slot slot="menuItemAction" name="menuItemAction"></slot>
-        </tg-view-with-menu>
+        <tg-view-with-menu class="fit" id="view" menu-item="[[menuItem]]" selected-module="[[selectedModule]]" selected-submodule="{{selectedSubmodule}}" new-navigation="[[newNavigation]]" navigation="[[navigation]]" current-path="[[currentPath]]"></tg-view-with-menu>
     </div>`;
 
 template.setAttribute('strip-whitespace', '');
@@ -46,13 +44,24 @@ Polymer({
     is: "tg-app-view",
 
     properties: {
-        menu: Array,
         menuItem: Object,
         selectedModule: String,
         selectedSubmodule: {
             type: Object,
             notify: true
         },
+        /**
+         * Determines whether the new navigation is used rather than the classic one.
+         */
+        newNavigation: Boolean,
+        /**
+         * The navigation model, see `tg-navigation-model.js`.
+         */
+        navigation: Object,
+        /**
+         * The path of the menu item that is currently open, or `null` if there is none.
+         */
+        currentPath: String,
         autoLoad: {
             type: Boolean,
             value: false,
@@ -62,9 +71,7 @@ Polymer({
             value: function () {
                 return {};
             }
-        },
-        canEdit: Boolean,
-        menuSaveCallback: Function
+        }
     },
 
     behaviors: [
@@ -84,7 +91,8 @@ Polymer({
             }]
         };
         this.sharedElements = {};
-        if (prev === "menu") {
+        // The main menu has a tile that this page grows from, unless Home is shown in place of tiles, see `tg-app-menu`.
+        if (prev === "menu" && !this.newNavigation) {
             this.animationConfig['entry'].push({
                 name: 'hero-animation',
                 id: 'hero',
@@ -112,7 +120,7 @@ Polymer({
             }]
         };
         this.sharedElements = {};
-        if (next === "menu") {
+        if (next === "menu" && !this.newNavigation) {
             this.animationConfig['exit'].push({
                 name: 'hero-animation',
                 id: 'hero',
@@ -136,12 +144,15 @@ Polymer({
         return this.$.view.selectedPageTitle || this.menuItem.key;
     },
 
-    searchMenu: function () {
-        this.$.view.searchMenu();
-    },
-
     openModuleMenu: function () {
         this.$.view.openModuleMenu();
+    },
+
+    /**
+     * Opens the item that `selectedSubmodule` leads to, which otherwise happens when `selectedSubmodule` changes.
+     */
+    openSelectedSubmodule: function () {
+        this.$.view._updatePage(this.menuItem, this.selectedSubmodule);
     },
 
     selectSubroute: function (subroute) {

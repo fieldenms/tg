@@ -1,7 +1,10 @@
 package ua.com.fielden.platform.security.user;
 
+import com.google.common.collect.Streams;
+import com.google.inject.Inject;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.dao.CommonEntityDao;
+import ua.com.fielden.platform.dao.IEntityAggregatesOperations;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
 import ua.com.fielden.platform.entity.annotation.EntityType;
 import ua.com.fielden.platform.entity.fetch.IFetchProvider;
@@ -14,12 +17,14 @@ import ua.com.fielden.platform.types.either.Either;
 import ua.com.fielden.platform.utils.StreamUtils;
 
 import java.util.*;
-import java.util.stream.Stream;
 
 import static java.util.Optional.empty;
+import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.partitioningBy;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.companion.helper.KeyConditionBuilder.createQueryByKeyFor;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.ActivatableAbstractEntity.ACTIVE;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 import static ua.com.fielden.platform.security.provider.ISecurityTokenProvider.MissingSecurityTokenPlaceholder;
@@ -34,7 +39,17 @@ public class SecurityRoleAssociationDao extends CommonEntityDao<SecurityRoleAsso
     private static final Logger LOGGER = getLogger();
     private static final int MAX_NUMBER_OF_PARAMS = 500;
 
-    public static final String MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS = "Deleted [%s] security role associations with non-existing tokens.";
+    public static final String MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS = "Deleted [%s] security role associations with non-existing tokens, which are followed by their roles: %s.";
+
+    /// The aliases of the yields that describe associations, see [#describeAssociations(List)].
+    private static final String TOKEN_NAME = "tokenName", ROLE_KEY = "roleKey";
+
+    private final IEntityAggregatesOperations coAggregates;
+
+    @Inject
+    protected SecurityRoleAssociationDao(final IEntityAggregatesOperations coAggregates) {
+        this.coAggregates = coAggregates;
+    }
 
     @Override
     public SecurityRoleAssociation new_() {
@@ -74,11 +89,13 @@ public class SecurityRoleAssociationDao extends CommonEntityDao<SecurityRoleAsso
 
         // Delete [SecurityRoleAssociation] records that reference non-existing security tokens.
         // This is more of an opportunistic data cleanup.
+        // The names of the tokens and the keys of the roles are logged, so that the associations can be restored, e.g., if they were deleted by mistake.
         // The `defaultBatchDelete` is used to delete records by their IDs.
         final var toDelete = partitionedAssociations.get(false).stream().map(SecurityRoleAssociation::getId).toList();
         if (!toDelete.isEmpty()) {
+            final var deletedAssociations = describeAssociations(toDelete);
             final var deletedCount = defaultBatchDelete(toDelete);
-            LOGGER.info(() -> MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS.formatted(deletedCount));
+            LOGGER.info(() -> MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS.formatted(deletedCount, deletedAssociations));
         }
 
         // Transform [SecurityRoleAssociation] to a map between security tokens and [UserRole] records with access to those tokens.
@@ -90,6 +107,23 @@ public class SecurityRoleAssociationDao extends CommonEntityDao<SecurityRoleAsso
         return associationMap;
     }
 
+    /// Describes the associations with `ids` by the names of their tokens, each followed by the keys of its roles, e.g., `a.b.Some_CanRead_Token [ROLE_A, ROLE_B]`.
+    ///
+    /// The names are yielded as strings, as stored, since a token that does not exist is read as [MissingSecurityTokenPlaceholder].
+    ///
+    private String describeAssociations(final List<Long> ids) {
+        final Map<String, SortedSet<String>> rolesByToken = new TreeMap<>();
+        StreamUtils.windowed(ids.stream(), MAX_NUMBER_OF_PARAMS).forEach(window -> {
+            final var query = select(SecurityRoleAssociation.class).where().prop(ID).in().values(window.toArray())
+                    .yield().concat().prop(SECURITY_TOKEN).with().val("").end().as(TOKEN_NAME)
+                    .yield().prop(ROLE + "." + KEY).as(ROLE_KEY)
+                    .modelAsAggregate();
+            coAggregates.getAllEntities(from(query).model())
+                    .forEach(association -> rolesByToken.computeIfAbsent(association.get(TOKEN_NAME), _ -> new TreeSet<>()).add(association.get(ROLE_KEY)));
+        });
+        return rolesByToken.entrySet().stream().map(entry -> entry.getKey() + " " + entry.getValue()).collect(joining(", "));
+    }
+
     @Override
     @SessionRequired
     public int countActiveAssociations(final User user, final Class<? extends ISecurityToken> token) {
@@ -98,6 +132,14 @@ public class SecurityRoleAssociationDao extends CommonEntityDao<SecurityRoleAsso
 
     @Override
     public EntityResultQueryModel<SecurityRoleAssociation> selectActiveAssociations(final User user, final Class<? extends ISecurityToken>... tokens) {
+        return selectActiveAssociations(user, Arrays.asList(tokens));
+    }
+
+    @Override
+    public EntityResultQueryModel<SecurityRoleAssociation> selectActiveAssociations(
+            final User user,
+            final Iterable<? extends Class<? extends ISecurityToken>> tokens)
+    {
         final var subModel = select(UserAndRoleAssociation.class)
                 .where()
                 .prop(ACTIVE).eq().val(true).and()
@@ -106,7 +148,7 @@ public class SecurityRoleAssociationDao extends CommonEntityDao<SecurityRoleAsso
                 .and().prop("userRole.id").eq().prop("sra.role.id").model();
         return select(SecurityRoleAssociation.class).as("sra")
                 .where()
-                .prop("sra.securityToken").in().values(Stream.of(tokens).map(Class::getName).toList())
+                .prop("sra.securityToken").in().values(Streams.stream(tokens).map(Class::getName).toList())
                 .and().prop("sra.active").eq().val(true)
                 .and().exists(subModel).model();
     }

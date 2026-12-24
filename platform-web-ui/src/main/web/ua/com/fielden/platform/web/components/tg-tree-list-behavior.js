@@ -121,7 +121,7 @@ const expandAncestors = function (entity) {
 const hasMatchedAncestor = function (entity) {
     let parent = entity.parent;
     while (parent) {
-        if (parent.visible && parent.highlight) {
+        if (parent.highlight) {
             return true;
         }
         parent = parent.parent;
@@ -243,6 +243,27 @@ export const TgTreeListBehavior = {
     filter: function (text) {
         this._lastFilterText = text;
         this._filterSubTree(searchRegExp(text), !!text, this._treeModel, true);
+        this._showFilteredItems();
+    },
+
+    /**
+     * Shows the tree items that are accepted by `accepts` and whose key, or the key of an ancestor, matches `regExp`.
+     * Ancestors of the shown items are shown too.
+     *
+     * Filtering by `regExp` expands the tree, so that the matched items can be seen.
+     * Otherwise, items remain expanded or collapsed as they are.
+     *
+     * The filter applies to the current items, and needs to be repeated if `model` changes.
+     *
+     * @param {RegExp} regExp - the regular expression to match keys with, or `null` to match all of them.
+     * @param {Function} accepts - a predicate for the entities of tree items.
+     */
+    filterBy: function (regExp, accepts) {
+        this._filterSubTree(regExp || /^/, !!regExp, this._treeModel, regExp ? true : undefined, accepts);
+        this._showFilteredItems();
+    },
+
+    _showFilteredItems: function () {
         this.splice("_entities", 0, this._entities.length, ...composeChildren.bind(this)(this._treeModel, true));
         this.async(refreshTree.bind(this), 1);
     },
@@ -445,22 +466,28 @@ export const TgTreeListBehavior = {
         return "padding-left: " + paddingLeft + "px";
     },
     
-    _filterSubTree: function (text, notEmpty, subtree, expand) {
+    /**
+     * Determines which items of `subtree` are visible and highlighted.
+     *
+     * @param {RegExp} text - the regular expression to match the keys of items with.
+     * @param {Boolean} notEmpty - whether there is a text to match, in which case the matched items are highlighted.
+     * @param {Array} subtree - the list of items to filter together with their children.
+     * @param {Boolean} expand - whether to expand or collapse the items with children; they are left as they are if it is `undefined`.
+     * @param {Function} accepts - a predicate for the entities of items, which restricts the visible items to the accepted ones and their ancestors.
+     */
+    _filterSubTree: function (text, notEmpty, subtree, expand, accepts = () => true) {
         subtree.forEach(treeEntity => {
-            if (treeEntity.entity.key.search(text) >= 0) {
-                treeEntity.visible = true;
-                treeEntity.highlight = notEmpty ? true : false;
+            const matched = treeEntity.entity.key.search(text) >= 0;
+            treeEntity.highlight = matched && notEmpty;
+            treeEntity.visible = accepts(treeEntity.entity) && (matched || hasMatchedAncestor(treeEntity));
+            if (treeEntity.visible) {
                 makeParentVisible(treeEntity);
-            } else if (hasMatchedAncestor(treeEntity)) {
-                treeEntity.visible = true;
-                treeEntity.highlight = false;
-            } else {
-                treeEntity.visible = false;
-                treeEntity.highlight = false;
             }
             if (treeEntity.entity.hasChildren && wasLoaded(treeEntity)) {
-                treeEntity.opened = expand;
-                this._filterSubTree(text, notEmpty, treeEntity.children, expand);
+                if (typeof expand !== 'undefined') {
+                    treeEntity.opened = expand;
+                }
+                this._filterSubTree(text, notEmpty, treeEntity.children, expand, accepts);
             }
         });
     },
