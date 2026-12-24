@@ -14,6 +14,7 @@ import ua.com.fielden.platform.attachment.Attachment;
 import ua.com.fielden.platform.attachment.IAttachment;
 import ua.com.fielden.platform.attachment.PreviewKind;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
+import ua.com.fielden.platform.security.tokens.attachment.AttachmentDownload_CanExecute_Token;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 import ua.com.fielden.platform.web.resources.RestServerUtil;
@@ -28,6 +29,9 @@ import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.handleUndesiredExceptions;
 
 /// This resource should be used for downloading files that are associated with [Attachment] instances.
+///
+/// Files are obtained with [IAttachment#asFile(Attachment)], which is authorised by [AttachmentDownload_CanExecute_Token].
+/// Only users with this token can therefore download files or preview them, and it applies to all attachments, irrespective of access to the entities that they belong to.
 ///
 /// By default, the response uses a `TYPE_ATTACHMENT` content disposition, which causes browsers to offer the
 /// file as a download. Clients that want the browser to render the file inline (e.g. a PDF quick preview) can pass
