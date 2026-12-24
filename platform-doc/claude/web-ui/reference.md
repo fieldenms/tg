@@ -428,6 +428,8 @@ The choice of the classic or the new navigation is not taken from it: a tab keep
 `menuConfig`, from which `tg-app-template` creates the pages of modules, is not replaced, so the classic menus of module pages keep the items that they were loaded with.
 A menu that cannot be loaded, e.g. without a connection, leaves the tab as it is, and is loaded once the tab is shown again; the menu of another user, as when another user has signed in on the device in another tab, is disregarded.
 Recent items and records, which tabs keep in the local storage, are shown by other tabs of the device at once, as `storage` events report them too.
+A menu item becomes the latest of recent ones when a tab opens it, which includes loading the application with that item, but not when the model of a tab where it remains open changes (`_currentPlaceChanged`).
+Tabs with different items therefore do not reorder recent items in response to one another.
 An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 
 **Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:

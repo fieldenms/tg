@@ -288,10 +288,14 @@ export const TgNavigationBehavior = {
 
     /**
      * Opening an item makes it the latest of recent ones, however it has been opened.
+     *
+     * The place is determined anew upon each change of the model too, e.g. when another tab changes recent items, and the item that remains open is not opened by that.
+     * Otherwise, tabs with different items would keep making their own items the latest, in response to one another.
      */
-    _currentPlaceChanged: function (_currentPlace) {
+    _currentPlaceChanged: function (_currentPlace, previousPlace) {
         const item = _currentPlace && _currentPlace.item;
-        if (item && item.key && item.key !== this.navigation.recent[0]) {
+        const isOpened = !!item && item.key !== this._calcOpenedItem(previousPlace);
+        if (isOpened && item.key && item.key !== this.navigation.recent[0]) {
             this._changeOnDevice(RECENT_ITEMS, parseRecent, (navigation, recent) => withRecentItem(navigation, recent, item.key), navigation => navigation.recent);
         }
     },

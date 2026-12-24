@@ -88,6 +88,7 @@ An order is saved by rearranging the stored order around the entries that the ta
 Favourites are added and removed one at a time, and reordered without affecting those that are not listed.
 The choice of navigation is last-write-wins.
 Tabs on the same device share recent items and records through the local storage, which each tab reads anew before it changes them, and show the changes of other tabs at once, as the browser reports them with \texttt{storage} events.
+A tab changes recent items only when it opens an item (step~\ref{wf:recentitem}), and not in response to such an event, so tabs with different items do not keep reordering them.
 The state of the panel is kept in the local storage too, but a tab reads it only when the application is loaded: it does not show the changes of other tabs, and the tab that changes it last decides what a tab that is loaded afterwards shows.
 
 \paragraph*{The desktop and the mobile menus.}

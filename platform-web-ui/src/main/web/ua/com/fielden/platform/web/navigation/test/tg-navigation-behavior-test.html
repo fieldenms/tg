@@ -287,6 +287,8 @@
 
                 create('/Work/Set%20Up/Causes');
                 assert.deepEqual(recent(), ['MiCause', 'MiStock', 'MiWorkOrder']);
+                application.set('_route.path', '/Work/Set%20Up/Actions');
+                assert.deepEqual(recent(), ['MiAction', 'MiCause', 'MiStock', 'MiWorkOrder']);
             });
 
             test('items opened in another tab are retained', function () {
@@ -869,6 +871,28 @@
                     storageChanged(RECORDS_KEY, JSON.stringify([{ type: WORK_ORDER, id: 2 }]));
                     assert.isFalse(application.navigation.recordDetails.has(`${WORK_ORDER}/1`));
                     assert.isTrue(application.navigation.recordDetails.has(`${WORK_ORDER}/2`));
+                });
+
+                test('an item that remains open is not made the latest by what other tabs do, unlike an item that is opened again', async function () {
+                    create();
+                    application.set('_route.path', '/Stores/Stock');
+                    const recentInAnotherTab = ['MiCause', 'MiStock'];
+                    localStorage.setItem(RECENT_KEY, JSON.stringify(recentInAnotherTab));
+                    storageChanged(RECENT_KEY, JSON.stringify(recentInAnotherTab));
+                    assert.deepEqual(recent(), recentInAnotherTab);
+                    assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), recentInAnotherTab, 'Otherwise, two tabs with different items would keep responding to one another.');
+
+                    settingSavedInAnotherTab();
+                    application.menuRequests[0].respond(reloaded());
+                    await settled();
+                    assert.equal(modules(), 'Stores,Work', 'The menu should have been loaded again.');
+                    fire('favourite-changed', { menuItem: 'MiCause', favourite: true });
+                    assert.deepEqual(recent(), recentInAnotherTab);
+
+                    application.set('_route.path', '/menu');
+                    application.set('_route.path', '/Stores/Stock');
+                    assert.deepEqual(recent(), ['MiStock', 'MiCause']);
+                    assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), ['MiStock', 'MiCause']);
                 });
 
                 test('recent items and records that another tab keeps are shown at once, unlike those of another user', function () {
