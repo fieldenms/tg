@@ -4,9 +4,6 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.utils.Pair;
 
 import java.util.Map;
-import java.util.Set;
-
-import static ua.com.fielden.platform.utils.CollectionUtil.setOf;
 
 /// A widget that represents a property with an application-provided web component in place of a platform editor.
 ///
@@ -41,11 +38,6 @@ public class ComponentWidget extends AbstractComponentWidget {
     @Override
     protected String elementId() {
         return "component_4_" + propertyName();
-    }
-
-    @Override
-    protected Set<String> additionalReservedAttrNames() {
-        return setOf("property-name", "refresh-on-property-change");
     }
 
     @Override

@@ -70,12 +70,19 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
     private static final Pattern ELEMENT_NAME = Pattern.compile("[a-z][a-z0-9._]*-[a-z0-9._-]*");
     private static final Pattern ATTR_NAME = Pattern.compile("[a-z][a-z0-9]*(-[a-z0-9]+)*");
 
-    /// The names of attributes rendered by both component widgets, which cannot be declared.
+    /// The names of attributes that the platform renders or interprets, which cannot be declared for either component widget.
+    /// The flex layout of a master assigns slots to its elements, so `slot` is among them.
+    /// `property-name` and `refresh-on-property-change` are rendered only for a property component.
+    /// But they are interpreted for any component.
+    /// For example, the master finds a component with a `property-name` by that name rather than by its id.
+    /// So, a refresh condition of an entity component with that attribute would never refresh it.
+    ///
     private static final Set<String> RESERVED_ATTR_NAMES = setOf(
             "debug", "id", "entity", "prop-title", "prop-desc", "property-action-index",
             "entity-type", "height", "min-height",
             "block-when-unsaved", "entity-modified", "entity-edited", "create-context-holder",
-            "slot"); // the flex layout of a master assigns slots to its elements
+            "slot",
+            "property-name", "refresh-on-property-change");
 
     private final Class<? extends AbstractEntity<?>> entityType;
     private Optional<String> declaredTitle = empty();
@@ -200,12 +207,6 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         return componentKey();
     }
 
-    /// The names of attributes rendered by a concrete widget in addition to those of both component widgets, which cannot be declared.
-    ///
-    protected Set<String> additionalReservedAttrNames() {
-        return setOf();
-    }
-
     /// Validates `text`, described as `what` in error messages, for rendering as an attribute value.
     ///
     protected void validateText(final String what, final String text) {
@@ -252,7 +253,7 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
     }
 
     /// Creates the attributes of the component element for both forms, in place of the generic attributes of an editor.
-    /// A concrete widget adds its own attributes to those returned, with names reserved with [#additionalReservedAttrNames()].
+    /// A concrete widget adds its own attributes to those returned, with names among those reserved for both widgets.
     ///
     @Override
     protected Map<String, Object> createAttributes() {
@@ -283,7 +284,7 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         if (name == null || !ATTR_NAME.matcher(name).matches()) {
             throw new EntityMasterConfigurationException(ERR_INVALID_ATTR_NAME.formatted(name, description()));
         }
-        if (RESERVED_ATTR_NAMES.contains(name) || additionalReservedAttrNames().contains(name)) {
+        if (RESERVED_ATTR_NAMES.contains(name)) {
             throw new EntityMasterConfigurationException(ERR_RESERVED_ATTR_NAME.formatted(name, description()));
         }
     }

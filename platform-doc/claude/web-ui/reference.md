@@ -208,7 +208,7 @@ The configuration is validated as it is declared, except for an element name der
 
 - the import path must be a path relative to `/resources/` without the `.js` extension, and the element name must be a valid custom element name;
 - the property of `asComponent` and of `withPropAttr` must exist;
-- attribute names must be in lowercase dash-case, and the attributes that the platform renders, such as `id`, `entity`, `prop-title`, `height` and `block-when-unsaved`, cannot be declared;
+- attribute names must be in lowercase dash-case, and the attributes that the platform renders, such as `id`, `entity`, `prop-title`, `height` and `block-when-unsaved`, cannot be declared, and neither can `property-name` and `refresh-on-property-change` for a component bound to the entity, as the client interprets them for any component;
 - binding expressions must be balanced, heights must be positive, and the height cannot be less than the minimum height;
 - titles, descriptions and attribute values cannot be null or contain a straight single quote, a backtick, `${` or a backslash, which cannot be rendered, and a refresh condition cannot be null.
 

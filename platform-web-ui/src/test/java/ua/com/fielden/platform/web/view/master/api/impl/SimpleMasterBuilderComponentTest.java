@@ -424,6 +424,14 @@ public class SimpleMasterBuilderComponentTest {
     }
 
     @Test
+    public void attributes_rendered_by_property_component_cannot_be_declared_for_entity_component_either() {
+        assertConfigurationError(ERR_RESERVED_ATTR_NAME.formatted("property-name", ENTITY_COMPONENT_DESC),
+                () -> master().addComponent(ENTITY_COMPONENT).withAttr("property-name", "inventoryPart"));
+        assertConfigurationError(ERR_RESERVED_ATTR_NAME.formatted("refresh-on-property-change", ENTITY_COMPONENT_DESC),
+                () -> master().addComponent(ENTITY_COMPONENT).withAttr("refresh-on-property-change", "true"));
+    }
+
+    @Test
     public void attribute_value_is_required() {
         assertConfigurationError(ERR_NULL_TEXT.formatted("value of attribute [mode]", ENTITY_COMPONENT_DESC),
                 () -> master().addComponent(ENTITY_COMPONENT).withAttr("mode", null));
