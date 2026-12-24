@@ -273,10 +273,24 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
         return `border-radius:50%;${labelsShown ? 'border:2px solid;' : ''}`;
     }
 
+    /**
+     * Draws the entities to show on the map, once the GIS component exists.
+     * Otherwise, keeps them for the GIS component to draw once it is created.
+     * The master runs this observer as it assigns its entity, such as after a save, a cancel, or a move to the next entity.
+     * So, an error in drawing is rethrown in the next animation frame, rather than here, which would stop the master half-way.
+     * Then, `tg-global-error-handler` reports it, as it does an error in creating the GIS component.
+     * Meanwhile, the master completes showing its entity.
+     */
     _entitiesChanged(entity, propertyName) {
         this._entities = this._entitiesToShow(entity, propertyName);
         if (this.gisComponent) {
-            this.gisComponent.show(this._entities);
+            try {
+                this.gisComponent.show(this._entities);
+            } catch (error) {
+                requestAnimationFrame(() => {
+                    throw error;
+                });
+            }
         }
     }
 
