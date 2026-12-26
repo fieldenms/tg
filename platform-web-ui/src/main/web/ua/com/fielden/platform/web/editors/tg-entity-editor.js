@@ -1058,8 +1058,7 @@ export class TgEntityEditor extends mixinBehaviors([TgLongTapHandlerBehaviour], 
         if (event.detail.keyCode && event.detail.keyCode === 27) {
             // The Esc that closes the result list is consumed.
             // This is the same as for the dropdowns of 'tg-action-dropdown' and 'tg-responsive-toolbar'.
-            // So, it does not reach the elements below the input, such as a master component.
-            // A master component would move the focus out of its content.
+            // So, the Esc closes only the result list, and does not reach the elements below the input.
             tearDownEvent(event.detail);
             this._focusInput();
         }

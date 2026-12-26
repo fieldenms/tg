@@ -44,8 +44,7 @@ const template = html`
  * An example of such an element is the button that opened it.
  * This does not happen if the focus has moved elsewhere, such as to a dialog opened by an action.
  * Esc that closes the dropdown is consumed by it.
- * So, it does not reach the elements around the dropdown, such as a master component.
- * A master component moves the focus out of its content on Esc.
+ * So, the Esc closes only the dropdown, and does not reach the elements around it.
  */
 Polymer({
 
