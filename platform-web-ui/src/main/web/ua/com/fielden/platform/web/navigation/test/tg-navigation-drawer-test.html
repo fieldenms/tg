@@ -397,6 +397,8 @@
                 drawer.navigation = createNavigation(largeMenu, []);
                 tap(hamburger);
                 await slid();
+                // There is enough to scroll whatever the height of the window.
+                Object.assign(drawer.style, { bottom: 'auto', height: '500px' });
                 drawer.$.panel.scrollPosition = 200;
                 assert.equal(drawer.$.panel.scrollPosition, 200);
                 widget('Work').click();
