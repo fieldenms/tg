@@ -1,0 +1,328 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-master-component-behavior test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+
+    <test-fixture id="ComponentFixture">
+        <template>
+            <div>
+                <tg-test-master-component>
+                    <button id="propertyAction" slot="property-action">Action</button>
+                </tg-test-master-component>
+            </div>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import { html, PolymerElement } from '/resources/polymer/@polymer/polymer/polymer-element.js';
+        import { mixinBehaviors } from '/resources/polymer/@polymer/polymer/lib/legacy/class.js';
+        import {
+            TgMasterComponentBehavior,
+            MSG_BLOCKED_FOR_UNSAVED_CHANGES,
+            MSG_CONTENT_NOT_LOADED
+        } from '/resources/master/tg-master-component-behavior.js';
+
+        // A view in the content of the component, with a shadow tree of its own, as the master of a view of an embedded centre.
+        class TgTestComponentView extends PolymerElement {
+            static get template() {
+                return html`<div id="viewContent"></div>`;
+            }
+        }
+        customElements.define('tg-test-component-view', TgTestComponentView);
+
+        // A master component whose content is the element at the top of its shadow tree, as an embedded centre is.
+        // The component is focused as a whole at that element, which holds a focusable element and a nested view.
+        // The property actions are slotted into the shadow tree.
+        // The component counts its refreshes.
+        class TgTestMasterComponent extends mixinBehaviors([TgMasterComponentBehavior], PolymerElement) {
+
+            static get template() {
+                return html`
+                    <div id="content" tabindex="0">
+                        <button id="contentButton">Content</button>
+                        <tg-test-component-view id="view"></tg-test-component-view>
+                        <button id="lastContentButton">Last</button>
+                    </div>
+                    <slot name="property-action"></slot>
+                `;
+            }
+
+            component() {
+                return this.$.content;
+            }
+
+            ready() {
+                super.ready();
+                this.refreshCount = 0;
+            }
+
+            refresh() {
+                this.refreshCount++;
+            }
+        }
+        customElements.define('tg-test-master-component', TgTestMasterComponent);
+
+        // A saved entity of a persistent type, with what the behaviour asks of an entity.
+        const savedEntity = {
+            type: () => ({ isPersistent: () => true }),
+            isPersisted: () => true,
+            get: () => null
+        };
+
+        // Fires event `type` from `node` as Polymer fires events, through the shadow roots on the way.
+        const fire = (node, type, detail) => node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+
+        // Waits for the refresh, which the component performs at microtask timing.
+        const tick = () => new Promise(resolve => setTimeout(resolve));
+
+        suite('error pane of master components', function () {
+            let host, component, pane, content, nestedContent, propertyAction, eventsAbove;
+
+            setup(function () {
+                host = fixture('ComponentFixture');
+                component = host.querySelector('tg-test-master-component');
+                pane = component.shadowRoot.querySelector('.tg-component-blocking-pane');
+                content = component.shadowRoot.querySelector('#content');
+                nestedContent = component.shadowRoot.querySelector('#view').shadowRoot.querySelector('#viewContent');
+                propertyAction = component.querySelector('#propertyAction');
+                // The events that reach the element that holds the component, as the master does.
+                eventsAbove = [];
+                ['tg-error-happened', 'data-loaded-and-focused'].forEach(type => host.addEventListener(type, () => eventsAbove.push(type)));
+                component.entity = savedEntity;
+            });
+
+            // Asks the component to refresh, as the master does, and waits for the refresh.
+            const refresh = async function () {
+                component.requestRefresh();
+                await tick();
+            };
+
+            const assertPaneShows = function (message) {
+                assert.isFalse(pane.hidden, 'The pane should cover the component.');
+                assert.equal(pane.textContent, message);
+                assert.isTrue(component.inert, 'The component should be inert while the pane covers it.');
+            };
+
+            const assertNoPane = function () {
+                assert.isTrue(pane.hidden, 'The pane should not cover the component.');
+                assert.isFalse(component.inert, 'The component should not be inert.');
+            };
+
+            test('an error of the content after a refresh is shown on the pane and stops at the component', async function () {
+                await refresh();
+                assert.equal(component.refreshCount, 1, 'The component should be refreshed.');
+                fire(content, 'tg-error-happened', '<b>Permission denied.</b>');
+                assertPaneShows('Permission denied.');
+                assert.isNotNull(pane.querySelector('b'), 'The error should be shown as HTML.');
+                assert.deepEqual(eventsAbove, [], 'The error should stop at the component.');
+            });
+
+            test('an error with restricted tags, as with an entity key that contains markup, is shown as text', async function () {
+                await refresh();
+                const error = '<b>Tool [<img alt="injected">] exists, but is not active.</b>';
+                fire(content, 'tg-error-happened', error);
+                assertPaneShows(error);
+                assert.isNull(pane.querySelector('img'), 'The error should not be rendered as HTML.');
+            });
+
+            test('the error stays when the content reports that it has loaded right after it, as for a refused run', async function () {
+                await refresh();
+                fire(content, 'tg-error-happened', 'Permission denied.');
+                fire(content, 'data-loaded-and-focused');
+                assertPaneShows('Permission denied.');
+                assert.deepEqual(eventsAbove, [], 'Both events should stop at the component.');
+            });
+
+            test('a later refresh after which the content loads without an error removes the error', async function () {
+                await refresh();
+                fire(content, 'tg-error-happened', 'Permission denied.');
+                fire(content, 'data-loaded-and-focused');
+                await refresh();
+                fire(content, 'data-loaded-and-focused');
+                assertNoPane();
+            });
+
+            test('an error of the content without a refresh is not shown, but stops at the component', async function () {
+                fire(content, 'tg-error-happened', 'Server error.');
+                assertNoPane();
+                assert.deepEqual(eventsAbove, [], 'The error should stop at the component.');
+            });
+
+            test('an error of the content after it has loaded, as when paging through a centre, is not shown', async function () {
+                await refresh();
+                fire(content, 'data-loaded-and-focused');
+                fire(content, 'tg-error-happened', 'Server error.');
+                assertNoPane();
+                assert.deepEqual(eventsAbove, [], 'Both events should stop at the component.');
+            });
+
+            test('a view nested in the content neither ends the loading of the content nor removes its error', async function () {
+                await refresh();
+                fire(nestedContent, 'data-loaded-and-focused');
+                fire(nestedContent, 'tg-error-happened', 'The view could not be loaded.');
+                assertPaneShows('The view could not be loaded.');
+                fire(nestedContent, 'data-loaded-and-focused');
+                assertPaneShows('The view could not be loaded.');
+                assert.deepEqual(eventsAbove, [], 'The events of the nested view should stop at the component.');
+            });
+
+            test('the events of the property actions are not those of the content', async function () {
+                await refresh();
+                fire(propertyAction, 'tg-error-happened', 'The action failed.');
+                assertNoPane();
+                assert.deepEqual(eventsAbove, ['tg-error-happened'], 'The error of a property action should not stop at the component.');
+            });
+
+            test('the blocked component shows the message to save or cancel the changes, and the error once unblocked', async function () {
+                component.blockWhenUnsaved = true;
+                await refresh();
+                fire(content, 'tg-error-happened', 'Permission denied.');
+                assertPaneShows('Permission denied.');
+                component.entityModified = true;
+                assertPaneShows(MSG_BLOCKED_FOR_UNSAVED_CHANGES);
+                component.entityModified = false;
+                assertPaneShows('Permission denied.');
+            });
+
+            test('an error without details is shown with the default message', async function () {
+                await refresh();
+                fire(content, 'tg-error-happened');
+                assertPaneShows(MSG_CONTENT_NOT_LOADED);
+            });
+        });
+
+        suite('Esc in the content of master components', function () {
+            let host, component, content, contentButton, nestedContent, keysAbove;
+
+            setup(function () {
+                host = fixture('ComponentFixture');
+                component = host.querySelector('tg-test-master-component');
+                content = component.shadowRoot.querySelector('#content');
+                contentButton = component.shadowRoot.querySelector('#contentButton');
+                nestedContent = component.shadowRoot.querySelector('#view').shadowRoot.querySelector('#viewContent');
+                // The keys that reach the element that holds the component, as they do the master.
+                keysAbove = [];
+                host.addEventListener('keydown', event => keysAbove.push(event.key));
+                component.entity = savedEntity;
+                contentButton.focus();
+            });
+
+            // Presses Esc at the focused element of the content.
+            // If `overlayElement` is given, the key cancels an overlay there.
+            // Polymer cancels the topmost overlay so, while the document captures the key.
+            const pressEsc = function (overlayElement) {
+                const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+                if (overlayElement) {
+                    const cancelOverlay = () => fire(overlayElement, 'iron-overlay-canceled', event);
+                    document.addEventListener('keydown', cancelOverlay, { capture: true, once: true });
+                }
+                contentButton.dispatchEvent(event);
+            };
+
+            const focusedElement = () => component.shadowRoot.activeElement;
+
+            test('Esc in the content moves the focus back to the component as a whole and stops there', function () {
+                pressEsc();
+                assert.strictEqual(focusedElement(), content, 'The focus should move back to the component.');
+                assert.deepEqual(keysAbove, [], 'The key should stop at the component.');
+            });
+
+            test('Esc that cancels an overlay outside the component, such as a toast, leaves the focus in the content', function () {
+                pressEsc(host);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay in the content.');
+                assert.deepEqual(keysAbove, ['Escape'], 'The key should not stop at the component.');
+            });
+
+            test('Esc that cancels an overlay in the content, such as the view switch of a centre, leaves the focus in the content', function () {
+                pressEsc(nestedContent);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay in the content.');
+                assert.deepEqual(keysAbove, ['Escape'], 'The key should not stop at the component.');
+            });
+
+            test('the next Esc after one that cancels an overlay moves the focus back to the component', function () {
+                pressEsc(host);
+                pressEsc();
+                assert.strictEqual(focusedElement(), content, 'The focus should move back to the component.');
+            });
+        });
+
+        suite('focus going round in the content of master components', function () {
+            let host, component, content, contentButton, lastContentButton, nestedContent, propertyAction, eventsAbove;
+
+            setup(function () {
+                host = fixture('ComponentFixture');
+                component = host.querySelector('tg-test-master-component');
+                content = component.shadowRoot.querySelector('#content');
+                contentButton = component.shadowRoot.querySelector('#contentButton');
+                lastContentButton = component.shadowRoot.querySelector('#lastContentButton');
+                nestedContent = component.shadowRoot.querySelector('#view').shadowRoot.querySelector('#viewContent');
+                propertyAction = component.querySelector('#propertyAction');
+                // The events that reach the element that holds the component, as they do the dialog of the master.
+                eventsAbove = [];
+                host.addEventListener('tg-last-item-focused', () => eventsAbove.push('tg-last-item-focused'));
+                component.entity = savedEntity;
+            });
+
+            // Fires `tg-last-item-focused` from `node`, as a grid does after its inline editing ends at its last row.
+            // Returns the key event that ended the editing, which the event carries.
+            const fireLastItemFocused = function (node, forward) {
+                const keyEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+                fire(node, 'tg-last-item-focused', { forward, event: keyEvent });
+                return keyEvent;
+            };
+
+            const focusedElement = () => component.shadowRoot.activeElement;
+
+            test('forward, the focus goes round to the first element of the content, and the events stop at the component', function () {
+                lastContentButton.focus();
+                const keyEvent = fireLastItemFocused(nestedContent, true);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should go to the first element of the content.');
+                assert.deepEqual(eventsAbove, [], 'The event should stop at the component.');
+                assert.isTrue(keyEvent.defaultPrevented, 'The key event should be consumed.');
+            });
+
+            test('backward, the focus goes round to the last element of the content', function () {
+                contentButton.focus();
+                fireLastItemFocused(nestedContent, false);
+                assert.strictEqual(focusedElement(), lastContentButton, 'The focus should go to the last element of the content.');
+                assert.deepEqual(eventsAbove, [], 'The event should stop at the component.');
+            });
+
+            test('without focusable elements in the content, the focus goes to the component as a whole', function () {
+                contentButton.disabled = true;
+                lastContentButton.disabled = true;
+                fireLastItemFocused(nestedContent, true);
+                assert.strictEqual(focusedElement(), content, 'The focus should go to the component.');
+                assert.deepEqual(eventsAbove, [], 'The event should stop at the component.');
+            });
+
+            test('the event of a property action is not that of the content', function () {
+                contentButton.focus();
+                fireLastItemFocused(propertyAction, true);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay where it is.');
+                assert.deepEqual(eventsAbove, ['tg-last-item-focused'], 'The event should not stop at the component.');
+            });
+
+            test('a component that is not focused as a whole lets the event go on', function () {
+                content.removeAttribute('tabindex');
+                contentButton.focus();
+                fireLastItemFocused(nestedContent, true);
+                assert.strictEqual(focusedElement(), contentButton, 'The focus should stay where it is.');
+                assert.deepEqual(eventsAbove, ['tg-last-item-focused'], 'The event should not stop at the component.');
+            });
+        });
+    </script>
+</body>
+</html>

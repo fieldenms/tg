@@ -186,9 +186,11 @@ const template = html`
     </div>
     <div id="scrollableBody" class="relative flex layout vertical">
         <div id="insertionPointBody" class="relative flex layout vertical">
-            <tg-responsive-toolbar id="viewToolbar" hidden$="[[!_isToolbarVisible(maximised, alternativeView)]]">
-                <slot id="entitySpecificActions" slot="entity-specific-action" name="entity-specific-action"></slot>
-                <slot id="standartActions" slot="standart-action" name="standart-action"></slot>
+            <tg-responsive-toolbar id="viewToolbar" hidden$="[[!_isToolbarVisible(maximised, alternativeView, _hasToolbarActions)]]">
+                <slot id="entitySpecificActions" slot="entity-specific-action" name="entity-specific-action"
+                    on-slotchange="_updateHasToolbarActions"></slot>
+                <slot id="standartActions" slot="standart-action" name="standart-action"
+                    on-slotchange="_updateHasToolbarActions"></slot>
             </tg-responsive-toolbar>
             <div id="loadableContent" class="flex layout horizontal relative">
                 <tg-element-loader id="elementLoader"></tg-element-loader>
@@ -416,6 +418,16 @@ Polymer({
         },
 
         /**
+         * Indicates whether actions have been slotted into the toolbar, as `_updateHasToolbarActions` determines.
+         * It is a dependency of the visibility of the toolbar, so that the toolbar is shown once its actions are slotted.
+         * It stays `true` once actions have been slotted, as described for `_updateHasToolbarActions`.
+         */
+        _hasToolbarActions: {
+            type: Boolean,
+            value: false
+        },
+
+        /**
          * Indicates whether insertion point can be draggable in some circumstances such as when it is detached or alt key pressed. This is derived from whether whole Entity Centre has IPs custom layout enabled.
          */
         enableDraggable: {
@@ -498,6 +510,8 @@ Polymer({
             this._setDimension();
             this._setPosition();
         });
+        // The actions may be slotted before the listeners of 'slotchange' are added.
+        this._updateHasToolbarActions();
     },
 
     attached: function () {
@@ -1087,8 +1101,29 @@ Polymer({
 
     /*********************************************************************************************/
 
-    _isToolbarVisible: function (maximised, alternativeView) {
-        return (maximised || alternativeView) && (this.$.entitySpecificActions.assignedNodes().length > 0 || this.$.standartActions.assignedNodes().length > 0);
+    /**
+     * Determines whether the toolbar is visible.
+     * It is visible for a maximised insertion point or an alternative view, if actions are slotted into it.
+     */
+    _isToolbarVisible: function (maximised, alternativeView, hasToolbarActions) {
+        return (maximised || alternativeView) && hasToolbarActions;
+    },
+
+    /**
+     * Determines whether actions are slotted into the toolbar.
+     * It is called once the slots are ready, and whenever their slotted actions change.
+     * The toolbar then lays out its actions, as it does on a change of size, as it may have just become visible.
+     * So, the actions of an alternative view are shown without waiting for the view to load.
+     * The view never loads after a refused run of the centre, for example.
+     * Once actions have been slotted, the toolbar stays visible, even if no actions are slotted any longer.
+     * The toolbar moves the actions that do not fit out of the slots into its dropdown, which may take all of them.
+     * The toolbar then shows only the button of the dropdown, and brings the actions back once they fit.
+     */
+    _updateHasToolbarActions: function () {
+        this._hasToolbarActions = this._hasToolbarActions
+            || this.$.entitySpecificActions.assignedNodes().length > 0
+            || this.$.standartActions.assignedNodes().length > 0;
+        this.$.viewToolbar.notifyResize();
     },
 
     _getResizerStyle: function (detachedView) {

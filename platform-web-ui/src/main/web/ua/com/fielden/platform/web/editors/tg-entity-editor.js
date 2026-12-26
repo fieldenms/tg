@@ -1056,6 +1056,10 @@ export class TgEntityEditor extends mixinBehaviors([TgLongTapHandlerBehaviour], 
     _resultCanceled (event) {
         this._dataPage = 1;
         if (event.detail.keyCode && event.detail.keyCode === 27) {
+            // The Esc that closes the result list is consumed.
+            // This is the same as for the dropdowns of 'tg-action-dropdown' and 'tg-responsive-toolbar'.
+            // So, the Esc closes only the result list, and does not reach the elements below the input.
+            tearDownEvent(event.detail);
             this._focusInput();
         }
     }

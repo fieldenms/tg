@@ -226,13 +226,15 @@ const TgEgiMasterBehaviorImpl = {
         if (!this._initialisingNextMaster) {
             if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'alt+up')) {
                 this._lastFocusedEditor = getActiveParentAnd(element => element.hasAttribute('tg-editor'));
-                this._saveAndEditPreviousRow();
+                this._saveAndEditPreviousRow(event);
                 tearDownEvent(event);
             } else if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'esc')) {
-                this.egi._cancelMaster();
+                if (this.egi.isEditing()) {
+                    this._cancelMaster(event);
+                }
                 tearDownEvent(event);
             } else if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'alt+down')) {
-                this._saveFocusedEditorAndEditNextRow();
+                this._saveFocusedEditorAndEditNextRow(event);
                 tearDownEvent(event);
             }
         } else {
@@ -240,9 +242,9 @@ const TgEgiMasterBehaviorImpl = {
         }
     },
 
-    _saveFocusedEditorAndEditNextRow: function () {
+    _saveFocusedEditorAndEditNextRow: function (event) {
         this._lastFocusedEditor = getActiveParentAnd(element => element.hasAttribute('tg-editor'));
-        this._saveAndEditNextRow();
+        this._saveAndEditNextRow(event);
         
     },
 
@@ -255,20 +257,33 @@ const TgEgiMasterBehaviorImpl = {
                     this._onTabDown(event);
                 }
             } else if (IronA11yKeysBehavior.keyboardEventMatchesKeys(event, 'enter')) {
-                this._saveFocusedEditorAndEditNextRow();
+                this._saveFocusedEditorAndEditNextRow(event);
                 tearDownEvent(event);
             }
         }
     },
 
-    _cancelMaster: function() {
+    /**
+     * Cancels the editing of the row.
+     * Moves the focus to the element of the grid before the editor that has it, as Shift+Tab would.
+     * That element is the last focusable element of the edited row, such as its Edit action, as the editors follow the row.
+     * So, the focus stays at the row whose editing is cancelled, whereas saving moves on to the next row.
+     * The focusable elements are taken before the editors are hidden, so that the editor that has the focus is among them.
+     * `event` is the key event that cancels the editing, which goes with `tg-last-item-focused` if nothing precedes the editor.
+     */
+    _cancelMaster: function (event) {
         const activeElement = deepestActiveElement();
+        const focusableElements = this._getEgiCurrentFocusableElements();
         this.egi._closeMaster();
         this.egi._fireFinishEditing();
-        this._focusNextEgiElementTo(event, true, activeElement);
+        this._focusNextEgiElementTo(event, false, activeElement, focusableElements);
     },
 
-    _saveAndEditNextRow: function () {
+    /**
+     * Saves the changes of the edited row, if any, and edits the next row.
+     * `event` is the key event that does so, which goes with `tg-last-item-focused` if the edited row is the last one.
+     */
+    _saveAndEditNextRow: function (event) {
         const activeElement = deepestActiveElement();
         if (this.egi.filteredEntities.length <= this.editableRow + 1) {
             this._focusNextEgiElementTo(event, true, activeElement);
@@ -291,7 +306,11 @@ const TgEgiMasterBehaviorImpl = {
         }
     },
 
-    _saveAndEditPreviousRow: function () {
+    /**
+     * Saves the changes of the edited row, if any, and edits the previous row.
+     * `event` is the key event that does so, which goes with `tg-last-item-focused` if the edited row is the first one.
+     */
+    _saveAndEditPreviousRow: function (event) {
         const activeElement = deepestActiveElement();
         if (this.editableRow - 1 < 0) {
             this._focusNextEgiElementTo(event, false, activeElement);
@@ -321,7 +340,7 @@ const TgEgiMasterBehaviorImpl = {
         const indexOfEditor = editors.indexOf(activeElement);
         if (indexOfEditor === editors.length - 1) {
             tearDownEvent(event);
-            this._saveAndEditNextRow();
+            this._saveAndEditNextRow(event);
         }
     },
 
@@ -333,23 +352,26 @@ const TgEgiMasterBehaviorImpl = {
         if (indexOfEditor === 0) {
             tearDownEvent(event);
             this._focusLastOnRetrieve = true;
-            this._saveAndEditPreviousRow();
+            this._saveAndEditPreviousRow(event);
         }
     },
 
-    _focusNextEgiElementTo: function (e, forward, activeElement) {
-        const focusableElements = this._getEgiCurrentFocusableElements();
+    /**
+     * Moves the focus from `activeElement` to the next element of the grid in the direction of `forward`.
+     * If there is no such element, asks with `tg-last-item-focused` for the focus to move on out of the grid.
+     * The focusable elements may be given, if taken before some of them were hidden, such as the editors of a cancelled row.
+     * The elements that can no longer be focused are then skipped.
+     */
+    _focusNextEgiElementTo: function (e, forward, activeElement, focusableElements = this._getEgiCurrentFocusableElements()) {
         const indexOfActiveElement = focusableElements.indexOf(activeElement);
-        if (indexOfActiveElement >= 0) {
-            if (forward && indexOfActiveElement === focusableElements.length - 1) {
-                this.fire("tg-last-item-focused", { forward: true, event: e });
-            } else if (!forward && indexOfActiveElement === 0) {
-                this.fire("tg-last-item-focused", { forward: false, event: e });
-            } else if (forward){
-                focusableElements[indexOfActiveElement + 1].focus();
-            } else {
-                focusableElements[indexOfActiveElement - 1].focus();
-            }
+        const elementsInDirection = indexOfActiveElement < 0
+            ? []
+            : forward
+                ? focusableElements.slice(indexOfActiveElement + 1)
+                : focusableElements.slice(0, indexOfActiveElement).reverse();
+        const nextElement = elementsInDirection.find(element => !element.disabled && element.offsetParent !== null);
+        if (nextElement) {
+            nextElement.focus();
         } else {
             this.fire("tg-last-item-focused", { forward: forward, event: e });
         }
