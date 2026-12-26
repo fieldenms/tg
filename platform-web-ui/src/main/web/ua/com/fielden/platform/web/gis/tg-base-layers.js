@@ -1,5 +1,10 @@
 import { L } from '/resources/gis/leaflet/leaflet-lib.js';
 
+/// The name of the OpenStreetMap base layer in the layers control.
+/// It is the default base layer of the GIS components of centres and masters.
+///
+export const OPEN_STREET_MAP = 'Open Street Map';
+
 /// Base map layers of a GIS component, keyed by the names shown in the layers control.
 ///
 /// OpenStreetMap is the default base layer.
@@ -32,7 +37,7 @@ export const BaseLayers = function (additionalBaseLayers = {}) {
     });
 
     self._baseLayers = {
-        "Open Street Map": osmMap,
+        [OPEN_STREET_MAP]: osmMap,
         ...additionalBaseLayers
     };
 };
