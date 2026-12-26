@@ -4,7 +4,6 @@ import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.from;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
 import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.error.Result.successful;
-import static ua.com.fielden.platform.utils.EntityUtils.equalsEx;
 
 import com.google.inject.Inject;
 
@@ -12,6 +11,7 @@ import ua.com.fielden.platform.dao.QueryExecutionModel;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 import ua.com.fielden.platform.security.user.IAuthenticationModel;
 import ua.com.fielden.platform.security.user.UserSecretCo;
 import ua.com.fielden.platform.security.user.User;
@@ -47,9 +47,11 @@ public class TgTestAppAuthenticationModel implements IAuthenticationModel {
             final QueryExecutionModel<UserSecret, EntityResultQueryModel<UserSecret>> qem = from(query).with(fetch).model();
             
             return coUserSecret.getEntityOptional(qem)
-                    .map(secret -> equalsEx(secret.getPassword(), coUserSecret.hashPasswd(password, secret.getSalt())) ? successful(secret.getKey()) : result)
+                    .map(secret -> coUserSecret.verifyPasswd(password, secret) ? successful(secret.getKey()) : result)
                     .orElse(result);
-            
+
+        } catch (final PasswordHasherBusyException ex) {
+            throw ex;
         } catch (final Exception ex) {
             return failure(ex);
         }

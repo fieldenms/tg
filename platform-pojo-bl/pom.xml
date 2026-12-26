@@ -24,6 +24,7 @@
         <guice.version>7.0.0</guice.version>
         <asm.version>9.10.1</asm.version><!-- Required to override the outdated dependency in Guice. -->
         <qrcodegen.version>1.8.0</qrcodegen.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
     </properties>
 
     <dependencies>
@@ -113,6 +114,16 @@
             <groupId>com.nulab-inc</groupId>
             <artifactId>zxcvbn</artifactId>
             <version>1.9.0</version>
+        </dependency>
+
+        <!-- Password hashing with Argon2id -->
+        <!-- https://mvnrepository.com/artifact/org.bouncycastle/bcprov-jdk18on -->
+        <!-- Declared explicitly, rather than relying on Tika to supply it transitively.
+             The version needs to match the versions of the other Bouncy Castle artifacts, which are supplied by Tika. -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
         </dependency>
 
         <!-- Java Mail, which is now Jakarta Mail -->

@@ -18,6 +18,7 @@ import org.restlet.resource.Get;
 import org.restlet.resource.Post;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 import ua.com.fielden.platform.security.session.Authenticator;
 import ua.com.fielden.platform.security.session.IUserSession;
 import ua.com.fielden.platform.security.session.UserSession;
@@ -177,6 +178,10 @@ public class LoginResource extends AbstractWebResource {
                     respondUserIsBlocked(BLOCK_TIME_SECONDS);
                 }
             }
+        } catch (final PasswordHasherBusyException ex) {
+            // The attempt is not counted as a failed one, as the credentials were not checked.
+            LOGGER.warn("A login attempt was refused, as too many passwords are being hashed.");
+            respondServerIsBusy(ex.getMessage());
         } catch (final Exception ex) {
             LOGGER.fatal(ex.getMessage(), ex);
             getResponse().setEntity(restUtil.errorJsonRepresentation(ex.getMessage()));
@@ -199,6 +204,11 @@ public class LoginResource extends AbstractWebResource {
     private void respondUserIsBlocked(final long delaySeconds) {
         getResponse().setEntity(new JsonRepresentation("{\"msg\": \"Blocked for [%s] seconds.\"}".formatted(delaySeconds)));
         getResponse().setStatus(Status.CLIENT_ERROR_PRECONDITION_FAILED);
+    }
+
+    private void respondServerIsBusy(final String msg) {
+        getResponse().setEntity(new JsonRepresentation("{\"msg\": \"%s\"}".formatted(msg)));
+        getResponse().setStatus(Status.SERVER_ERROR_SERVICE_UNAVAILABLE);
     }
 
     private void respondAccessDenied() {

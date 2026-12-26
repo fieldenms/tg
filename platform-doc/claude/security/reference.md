@@ -280,6 +280,26 @@ Resources that an application attaches elsewhere — e.g. to the `Component` def
 The factories of the login and password reset resources (`LoginResourceFactory`, `LoginInitiateResetResourceFactory`, `LoginCompleteResetResourceFactory`) apply the same check with `CsrfProtectionFilter.rejectIfForged`, which protects against login CSRF, where another site signs the victim in to the account of an attacker.
 `LogoutResourceFactory` does not apply the check: `LogoutResource` handles `GET` only, as identity providers call it cross-site for front-channel logout.
 
+## Password Hashing
+
+`UserSecret` holds the hash of a password (`password`) and its salt (`salt`), which is random and unique to each user.
+`PasswordHasher` (`@Singleton`, package `cypher` of `platform-pojo-bl`) computes hashes with Argon2id as implemented by Bouncy Castle, using 64 MiB of memory, 3 passes and 4 lanes.
+
+**Use** — `UserSecretCo.hashPasswd(passwd, salt)` hashes a password, and `UserSecretCo.verifyPasswd(passwd, secret)` verifies one.
+A hash includes the parameters that it was computed with, `$argon2id$v=19$m=65536,t=3,p=4$<hash in Base64>`, and passwords are verified with the parameters of their hashes.
+Therefore the parameters for new hashes can be changed without invalidating the existing ones, and passwords should be verified with `verifyPasswd` rather than by comparing hashes.
+
+**Hashes of earlier versions**, which were computed with PBKDF2, are not verified.
+Their users need to reset their passwords ("Forgot password?" on the login page); an attempt to log in with such a password fails, and is recorded in the log as a warning.
+
+**Response times** — `verifyPasswd` computes a hash also for a user without a password or with a hash of an earlier version, and `DefaultAuthenticationModel` does so for an unknown username, so that response times do not disclose which usernames identify accounts.
+
+**Limits** — at most `MAX_CONCURRENT` (4) hashes are computed at the same time, which takes up to 256 MiB, and at most `MAX_WAITING` (40) more requests wait for their turn.
+Others are refused with `PasswordHasherBusyException`, so that numerous login attempts can exhaust neither the memory of the server nor the threads that process requests.
+`LoginResource` responds to a refused attempt with status `503`, and does not count it as a failed one, as the credentials were not checked.
+An application-specific `IAuthenticationModel` that catches exceptions should let this one through.
+A refused password reset changes nothing, and can be repeated with the same link.
+
 ## Login Lockout and Password Reset Cooldown
 
 Both are held in memory by `@Singleton` services in `platform-web-resources` (package `web.resources.webui`): they apply per application server and start afresh when it restarts.

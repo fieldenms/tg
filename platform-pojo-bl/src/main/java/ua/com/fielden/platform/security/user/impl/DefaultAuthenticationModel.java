@@ -9,6 +9,7 @@ import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 import ua.com.fielden.platform.security.user.IAuthenticationModel;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.security.user.UserSecret;
@@ -17,7 +18,6 @@ import ua.com.fielden.platform.security.user.UserSecretCo;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 import static ua.com.fielden.platform.error.Result.failure;
 import static ua.com.fielden.platform.error.Result.successful;
-import static ua.com.fielden.platform.utils.EntityUtils.equalsEx;
 
 /**
  * An authentication model for explicit user logins (thread-safe).
@@ -55,14 +55,17 @@ public class DefaultAuthenticationModel implements IAuthenticationModel {
                     .and().condition(authMode == AuthMode.RSO ? emptyCondition() : cond().prop("key.ssoOnly").eq().val(false).model())
                     .model();
             return coUserSecret.getEntityOptional(from(query).with(coUserSecret.getFetchProvider().fetchModel()).model())
-                    .map(secret -> equalsEx(secret.getPassword(), coUserSecret.hashPasswd(password, secret.getSalt())) ? successful(secret.getKey()) : failedAuthResult)
+                    .map(secret -> coUserSecret.verifyPasswd(password, secret) ? successful(secret.getKey()) : failedAuthResult)
                     .orElseGet(() -> {
                         // let's mimic password hashing for unrecognised users to protected from timing-based attacks that would allow enumerating valid user names
                         coUserSecret.hashPasswd(password, coUserSecret.newSalt());
                         // the original result needs to be returned.
                         return failedAuthResult;
                     });
-            
+
+        } catch (final PasswordHasherBusyException ex) {
+            // The credentials were not checked, which should not be taken for a failed attempt.
+            throw ex;
         } catch (final Exception ex) {
             return failure(ex);
         }

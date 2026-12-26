@@ -1,7 +1,9 @@
 package ua.com.fielden.platform.security.user;
 
 import ua.com.fielden.platform.companion.ISaveWithFetch;
+import ua.com.fielden.platform.cypher.PasswordHasher;
 import ua.com.fielden.platform.dao.IEntityDao;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 
 import java.util.Date;
 import java.util.Optional;
@@ -46,14 +48,21 @@ public interface UserSecretCo extends IEntityDao<UserSecret>, ISaveWithFetch<Use
     ///
     Optional<UserSecret> findByUsername(String username);
 
-    /// Returns the hash of `passwd` with `salt`, which is stored as the password of a user, and compared with on authentication.
+    /// Returns the hash of `passwd` with `salt`, which is stored as the password of a user.
     ///
-    /// The DAO implementation hashes with PBKDF2 (HMAC-SHA256); the default implementation throws [UnsupportedOperationException].
+    /// @throws PasswordHasherBusyException  if too many passwords are being hashed at the moment
+    /// @see PasswordHasher#hash(String, String)
     ///
-    default String hashPasswd(final String passwd, final String salt) {
-        throw new UnsupportedOperationException();
-    }
-    
+    String hashPasswd(String passwd, String salt);
+
+    /// Tells whether `passwd` is the password of the user with `secret`.
+    /// It is not if the user has no password, or if its hash was computed by an earlier version of the platform, in which case the user needs to reset their password.
+    ///
+    /// @throws PasswordHasherBusyException  if too many passwords are being hashed at the moment
+    /// @see PasswordHasher#verify(String, String, String)
+    ///
+    boolean verifyPasswd(String passwd, UserSecret secret);
+
     /// Returns a new random salt for hashing a password.
     ///
     String newSalt();

@@ -154,6 +154,14 @@ The factories of the login and password reset resources (`LoginResourceFactory`,
 
 See *CSRF Protection* in `reference.md` for the cookie attributes, reverse proxy requirements and wiring.
 
+## Password Hashing
+
+Passwords are hashed with Argon2id by `PasswordHasher`.
+Hash with `UserSecretCo.hashPasswd(passwd, salt)`, and verify with `UserSecretCo.verifyPasswd(passwd, secret)`, not by comparing hashes, as each is verified with the parameters that it was computed with.
+Both throw `PasswordHasherBusyException` if too many passwords are being hashed, which is not a failed login attempt.
+
+See *Password Hashing* in `reference.md` for the parameters, limits and hashes of earlier versions.
+
 ## Login Lockout and Password Reset Cooldown
 
 `LoginAttemptTracker` briefly blocks a username after repeated failed login attempts.

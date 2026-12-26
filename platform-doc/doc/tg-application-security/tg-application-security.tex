@@ -543,7 +543,10 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\end{figure}
 
 	Passwords are never stored.
-	The application keeps only a hash code of a password, which is computed using PBKDF2~\cite{PBKDF2} with HMAC-SHA256 and a random salt that is unique to each user.
+	The application keeps only a hash code of a password, which is computed using Argon2id~\cite{ARGON2} with a random salt that is unique to each user.
+	Computing a hash code takes 64~MiB of memory.
+	This makes it much harder to guess passwords with graphics cards and other specialised hardware, should somebody obtain the database or its backup.
+	The number of hash codes that are computed at the same time is limited, so that numerous login attempts cannot exhaust the memory of the server.
 
 	\paragraph{Password strength.}
 	If user passwords can be easily guessed then no matter how reliable the rest of the security system is, an adversary would have one less barrier to break.
@@ -1050,8 +1053,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 \bibitem{PKCE} Proof Key for Code Exchange (RFC 7636),
 \href{https://datatracker.ietf.org/doc/html/rfc7636}{Online}
 
-\bibitem{PBKDF2} PBKDF2,
-\href{https://en.wikipedia.org/wiki/PBKDF2}{Online}
+\bibitem{ARGON2} Argon2 for password hashing (RFC 9106),
+\href{https://datatracker.ietf.org/doc/html/rfc9106}{Online}
 
 \bibitem{NIST} Password strength: NIST special publication 800-63,
 \href{https://en.wikipedia.org/wiki/Password_strength#NIST_Special_Publication_800-63}{Online}
