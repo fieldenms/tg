@@ -28,6 +28,9 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
 
 A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
+It guards the totals (`withSummary`) of the column with the property too, in the centre and on its Home card: the server does not compute them for a user without the token.
+A total is guarded by the property of its column, whatever properties its expression refers to.
+So a total that refers to a guarded property belongs under the column with that property, e.g., `SUM(price)` under `price`, as under another column it is provided to everyone who can run the centre.
 Entity Masters do not check it, so guard a master that shows such a property with the tokens of the master, e.g., `MASTER_OPEN`.
 
 `Template.of(tokenType)` returns the template of a token, which is identified by the simple name of the token class, whether the class is hand-written or generated.

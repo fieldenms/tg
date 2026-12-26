@@ -69,3 +69,10 @@ Test databases are created without FK constraints, so tests cannot exercise the 
 ## Authorization in Tests
 
 DAO methods and producers are guarded by `@Authorise(Token.class)` — see `security/quick-reference.md` for the token templates.
+
+To run a part of a test as another user, use `asUser(username, action)` of `AbstractDomainDrivenTestCase`, which restores the current user afterwards, even if the action fails:
+```java
+asUser(USER_WITHOUT_ACCESS, () ->
+        assertThatThrownBy(() -> co$(Project.class).batchDelete(ids)).hasMessage(...));
+```
+Setting another user with `IUserProvider` alone affects the tests that follow: only the first test of a class runs `populateDomain()`, which sets the user, and the others start with the user that the previous test left.

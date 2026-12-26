@@ -16,6 +16,9 @@ public interface IWithSummary<T extends AbstractEntity<?>> extends  IResultSetBu
     /**
      * Adds a summary expression to be computed and displayed underneath a corresponding property column in the grid EGI representation.
      * The provided <code>alias</code> can be used to refer to the summary property to specify card layouts.
+     * <p>
+     * A summary is provided only to users who may read the property of its column, whatever properties the expression refers to.
+     * So an expression with a property that is guarded by a security token should be declared for the column with that property.
      *
      * @param alias -- a proper Java field name that is used during the generation of summary property.
      * @param expression -- a valid Entity Expression Language summary expression.

@@ -243,6 +243,23 @@ public abstract class AbstractDomainDrivenTestCase implements IDomainDrivenData,
         return co != null ? co.new_() : factory.newEntity(entityClass);
     }
 
+    /// Runs `action` as the user with the specified name, and then restores the current user, even if `action` fails.
+    /// If there is no such user, `action` is not run.
+    ///
+    /// Use this method rather than setting another user with [IUserProvider], as the current user outlives a test.
+    /// Only the first test of a class runs [#populateDomain()], which sets the user, and the others start with the user that the previous test left.
+    ///
+    protected void asUser(final String username, final Runnable action) {
+        final var userProvider = getInstance(IUserProvider.class);
+        final var currentUser = userProvider.getUser();
+        userProvider.setUsername(username, co(User.class));
+        try {
+            action.run();
+        } finally {
+            userProvider.setUser(currentUser);
+        }
+    }
+
     //------------------------ @SessionRequired support ------------------------//
 
     @Override

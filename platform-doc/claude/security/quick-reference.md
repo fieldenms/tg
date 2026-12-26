@@ -26,6 +26,7 @@ The Security Matrix filters tokens by template, so name tokens by the patterns a
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
 
 A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
+In centres and on Home, it guards the totals of the column with the property too, so do not refer to a guarded property in a total of another column.
 Entity Masters do not check it, so guard a master that shows such a property with the tokens of the master, e.g., `MASTER_OPEN`.
 
 ## Standard token set for a new persistent entity

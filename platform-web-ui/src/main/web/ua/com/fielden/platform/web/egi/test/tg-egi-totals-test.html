@@ -1,0 +1,149 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>totals of the entity grid inspector</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/filesaver/FileSaver.min.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="EgiFixture">
+        <template>
+            <tg-entity-grid-inspector id="egi">
+                <tg-property-column slot="property-column" property="key" width="60" min-width="60" grow-factor="0" type="String" column-title="Key" column-desc="Key"></tg-property-column>
+                <tg-property-column slot="property-column" property="price" width="60" min-width="60" grow-factor="0" type="Integer" column-title="Price" column-desc="Price">
+                    <tg-summary-property slot="summary-property" property="sum_price" type="Integer" column-title="Sum" column-desc="Sum of prices"></tg-summary-property>
+                    <tg-summary-property slot="summary-property" property="max_price" type="Integer" column-title="Max" column-desc="Maximum price"></tg-summary-property>
+                </tg-property-column>
+                <tg-property-column slot="property-column" property="quantity" width="60" min-width="60" grow-factor="0" type="Integer" column-title="Quantity" column-desc="Quantity">
+                    <tg-summary-property slot="summary-property" property="sum_quantity" type="Integer" column-title="Sum" column-desc="Sum of quantities"></tg-summary-property>
+                </tg-property-column>
+            </tg-entity-grid-inspector>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import { TgReflector } from '/app/tg-reflector.js';
+        import '/resources/egi/tg-entity-grid-inspector.js';
+        import '/resources/egi/tg-property-column.js';
+        import '/resources/egi/tg-summary-property.js';
+        import { flush } from '/resources/polymer/@polymer/polymer/lib/utils/flush.js';
+
+        suite('totals of the entity grid inspector', function () {
+            const TYPE = 'ua.com.fielden.platform.test_entities.EntityWithTotals';
+            const ALL_COLUMNS = ['key', 'price', 'quantity'];
+            const ALL_TOTALS = { sum_price: 60, max_price: 30, sum_quantity: 6 };
+            const reflector = new TgReflector();
+            let egi;
+
+            suiteSetup(function () {
+                const integer = () => ({ _typeName: 'Integer' });
+                reflector.registerEntityType({
+                    key: TYPE,
+                    _props: {
+                        key: { _typeName: 'String' }, price: integer(), quantity: integer(),
+                        sum_price: integer(), max_price: integer(), sum_quantity: integer()
+                    }
+                });
+            });
+
+            setup(async function () {
+                egi = fixture('EgiFixture');
+                // The columns are taken from the slot asynchronously.
+                while (egi.allColumns.length < ALL_COLUMNS.length) {
+                    await new Promise(resolve => setTimeout(resolve));
+                }
+                flush();
+            });
+
+            /**
+             * Creates an entity that has only the properties of `values`.
+             * As in the application, reading any other property throws a strict proxy exception.
+             */
+            const newEntity = values => Object.assign(reflector.newEntity(TYPE), values);
+
+            /**
+             * Shows the result of a run in the same order as an entity centre does: the totals are assigned before the columns are adjusted.
+             */
+            const show = (totals, availableColumns) => {
+                egi.totals = totals && newEntity(totals);
+                egi.entities = [newEntity({ key: 'CAR1', quantity: 2 }), newEntity({ key: 'CAR2', quantity: 4 })];
+                egi.adjustColumnAvailability(availableColumns);
+                egi.adjustColumnsVisibility(['key', 'price', 'quantity']);
+                flush();
+            };
+
+            /**
+             * Returns the texts that are visible in the footer, by rows and cells.
+             */
+            const footer = () => [...egi.$.bottom_egi.querySelectorAll('.table-footer-row')]
+                .map(row => [...row.querySelectorAll('tg-egi-cell')]
+                    .map(cell => cell.shadowRoot.querySelector('div.value-container'))
+                    .map(container => container.hidden ? '' : container.textContent));
+
+            const shownColumns = () => egi.fixedColumns.concat(egi.columns).map(column => column.property);
+
+            test('an entity without a total throws upon reading it', function () {
+                assert.throws(() => newEntity({ sum_quantity: 6 }).get('sum_price'));
+            });
+
+            test('all totals are shown under their columns', function () {
+                show(ALL_TOTALS, ALL_COLUMNS);
+
+                assert.deepEqual(shownColumns(), ALL_COLUMNS);
+                assert.deepEqual(footer(), [['', '60', '6'], ['', '30', '']]);
+            });
+
+            test('other totals remain under their columns if those of an unavailable column are missing', function () {
+                show({ sum_quantity: 6 }, ['key', 'quantity']);
+
+                assert.deepEqual(shownColumns(), ['key', 'quantity']);
+                assert.deepEqual(footer(), [['', '6']]);
+            });
+
+            test('the same applies to fixed columns', function () {
+                egi.numOfFixedCols = 2;
+                show({ sum_quantity: 6 }, ['key', 'quantity']);
+
+                assert.deepEqual(egi.fixedColumns.map(column => column.property), ['key', 'quantity']);
+                assert.deepEqual(footer(), [['', '6']]);
+            });
+
+            test('there is no footer if all totals belong to unavailable columns', function () {
+                show(null, ['key']);
+
+                assert.deepEqual(shownColumns(), ['key']);
+                assert.deepEqual(footer(), []);
+            });
+
+            test('missing totals are empty, and the others have values, while their column is still shown', function () {
+                egi.totals = newEntity({ sum_quantity: 6 });
+                flush();
+
+                assert.deepEqual(shownColumns(), ALL_COLUMNS);
+                assert.deepEqual(footer(), [['', '', '6'], ['', '', '']]);
+            });
+
+            test('totals disappear with their column once it becomes unavailable, and are shown again once it is available', function () {
+                show(ALL_TOTALS, ALL_COLUMNS);
+
+                show({ sum_quantity: 6 }, ['key', 'quantity']);
+                assert.deepEqual(footer(), [['', '6']]);
+
+                show(ALL_TOTALS, ALL_COLUMNS);
+                assert.deepEqual(footer(), [['', '60', '6'], ['', '30', '']]);
+            });
+        });
+    </script>
+
+</body>
+
+</html>

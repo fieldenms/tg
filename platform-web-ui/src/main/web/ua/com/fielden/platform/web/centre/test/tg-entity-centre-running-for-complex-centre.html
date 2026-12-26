@@ -3,7 +3,7 @@
 
 <head>
 	<meta charset="UTF-8">
-	<title>entity-centre basic tests</title>
+	<title>running of a complex entity centre</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 	
 	<script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
@@ -14,7 +14,6 @@
 </head>
 
 <body>
-	<tg-reflector id="reflector"></tg-reflector>
 	<test-fixture id="CentreFixture">
     	<template>
     	    <tg-MiTgPersistentEntityWithProperties-centre id="centre"></tg-MiTgPersistentEntityWithProperties-centre>
@@ -23,198 +22,262 @@
 
     <script type="module">
 
-        import '/app/tg-reflector.js';
         import '/centre_ui/ua.com.fielden.platform.ui.menu.sample.MiTgPersistentEntityWithProperties';
         import '/master_ui/ua.com.fielden.platform.sample.domain.TgPersistentEntityWithProperties';
+        import { flush } from '/resources/polymer/@polymer/polymer/lib/utils/flush.js';
 
-        suite('entity centre', function() {
-            let centre, reflector;
-        
-            setup(function() {
+        suite('complex entity centre', function () {
+            const PAGE_CAPACITY = 20;
+            const COLUMNS_FROM_DATABASE = ['key', 'desc', 'integerProp', 'bigDecimalProp', 'moneyProp', 'entityProp', 'booleanProp', 'dateProp', 'compositeProp', 'stringProp'];
+            // These columns are computed by the centre, which marks the one that matches the status of an entity.
+            const COLUMNS_BY_STATUS = { DR: 'dR', IS: 'iS', IR: 'iR', ON: 'oN', SR: 'sR' };
+            // Total `kount` belongs to the column of the entity itself, which is always available.
+            const TOTALS_BY_COLUMN = {
+                '': ['kount'],
+                integerProp: ['sum_of_int'],
+                moneyProp: ['max_of_dec', 'min_of_dec', 'sum_of_dec']
+            };
+            const ALL_TOTALS = Object.values(TOTALS_BY_COLUMN).flat();
+            const STRICT_PROXY_EXCEPTION = 'Strict proxy exception';
+
+            let centre;
+
+            setup(async function () {
                 centre = fixture('CentreFixture');
-                reflector = document.querySelector('#reflector');
+                await centre.retrieve();
             });
-        
-            test('run action works for complex centre', function (done) {
-                const old_postRun = centre._postRun;
-                
-                centre._postRun = function (criteriaEntity, newBindingEntity, result) {
-                    old_postRun(criteriaEntity, newBindingEntity, result);
-                    
-                    const entity = result.resultEntities[0];
-                    
-                    // checking summary entity
-                    try {
-                        result.summary.get("integerProp");
-                        assert.fail('', '', "The unfetched EGI row property for summary entity should throw an exception.");
-                    } catch (e) {}
-                    try {
-                        result.summary.get("iS");
-                        assert.fail('', '', "The unfetched EGI row property for summary entity should throw an exception.");
-                    } catch (e) {}
-                    result.summary.get("sum_of_int");
-                    result.summary.get("max_of_dec");
-                    result.summary.get("min_of_dec");
-                    result.summary.get("sum_of_dec");
-                    
-                    // checking row entity
-                    entity.get("desc");
-                    entity.get("dR");
-                    entity.get("iS");
-                    entity.get("iR");
-                    entity.get("oN");
-                    entity.get("sR");
-                    entity.get("integerProp");
-                    try {
-                        entity.get("sum_of_int");
-                        assert.fail('', '', "The unfetched summary property for EGI row entity should throw an exception.");
-                    } catch (e) {}
-                    entity.get("bigDecimalProp");
-                    try {
-                        entity.get("max_of_dec");
-                        assert.fail('', '', "The unfetched summary property for EGI row entity should throw an exception.");
-                    } catch (e) {}
-                    try {
-                        entity.get("min_of_dec");
-                        assert.fail('', '', "The unfetched summary property for EGI row entity should throw an exception.");
-                    } catch (e) {}
-                    try {
-                        entity.get("sum_of_dec");
-                        assert.fail('', '', "The unfetched summary property for EGI row entity should throw an exception.");
-                    } catch (e) {}
-                    entity.get("entityProp");
-                    entity.get("booleanProp");
-                    entity.get("dateProp");
-                    entity.get("compositeProp");
-                    entity.get("stringProp");
-                    
-                    assert.strictEqual(result.resultEntities.length, 20, 'The count of resultant entities for the centre should be 20. Page capacity is 20 for this centre.');
-                    
-                    centre._postRun = old_postRun;
-                    done();
-                };
-                
-                centre.postRetrieved = function (entity, bindingEntity, customObject) {
-                    centre.run();
-                };
 
-                centre.retrieve();
+            teardown(function () {
+                if (centre.actionDialog) {
+                    centre.actionDialog.closeDialog(true);
+                }
             });
-            
-            test('editing through EntityEditAction embedded master works for complex centre', function (done) {
-                const old_postRun = centre._postRun;
-                let firstTime = false;
-                
-                centre._postRun = function (criteriaEntity, newBindingEntity, result) {
-                    old_postRun(criteriaEntity, newBindingEntity, result);
-                    
-                    if (firstTime === false) {
-                        assert.strictEqual(result.resultEntities.length, 20, 'The count of resultant entities for the centre should be 20. Page capacity is 20 for this centre.');
-                        const entity = result.resultEntities[0];
-                        
-                        const editAction = centre.$.egi.$.primary_action_selector.assignedNodes()[0].actions[0];
-                        editAction.currentEntity = () => entity;
-                        const value = editAction._run();
-                        
-                        editAction.postActionSuccess = function (potentiallySavedOrNewEntity) {
-                            console.log('postActionSuccess SPECIFIC: ', potentiallySavedOrNewEntity);
-                            
-                            const outerMaster = editAction._masterReferenceForTesting;
-                            const innerMaster = outerMaster.shadowRoot.querySelector('tg-tgpersistententitywithproperties-master');
-                            const loader = outerMaster.$.loader;
-                            
-                            outerMaster.addEventListener('after-load', function (event) {
-                                const embeddedMaster = event.detail;
-                                
-                                const edProperty = embeddedMaster.$.editor_4_bigDecimalProp;
-                                
-                                embeddedMaster.postValidated = function (validatedEntity, bindingEntity, customObject) {
-                                    assert.strictEqual(edProperty._editingValue, '23999', "_editingValue should be 'IS'.");
-                                    assert.strictEqual(edProperty._commValue, '23999', "_commValue should be 'IS'.");
-                                    assert.strictEqual(edProperty._acceptedValue, 23999, "_acceptedValue should be 'IS'.");
-                                    
-                                    assert.strictEqual(validatedEntity.get("bigDecimalProp"), 23999, "'property' value should be 'IS' after modification.");
-                                    assert.strictEqual(bindingEntity.get("bigDecimalProp"), 23999, "Binding 'property' value should be 'IS' after modification.");
 
-                                    done();
-                                };
-                                
-                                embeddedMaster.postRetrieved = function (entity, bindingEntity, customObject) {
-                                    edProperty._editingValue = '23999';
-                                    edProperty.commit();
-                                };
-                            });
-                        }
-                        
-                        firstTime = true;
-                    } else {
-                        assert.strictEqual(result.resultEntities.length, 20, 'The count of refreshed entity for the centre should be 20.');
+            /**
+             * Runs the centre, and returns the result once the centre has shown it.
+             * `changeResult` changes the result before it is shown, as if the server had responded so.
+             * Fails with the reason if there is no result, or the centre cannot show it.
+             */
+            const _run = async function (changeResult = () => {}) {
+                const old_postRun = centre._postRun;
+                let shownResult, failure;
+                centre._postRun = function (criteriaEntity, newBindingEntity, result) {
+                    try {
+                        changeResult(result);
+                        old_postRun(criteriaEntity, newBindingEntity, result);
+                        shownResult = result;
+                    } catch (error) {
+                        failure = error;
                     }
                 };
-                
-                centre.postRetrieved = function (entity, bindingEntity, customObject) {
-                    centre.run();
-                };
+                await centre.run();
+                centre._postRun = old_postRun;
+                if (failure) {
+                    throw failure;
+                }
+                assert.isDefined(shownResult, 'The run should provide a result.');
+                flush();
+                return shownResult;
+            };
 
-                centre.retrieve();
-            });
-            
-            test('saving through EntityEditAction embedded master works for warnings acknowledgement continuation and it does contain parent context', function (done) {
-                const old_postRun = centre._postRun;
-                let firstTime = false;
-                
-                centre._postRun = function (criteriaEntity, newBindingEntity, result) {
-                    old_postRun(criteriaEntity, newBindingEntity, result);
-                    
-                    if (firstTime === false) {
-                        assert.strictEqual(result.resultEntities.length, 20, 'The count of resultant entities for the centre should be 20. Page capacity is 20 for this centre.');
-                        const entity = result.resultEntities[0];
-                        
-                        const editAction = centre.$.egi.$.primary_action_selector.assignedNodes()[0].actions[0];
-                        editAction.currentEntity = () => entity;
-                        const value = editAction._run();
-                        
-                        editAction.postActionSuccess = function (potentiallySavedOrNewEntity) {
-                            const outerMaster = editAction._masterReferenceForTesting;
-                            
-                            outerMaster.addEventListener('after-load', function (event) {
-                                const embeddedMaster = event.detail;
-                                
-                                const edProperty = embeddedMaster.$.editor_4_requiredValidatedProp;
-                                
-                                embeddedMaster.postValidated = function (validatedEntity, bindingEntity, customObject) {
-                                    embeddedMaster.save().then(function () {
-                                        const acknowledgeWarningsAction = embeddedMaster.shadowRoot.querySelector('tg-ui-action[continuation-property="_acknowledgedForTheFirstTime"]');
-                                        acknowledgeWarningsAction.modifyFunctionalEntity = (bindingEntity, testMaster, action) => {
-											// EntityEditAction modifHolder should be present as parent context for masterEntity of acknowledge warnings action.
-                                            assert.ok(testMaster.savingContext.masterEntity.centreContextHolder.masterEntity.modifHolder.entityId);
-                                            testMaster.save().then(function () {
-                                                done();
-                                            });
-                                        };
-                                    });
-                                };
-                                
-                                embeddedMaster.postRetrieved = function (entity, bindingEntity, customObject) {
-                                    embeddedMaster.$.editor_4_entityProp._editingValue = 'DEFAULT_KEY';
-                                    embeddedMaster.$.editor_4_entityProp.commit();
-                                    edProperty._editingValue = (edProperty._editingValue === '300') ? '301' : '300';
-                                    edProperty.commit();
-                                };
-                            });
-                        }
-                        
-                        firstTime = true;
-                    } else {
-                        assert.strictEqual(result.resultEntities.length, 20, 'The count of refreshed entity for the centre should be 20.');
+            /**
+             * Changes `result` to what the server responds with to a user who may not read the properties of `columns`: without these columns and their totals.
+             */
+            const _leaveOutColumns = function (result, ...columns) {
+                columns.forEach(function (column) {
+                    assert.include(result.resultConfig.availableColumns, column, 'Only an available column can be left out.');
+                    TOTALS_BY_COLUMN[column].forEach(function (total) {
+                        assert.property(result.summary, total, 'Only a present total can be left out.');
+                        delete result.summary[total];
+                    });
+                });
+                result.resultConfig.availableColumns = result.resultConfig.availableColumns.filter(column => !columns.includes(column));
+            };
+
+            const _shownColumns = () => centre.$.egi.fixedColumns.concat(centre.$.egi.columns).map(column => column.property);
+
+            /**
+             * Returns the values that the footer shows for totals, by the names of totals.
+             * Those without a value are not included.
+             */
+            const _shownTotals = function () {
+                const totals = {};
+                centre.$.egi.$.bottom_egi.querySelectorAll('.table-footer-row tg-egi-cell').forEach(function (cell) {
+                    const container = cell.shadowRoot.querySelector('div.value-container');
+                    if (!container.hidden && container.textContent) {
+                        totals[cell.column.property] = Number(container.textContent.replace(/,/g, ''));
                     }
-                };
-                
-                centre.postRetrieved = function (entity, bindingEntity, customObject) {
-                    centre.run();
-                };
-                
-                centre.retrieve();
+                });
+                return totals;
+            };
+
+            /**
+             * Returns the values of `totals` in the summary of `result`, by their names.
+             */
+            const _totalsOf = (result, totals) => Object.fromEntries(totals.map(total => [total, result.summary.get(total)]));
+
+            /**
+             * Opens the master for the first entity of the centre with the primary action, and returns it once the entity has been retrieved.
+             */
+            const _openMasterForFirstEntity = function () {
+                return new Promise(function (resolve) {
+                    const editAction = centre.$.egi.$.primary_action_selector.assignedNodes()[0].actions[0];
+                    editAction.currentEntity = () => centre.$.egi.entities[0];
+                    editAction.postActionSuccess = function () {
+                        editAction._masterReferenceForTesting.addEventListener('after-load', function (event) {
+                            const master = event.detail;
+                            master.postRetrieved = () => resolve(master);
+                        });
+                    };
+                    editAction._run();
+                });
+            };
+
+            /**
+             * Enters `values` into the editors of `master`, by the names of properties, and returns the entity once it has been validated.
+             * The values are entered at once, so that they are validated together.
+             */
+            const _enter = function (master, values) {
+                return new Promise(function (resolve) {
+                    master.postValidated = resolve;
+                    Object.entries(values).forEach(function ([property, value]) {
+                        const editor = master.$[`editor_4_${property}`];
+                        editor._editingValue = value;
+                        editor.commit();
+                    });
+                });
+            };
+
+            /**
+             * Changes the entity of `master` so that it has a warning, and saves it.
+             * Returns the new value of `requiredValidatedProp`, and the master that the centre opens for acknowledging the warning.
+             */
+            const _saveWithWarning = async function (master) {
+                // A value over 100 causes a warning, and makes `entityProp` required.
+                const newValue = master._currBindingEntity.get('requiredValidatedProp') === 300 ? 301 : 300;
+                const validatedEntity = await _enter(master, { entityProp: 'DEFAULT_KEY', requiredValidatedProp: `${newValue}` });
+                assert.include(validatedEntity.prop('requiredValidatedProp').validationResult().message, 'Over 100.');
+
+                await master.save();
+                const acknowledgeAction = master.shadowRoot.querySelector('tg-ui-action[continuation-property="_acknowledgedForTheFirstTime"]');
+                assert.isNotNull(acknowledgeAction, 'Saving should request an acknowledgement of the warning.');
+                const acknowledgeMaster = await new Promise(function (resolve) {
+                    acknowledgeAction.modifyFunctionalEntity = (_bindingEntity, openedMaster) => resolve(openedMaster);
+                });
+                return { newValue, acknowledgeMaster };
+            };
+
+            /**
+             * Returns a promise with the entity of `master` once it has been saved successfully.
+             */
+            const _saved = function (master) {
+                return new Promise(function (resolve) {
+                    const old_postSaved = master.postSaved;
+                    master.postSaved = function (potentiallySavedOrNewEntity, newBindingEntity) {
+                        old_postSaved.call(master, potentiallySavedOrNewEntity, newBindingEntity);
+                        if (potentiallySavedOrNewEntity.isValidWithoutException()) {
+                            resolve(potentiallySavedOrNewEntity);
+                        }
+                    };
+                });
+            };
+
+            test('a run returns a page of entities with column values, and a separate summary with totals', async function () {
+                const { resultEntities, summary } = await _run();
+
+                assert.strictEqual(resultEntities.length, PAGE_CAPACITY);
+                const entity = resultEntities[0];
+                COLUMNS_FROM_DATABASE.forEach(property => assert.property(entity, property));
+                ALL_TOTALS.forEach(total => assert.throws(() => entity.get(total), STRICT_PROXY_EXCEPTION));
+
+                ALL_TOTALS.forEach(total => assert.isNumber(summary.get(total)));
+                ['integerProp', 'bigDecimalProp', 'moneyProp'].forEach(property => assert.throws(() => summary.get(property), STRICT_PROXY_EXCEPTION));
+            });
+
+            test('the column that matches the status of an entity is marked', async function () {
+                const { resultEntities } = await _run();
+
+                const entitiesWithStatus = resultEntities.filter(entity => entity.get('status') !== null);
+                assert.isNotEmpty(entitiesWithStatus);
+                entitiesWithStatus.forEach(function (entity) {
+                    const markedColumns = Object.values(COLUMNS_BY_STATUS).filter(column => entity.get(column) === 'X');
+                    assert.deepEqual(markedColumns, [COLUMNS_BY_STATUS[entity.get('status').get('key')]], `Entity [${entity.get('key')}].`);
+                });
+            });
+
+            test('all totals are shown if the user may read all columns', async function () {
+                const result = await _run();
+
+                assert.includeMembers(_shownColumns(), ['integerProp', 'moneyProp']);
+                assert.deepEqual(_shownTotals(), _totalsOf(result, ALL_TOTALS));
+            });
+
+            test('neither a column that the user may not read nor its totals are shown, but entities and other totals are', async function () {
+                const result = await _run(result => _leaveOutColumns(result, 'moneyProp'));
+
+                assert.strictEqual(centre.$.egi.entities.length, PAGE_CAPACITY);
+                assert.include(_shownColumns(), 'integerProp');
+                assert.notInclude(_shownColumns(), 'moneyProp');
+                assert.deepEqual(_shownTotals(), _totalsOf(result, ['kount', 'sum_of_int']));
+            });
+
+            test('totals of the previous run disappear if the next run returns none, but entities are still shown', async function () {
+                await _run();
+                assert.sameMembers(Object.keys(_shownTotals()), ALL_TOTALS);
+
+                await _run(result => {
+                    _leaveOutColumns(result, 'integerProp', 'moneyProp');
+                    result.summary = null;
+                });
+
+                assert.strictEqual(centre.$.egi.entities.length, PAGE_CAPACITY);
+                assert.deepEqual(_shownTotals(), {});
+            });
+
+            test('a column and its totals are shown again once the user may read it', async function () {
+                await _run(result => _leaveOutColumns(result, 'moneyProp'));
+                assert.notInclude(_shownColumns(), 'moneyProp');
+
+                const result = await _run();
+
+                assert.include(_shownColumns(), 'moneyProp');
+                assert.deepEqual(_shownTotals(), _totalsOf(result, ALL_TOTALS));
+            });
+
+            test('a value entered in the master that the primary action opens is validated and accepted', async function () {
+                await _run();
+                const master = await _openMasterForFirstEntity();
+                assert.notStrictEqual(master._currBindingEntity.get('bigDecimalProp'), 23999, 'The value to enter should be a new one.');
+
+                const validatedEntity = await _enter(master, { bigDecimalProp: '23999' });
+
+                assert.isTrue(validatedEntity.isValid());
+                assert.strictEqual(validatedEntity.get('bigDecimalProp'), 23999);
+                assert.strictEqual(master._currBindingEntity.get('bigDecimalProp'), 23999);
+                assert.strictEqual(master.$.editor_4_bigDecimalProp._acceptedValue, 23999);
+            });
+
+            test('the acknowledgement of a warning gets the context of the primary action that opened the master', async function () {
+                await _run();
+                const master = await _openMasterForFirstEntity();
+
+                const { acknowledgeMaster } = await _saveWithWarning(master);
+
+                const primaryActionEntity = acknowledgeMaster.savingContext.masterEntity.centreContextHolder.masterEntity;
+                assert.strictEqual(Number(primaryActionEntity.modifHolder.entityId.origVal), centre.$.egi.entities[0].get('id'));
+            });
+
+            test('an entity with a warning is saved once the warning is acknowledged', async function () {
+                await _run();
+                const master = await _openMasterForFirstEntity();
+                const saved = _saved(master);
+
+                const { newValue, acknowledgeMaster } = await _saveWithWarning(master);
+                await acknowledgeMaster.save();
+
+                const savedEntity = await saved;
+                assert.strictEqual(savedEntity.get('id'), centre.$.egi.entities[0].get('id'));
+                assert.strictEqual(savedEntity.get('requiredValidatedProp'), newValue);
             });
         });
     </script>
