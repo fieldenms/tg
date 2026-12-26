@@ -310,6 +310,8 @@ Only the SHA-256 hash of the reset UUID in a link is stored (`UserSecret.resetUu
 The UUID itself is available only when it is assigned: `IUser.assignPasswordResetUuid` returns `PasswordResetUuid`, which has the UUID to send (`value`) and the saved secret with its hash (`secret`).
 `INewUserNotifier.notify` receives it too, so an application-specific notifier makes the link from `value`, not from `secret.getResetUuid()`.
 Tests obtain the UUID sent to a new user from their notifier, as `NewUserNotifierForTesting` of `platform-dao` does.
+`UserDao.save` calls the notifier within its transaction, so that a notifier can save data together with the user.
+`NewUserNotifierByEmail` sends the email asynchronously once the outermost transaction has been committed: saving a user does not wait for the mail server, a failure to send the email is logged, and nothing is sent if the transaction is rolled back.
 The request (`LoginInitiateResetResource`) only looks up the user; assigning a link and emailing it, which only an existing user has, are performed asynchronously, each reset on a virtual thread of its own with `SU` as the current user.
 All requests receive the same response after the same time, `LoginInitiateResetResource.RESPONSE_TIME` (300 ms), so that neither a slow or unavailable mail server nor the lookup discloses whether an account exists.
 If a reset fails, e.g., because the email cannot be sent, the failure is logged and the cooldown of the user ends, so that they can request another reset at once.
