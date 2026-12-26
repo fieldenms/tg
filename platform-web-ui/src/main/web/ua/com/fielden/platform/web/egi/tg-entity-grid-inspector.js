@@ -1,4 +1,5 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
+import '/resources/polymer/@polymer/polymer/lib/elements/dom-if.js';
 
 import '/resources/polymer/@polymer/iron-flex-layout/iron-flex-layout.js';
 import '/resources/polymer/@polymer/iron-flex-layout/iron-flex-layout-classes.js';
@@ -68,6 +69,25 @@ const template = html`
         :host([is-component][fit-to-height]) .grid-container {
             flex: 1;
             min-height: 0;
+        }
+        /* the filler row of such a grid takes the space between its rows and its footer, as described in '_isFillerRowVisible' */
+        /* 'overflow: clip' hides the cells of the shrunk row while keeping them sticky, which 'overflow: hidden' would not */
+        .table-filler-row {
+            flex-grow: 1;
+            flex-shrink: 1;
+            min-height: 0;
+            min-width: -webkit-fit-content;
+            min-width: -moz-fit-content;
+            min-width: fit-content;
+            overflow: clip;
+            pointer-events: none;
+            @apply --layout-horizontal;
+        }
+        .table-filler-row .filler-column-cell {
+            padding: 0 ${EGI_CELL_PADDING_TEMPLATE};
+        }
+        .table-filler-row paper-checkbox {
+            visibility: hidden;
         }
         tg-responsive-toolbar {
             margin-top: 8px;
@@ -520,6 +540,52 @@ const template = html`
                     <!--Secondary actions stub for master goes here-->
                 </div>
             </div>
+            <!-- The filler row of a grid stretched to the height of a master component, with the cells of a data row -->
+            <!-- Its cells have no content, but the hidden checkbox gives its checkbox cell the width of that of a data row -->
+            <template is="dom-if" if="[[_isFillerRowVisible(isComponent, fitToHeight)]]">
+                <div class="table-filler-row" aria-hidden="true">
+                    <div class="drag-anchor cell"
+                        show-left-shadow$="[[_dragAnchorShadowVisible(canDragFrom, dragAnchorFixed, checkboxesFixed, _showLeftShadow)]]"
+                        hidden$="[[!canDragFrom]]"
+                        style$="[[_calcDragBoxStyle(dragAnchorFixed)]]">
+                    </div>
+                    <div class="table-cell cell"
+                        show-left-shadow$="[[_checkboxesShadowVisible(
+                            checkboxVisible, checkboxesFixed, checkboxesWithPrimaryActionsFixed, _showLeftShadow
+                        )]]"
+                        hidden$="[[!checkboxVisible]]"
+                        style$="[[_calcSelectCheckBoxStyle(canDragFrom, checkboxesFixed)]]">
+                        <paper-checkbox class="blue body" disabled tabindex="-1"></paper-checkbox>
+                    </div>
+                    <div class="action-cell cell"
+                        show-left-shadow$="[[_primaryActionShadowVisible(
+                            primaryAction, checkboxesWithPrimaryActionsFixed, numOfFixedCols, _showLeftShadow
+                        )]]"
+                        hidden$="[[!primaryAction]]"
+                        style$="[[_calcPrimaryActionStyle(canDragFrom, checkboxVisible, checkboxesWithPrimaryActionsFixed)]]">
+                    </div>
+                    <div class="fixed-columns-container"
+                        show-left-shadow$="[[_fixedColsShadowVisible(numOfFixedCols, _showLeftShadow)]]"
+                        hidden$="[[!numOfFixedCols]]"
+                        style$="[[_calcFixedColumnContainerStyle(canDragFrom, checkboxVisible, primaryAction, numOfFixedCols)]]">
+                        <template is="dom-repeat" items="[[fixedColumns]]" as="column">
+                            <div class="filler-column-cell cell"
+                                style$="[[_calcColumnStyle(column, column.width, column.growFactor, column.shouldAddDynamicWidth, 'true')]]">
+                            </div>
+                        </template>
+                    </div>
+                    <template is="dom-repeat" items="[[columns]]" as="column">
+                        <div class="filler-column-cell cell"
+                            style$="[[_calcColumnStyle(column, column.width, column.growFactor, column.shouldAddDynamicWidth, 'false')]]">
+                        </div>
+                    </template>
+                    <div class="action-cell cell"
+                        show-right-shadow$="[[_rightShadowVisible(_isSecondaryActionPresent, _showRightShadow)]]"
+                        hidden$="[[!_isSecondaryActionPresent]]"
+                        style$="[[_calcSecondaryActionStyle(secondaryActionsFixed)]]">
+                    </div>
+                </div>
+            </template>
             <!-- Table footer -->
             <div id="bottom_egi" class="footer" show-bottom-shadow$="[[_bottomShadowVisible(_showBottomShadow, summaryFixed)]]" style$="[[_calcFooterStyle(summaryFixed, fitToHeight)]]">
                 <template is="dom-repeat" items="[[_totalsRows]]" as="summaryRow" index-as="summaryIndex">
@@ -804,6 +870,7 @@ Polymer({
          * If the centre declares 'fitToHeight()' in the Entity Centre DSL, such a grid is stretched to the full height of the component, with its rows scrolled within it,
          * rather than growing with its rows up to that height, as a grid that fits to height does elsewhere.
          * The grids of the centres in the insertion points of such a centre are sized as anywhere else.
+         * A filler row takes the space between the rows of such a grid and its footer, as described in '_isFillerRowVisible'.
          */
         isComponent: {
             type: Boolean,
@@ -2006,6 +2073,18 @@ Polymer({
 
     _calcSecondaryActionStyle: function (secondaryActionsFixed) {
         return secondaryActionsFixed ? "position: sticky; position: -webkit-sticky; z-index: 1; right: 0;" : "";
+    },
+
+    /**
+     * Determines whether the filler row is shown.
+     * It takes the space between the rows and the footer of a grid stretched to the height of a master component.
+     * Such a grid is described in 'isComponent'.
+     * Its fixed cells carry the shadows of the fixed columns down to the footer, as the cells of the rows do above it.
+     * Without it, the shadows stop at the last row, and an empty band without them separates the rows from the footer.
+     * The filler row shrinks to nothing once the rows fill the grid.
+     */
+    _isFillerRowVisible: function (isComponent, fitToHeight) {
+        return isComponent && fitToHeight;
     },
 
     _calcFooterStyle: function (summaryFixed, fitToHeight) {
