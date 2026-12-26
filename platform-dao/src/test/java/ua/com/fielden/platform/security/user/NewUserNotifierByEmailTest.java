@@ -59,9 +59,12 @@ public class NewUserNotifierByEmailTest extends AbstractDaoTestCase {
     }
 
     @Test
-    public void email_to_a_new_user_has_the_link_with_the_password_reset_UUID_rather_than_its_hash() {
+    public void email_to_a_new_user_states_the_username_and_has_the_link_with_the_reset_UUID_rather_than_its_hash_and_states_for_how_long_it_is_valid() {
         final PasswordResetUuid resetUuid = saveNewUser();
         assertThat(NewUserNotifierByEmail.makePasswordResetEmail("TG Test", "https://tgdev.com/", resetUuid))
+                .contains("a new user of TG Test, with username NEW_USER.")
+                .contains("within 24 hours")
+                .contains("https://tgdev.com/forgotten\n")
                 .containsPattern("https://tgdev\\.com/reset_password/NEW_USER-[0-9a-z]+-[0-9]+\\R")
                 .contains(resetUuid.value())
                 .doesNotContain(resetUuid.secret().getResetUuid());

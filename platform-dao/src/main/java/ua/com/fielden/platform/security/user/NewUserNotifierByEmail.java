@@ -3,6 +3,7 @@ package ua.com.fielden.platform.security.user;
 import static java.lang.String.format;
 import static javax.transaction.Status.STATUS_COMMITTED;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static ua.com.fielden.platform.security.user.UserSecretCo.INITIAL_USER_UUID_EXPIRATION_IN_MINUTES;
 
 import com.google.inject.Inject;
 import org.apache.logging.log4j.LogManager;
@@ -100,16 +101,24 @@ public class NewUserNotifierByEmail extends WithTransaction implements INewUserN
         return up.getUser();
     }
 
+    /// Composes the text of an email with a link for a new user to set their password.
+    ///
     static String makePasswordResetEmail(final String appName, final String appUri, final PasswordResetUuid resetUuid) {
-        final StringBuilder builder = new StringBuilder();
-        builder.append(format("You have been registered as a new user in %s.%n%n", appName));
-        builder.append("In order to log into the system you need to use the following link within the next day to setup your password:\n\n");
-        builder.append(format("%sreset_password/%s%n%n", appUri, resetUuid.value()));
-        builder.append(format("If you don’t use this link within 24 hours, it will expire. To get a new password setup link, visit %sforgotten%n%n", appUri));
-        builder.append("Thanks,\n");
-        builder.append("Your support team");
+        return """
+                You have been registered as a new user of %s, with username %s.
 
-        return builder.toString();
+                Use the following link within %s hours to set your password:
+
+                %sreset_password/%s
+
+                The link can be used only once, and stops working when a newer link is sent to you.
+                Don’t forward this email, as anyone with the link can set your password.
+
+                To get a new link, visit %sforgotten
+
+                Thanks,
+                Your support team"""
+                .formatted(appName, resetUuid.secret().getKey().getKey(), INITIAL_USER_UUID_EXPIRATION_IN_MINUTES / 60, appUri, resetUuid.value(), appUri);
     }
 
 }
