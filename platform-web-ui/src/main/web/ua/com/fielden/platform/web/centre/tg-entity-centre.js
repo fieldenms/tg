@@ -163,7 +163,8 @@ const template = html`
             max-height: 100%;
             overflow: hidden;
         }
-        /* the selection view and its card fill the height of the centre embedded by 'tg-centre-component', so that the buttons of the view are at the bottom of the component */
+        /* The selection view and its card fill the height of the centre embedded by 'tg-centre-component'. */
+        /* So, the buttons of the view are at the bottom of the component. */
         :host([is-component]) .selection-material,
         :host([is-component]) tg-selection-view {
             flex: 1;
@@ -361,9 +362,14 @@ Polymer({
         _viewerDisabled: Boolean,
         embedded: Boolean,
         /**
-         * Indicates whether this centre is a master component, embedded by 'tg-centre-component', as passed by the centre element that contains it, as described in 'isComponent' of 'TgEntityCentreBehavior'.
-         * The selection view of such a centre fills its height, with the selection criteria growing to the height that is left by the toolbar and the buttons of the view, so that the buttons are at the bottom of the component.
-         * Otherwise, the selection view has the height of its content, up to the height of this centre, as in the centres of the insertion points of such a centre.
+         * Indicates whether this centre is a master component, embedded by 'tg-centre-component'.
+         * It is passed by the centre element that contains it.
+         * This is described in 'isComponent' of 'TgEntityCentreBehavior'.
+         * The selection view of such a centre fills its height.
+         * The selection criteria grow to the height that is left by the toolbar and the buttons of the view.
+         * So, the buttons are at the bottom of the component.
+         * Otherwise, the selection view has the height of its content, up to the height of this centre.
+         * This is the case in the centres of the insertion points of such a centre.
          */
         isComponent: {
             type: Boolean,
@@ -779,9 +785,11 @@ Polymer({
     },
 
     /**
-     * Configures current view binding; removes view binding for previous view; focuses first focusable element in current view,
-     * unless this centre is in the content of a master component, such as a centre embedded by 'tg-centre-component', as described in `isInMasterComponent`.
-     * Such a centre focuses only the views that the user selects, as described in `_activateView` and `_postRun` of `TgEntityCentreBehavior`.
+     * Configures current view binding; removes view binding for previous view; focuses first focusable element in current view.
+     * It skips focusing if this centre is in the content of a master component, as described in `isInMasterComponent`.
+     * An example is a centre embedded by 'tg-centre-component'.
+     * Such a centre focuses only the views that the user selects.
+     * This is described in `_activateView` and `_postRun` of `TgEntityCentreBehavior`.
      */
     _pageSelectionChanged: function (event) {
         if (event.target === this.$.views) {

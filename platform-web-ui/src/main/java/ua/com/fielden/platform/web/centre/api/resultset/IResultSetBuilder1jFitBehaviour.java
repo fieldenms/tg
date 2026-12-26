@@ -8,8 +8,11 @@ public interface IResultSetBuilder1jFitBehaviour<T extends AbstractEntity<?>> ex
 
     /// Makes egi content fit to its height.
     ///
-    /// The egi fills the result view of the centre, covering any insertion points at the top, bottom, left or right of the centre, so it suits centres without such insertion points.
-    /// In a centre embedded with `tg-centre-component`, the egi fills the component, stretched to its full height, rather than growing with its rows up to that height.
+    /// The egi fills the result view of the centre.
+    /// It covers any insertion points at the top, bottom, left or right of the centre.
+    /// So, it suits centres without such insertion points.
+    /// In a centre embedded with `tg-centre-component`, the egi fills the component, stretched to its full height.
+    /// It does not grow with its rows up to that height.
     ///
     IResultSetBuilder1kRowHeight<T> fitToHeight();
 }

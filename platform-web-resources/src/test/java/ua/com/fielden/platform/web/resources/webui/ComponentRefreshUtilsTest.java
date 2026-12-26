@@ -11,7 +11,8 @@ import java.util.Set;
 import static org.junit.Assert.assertEquals;
 import static ua.com.fielden.platform.web.resources.webui.ComponentRefreshUtils.componentsToRefresh;
 
-/// Tests for [ComponentRefreshUtils], which determines the components of an entity master to refresh after a validation of the master entity.
+/// Tests for [ComponentRefreshUtils].
+/// It determines the components of an entity master to refresh after a validation of the master entity.
 ///
 /// Conditions are evaluated as they are declared for the components of a master, keyed by property names and component keys.
 ///

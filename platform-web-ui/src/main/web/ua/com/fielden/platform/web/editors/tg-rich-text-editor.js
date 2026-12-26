@@ -270,7 +270,7 @@ export class TgRichTextEditor extends mixinBehaviors([TgDoubleTapHandlerBehavior
     }
 
     _getScrollingParent() {
-        // go through parent elements in the flattened tree, including going out from shadow DOM
+        // Go through parent elements in the flattened tree, including going out from shadow DOM.
         return getFlattenedParentAnd(this, current => current.offsetHeight !== current.scrollHeight);
     }
 

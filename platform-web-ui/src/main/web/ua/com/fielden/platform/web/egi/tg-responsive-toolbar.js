@@ -127,8 +127,10 @@ const findTopMostSlot = function (node, parent) {
 };
 
 /**
- * The toolbar exposes the elements of its shadow tree, such as the button that shows the actions that do not fit and those actions while they are shown, to the selection of elements of `TgElementSelectorBehavior`,
- * so that the focus traversals that select the focusable elements with it, such as that of the content of a master component, include them.
+ * The toolbar exposes the elements of its shadow tree to the selection of elements of `TgElementSelectorBehavior`.
+ * Examples are the button that shows the actions that do not fit and those actions while they are shown.
+ * So, the focus traversals that select the focusable elements with that selection include them.
+ * An example of such a traversal is that of the content of a master component.
  */
 export class TgResponsiveToolbar extends mixinBehaviors([IronResizableBehavior, TgElementSelectorBehavior], PolymerElement) {
 
@@ -198,7 +200,9 @@ export class TgResponsiveToolbar extends mixinBehaviors([IronResizableBehavior, 
 
     /**
      * Opens the dropdown with the actions that do not fit into the toolbar.
-     * Once closed, the dropdown returns the focus to the element that was focused when it opened, such as the button that opened it, unless the focus has moved elsewhere.
+     * Once closed, the dropdown returns the focus to the element that was focused when it opened.
+     * An example of such an element is the button that opened it.
+     * This does not happen if the focus has moved elsewhere.
      */
     _showMoreActions (e) {
         e.preventDefault();

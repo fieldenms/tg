@@ -49,7 +49,9 @@ Polymer({
 
     attached: function () {
         this.async(this._resizeEventListener, 1);
-        // the shadows depend on the height of the content too, which changes without the panel being scrolled or resized, such as when a master component in the content is resized
+        // The shadows depend on the height of the content too.
+        // That height changes without the panel being scrolled or resized.
+        // For example, it changes when a master component in the content is resized.
         this._contentResizeObserver = new ResizeObserver(() => this._contentScrolled());
         this._observeContent();
     },
@@ -60,7 +62,8 @@ Polymer({
     },
 
     /**
-     * Observes the size of the elements of the content, including those slotted through the slots of the content, to update the shadows once it changes.
+     * Observes the size of the elements of the content, to update the shadows once it changes.
+     * The observed elements include those slotted through the slots of the content.
      */
     _observeContent: function () {
         if (this._contentResizeObserver) {

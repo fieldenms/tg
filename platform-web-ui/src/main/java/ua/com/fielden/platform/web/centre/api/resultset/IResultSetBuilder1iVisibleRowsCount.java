@@ -11,7 +11,8 @@ public interface IResultSetBuilder1iVisibleRowsCount<T extends AbstractEntity<?>
     IResultSetBuilder1jFitBehaviour<T> setVisibleRowsCount(int visibleRowsCount);
 
     /// Sets the height of the egi.
-    /// The height can be anything that can be specified as the `height` CSS style of an element, such as `100%`, `640px`, `fit-content` or `100vh`.
+    /// The height can be anything that can be specified as the `height` CSS style of an element.
+    /// Such values include `100%`, `640px`, `fit-content` and `100vh`.
     ///
     IResultSetBuilder1jFitBehaviour<T> setHeight(String height);
 }

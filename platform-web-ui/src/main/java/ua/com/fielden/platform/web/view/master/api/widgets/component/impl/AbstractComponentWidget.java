@@ -19,36 +19,46 @@ import static org.apache.commons.lang3.StringUtils.countMatches;
 import static ua.com.fielden.platform.reflection.Finder.isPropertyPresent;
 import static ua.com.fielden.platform.utils.CollectionUtil.setOf;
 
-/// The base widget for both ways of adding an application-provided web component to a master:
-/// in place of an editor, with [ComponentWidget], or bound to the entity rather than to a property, with [EntityComponentWidget].
+/// The base widget for both ways of adding an application-provided web component to a master.
+/// A component is added in place of an editor with [ComponentWidget].
+/// A component bound to the entity rather than to a property is added with [EntityComponentWidget].
 ///
-/// It renders the attributes of the component element for both forms:
-/// the element id, the fully-fledged entity of the master as `entity`, the title and description as `prop-title` and `prop-desc`, which are rendered only if present,
-/// and the index of the action to show as `property-action-index`, calculated under the key of the component.
+/// It renders the attributes of the component element for both forms.
+/// It renders the element id, and the fully-fledged entity of the master as `entity`.
+/// It renders the title and description as `prop-title` and `prop-desc`, only if they are present.
+/// It renders the index of the action to show as `property-action-index`, calculated under the key of the component.
 /// A concrete widget adds its own attributes after them.
 ///
-/// It records the title and description, the element name, the height and minimum height, the attributes, whether the component is blocked while the master entity is unsaved,
-/// and the condition for refreshing the component after a validation of the master entity.
+/// It records the title and description, the element name, the height and minimum height, and the attributes.
+/// It also records whether the component is blocked while the master entity is unsaved.
+/// It also records the condition for refreshing the component after a validation of the master entity.
 /// The title and description default to those of the property, which a component bound to the entity does not have.
 /// The element name defaults to the last segment of the import path.
-/// A declared height makes the component resizable, and is rendered as `height` together with `entity-type`, the entity type of the master,
-/// under which, together with the element id, the client-side component contract remembers the height set by the user.
+/// A declared height makes the component resizable.
+/// It is rendered as `height` together with `entity-type`, the entity type of the master.
+/// The client-side component contract remembers the height set by the user.
+/// It remembers the height under `entity-type`, together with the element id.
 /// A declared minimum height is rendered as `min-height`.
 /// The declared attributes are rendered after the platform attributes, in the order of declaration.
 /// An attribute has either a declared value, or is bound to the value of a property of the entity of the master.
 ///
 /// Blocking is declared by default, and is rendered as the `block-when-unsaved` flag.
-/// The modification state of the master is rendered regardless of the flag, so that it is available to the component also when blocking changes at run time:
-/// `entity-modified` for committed changes, and `entity-edited` for edits in progress.
+/// The modification state of the master is rendered regardless of the flag.
+/// So, it is available to the component also when blocking changes at run time.
+/// It is rendered as `entity-modified` for committed changes, and `entity-edited` for edits in progress.
 /// The client-side component contract combines these with the persistence of the bound entity to block interaction.
 ///
-/// The condition for refreshing the component is not rendered: the master collects it under the key of the component, as it collects the selector of the action of the component.
-/// Nothing is rendered for refreshing either: the client-side master asks the component to refresh with a method call, finding the component by that key.
+/// The condition for refreshing the component is not rendered.
+/// The master collects it under the key of the component, as it collects the selector of the action of the component.
+/// Nothing is rendered for refreshing either.
+/// The client-side master asks the component to refresh with a method call, finding the component by that key.
 ///
-/// The configuration is validated as it is declared, except for an element name derived from the import path, which is validated when the master is built, as a declared element name may replace it.
+/// The configuration is validated as it is declared, except for an element name derived from the import path.
+/// Such a name is validated when the master is built, as a declared element name may replace it.
 /// Errors are reported with [EntityMasterConfigurationException].
-/// Attributes and texts are rendered into a single-quoted attribute of the master template, which is a JavaScript template literal,
-/// so a straight single quote, a backtick, `${` and a backslash cannot be rendered and are rejected.
+/// Attributes and texts are rendered into a single-quoted attribute of the master template.
+/// The master template is a JavaScript template literal.
+/// So, a straight single quote, a backtick, `${` and a backslash cannot be rendered and are rejected.
 /// A backslash starts an escape sequence, which changes the text or, if invalid, stops the master from loading.
 ///
 public abstract class AbstractComponentWidget extends AbstractWidget {
@@ -94,7 +104,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
     private boolean blockWhenUnsaved = true;
     private Optional<Class<? extends IComponentRefreshCondition<?>>> refreshCondition = empty();
 
-    /// Creates a widget for the component at `importPath`, which is resolved as `/resources/<importPath>.js`, in a master for `entityType`.
+    /// Creates a widget for the component at `importPath`, in a master for `entityType`.
+    /// `importPath` is resolved as `/resources/<importPath>.js`.
     ///
     protected AbstractComponentWidget(final String importPath, final Pair<String, String> titleDesc, final Class<? extends AbstractEntity<?>> entityType, final String propertyName) {
         super(validImportPath(importPath, entityType, propertyName), titleDesc, propertyName);
@@ -122,7 +133,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         return declaredTitle.orElseGet(super::title);
     }
 
-    /// The declared description, or otherwise the description of the property, which is `null` for a component bound to the entity.
+    /// The declared description, or otherwise the description of the property.
+    /// The latter is `null` for a component bound to the entity.
     ///
     @Override
     protected String desc() {
@@ -151,7 +163,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
 
     /// Declares an attribute of the component element.
     /// Attributes are rendered in the order of their first declaration.
-    /// Declaring an attribute again replaces its value, which lets a declaration override an attribute set elsewhere, such as in a shared configuration.
+    /// Declaring an attribute again replaces its value.
+    /// This lets a declaration override an attribute set elsewhere, such as in a shared configuration.
     ///
     public void withAttr(final String name, final String value) {
         validateAttrName(name);
@@ -162,7 +175,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         attrs.put(name, value);
     }
 
-    /// Declares an attribute of the component element that is bound to the value of property `propPath` of the entity of the master, which may be dot-notated.
+    /// Declares an attribute of the component element that is bound to the value of a property of the entity of the master.
+    /// The property is `propPath`, which may be dot-notated.
     /// The value follows the entity, as attribute `entity` does, and is `null` while there is no entity.
     /// The attribute is ordered and replaced as one declared with [#withAttr(String, String)].
     ///
@@ -171,7 +185,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         if (propPath == null || propPath.isEmpty() || !isPropertyPresent(entityType, propPath)) {
             throw new EntityMasterConfigurationException(ERR_ATTR_FOR_MISSING_PROPERTY.formatted(name, description(), entityType.getSimpleName(), propPath));
         }
-        // the path is passed to the master as a string literal, as a binding path cannot be used for a property of an entity
+        // The path is passed to the master as a string literal.
+        // This is because a binding path cannot be used for a property of an entity.
         attrs.put(name, "[[_propertyValue(_currEntity, \"" + propPath + "\")]]");
     }
 
@@ -196,8 +211,10 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         return refreshCondition;
     }
 
-    /// The key that identifies the component in the master, under which the index of the action to show is calculated for the entity, among the property action indices of the master,
-    /// and under which the master collects the refresh condition of the component.
+    /// The key that identifies the component in the master.
+    /// The index of the action to show is calculated for the entity under this key.
+    /// It is calculated among the property action indices of the master.
+    /// The master also collects the refresh condition of the component under this key.
     ///
     public abstract String componentKey();
 
@@ -226,7 +243,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
     }
 
     /// Adds the declared height and minimum height of the component to `elementAttrs`, as CSS lengths in pixels.
-    /// The height is accompanied by the entity type of the master, which, together with the element id, identifies the height set by the user.
+    /// The height is accompanied by the entity type of the master.
+    /// Together with the element id, the entity type identifies the height set by the user.
     ///
     private void addHeightAttributes(final Map<String, Object> elementAttrs) {
         height.ifPresent(value -> {
@@ -236,17 +254,21 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         minHeight.ifPresent(value -> elementAttrs.put("min-height", value + "px"));
     }
 
-    /// Adds the attributes for the unsaved state of the master entity to `elementAttrs`:
-    /// the `block-when-unsaved` flag, which is rendered only if blocking is declared, and the modification state of the master.
+    /// Adds the attributes for the unsaved state of the master entity to `elementAttrs`.
+    /// They are the `block-when-unsaved` flag and the modification state of the master.
+    /// The flag is rendered only if blocking is declared.
     ///
     private void addUnsavedStateAttributes(final Map<String, Object> elementAttrs) {
-        elementAttrs.put("block-when-unsaved", blockWhenUnsaved); // a `false` boolean attribute is not rendered
+        // A `false` boolean attribute is not rendered.
+        elementAttrs.put("block-when-unsaved", blockWhenUnsaved);
         elementAttrs.put("entity-modified", "[[_bindingEntityModified]]");
         elementAttrs.put("entity-edited", "[[_editedPropsExist]]");
     }
 
-    /// Adds the context of the master to `elementAttrs`: `create-context-holder`, the function of the master that creates the contexts of its property and entity actions.
-    /// A component uses it to provide the master entity, including its unsaved changes, as the context of what it runs, such as an embedded centre.
+    /// Adds the context of the master to `elementAttrs` as `create-context-holder`.
+    /// It is the function of the master that creates the contexts of its property and entity actions.
+    /// A component uses it to provide the master entity, including its unsaved changes, as the context of what it runs.
+    /// What it runs is, for example, an embedded centre.
     ///
     private void addMasterContextAttribute(final Map<String, Object> elementAttrs) {
         elementAttrs.put("create-context-holder", "[[_createContextHolder]]");
@@ -263,7 +285,8 @@ public abstract class AbstractComponentWidget extends AbstractWidget {
         }
         elementAttrs.put("id", elementId());
         elementAttrs.put("entity", "[[_currEntity]]");
-        // a component bound to the entity has no property to take the title and description from, so they are rendered only if declared
+        // A component bound to the entity has no property to take the title and description from.
+        // So, they are rendered only if declared.
         ofNullable(title()).ifPresent(value -> elementAttrs.put("prop-title", value));
         ofNullable(desc()).ifPresent(value -> elementAttrs.put("prop-desc", value));
         elementAttrs.put("property-action-index", propertyActionIndexBinding(componentKey()));

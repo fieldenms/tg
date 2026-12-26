@@ -98,8 +98,10 @@ export const MasterGisComponent = function (mapDiv, host, ...otherStyles) {
         this._baseLayers = this.createBaseLayers();
         this._map = L.map(mapDiv, {
             layers: [this._baseLayers.getBaseLayer(this.defaultBaseLayer())],
-            zoomControl: false, // added below in the same position as for centre maps
-            scrollWheelZoom: false, // replaced by 'altScrollWheelZoom'
+            // The zoom control is added below, in the same position as for centre maps.
+            zoomControl: false,
+            // The scroll wheel zoom is replaced by 'altScrollWheelZoom'.
+            scrollWheelZoom: false,
             doubleClickZoom: false
         });
         this._map.setView(this.defaultCoordinates(), this.defaultZoomLevel());
@@ -183,7 +185,8 @@ MasterGisComponent.prototype.fitToFeatures = function (features) {
     if (features.length === 0) {
         this._map.setView(this.defaultCoordinates(), this.defaultZoomLevel());
     } else if (features.length === 1 && features[0].geometry.type === 'Point') {
-        const [longitude, latitude] = features[0].geometry.coordinates; // GeoJSON order
+        // The coordinates are in GeoJSON order.
+        const [longitude, latitude] = features[0].geometry.coordinates;
         this._map.setView([latitude, longitude], this.maxZoomLevel());
     } else {
         const bounds = this._layer.getBounds();
@@ -202,7 +205,9 @@ MasterGisComponent.prototype.showLabels = function (show) {
     this._map.getPane('tooltipPane').hidden = !show;
     if (show) {
         this._map.eachLayer(layer => {
-            const tooltip = layer.getTooltip(); // not 'isTooltipOpen()', which fails for layers without a tooltip, such as tile layers
+            // The tooltip is not checked with 'isTooltipOpen()'.
+            // That method fails for layers without a tooltip, such as tile layers.
+            const tooltip = layer.getTooltip();
             if (tooltip && tooltip.isOpen()) {
                 tooltip.update();
             }
@@ -275,7 +280,8 @@ MasterGisComponent.prototype.featureType = function (feature) {
 
 /**
  * Creates the GeoJSON geometry of 'feature', or returns null for a feature without geometry, which is not drawn.
- * Subclasses create geometries from the properties of their entity types; for example, a point is '{ type: 'Point', coordinates: [longitude, latitude] }'.
+ * Subclasses create geometries from the properties of their entity types.
+ * For example, a point is '{ type: 'Point', coordinates: [longitude, latitude] }'.
  */
 MasterGisComponent.prototype.createGeometry = function (feature) {
     return null;
@@ -322,7 +328,8 @@ MasterGisComponent.prototype.maxZoomLevel = function () {
 };
 
 /**
- * Properties (dot-notations) displayed in the popup of 'feature' after its key; they must be fetched with the master entity.
+ * Properties (dot-notations) displayed in the popup of 'feature' after its key.
+ * They must be fetched with the master entity.
  */
 MasterGisComponent.prototype.additionalPopupProps = function (feature) {
     return [];

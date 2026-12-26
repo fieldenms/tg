@@ -85,8 +85,10 @@ public abstract class AbstractWidget implements IRenderable, IImportable {
         return attrs;
     }
 
-    /// The binding of the index of the property action to show for `key`, which is a property name, or the key of a component bound to the entity.
-    /// The master looks the key up among its property action indices as a whole, as a binding path, such as `_propertyActionIndices.location.gisInfo`, would treat a dot-notated property name as a path.
+    /// The binding of the index of the property action to show for `key`.
+    /// `key` is a property name, or the key of a component bound to the entity.
+    /// The master looks the key up among its property action indices as a whole.
+    /// A binding path, such as `_propertyActionIndices.location.gisInfo`, would treat a dot-notated property name as a path.
     ///
     protected static String propertyActionIndexBinding(final String key) {
         return "[[_propertyActionIndex(_propertyActionIndices, \"" + key + "\")]]";

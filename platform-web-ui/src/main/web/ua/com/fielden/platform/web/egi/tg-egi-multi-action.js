@@ -59,8 +59,9 @@ const template = html`
 
 /**
  * The action of a row of the grid that is chosen among several, such as the primary action or a secondary action.
- * It exposes the elements of its shadow tree to the selection of elements of `TgElementSelectorBehavior`,
- * so that the focus traversals that select the focusable elements with it, such as that of the content of a master component, include the button of the shown action.
+ * It exposes the elements of its shadow tree to the selection of elements of `TgElementSelectorBehavior`.
+ * So, the focus traversals that select the focusable elements with it include the button of the shown action.
+ * An example of such a traversal is that of the content of a master component.
  */
 export class TgEgiMultiAction extends mixinBehaviors([TgElementSelectorBehavior], PolymerElement) {
 

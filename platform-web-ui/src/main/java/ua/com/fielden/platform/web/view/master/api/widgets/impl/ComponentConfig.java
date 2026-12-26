@@ -20,9 +20,9 @@ import ua.com.fielden.platform.web.view.master.api.widgets.component.impl.Entity
 
 import java.util.Objects;
 
-/// The configuration of a component, which records all declarations in its widget:
-/// a [ComponentWidget] for a component that represents a property in place of an editor,
-/// or an [EntityComponentWidget] for a component bound to the entity rather than to any of its properties.
+/// The configuration of a component, which records all declarations in its widget.
+/// The widget is a [ComponentWidget] for a component that represents a property in place of an editor.
+/// The widget is an [EntityComponentWidget] for a component bound to the entity rather than to any of its properties.
 ///
 public class ComponentConfig<T extends AbstractEntity<?>> implements IComponentConfig<T> {
 

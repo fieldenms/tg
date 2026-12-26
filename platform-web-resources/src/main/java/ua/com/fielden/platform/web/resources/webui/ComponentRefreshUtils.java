@@ -16,19 +16,23 @@ import static ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoad
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.web.factories.webui.ResourceFactoryUtils.getEntityMaster;
 
-/// Utilities for determining the components of an entity master to refresh after a validation of the master entity,
-/// according to the conditions declared for them with `refreshWhen`, which are [IComponentRefreshCondition]s.
+/// Utilities for determining the components of an entity master to refresh after a validation of the master entity.
+/// The components are determined according to the conditions declared for them with `refreshWhen`.
+/// These conditions are [IComponentRefreshCondition]s.
 ///
-/// The keys of the components to refresh are returned to the client in the custom object of the validation result, under `refreshedComponents`,
-/// as the indices of property actions are returned under `propertyActionIndices` by [MultiActionUtils].
-/// The server does not keep the state of the entity between validations, so the client provides the names of the properties whose values the user changed
-/// in the modification holder of the validation, under `@@changedProps`.
+/// The keys of the components to refresh are returned to the client in the custom object of the validation result.
+/// They are returned under `refreshedComponents`.
+/// Likewise, the indices of property actions are returned under `propertyActionIndices` by [MultiActionUtils].
+/// The server does not keep the state of the entity between validations.
+/// So, the client provides the names of the properties whose values the user changed.
+/// It provides them in the modification holder of the validation, under `@@changedProps`.
 ///
 public class ComponentRefreshUtils {
     private static final String CHANGED_PROPS = "@@changedProps";
     private static final String REFRESHED_COMPONENTS = "refreshedComponents";
 
-    /// Returns the keys of the components of the master for `entity`, produced by a validation with modification holder `modifHolder`, whose refresh conditions hold.
+    /// Returns the keys of the components whose refresh conditions hold, among the components of the master for `entity`.
+    /// `entity` is produced by a validation with modification holder `modifHolder`.
     ///
     static <T extends AbstractEntity<?>> T2<String, Object> createRefreshedComponentsForMaster(final T entity, final Map<String, Object> modifHolder, final IWebUiConfig webUiConfig) {
         final Class<T> entityType = getOriginalType(entity.getType());
@@ -46,8 +50,9 @@ public class ComponentRefreshUtils {
                 .toList();
     }
 
-    /// Returns the names of the properties whose values the user changed, which the client provides in `modifHolder` under `@@changedProps`,
-    /// or no names if `modifHolder` does not have them.
+    /// Returns the names of the properties whose values the user changed.
+    /// The client provides them in `modifHolder` under `@@changedProps`.
+    /// No names are returned if `modifHolder` does not have them.
     ///
     private static Set<String> changedProps(final Map<String, Object> modifHolder) {
         return modifHolder.get(CHANGED_PROPS) instanceof List<?> names

@@ -25,14 +25,21 @@ const template = html`
         .caption[hidden] {
             display: none;
         }
-        /* the element at which the component is focused as a whole, which holds the toolbar and the map under the caption, so that its focus ring surrounds them, but not the title */
+        /*
+         * The element at which the component is focused as a whole.
+         * It holds the toolbar and the map under the caption.
+         * So, its focus ring surrounds them, but not the title.
+         */
         .content {
             flex: 1;
             min-height: 0;
             display: flex;
             flex-direction: column;
         }
-        /* the toolbar under the caption, which moves the actions that do not fit into a dropdown, as the toolbar of a map in an alternative view of a centre */
+        /*
+         * The toolbar under the caption, which moves the actions that do not fit into a dropdown.
+         * The toolbar of a map in an alternative view of a centre does the same.
+         */
         .toolbar {
             flex-shrink: 0;
             padding-bottom: 4px;
@@ -40,9 +47,13 @@ const template = html`
         .toolbar[hidden] {
             display: none;
         }
-        /* the property actions have the size of the actions in centre toolbars, rather than the smaller size that the master gives to property actions;
-           the master sizes them by custom properties of class 'property-action-icon', which are reset to the defaults of 'tg-ui-action' here,
-           as '!important' is the only way for the styles of slotted elements in this component to override the styles of the master*/
+        /*
+         * The property actions have the size of the actions in centre toolbars.
+         * They do not have the smaller size that the master gives to property actions.
+         * The master sizes them by custom properties of class 'property-action-icon'.
+         * These properties are reset to the defaults of 'tg-ui-action' here, with '!important'.
+         * Only '!important' lets the styles of slotted elements in this component override the styles of the master.
+         */
         ::slotted(.property-action-icon) {
             --tg-ui-action-icon-button-width: initial !important;
             --tg-ui-action-icon-button-height: initial !important;
@@ -62,10 +73,17 @@ const template = html`
             position: relative;
         }
         .map {
-            /* the map is out of flow, so that its content, which is unstyled until the Leaflet styles apply in a later frame, never changes the size of the component */
+            /*
+             * The map is out of flow.
+             * So, its content never changes the size of the component.
+             * The content is unstyled until the Leaflet styles apply in a later frame.
+             */
             position: absolute;
             inset: 0;
-            /* keeps the z-indices of map panes and controls within the map, below the blocking pane of the component */
+            /*
+             * Keeps the z-indices of map panes and controls within the map.
+             * So, they stay below the blocking pane of the component.
+             */
             isolation: isolate;
         }
     </style>
@@ -157,8 +175,9 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
         return {
 
             /**
-             * The property whose entity or entities are drawn, for a component in place of an editor, which may be dot-notated;
-             * it is empty for a component bound to the entity, which draws the entity itself.
+             * The property whose entity or entities are drawn, for a component in place of an editor.
+             * It may be dot-notated.
+             * It is empty for a component bound to the entity, which draws the entity itself.
              */
             propertyName: {
                 type: String,
@@ -220,7 +239,8 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
     ready() {
         super.ready();
         this._hasPropertyActions = this._propertyActions.length > 0;
-        // the toolbar moves the actions that do not fit into its dropdown, so the parent element of an action is not always this map
+        // The toolbar moves the actions that do not fit into its dropdown.
+        // So, the parent element of an action is not always this map.
         this._propertyActions.forEach(action => action.mapComponent = this);
     }
 
@@ -248,8 +268,10 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
     }
 
     /**
-     * Returns the element that holds the toolbar and the map, below the title, at which the component is focused as a whole, as described in 'TgMasterComponentBehavior'.
-     * The element declares 'tabindex' '0', so that it can be focused also before the map is created, which is once the component has a size.
+     * Returns the element that holds the toolbar and the map, below the title.
+     * The component is focused as a whole at this element, as described in 'TgMasterComponentBehavior'.
+     * The element declares 'tabindex' '0', so that it can be focused also before the map is created.
+     * The map is created once the component has a size.
      */
     component() {
         return this.$.content;
@@ -310,8 +332,9 @@ export class TgMapComponent extends mixinBehaviors([TgMasterComponentBehavior], 
     }
 
     /**
-     * Handles a change of size of the map in the next animation frame, as creating or updating the map changes the DOM,
-     * which must not happen in a 'ResizeObserver' callback to avoid error 'ResizeObserver loop completed with undelivered notifications'.
+     * Handles a change of size of the map in the next animation frame, as creating or updating the map changes the DOM.
+     * That must not happen in a 'ResizeObserver' callback.
+     * It would cause error 'ResizeObserver loop completed with undelivered notifications'.
      */
     _sizeChangedAsync() {
         cancelAnimationFrame(this._sizeChangedFrame);

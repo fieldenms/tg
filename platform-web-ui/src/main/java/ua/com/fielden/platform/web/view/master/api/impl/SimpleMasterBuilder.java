@@ -208,7 +208,9 @@ public class SimpleMasterBuilder<T extends AbstractEntity<?>> implements ISimple
 
     @Override
     public IComponentConfig<T> addComponent(final CharSequence importPath) {
-        // a dash cannot occur in a property name, so the key of a component never clashes with a property name or with the id of an editor or a property component
+        // A dash cannot occur in a property name.
+        // So, the key of a component never clashes with a property name.
+        // Nor does it clash with the id of an editor or a property component.
         final long ordinal = widgets.stream().filter(widget -> widget.widget() instanceof EntityComponentWidget).count();
         final EntityComponentWidget component = new EntityComponentWidget(Objects.toString(importPath, null), entityType, "component-" + ordinal);
         widgets.add(new WidgetSelector<>(this, component));

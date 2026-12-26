@@ -27,9 +27,11 @@ const template = html`
     </template>`;
 
 /**
- * The button of the secondary actions of a row of the grid: the single secondary action itself, or the button that opens the dropdown with the secondary actions.
- * It exposes the elements of its shadow tree to the selection of elements of `TgElementSelectorBehavior`,
- * so that the focus traversals that select the focusable elements with it, such as that of the content of a master component, include the button.
+ * The button of the secondary actions of a row of the grid.
+ * It is the single secondary action itself, or the button that opens the dropdown with the secondary actions.
+ * It exposes the elements of its shadow tree to the selection of elements of `TgElementSelectorBehavior`.
+ * So, the focus traversals that select the focusable elements with it include the button.
+ * An example of such a traversal is that of the content of a master component.
  */
 Polymer({
 

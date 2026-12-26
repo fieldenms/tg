@@ -8,12 +8,17 @@ public interface IComponentConfig5<T extends AbstractEntity<?>> extends ICompone
 
     /// Declares the condition for refreshing the component after a validation of the master entity.
     ///
-    /// The master refreshes the component whenever it retrieves the entity, which happens when the master is opened and when its changes are cancelled, and whenever it saves the entity.
-    /// Between these, a component in place of an editor is refreshed by default whenever the value of its property changes, whether the user or a definer changed it, and not when other properties change,
-    /// while a component bound to the entity is not refreshed.
-    /// With a condition, the component is refreshed instead after each validation of a change made by the user for which the condition holds, as described in [IComponentRefreshCondition].
-    /// A refresh asked for while the component is blocked takes place once it is unblocked, which a save or a cancel does,
-    /// so a condition takes effect for components declared with `skipBlockingWhenUnsaved`, and in masters of entity types that are not persistent.
+    /// The master refreshes the component whenever it retrieves the entity, and whenever it saves the entity.
+    /// It retrieves the entity when the master is opened and when its changes are cancelled.
+    /// Between these, a component in place of an editor is refreshed by default whenever the value of its property changes.
+    /// It is refreshed whether the user or a definer changed the value, and not when other properties change.
+    /// By default, a component bound to the entity is not refreshed between these.
+    /// With a condition, the component is refreshed instead after each validation of a change made by the user.
+    /// The condition must hold for the validation, as described in [IComponentRefreshCondition].
+    /// A refresh asked for while the component is blocked takes place once it is unblocked.
+    /// A save or a cancel unblocks it.
+    /// So, a condition takes effect for components declared with `skipBlockingWhenUnsaved`.
+    /// It also takes effect in masters of entity types that are not persistent.
     ///
     IComponentConfig6<T> refreshWhen(final Class<? extends IComponentRefreshCondition<T>> condition);
 

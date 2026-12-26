@@ -65,13 +65,16 @@ const template = html`
         .grid-container[fit-to-height] {
             max-height: 100%;
         }
-        /* the grid of a centre that is a master component is stretched to the full height of the component if it fits to height, as described in 'isComponent' */
+        /* The grid of a centre that is a master component is stretched to the full height of the component. */
+        /* This applies if it fits to height, as described in 'isComponent'. */
         :host([is-component][fit-to-height]) .grid-container {
             flex: 1;
             min-height: 0;
         }
-        /* the filler row of such a grid takes the space between its rows and its footer, as described in '_isFillerRowVisible' */
-        /* 'overflow: clip' hides the cells of the shrunk row while keeping them sticky, which 'overflow: hidden' would not */
+        /* The filler row of such a grid takes the space between its rows and its footer. */
+        /* This is described in '_isFillerRowVisible'. */
+        /* 'overflow: clip' hides the cells of the shrunk row while keeping them sticky. */
+        /* 'overflow: hidden' would not keep them sticky. */
         .table-filler-row {
             flex-grow: 1;
             flex-shrink: 1;
@@ -540,8 +543,10 @@ const template = html`
                     <!--Secondary actions stub for master goes here-->
                 </div>
             </div>
-            <!-- The filler row of a grid stretched to the height of a master component, with the cells of a data row -->
-            <!-- Its cells have no content, but the hidden checkbox gives its checkbox cell the width of that of a data row -->
+            <!-- The filler row of a grid stretched to the height of a master component. -->
+            <!-- It has the cells of a data row. -->
+            <!-- Its cells have no content. -->
+            <!-- The hidden checkbox still gives its checkbox cell the width of that of a data row. -->
             <template is="dom-if" if="[[_isFillerRowVisible(isComponent, fitToHeight)]]">
                 <div class="table-filler-row" aria-hidden="true">
                     <div class="drag-anchor cell"
@@ -866,9 +871,11 @@ Polymer({
             value: false
         },
         /**
-         * Indicates whether the centre of this EGI is a master component, embedded by 'tg-centre-component', as passed by its centre, as described in 'isComponent' of 'TgEntityCentreBehavior'.
-         * If the centre declares 'fitToHeight()' in the Entity Centre DSL, such a grid is stretched to the full height of the component, with its rows scrolled within it,
-         * rather than growing with its rows up to that height, as a grid that fits to height does elsewhere.
+         * Indicates whether the centre of this EGI is a master component, embedded by 'tg-centre-component'.
+         * It is passed by its centre, as described in 'isComponent' of 'TgEntityCentreBehavior'.
+         * Such a grid is stretched to the full height of the component, with its rows scrolled within it.
+         * This applies if the centre declares 'fitToHeight()' in the Entity Centre DSL.
+         * Such a grid then does not grow with its rows up to that height, as a grid that fits to height does elsewhere.
          * The grids of the centres in the insertion points of such a centre are sized as anywhere else.
          * A filler row takes the space between the rows of such a grid and its footer, as described in '_isFillerRowVisible'.
          */

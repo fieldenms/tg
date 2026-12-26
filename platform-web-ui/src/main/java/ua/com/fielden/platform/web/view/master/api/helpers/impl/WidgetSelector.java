@@ -47,7 +47,9 @@ public class WidgetSelector<T extends AbstractEntity<?>> implements IWidgetSelec
         ERR_COMPONENT_FOR_MISSING_PROPERTY = "Component [%s] cannot represent property [%s.%s], which does not exist.";
 
     public final SimpleMasterBuilder<T> smBuilder;
-    /// The property of the widget, or `null` for a widget that is not bound to a property, such as a component bound to the entity.
+    /// The property of the widget.
+    /// It is `null` for a widget that is not bound to a property, such as a component bound to the entity.
+    ///
     public final String propertyName;
 
     private AbstractWidget widget;

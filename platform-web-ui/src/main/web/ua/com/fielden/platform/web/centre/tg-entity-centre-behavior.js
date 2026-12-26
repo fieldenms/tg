@@ -389,9 +389,12 @@ const TgEntityCentreBehaviorImpl = {
         },
 
         /**
-         * Indicates whether this entity centre is a master component, embedded by 'tg-centre-component', which sets it through the attributes of its loader.
-         * The centre passes it to its selection view and its grid, so that its selection view fills the component, and its grid fills the component if the centre declares 'fitToHeight()',
-         * as described in 'isComponent' of 'tg-entity-centre' and 'tg-entity-grid-inspector'.
+         * Indicates whether this entity centre is a master component, embedded by 'tg-centre-component'.
+         * 'tg-centre-component' sets it through the attributes of its loader.
+         * The centre passes it to its selection view and its grid.
+         * So, its selection view fills the component.
+         * Its grid fills the component if the centre declares 'fitToHeight()'.
+         * This is described in 'isComponent' of 'tg-entity-centre' and 'tg-entity-grid-inspector'.
          */
         isComponent: {
             type: Boolean,
@@ -1009,7 +1012,9 @@ const TgEntityCentreBehaviorImpl = {
 
                 if (this._triggerRun) {
                     if (this._selectedView === 0) {
-                        // in the content of a master component, '_pageSelectionChanged' does not focus the view that the centre selects, so the result view that the user selects by pressing Run is focused here
+                        // This centre may be in the content of a master component.
+                        // Then '_pageSelectionChanged' does not focus the view that the centre selects.
+                        // So, the result view that the user selects by pressing Run is focused here.
                         const focusesResultView = this._triggerRunByUser && isInMasterComponent(this);
                         this.async(function () {
                             this._selectedView = this.preferredView;
@@ -1478,7 +1483,9 @@ const TgEntityCentreBehaviorImpl = {
                     this.allViews[this._selectedView].leave();
                     this._previousView = this._selectedView;
                     this._selectedView = index;
-                    // in the content of a master component, '_pageSelectionChanged' does not focus the view that the centre selects, so the view that the user selects is focused here
+                    // This centre may be in the content of a master component.
+                    // Then '_pageSelectionChanged' does not focus the view that the centre selects.
+                    // So, the view that the user selects is focused here.
                     if (isInMasterComponent(this)) {
                         this.focusView();
                     }

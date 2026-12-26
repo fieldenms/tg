@@ -100,9 +100,11 @@ export const TgShortcutProcessingBehavior = {
     /**
      * Returns 'true' if action is enabled for actioning, 'false' otherwise.
      *
-     * An action is disabled while it is inside an inert element in the flattened tree, in which the browser makes inert the elements within an inert element,
-     * such as a master component blocked while the entity is unsaved;
-     * an inert element stays visible, but a shortcut runs its action directly rather than through user input, which inert elements do not receive.
+     * An action is disabled while it is inside an inert element in the flattened tree.
+     * In that tree, the browser makes inert the elements within an inert element.
+     * An example of an inert element is a master component blocked while the entity is unsaved.
+     * An inert element stays visible, but a shortcut runs its action directly rather than through user input.
+     * Inert elements do not receive such input.
      */
     _isEnabled: function (actionElement, elementTag) {
         const inert = !!getFlattenedParentAnd(actionElement, element => element.inert);

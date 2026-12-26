@@ -40,8 +40,12 @@ const template = html`
  * Children become and remain direct light-DOM children of this dropdown until the next `open()` replaces them; they are not returned to their original parent on close.
  * This is intentional — owners such as `tg-property-column` keep their own JS references to the action elements (e.g. `customActions`) and continue to use them (e.g. for cell tap) regardless of where the elements live in the DOM tree.
  *
- * Once closed, the dropdown returns the focus to the element that was focused when it opened, such as the button that opened it, unless the focus has moved elsewhere, such as to a dialog opened by an action.
- * Esc that closes the dropdown is consumed by it, so that it does not reach the elements around the dropdown, such as a master component, which moves the focus out of its content on Esc.
+ * Once closed, the dropdown returns the focus to the element that was focused when it opened.
+ * An example of such an element is the button that opened it.
+ * This does not happen if the focus has moved elsewhere, such as to a dialog opened by an action.
+ * Esc that closes the dropdown is consumed by it.
+ * So, it does not reach the elements around the dropdown, such as a master component.
+ * A master component moves the focus out of its content on Esc.
  */
 Polymer({
 
@@ -144,7 +148,8 @@ Polymer({
     },
 
     /**
-     * Consumes the key, such as Esc, that closed the dropdown, while the document captures it, so that it does not reach the focused element and the elements around it.
+     * Consumes the key, such as Esc, that closed the dropdown, while the document captures it.
+     * So, the key does not reach the focused element and the elements around it.
      */
     _dropdownCanceled: function (event) {
         if (event.detail instanceof KeyboardEvent) {

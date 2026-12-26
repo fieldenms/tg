@@ -30,8 +30,9 @@ import static ua.com.fielden.platform.web.interfaces.ILayout.Device.DESKTOP;
 import static ua.com.fielden.platform.web.view.master.api.helpers.impl.WidgetSelector.ERR_COMPONENT_FOR_MISSING_PROPERTY;
 import static ua.com.fielden.platform.web.view.master.api.widgets.component.impl.AbstractComponentWidget.*;
 
-/// Tests for application-provided web components in entity masters:
-/// in place of an editor, declared with `asComponent`, and bound to the entity, declared with `addComponent`.
+/// Tests for application-provided web components in entity masters.
+/// A component in place of an editor is declared with `asComponent`.
+/// A component bound to the entity is declared with `addComponent`.
 ///
 /// Masters are built and rendered without an injector, and assertions are made against the generated master.
 ///
@@ -42,6 +43,7 @@ public class SimpleMasterBuilderComponentTest {
     private static final String PROPERTY_COMPONENT_DESC = "component [components/tg-fuel-chart] for property [TgPersistentEntityWithProperties.integerProp]";
     private static final String ENTITY_COMPONENT_DESC = "component [components/tg-vehicle-fuel-usages] in the entity master for [TgPersistentEntityWithProperties]";
     /// The modification state and the context of the master, rendered by both component widgets after their own attributes.
+    ///
     private static final String MASTER_STATE_ATTRS = "entity-modified='[[_bindingEntityModified]]' entity-edited='[[_editedPropsExist]]' create-context-holder='[[_createContextHolder]]'";
 
     /// A selector distinct from [SingleActionSelector], to tell the selectors of different widgets apart.
@@ -295,7 +297,8 @@ public class SimpleMasterBuilderComponentTest {
                 .setActionBarLayoutFor(DESKTOP, empty(), "[]")
                 .setLayoutFor(DESKTOP, empty(), "[[]]")
                 .done();
-        // actions are compared by their short descriptions, because an entity action is recorded as a copy with the role of a button
+        // Actions are compared by their short descriptions.
+        // This is because an entity action is recorded as a copy with the role of a button.
         final List<String> expected = List.of("propAction", "componentAction", "firstMultiAction", "secondMultiAction", "entityAction");
         final List<String> numbered = expected.stream().map(desc -> master.actionConfig(PRIMARY_RESULT_SET, expected.indexOf(desc)).shortDesc.orElseThrow()).toList();
         final List<String> streamed = master.streamActionConfigs().map(config -> config.shortDesc.orElseThrow()).toList();

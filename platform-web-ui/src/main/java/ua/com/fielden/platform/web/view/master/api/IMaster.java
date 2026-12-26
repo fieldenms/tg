@@ -54,8 +54,10 @@ public interface IMaster<T extends AbstractEntity<?>> {
         return new HashMap<>();
     }
 
-    /// Returns the declared conditions for refreshing components after a validation of the entity, keyed as [#propertyActionSelectors()] is:
-    /// by the property name of a component in place of an editor, and by the component key of a component bound to the entity.
+    /// Returns the declared conditions for refreshing components after a validation of the entity.
+    /// They are keyed in the same way as [#propertyActionSelectors()].
+    /// A component in place of an editor is keyed by its property name.
+    /// A component bound to the entity is keyed by its component key.
     /// Components without a declared condition are not included.
     ///
     default Map<String, Class<? extends IComponentRefreshCondition<T>>> componentRefreshConditions() {

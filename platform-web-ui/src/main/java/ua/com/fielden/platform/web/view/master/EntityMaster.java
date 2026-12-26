@@ -260,8 +260,11 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
                 .collect(toMap(tt -> tt._1, tt -> tt._2));
     }
 
-    /// Returns the declared conditions for refreshing components after a validation of the entity, created with the injector,
-    /// and keyed as [#getPropertyActionSelectors()] is: by the property name of a component in place of an editor, and by the component key of a component bound to the entity.
+    /// Returns the declared conditions for refreshing components after a validation of the entity.
+    /// The conditions are created with the injector.
+    /// They are keyed in the same way as [#getPropertyActionSelectors()].
+    /// A component in place of an editor is keyed by its property name.
+    /// A component bound to the entity is keyed by its component key.
     ///
     public Map<String, ? extends IComponentRefreshCondition<T>> getComponentRefreshConditions() {
         return masterConfig.componentRefreshConditions().entrySet().stream()

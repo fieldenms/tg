@@ -8,7 +8,8 @@ import java.util.Set;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/// Tests for [ComponentRefreshContext], with which conditions for refreshing components in entity masters determine the properties changed by the user.
+/// Tests for [ComponentRefreshContext].
+/// With it, conditions for refreshing components in entity masters determine the properties changed by the user.
 ///
 /// The entity of a context is irrelevant to these tests, so contexts are created without one.
 ///

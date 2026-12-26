@@ -38,7 +38,8 @@ document.addEventListener('iron-overlay-canceled', event => {
 export const MSG_BLOCKED_FOR_NEW_ENTITY = 'A new entity is being created. Please save or cancel your changes.';
 
 /**
- * The message of the blocking pane while the master entity has changes that are not yet saved, as for leaving a master with such changes.
+ * The message of the blocking pane while the master entity has changes that are not yet saved.
+ * It is as for leaving a master with such changes.
  */
 export const MSG_BLOCKED_FOR_UNSAVED_CHANGES = 'Please save or cancel changes.';
 
@@ -48,26 +49,39 @@ export const MSG_BLOCKED_FOR_UNSAVED_CHANGES = 'Please save or cancel changes.';
 export const MSG_CONTENT_NOT_LOADED = 'The content could not be loaded.';
 
 /**
- * Determines whether 'element' is in the content of a master component, as are a centre embedded by 'tg-centre-component' and the masters of its views:
- * whether any of the ancestors of 'element', from its parent element or the host of its shadow root on in the flattened tree, including the hosts of shadow roots and the slots of slotted elements,
- * is a master component, which is marked with attribute 'tg-master-component'.
- * Such centres and masters do not take the focus by themselves, as when they load or the component refreshes them,
- * so that they do not take it from the master of the component, which focuses its editors and components when it shows the entity, as described in 'TgEntityMasterBehavior'.
+ * Determines whether 'element' is in the content of a master component.
+ * A centre embedded by 'tg-centre-component' and the masters of its views are in such content.
+ * The element is in such content if any of its ancestors is a master component.
+ * The ancestors are those in the flattened tree, from its parent element or the host of its shadow root on.
+ * They include the hosts of shadow roots and the slots of slotted elements.
+ * A master component is marked with attribute 'tg-master-component'.
+ * Such centres and masters do not take the focus by themselves, as when they load or the component refreshes them.
+ * So, they do not take it from the master of the component.
+ * The master focuses its editors and components when it shows the entity, as described in 'TgEntityMasterBehavior'.
  */
 export const isInMasterComponent = function (element) {
     return !!getFlattenedParentAnd(element.parentElement || element.getRootNode().host, current => current.hasAttribute('tg-master-component'));
 };
 
 /**
- * The styles of the spacing of the component, of the resizer, of the blocking pane, and of the title and the outline while the component is focused.
- * They are the first styles of the component, so that its own styles take precedence; the host becomes a containing block for them only if the component does not position it.
- * The spacing is that of editors, which have it from `padding: 8px 0` of `paper-input-container`; it is a margin, so that the resizer and the blocking pane cover the component exactly.
+ * The styles of the spacing of the component, of the resizer, of the blocking pane, and of the title and the outline.
+ * The title and the outline have these styles while the component is focused.
+ * They are the first styles of the component, so that its own styles take precedence.
+ * The host becomes a containing block for them only if the component does not position it.
+ * The spacing is that of editors, which have it from `padding: 8px 0` of `paper-input-container`.
+ * It is a margin, so that the resizer and the blocking pane cover the component exactly.
  * The resizer precedes the blocking pane, which covers it while the component is blocked.
- * While the focus is within the component, the title has the colour and the weight of the title of a focused editor:
- * `--paper-input-container-focus-color`, which `tg-editor` sets to `--paper-indigo-500`, and `font-weight: 700` of `tg-editor`.
- * The selector is more specific than that of a class, so that the colour of the title in the styles of the component does not take precedence.
- * The element at which the component is focused as a whole, which has attribute `tg-component-focus`, has a focus ring of that colour, as the underline of a focused editor is, with the style and the width of the ring of the browser.
- * The ring is shown whenever the element is focused, as the underline of an editor is, rather than only when the browser would show its own ring, such as when the element is focused from the keyboard but not by a click.
+ * While the focus is within the component, the title has the colour and the weight of the title of a focused editor.
+ * The colour is `--paper-input-container-focus-color`, which `tg-editor` sets to `--paper-indigo-500`.
+ * The weight is `font-weight: 700` of `tg-editor`.
+ * The selector is more specific than that of a class.
+ * So, the colour of the title in the styles of the component does not take precedence.
+ * The element at which the component is focused as a whole has attribute `tg-component-focus`.
+ * It has a focus ring of that colour, as the underline of a focused editor is.
+ * The ring has the style and the width of the ring of the browser.
+ * The ring is shown whenever the element is focused, as the underline of an editor is.
+ * The browser would show its own ring only in some of these cases.
+ * For example, the browser would show it when the element is focused from the keyboard but not by a click.
  */
 const componentStyles = `
     :host {
@@ -112,26 +126,31 @@ const componentStyles = `
     [tg-component-focus]:focus,
     :host([tg-component-focus]:focus) {
         outline: auto 1px var(--paper-indigo-500);
-        /* the focus ring is drawn outside the element, as Chrome otherwise draws part of it inside the element,
-           where positioned content at its edges, such as a map or the views of an embedded centre, would cover it */
+        /* The focus ring is drawn outside the element, as Chrome otherwise draws part of it inside the element. */
+        /* There, positioned content at its edges, such as a map or the views of an embedded centre, would cover it. */
         outline-offset: 1px;
     }
 `;
 
 /**
- * The contract of an application-provided web component in an entity master, common to a component in place of an editor (`asComponent` in the Entity Master DSL)
- * and to a component bound to the entity (`addComponent`).
+ * The contract of an application-provided web component in an entity master.
+ * It is common to a component in place of an editor and to a component bound to the entity.
+ * They are declared with `asComponent` and `addComponent` in the Entity Master DSL, respectively.
  *
  * The component is read-only and is bound to the fully-fledged entity of the master through `entity`.
  * It receives the title and description of its property, or those declared for it, if any.
  *
  * The property actions of the component are the children of its element in slot `property-action`, rendered by the master.
- * The component places them with `<slot name="property-action"></slot>` in its template, and this behaviour shows only the action at `propertyActionIndex`,
- * which the master calculates for the entity, as it does for the property actions of editors.
+ * The component places them with `<slot name="property-action"></slot>` in its template.
+ * This behaviour shows only the action at `propertyActionIndex`.
+ * The master calculates the index for the entity, as it does for the property actions of editors.
  *
- * While `blockWhenUnsaved` is set and the entity is an instance of a persistent type that is new or has changes that are not yet saved,
- * the component is `blocked`: a pane covers it with a message to save or cancel the changes, and it is made `inert`, so that neither the component nor its actions can be interacted with.
- * Changes that are not yet saved are those committed to the master, indicated by `entityModified`, and edits in progress, indicated by `entityEdited`.
+ * With `blockWhenUnsaved` set, the component is `blocked` if the entity is new or has changes that are not yet saved.
+ * This applies only to an entity that is an instance of a persistent type.
+ * Then, a pane covers the component with a message to save or cancel the changes.
+ * The component is also made `inert`, so that neither the component nor its actions can be interacted with.
+ * Changes that are not yet saved are those committed to the master and edits in progress.
+ * They are indicated by `entityModified` and `entityEdited`, respectively.
  * `blockWhenUnsaved` may change at run time.
  *
  * The pane also covers the component while its content has failed to load, and the component is then inert too.
@@ -145,43 +164,72 @@ const componentStyles = `
  * The component stops both events of its content, other than those of its property actions.
  * So, neither the master nor a dialog or a section of a compound master that holds the master takes them as its own.
  *
- * The component has the vertical spacing of editors, a margin of `8px` above and below, which a component may change in its own styles.
- * The component has no height of its own, so that it fills the height of its layout cell, and its least height is `minHeight`, which a component may give a default value by declaring the property with that value.
- * With `height` declared, as a CSS length, the component is resizable, as a rich text editor with a declared height: the user drags the resizer at its bottom right corner to change the height
- * that the component keeps at least, which is the declared height until then, and double taps the resizer to restore the declared height.
- * So, in a flexible row of the master layout, the component grows with the master, and shrinks with the master down to the height set by the user,
- * while in a row laid out to the heights of its content, the component has the height set by the user.
- * The height set by the user is never less than the visible height of the component, so that every change is seen as it is made:
- * the resizer shrinks a component in a flexible row only until the component fits the row, and a smaller height can be set once the master is made smaller.
- * The height set by the user is remembered in the browser under the user, `entityType` and the element id, and takes the place of the declared height.
- * The element id of a component bound to the entity is its position among such components, so a remembered height follows that position when such components are added, removed or reordered in the master.
+ * The component has the vertical spacing of editors, a margin of `8px` above and below.
+ * A component may change it in its own styles.
+ * The component has no height of its own, so that it fills the height of its layout cell.
+ * Its least height is `minHeight`.
+ * A component may give `minHeight` a default value by declaring the property with that value.
+ * With `height` declared, as a CSS length, the component is resizable, as a rich text editor with a declared height.
+ * The user drags the resizer at its bottom right corner to change the height that the component keeps at least.
+ * Until then, that height is the declared height.
+ * The user double taps the resizer to restore the declared height.
+ * So, in a flexible row of the master layout, the component grows with the master.
+ * It also shrinks with the master down to the height set by the user.
+ * In a row laid out to the heights of its content, the component has the height set by the user.
+ * The height set by the user is never less than the visible height of the component.
+ * So, every change is seen as it is made.
+ * The resizer shrinks a component in a flexible row only until the component fits the row.
+ * A smaller height can be set once the master is made smaller.
+ * The height set by the user is remembered in the browser under the user, `entityType` and the element id.
+ * It takes the place of the declared height.
+ * The element id of a component bound to the entity is its position among such components.
+ * So, a remembered height follows that position when such components are added, removed or reordered in the master.
  * It is never less than `minHeight`.
  * The component cannot be resized while it is blocked.
  *
- * The component receives the context of the master through `createContextHolder`, and `masterEntityContext()` provides the master entity, including its unsaved changes,
- * as the context of what the component runs, such as `getMasterEntity` of an embedded centre.
+ * The component receives the context of the master through `createContextHolder`.
+ * `masterEntityContext()` provides the master entity, including its unsaved changes.
+ * It is the context of what the component runs, such as `getMasterEntity` of an embedded centre.
  *
- * `entity` follows every change of the master entity, including each validation of a change made by the user, which suits a component that only displays values of the entity.
- * A component that runs something for the master entity, such as an embedded centre, does so in `refresh()`, which the master asks for by calling `requestRefresh()`:
- * whenever the master retrieves the entity, as when it is opened or its changes are cancelled, whenever it saves the entity,
- * and after each validation for which the refresh condition declared for the component with `refreshWhen` in the Entity Master DSL holds.
+ * `entity` follows every change of the master entity, including each validation of a change made by the user.
+ * This suits a component that only displays values of the entity.
+ * A component that runs something for the master entity, such as an embedded centre, does so in `refresh()`.
+ * The master asks for it by calling `requestRefresh()` whenever it retrieves the entity.
+ * It retrieves the entity when it is opened or its changes are cancelled, for example.
+ * The master asks for it whenever it saves the entity, too.
+ * It also asks for it after each validation for which the refresh condition declared for the component holds.
+ * That condition is declared with `refreshWhen` in the Entity Master DSL.
  * The master finds its components by attribute `tg-master-component`, which this behaviour sets, as an editor sets `tg-editor`.
- * A component in place of an editor without a declared condition is also refreshed whenever the value of its property `propertyName` changes, as `refreshOnPropertyChange` indicates,
- * whether the user or a definer changed it, but not when other properties change; the values are compared as values of properties are, such as entities by their keys.
- * A refresh asked for while the component is blocked takes place once it is unblocked, and refreshes asked for at once, such as when a save also unblocks the component, take place once.
- * A component that is blocked while the entity is unsaved is blocked whenever the user has changed a persisted entity, and is unblocked when the changes are saved or cancelled, which refreshes all components anyway,
- * so the refreshes after validations and on changes of the property take effect for components that skip blocking, and in masters of entity types that are not persistent.
+ * A component in place of an editor without a declared condition is also refreshed whenever its property changes.
+ * The property is `propertyName`, and `refreshOnPropertyChange` indicates such refreshes.
+ * They take place whether the user or a definer changed the value, but not when other properties change.
+ * The values are compared as values of properties are, such as entities by their keys.
+ * A refresh asked for while the component is blocked takes place once it is unblocked.
+ * Refreshes asked for at once, such as when a save also unblocks the component, take place once.
+ * A component that is blocked while the entity is unsaved is blocked whenever the user has changed a persisted entity.
+ * It is unblocked when the changes are saved or cancelled, which refreshes all components anyway.
+ * So, the refreshes after validations and on changes of the property take effect for components that skip blocking.
+ * They also take effect in masters of entity types that are not persistent.
  *
- * The component is focused as a whole, as a rich text editor is, at the element returned by `component()`: the component itself by default,
- * or an element of its shadow tree in which the component presents its content, such as the element of a map component that holds its toolbar and the map, below its title.
- * The component declares `tabindex` on that element, such as `tabindex="0"` in its template, or on itself, so that the element can be focused, and a click on it focuses it.
- * The content of the component is within that element in the flattened tree, in which a slotted element is within the slot that it is assigned to:
- * its shadow tree and its property actions for the component itself, or the elements within an element of its shadow tree, including the elements slotted into it,
- * such as the toolbar and the controls of a map, with the property actions slotted into the toolbar, or the elements of an embedded centre.
- * Tab and Shift+Tab move the focus among the editors of the master to that element and on from it, as well as to the focusable elements of the component outside its content,
- * such as the property actions in the caption of an embedded centre, but not into its content.
- * Enter moves the focus from that element to the first focusable element of its content, where Tab and Shift+Tab move the focus among the focusable elements of the content only,
- * going round from the last to the first and from the first to the last, and Esc moves the focus back to that element.
+ * The component is focused as a whole, as a rich text editor is, at the element returned by `component()`.
+ * That element is the component itself by default.
+ * It may instead be an element of its shadow tree in which the component presents its content.
+ * An example is the element of a map component that holds its toolbar and the map, below its title.
+ * The component declares `tabindex` on that element, such as `tabindex="0"` in its template, or on itself.
+ * So, the element can be focused, and a click on it focuses it.
+ * The content of the component is within that element in the flattened tree.
+ * In that tree, a slotted element is within the slot that it is assigned to.
+ * For the component itself, the content is its shadow tree and its property actions.
+ * For an element of its shadow tree, the content is the elements within it, including the elements slotted into it.
+ * Examples are the toolbar and the controls of a map, with the property actions slotted into the toolbar.
+ * The elements of an embedded centre are another example.
+ * Tab and Shift+Tab move the focus among the editors of the master to that element and on from it.
+ * They also move it to the focusable elements of the component outside its content, but not into its content.
+ * Examples of such elements are the property actions in the caption of an embedded centre.
+ * Enter moves the focus from that element to the first focusable element of its content.
+ * There, Tab and Shift+Tab move the focus among the focusable elements of the content only.
+ * They go round from the last to the first and from the first to the last.
+ * Esc moves the focus back to that element.
  * An Esc that cancels an overlay does not move the focus back, whether the overlay consumes the Esc or not.
  * Examples are the result list of an autocompleter and the dropdown of a responsive toolbar.
  * The view switch of an embedded centre is another one.
@@ -190,23 +238,38 @@ const componentStyles = `
  * When an element of the content has nothing more to focus, the focus goes round within the content in the same way as with Tab.
  * An example is a grid of an embedded centre, after its inline editing ends at its last row.
  * A click on an element of the content focuses it, as it does an element of a rich text editor.
- * The master moves the focus over the component, as described in `TgEntityMasterBehavior`, so it knows its first and last focusable elements also when a component comes first or last,
- * and Tab moves on from the last of them as from the last editor, such as to the title bar of a dialog, rather than out of the master.
- * When the master shows an entity, it focuses the component as a whole as it does an editor: as the preferred input if the component represents the preferred property,
- * as the first input of a new entity if the component comes first, and as the input that the user focused last, which the component reports to the master as an editor does, as described in `focusEnabledInputIfAny`.
- * A component whose element returned by `component()` cannot be focused, such as one without `tabindex`, is not focused as a whole:
- * its focusable elements, including those of its content, take part in the focus traversal of the master in their place among the editors.
+ * The master moves the focus over the component, as described in `TgEntityMasterBehavior`.
+ * So, it knows its first and last focusable elements also when a component comes first or last.
+ * Tab moves on from the last of them as from the last editor, such as to the title bar of a dialog.
+ * It does not move the focus out of the master.
+ * When the master shows an entity, it focuses the component as a whole as it does an editor.
+ * It focuses the component as the preferred input if the component represents the preferred property.
+ * It focuses the component as the first input of a new entity if the component comes first.
+ * It focuses the component as the input that the user focused last.
+ * The component reports that input to the master as an editor does.
+ * This focusing is described in `focusEnabledInputIfAny`.
+ * A component is not focused as a whole if its element returned by `component()` cannot be focused.
+ * An example is a component without `tabindex`.
+ * Its focusable elements, including those of its content, take part in the focus traversal of the master.
+ * They do so in their place among the editors.
  * The master skips the component and its elements while it is blocked, as they are inert.
- * The title of the component, the element with class `tg-component-title` in its template, looks as the title of a focused editor while the focus is within the component:
- * at the element returned by `component()`, in its content or at a property action.
- * The element returned by `component()` has a focus ring of the colour of the underline of a focused editor whenever it is focused: from the keyboard, by a click, or by the master as it shows the entity.
- * The centres and masters in the content of the component, such as an embedded centre and the masters of its views, do not take the focus by themselves, as when they load or the component refreshes them,
- * but only when the user acts on them, so that they do not take the focus from the master, as `isInMasterComponent` describes.
+ * The title of the component is the element with class `tg-component-title` in its template.
+ * It looks as the title of a focused editor while the focus is within the component.
+ * The focus is within the component at the element returned by `component()`, in its content or at a property action.
+ * The element returned by `component()` has a focus ring of the colour of the underline of a focused editor.
+ * It has the ring whenever it is focused: from the keyboard, by a click, or by the master as it shows the entity.
+ * The centres and masters in the content of the component include an embedded centre and the masters of its views.
+ * They do not take the focus by themselves, as when they load or the component refreshes them.
+ * They take it only when the user acts on them.
+ * So, they do not take the focus from the master, as `isInMasterComponent` describes.
  *
- * The component is a container of selectable elements, as an editor is, so that the master finds its focusable elements, including those of its content,
- * and searches it for the actions of its shortcuts and for elements with the `canLeave` contract, such as an embedded centre.
+ * The component is a container of selectable elements, as an editor is.
+ * So, the master finds its focusable elements, including those of its content.
+ * So, the master also searches it for the actions of its shortcuts and for elements with the `canLeave` contract.
+ * An embedded centre is such an element.
  *
- * The behaviour is used with `mixinBehaviors([...], PolymerElement)` for a class-based element, or with `behaviors: [...]` for an element declared with `Polymer({...})`.
+ * The behaviour is used with `mixinBehaviors([...], PolymerElement)` for a class-based element.
+ * It is used with `behaviors: [...]` for an element declared with `Polymer({...})`.
  */
 const TgMasterComponentBehaviorImpl = {
 
@@ -221,7 +284,8 @@ const TgMasterComponentBehaviorImpl = {
         },
 
         /**
-         * The property that a component in place of an editor represents, which may be dot-notated; it is empty for a component bound to the entity.
+         * The property that a component in place of an editor represents, which may be dot-notated.
+         * It is empty for a component bound to the entity.
          */
         propertyName: {
             type: String,
@@ -229,14 +293,16 @@ const TgMasterComponentBehaviorImpl = {
         },
 
         /**
-         * The declared title of the component, or otherwise the title of the property that it represents; a component bound to the entity has a title only if it is declared.
+         * The declared title of the component, or otherwise the title of the property that it represents.
+         * A component bound to the entity has a title only if it is declared.
          */
         propTitle: {
             type: String
         },
 
         /**
-         * The declared description of the component, or otherwise the description of the property that it represents; a component bound to the entity has a description only if it is declared.
+         * The declared description of the component, or otherwise the description of the property that it represents.
+         * A component bound to the entity has a description only if it is declared.
          */
         propDesc: {
             type: String
@@ -259,7 +325,8 @@ const TgMasterComponentBehaviorImpl = {
         },
 
         /**
-         * The declared height of the component, as a CSS length, which makes the component resizable, and which the component keeps at least until the user resizes it.
+         * The declared height of the component, as a CSS length, which makes the component resizable.
+         * The component keeps at least this height until the user resizes it.
          */
         height: {
             type: String
@@ -267,16 +334,20 @@ const TgMasterComponentBehaviorImpl = {
 
         /**
          * The least height of the component, as a CSS length, below which the user cannot resize it.
-         * It has no observer of its own, so that a component can declare the property with its default value, which replaces this declaration.
+         * It has no observer of its own, so that a component can declare the property with its default value.
+         * That declaration replaces this one.
          */
         minHeight: {
             type: String
         },
 
         /**
-         * Indicates whether the component is resizable, which it is if `height` is declared; the resizer is shown only for a resizable component.
-         * This is the counterpart of `autoResize` of a rich text editor, which is not resizable while its height is the default `100%`.
-         * It is reflected to attribute `resizable` for the component to style itself, such as to keep its content clear of the resizer.
+         * Indicates whether the component is resizable, which it is if `height` is declared.
+         * The resizer is shown only for a resizable component.
+         * This is the counterpart of `autoResize` of a rich text editor.
+         * A rich text editor is not resizable while its height is the default `100%`.
+         * The property is reflected to attribute `resizable` for the component to style itself.
+         * For example, the component may style itself to keep its content clear of the resizer.
          */
         resizable: {
             type: Boolean,
@@ -286,7 +357,8 @@ const TgMasterComponentBehaviorImpl = {
         },
 
         /**
-         * Indicates whether the component is refreshed whenever the value of its property changes, as a component in place of an editor is without a declared refresh condition.
+         * Indicates whether the component is refreshed whenever the value of its property changes.
+         * A component in place of an editor is refreshed so without a declared refresh condition.
          */
         refreshOnPropertyChange: {
             type: Boolean,
@@ -318,15 +390,16 @@ const TgMasterComponentBehaviorImpl = {
         },
 
         /**
-         * The function of the master that creates the contexts of its property and entity actions,
-         * with arguments `(requireSelectionCriteria, requireSelectedEntities, requireMasterEntity, actionKind, actionNumber)`.
+         * The function of the master that creates the contexts of its property and entity actions.
+         * It takes `(requireSelectionCriteria, requireSelectedEntities, requireMasterEntity, actionKind, actionNumber)`.
          */
         createContextHolder: {
             type: Function
         },
 
         /**
-         * Indicates whether the component is blocked, which is reflected to attribute `blocked` for the component to style itself.
+         * Indicates whether the component is blocked.
+         * It is reflected to attribute `blocked` for the component to style itself.
          */
         blocked: {
             type: Boolean,
@@ -375,7 +448,7 @@ const TgMasterComponentBehaviorImpl = {
             this._blockingPane.className = 'tg-component-blocking-pane';
             this.shadowRoot.append(this._blockingPane);
         }
-        // marks the element at which the component is focused as a whole for the styles of its outline
+        // Marks the element at which the component is focused as a whole for the styles of its outline.
         const component = this.component();
         if (component) {
             component.setAttribute('tg-component-focus', '');
@@ -385,7 +458,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Returns the master entity, including its unsaved changes, in the form in which the contexts of the master carry it, as for property and entity actions.
+     * Returns the master entity, including its unsaved changes.
+     * It is in the form in which the contexts of the master carry it, as for property and entity actions.
      */
     masterEntityContext: function () {
         return this.createContextHolder(null, null, 'true', null, null)['masterEntity'];
@@ -393,14 +467,17 @@ const TgMasterComponentBehaviorImpl = {
 
     /**
      * Returns the element at which the component is focused as a whole, which is the component itself by default.
-     * A component that presents its content in an element of its shadow tree, such as a map, overrides it to return that element, on which it declares `tabindex`.
+     * A component may present its content in an element of its shadow tree, such as a map.
+     * Such a component overrides it to return that element, on which it declares `tabindex`.
      */
     component: function () {
         return this;
     },
 
     /**
-     * Returns the element returned by `component()` if it can be focused, as one with `tabindex` `0` can, so that the component is focused as a whole at that element, or `null` otherwise.
+     * Returns the element returned by `component()` if it can be focused, as one with `tabindex` `0` can.
+     * So, the component is focused as a whole at that element.
+     * Returns `null` otherwise.
      */
     _componentToFocus: function () {
         const component = this.component();
@@ -408,10 +485,17 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Reports to the master the input that the user focused, as an editor does with `_updateManuallyFocusedInputWith`, which the master provides:
-     * the element at which the component is focused as a whole, while the focus is at that element or in its content, and none while the focus is elsewhere,
-     * such as at a property action outside that element or out of the component, so that the master focuses the component as a whole again, such as after a save, as described in `TgEntityMasterBehavior`.
-     * The component receives `focusin` and `focusout` as the focus enters or leaves it, or moves between its shadow tree and its property actions, but not as it moves within its shadow tree.
+     * Reports to the master the input that the user focused, as an editor does with `_updateManuallyFocusedInputWith`.
+     * The master provides that function.
+     * The input is the element at which the component is focused as a whole.
+     * It is reported while the focus is at that element or in its content.
+     * None is reported while the focus is elsewhere.
+     * The focus is elsewhere at a property action outside that element or out of the component, for example.
+     * So, the master focuses the component as a whole again, such as after a save.
+     * This is as described in `TgEntityMasterBehavior`.
+     * The component receives `focusin` and `focusout` as the focus enters or leaves it.
+     * It also receives them as the focus moves between its shadow tree and its property actions.
+     * It does not receive them as the focus moves within its shadow tree.
      */
     _reportFocus: function (focusedElement) {
         if (this._updateManuallyFocusedInputWith) {
@@ -428,7 +512,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Asks the component to refresh, as the master does whenever it retrieves or saves the entity, and after each validation for which the refresh condition of the component holds.
+     * Asks the component to refresh, as the master does whenever it retrieves or saves the entity.
+     * The master also does so after each validation for which the refresh condition of the component holds.
      */
     requestRefresh: function () {
         this._refreshRequested = true;
@@ -436,7 +521,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Refreshes the component when the master has asked for a refresh that has not taken place yet, unless the component is blocked, which defers the refresh until it is unblocked.
+     * Refreshes the component when the master has asked for a refresh that has not taken place yet.
+     * It does not do so if the component is blocked, which defers the refresh until it is unblocked.
      * The refresh takes place at microtask timing, so that refreshes asked for at once take place once.
      */
     _refreshIfRequested: function (blocked) {
@@ -446,8 +532,10 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Refreshes the component when the value of its property differs from the value for which it was last refreshed, if it is refreshed whenever the value changes,
-     * unless the component is blocked, which defers the refresh until it is unblocked, as for a refresh asked for by the master.
+     * Refreshes the component when the value of its property differs from the value for which it was last refreshed.
+     * It does so only if the component is refreshed whenever the value changes.
+     * It does not do so if the component is blocked, which defers the refresh until it is unblocked.
+     * This is as for a refresh asked for by the master.
      */
     _propertyValueChanged: function (entity, propertyName, refreshOnPropertyChange, blocked) {
         if (refreshOnPropertyChange && propertyName && entity && !blocked && !this._reflector.equalsEx(entity.get(propertyName), this._refreshedValue)) {
@@ -456,9 +544,10 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Refreshes the component at microtask timing, so that refreshes asked for at once take place once,
-     * marking the request of the master as fulfilled and recording the value of the property for which it is refreshed.
-     * The component is not refreshed if by then it is blocked, or has no entity, as while the master is being reset, and the request of the master stays pending.
+     * Refreshes the component at microtask timing, so that refreshes asked for at once take place once.
+     * It marks the request of the master as fulfilled and records the value of the property for which it is refreshed.
+     * The component is not refreshed if by then it is blocked, or has no entity, as while the master is being reset.
+     * The request of the master then stays pending.
      */
     _debounceRefresh: function () {
         this.debounce('tg-master-component-refresh', () => {
@@ -473,7 +562,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Blocks the component while `blockWhenUnsaved` is set and `entity` is an instance of a persistent type that is new or has changes that are not yet saved.
+     * Blocks the component while `blockWhenUnsaved` is set and `entity` is new or has changes that are not yet saved.
+     * This applies only to an `entity` that is an instance of a persistent type.
      */
     _updateBlocking: function (blockWhenUnsaved, entity, entityModified, entityEdited) {
         const persistent = !!entity && entity.type().isPersistent();
@@ -556,15 +646,19 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Applies the least height of the component: `minHeight`, and, for a resizable component, the height set by the user, if any, or otherwise the declared height.
+     * Applies the least height of the component.
+     * It is `minHeight` and, for a resizable component, the height set by the user, if any.
+     * Without a height set by the user, the declared height takes its place.
      */
     _updateHeight: function (height, minHeight, entityType) {
         this._applyLeastHeight(this._isResizable(height) ? (localStorage.getItem(this._heightKey()) || height) : null);
     },
 
     /**
-     * Makes `leastHeight`, a CSS length, the least height of the component, which is never less than `minHeight`; without `leastHeight`, it is just `minHeight`.
-     * The component has no height of its own, so that it fills its layout cell above its least height, such as a flexible row of the master layout.
+     * Makes `leastHeight`, a CSS length, the least height of the component, which is never less than `minHeight`.
+     * Without `leastHeight`, it is just `minHeight`.
+     * The component has no height of its own, so that it fills its layout cell above its least height.
+     * An example of such a cell is a flexible row of the master layout.
      */
     _applyLeastHeight: function (leastHeight) {
         this.style.minHeight = leastHeight && this.minHeight ? `max(${this.minHeight}, ${leastHeight})` : (leastHeight || this.minHeight || '');
@@ -584,7 +678,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Creates the resizer, which changes the height of the component as it is dragged, and restores the declared height on a double tap.
+     * Creates the resizer, which changes the height of the component as it is dragged.
+     * The resizer restores the declared height on a double tap.
      */
     _createResizer: function () {
         const resizer = document.createElement('iron-icon');
@@ -600,10 +695,15 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Changes the height that the component keeps at least by the vertical movement of the resizer, and remembers it once the resizer is released.
-     * The component grows or shrinks from its visible height, and its least height is never less than its visible height, so that every change of the least height is seen as it is made:
-     * while the component fills a flexible row, which is higher than the least height, the resizer stops shrinking the component once it fits the row exactly.
-     * The component grows or shrinks further while the resizer is beyond the bottom or the top of the scrolling container, which is scrolled to follow the resizer.
+     * Changes the height that the component keeps at least by the vertical movement of the resizer.
+     * It remembers that height once the resizer is released.
+     * The component grows or shrinks from its visible height.
+     * Its least height is never less than its visible height.
+     * So, every change of the least height is seen as it is made.
+     * The resizer stops shrinking a component that fills a flexible row once it fits the row exactly.
+     * Such a row is higher than the least height.
+     * The component grows or shrinks further while the resizer is beyond the bottom or top of the scrolling container.
+     * The container is scrolled to follow the resizer.
      */
     _resize: function (event) {
         tearDownEvent(event);
@@ -616,9 +716,11 @@ const TgMasterComponentBehaviorImpl = {
             if (beyondScrollContainer) {
                 newHeight += mousePos.y > 0 ? mousePos.y - scrollContainer.offsetHeight : mousePos.y;
             }
-            // the resizer stays within the component, so that the component can be resized again; the least height is never less than `minHeight`
+            // The resizer stays within the component, so that the component can be resized again.
+            // The least height is never less than `minHeight`.
             this._applyLeastHeight(`${Math.max(newHeight, this._resizer.offsetHeight)}px`);
-            // a component that its layout cell keeps higher than the new least height keeps its visible height as the least height
+            // A component may be kept higher than the new least height by its layout cell.
+            // Such a component keeps its visible height as the least height.
             const style = getComputedStyle(this);
             const height = parseFloat(style.height);
             if (height > parseFloat(style.minHeight)) {
@@ -628,7 +730,7 @@ const TgMasterComponentBehaviorImpl = {
                 scrollContainer.scrollTop += height - prevHeight;
             }
         } else if (event.detail.state === 'end') {
-            // the least height as applied, which is not less than `minHeight`
+            // The least height as applied, which is not less than `minHeight`.
             localStorage.setItem(this._heightKey(), getComputedStyle(this).minHeight);
         }
     },
@@ -642,7 +744,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Shows the resizing cursor everywhere while the resizer is dragged, overriding the cursors of the application, as for a rich text editor.
+     * Shows the resizing cursor everywhere while the resizer is dragged, overriding the cursors of the application.
+     * This is as for a rich text editor.
      */
     _resizeStarted: function (event) {
         tearDownEvent(event);
@@ -668,7 +771,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Shows the property action at `newIndex` in place of the one at `oldIndex`, and moves focus to it if the previous action was focused.
+     * Shows the property action at `newIndex` in place of the one at `oldIndex`.
+     * It moves focus to that action if the previous action was focused.
      * The property actions exist once the component is ready.
      */
     _propertyActionIndexChanged: function (newIndex, oldIndex) {
@@ -698,12 +802,14 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Moves the focus from the keyboard as within a rich text editor, while the component is focused as a whole:
-     * Enter moves it from the element returned by `component()` to the first focusable element of its content,
-     * Tab and Shift+Tab move it among the focusable elements of the content, going round from the last to the first and from the first to the last,
-     * and Esc moves it from the content back to the element returned by `component()`.
+     * Moves the focus from the keyboard as within a rich text editor, while the component is focused as a whole.
+     * Enter moves it from the element returned by `component()` to the first focusable element of its content.
+     * Tab and Shift+Tab move it among the focusable elements of the content.
+     * They go round from the last to the first and from the first to the last.
+     * Esc moves it from the content back to the element returned by `component()`.
      * An Esc that has cancelled an overlay does not move it, as described for `TgMasterComponentBehavior`.
-     * The focus is moved among the elements of the content here rather than by the browser, which would move it out of the content from its first and last elements.
+     * The focus is moved among the elements of the content here rather than by the browser.
+     * The browser would move it out of the content from its first and last elements.
      * From the element returned by `component()`, the master moves the focus, as described in `TgEntityMasterBehavior`.
      */
     _onMoveFocus: function (event) {
@@ -763,7 +869,8 @@ const TgMasterComponentBehaviorImpl = {
     },
 
     /**
-     * Returns the focusable elements of the content of the component, which are within the element returned by `component()`, including those slotted into it, in the order of focus traversal.
+     * Returns the focusable elements of the content of the component, in the order of focus traversal.
+     * They are within the element returned by `component()`, including those slotted into it.
      */
     _getContentFocusableElements: function () {
         return queryElements(this.component(), FOCUSABLE_ELEMENTS_SELECTOR).filter(element => !element.disabled && element.offsetParent !== null && !isInert(element, this));

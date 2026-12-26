@@ -101,7 +101,8 @@ public class EntityValidationResource<T extends AbstractEntity<?>> extends Abstr
 
             logger.debug("ENTITY_VALIDATION_RESOURCE: validate finished.");
             final Result result = restUtil.singleEntityResult(applied);
-            final Map<String, Object> customObject = linkedMapOf( // savingInfoHolder and its modifHolder are never empty
+            // `savingInfoHolder` and its `modifHolder` are never empty.
+            final Map<String, Object> customObject = linkedMapOf(
                     t2(VALIDATION_COUNTER, savingInfoHolder.getModifHolder().get(VALIDATION_COUNTER)),
                     createPropertyActionIndicesForMaster(applied, webUiConfig),
                     createRefreshedComponentsForMaster(applied, savingInfoHolder.getModifHolder(), webUiConfig));

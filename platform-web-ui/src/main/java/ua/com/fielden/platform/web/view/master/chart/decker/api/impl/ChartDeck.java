@@ -39,7 +39,7 @@ public class ChartDeck<T extends AbstractEntity<?>> implements IChartDeckerMode<
     private String title = "";
     private String xAxisTitle = "";
     private String yAxisTitle = "";
-    // the default margins of the chart are used for the margins that are not specified
+    // The default margins of the chart are used for the margins that are not specified.
     private Optional<Integer> topMargin = Optional.empty();
     private Optional<Integer> rightMargin = Optional.empty();
 

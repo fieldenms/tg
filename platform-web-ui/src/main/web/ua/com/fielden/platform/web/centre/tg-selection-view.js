@@ -40,8 +40,11 @@ const template = html`
                 flex: 1;
             };
         }
-        /* with attribute 'fill-height', the selection criteria grow to the height of the view that is left by the toolbar and the buttons, so that the buttons are at the bottom of the view;
-           otherwise, the selection criteria have the height of their content, and are scrolled once the view cannot grow any more */
+        /* With attribute 'fill-height', the selection criteria grow to the remaining height of the view. */
+        /* That is the height that is left by the toolbar and the buttons. */
+        /* So, the buttons are at the bottom of the view. */
+        /* Otherwise, the selection criteria have the height of their content. */
+        /* They are scrolled once the view cannot grow any more. */
         :host([fill-height]) tg-scrollable-component {
             flex: 1;
         }
