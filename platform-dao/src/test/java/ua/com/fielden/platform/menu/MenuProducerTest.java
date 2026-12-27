@@ -21,6 +21,7 @@ import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.joining;
@@ -125,10 +126,16 @@ public class MenuProducerTest extends AbstractDaoTestCase {
 
     @Test
     public void virtual_user_can_access_all_items_that_have_access_tokens() {
-        getInstance(IUserProvider.class).setUser(new_(User.class, User.system_users.VIRTUAL_USER.name()).setBase(true));
-
-        assertThat(describe(produceMenu()))
-                .isEqualTo("Assets[Asset, Meter, Administration[Make, Model]], Work[Work Order, Knowledge[Fault]]");
+        // The virtual user is not persisted, so `asUser` cannot find it.
+        final var userProvider = getInstance(IUserProvider.class);
+        final var previousUser = userProvider.getUser();
+        userProvider.setUser(new_(User.class, User.system_users.VIRTUAL_USER.name()).setBase(true));
+        try {
+            assertThat(describe(produceMenu()))
+                    .isEqualTo("Assets[Asset, Meter, Administration[Make, Model]], Work[Work Order, Knowledge[Fault]]");
+        } finally {
+            userProvider.setUser(previousUser);
+        }
     }
 
     @Test
@@ -295,8 +302,9 @@ public class MenuProducerTest extends AbstractDaoTestCase {
     }
 
     private Menu produceMenuFor(final String username) {
-        getInstance(IUserProvider.class).setUser(co(User.class).findByKey(username));
-        return produceMenu();
+        final var menu = new AtomicReference<Menu>();
+        asUser(username, () -> menu.set(produceMenu()));
+        return menu.get();
     }
 
     private Menu produceMenu() {

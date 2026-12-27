@@ -9,7 +9,6 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.LoggerConfig;
-import org.junit.Before;
 import org.junit.Test;
 import org.restlet.Request;
 import org.restlet.Response;
@@ -81,31 +80,30 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
 
     @Inject private Injector injector;
 
-    @Before
-    public void signInAsUserWhoCanOpen() {
-        signIn(USER_WHO_CAN_OPEN);
-    }
-
     ////////////////////////////////// Records that are available //////////////////////////////////
 
     @Test
     public void records_are_returned_with_keys_and_descriptions_in_the_order_of_the_request() {
-        final var records = List.of(role("ROLE_B"), make("MERC"), findUser(BASE_USER), role("ROLE_A"));
+        asUser(USER_WHO_CAN_OPEN, () -> {
+            final var records = List.of(role("ROLE_B"), make("MERC"), findUser(BASE_USER), role("ROLE_A"));
 
-        final var instance = find(records);
+            final var instance = find(records);
 
-        assertThat(describe(instance)).containsExactly("UserRole ROLE_B: Role B", "TgVehicleMake MERC: Mercedes", "User BASE_USER: ", "UserRole ROLE_A: Role A");
-        assertThat(ids(instance)).containsExactlyElementsOf(records.stream().map(AbstractEntity::getId).toList());
+            assertThat(describe(instance)).containsExactly("UserRole ROLE_B: Role B", "TgVehicleMake MERC: Mercedes", "User BASE_USER: ", "UserRole ROLE_A: Role A");
+            assertThat(ids(instance)).containsExactlyElementsOf(records.stream().map(AbstractEntity::getId).toList());
+        });
     }
 
     @Test
     public void composite_keys_are_returned_with_their_members() {
-        final var association = co(UserAndRoleAssociation.class).findByKey(findUser(USER_WHO_CAN_OPEN), role("ROLE_A"));
+        asUser(USER_WHO_CAN_OPEN, () -> {
+            final var association = co(UserAndRoleAssociation.class).findByKey(findUser(USER_WHO_CAN_OPEN), role("ROLE_A"));
 
-        final var record = find(List.of(association)).path(0);
+            final var record = find(List.of(association)).path(0);
 
-        assertThat(record.path("user").path("key").asText()).isEqualTo(USER_WHO_CAN_OPEN);
-        assertThat(record.path("userRole").path("key").asText()).isEqualTo("ROLE_A");
+            assertThat(record.path("user").path("key").asText()).isEqualTo(USER_WHO_CAN_OPEN);
+            assertThat(record.path("userRole").path("key").asText()).isEqualTo("ROLE_A");
+        });
     }
 
     @Test
@@ -144,12 +142,12 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
     @Test
     public void records_of_types_whose_masters_the_user_cannot_open_are_left_out() {
         final var records = List.of(role("ROLE_A"), findUser(BASE_USER), make("MERC"));
-        assertThat(describe(find(records))).hasSize(3);
-
-        signIn(USER_WHO_CANNOT_OPEN);
+        asUser(USER_WHO_CAN_OPEN, () ->
+                assertThat(describe(find(records))).hasSize(3));
 
         // Opening of the master for makes is not guarded.
-        assertThat(describe(find(records))).containsExactly("TgVehicleMake MERC: Mercedes");
+        asUser(USER_WHO_CANNOT_OPEN, () ->
+                assertThat(describe(find(records))).containsExactly("TgVehicleMake MERC: Mercedes"));
     }
 
     @Test
@@ -300,10 +298,6 @@ public class RecentRecordsResourceTest extends AbstractEntityCentreConfigTestCas
     }
 
     ////////////////////////////////// Operations //////////////////////////////////
-
-    private void signIn(final String username) {
-        getInstance(IUserProvider.class).setUser(findUser(username));
-    }
 
     private UserRole role(final String key) {
         return co(UserRole.class).findByKey(key);

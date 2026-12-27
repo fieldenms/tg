@@ -78,43 +78,42 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
     @Inject private Injector injector;
     @Inject private ISecurityTokenProvider securityTokenProvider;
 
-    private User user;
-
     @Before
-    public void signInWithAllTokens() {
+    public void useDesktop() {
         on(DESKTOP);
-        signIn(USER_WITH_ALL_TOKENS);
     }
 
     ////////////////////////////////// Values //////////////////////////////////
 
     @Test
     public void marked_summaries_and_the_count_are_computed_for_the_criteria_of_the_configuration() {
-        changeVehicleCriteria(FRESH_CENTRE_NAME, centre -> centre.getFirstTick().setValue(TgVehicle.class, "", List.of("CAR1", "CAR2")));
+        asUser(USER_WITH_ALL_TOKENS, () -> {
+            changeVehicleCriteria(FRESH_CENTRE_NAME, centre -> centre.getFirstTick().setValue(TgVehicle.class, "", List.of("CAR1", "CAR2")));
 
-        final var values = values(VEHICLES);
+            final var values = values(VEHICLES);
 
-        assertThat(values.path(KEY_ITEM_TYPE).asText()).isEqualTo(VEHICLES);
-        assertThat(values.path(KEY_CONFIG_TITLE).isNull()).isTrue();
-        assertThat(values.path(KEY_COUNT).asInt()).isEqualTo(2);
-        assertThat(aliases(values)).containsExactly("sum_price", "sum_purchase_price");
+            assertThat(values.path(KEY_ITEM_TYPE).asText()).isEqualTo(VEHICLES);
+            assertThat(values.path(KEY_CONFIG_TITLE).isNull()).isTrue();
+            assertThat(values.path(KEY_COUNT).asInt()).isEqualTo(2);
+            assertThat(aliases(values)).containsExactly("sum_price", "sum_purchase_price");
 
-        final var sumPrice = values.path(KEY_SUMMARIES).path(0);
-        assertThat(sumPrice.path(KEY_COLUMN_TITLE).asText()).isEqualTo("Price");
-        assertThat(sumPrice.path(KEY_TITLE).asText()).isEqualTo("Sum");
-        assertThat(sumPrice.path(KEY_DESC).asText()).isEqualTo("The total price.");
-        assertThat(sumPrice.path(KEY_TYPE).asText()).isEqualTo("Money");
-        assertThat(amount(sumPrice)).isEqualByComparingTo("30");
-        assertThat(sumPrice.path(KEY_SCALE).isNull()).isTrue();
-        assertThat(sumPrice.path(KEY_PRECISION).isNull()).isTrue();
+            final var sumPrice = values.path(KEY_SUMMARIES).path(0);
+            assertThat(sumPrice.path(KEY_COLUMN_TITLE).asText()).isEqualTo("Price");
+            assertThat(sumPrice.path(KEY_TITLE).asText()).isEqualTo("Sum");
+            assertThat(sumPrice.path(KEY_DESC).asText()).isEqualTo("The total price.");
+            assertThat(sumPrice.path(KEY_TYPE).asText()).isEqualTo("Money");
+            assertThat(amount(sumPrice)).isEqualByComparingTo("30");
+            assertThat(sumPrice.path(KEY_SCALE).isNull()).isTrue();
+            assertThat(sumPrice.path(KEY_PRECISION).isNull()).isTrue();
 
-        final var sumPurchasePrice = values.path(KEY_SUMMARIES).path(1);
-        assertThat(sumPurchasePrice.path(KEY_COLUMN_TITLE).isNull()).isTrue();
-        assertThat(sumPurchasePrice.path(KEY_TITLE).asText()).isEqualTo("Total Purchase Price");
-        assertThat(sumPurchasePrice.path(KEY_DESC).isNull()).isTrue();
-        assertThat(amount(sumPurchasePrice)).isEqualByComparingTo("3");
-        assertThat(sumPurchasePrice.path(KEY_SCALE).asInt()).isEqualTo(4);
-        assertThat(sumPurchasePrice.path(KEY_PRECISION).asInt()).isEqualTo(20);
+            final var sumPurchasePrice = values.path(KEY_SUMMARIES).path(1);
+            assertThat(sumPurchasePrice.path(KEY_COLUMN_TITLE).isNull()).isTrue();
+            assertThat(sumPurchasePrice.path(KEY_TITLE).asText()).isEqualTo("Total Purchase Price");
+            assertThat(sumPurchasePrice.path(KEY_DESC).isNull()).isTrue();
+            assertThat(amount(sumPurchasePrice)).isEqualByComparingTo("3");
+            assertThat(sumPurchasePrice.path(KEY_SCALE).asInt()).isEqualTo(4);
+            assertThat(sumPurchasePrice.path(KEY_PRECISION).asInt()).isEqualTo(20);
+        });
     }
 
     @Test
@@ -156,6 +155,7 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
 
     @Test
     public void saved_state_with_unsaved_changes_of_criteria_is_left_as_it_is() {
+        final var user = currentUser();
         open(user, empty());
         saveAsWithRoles(user, "Mine", "ROLE_1");
         changeRoles(user, FRESH_CENTRE_NAME, of("Mine"), "ROLE_*");
@@ -170,6 +170,7 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
 
     @Test
     public void preferred_configuration_of_the_device_profile_of_the_request_is_used() {
+        final var user = currentUser();
         saveAsWithRoles(user, "Desk", "ROLE_1");
         on(MOBILE);
         saveAsWithRoles(user, "Phone", "ROLE_*");
@@ -185,6 +186,7 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
 
     @Test
     public void default_criteria_are_used_if_opening_the_centre_would_clear_them_to_run_automatically() {
+        final var user = currentUser();
         open(user, empty());
         changeRoles(user, FRESH_CENTRE_NAME, empty(), "ROLE_1");
         assertThat(config(user, FRESH_CENTRE_NAME, empty()).isRunAutomatically()).as("The centre runs automatically").isTrue();
@@ -199,52 +201,56 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
 
     @Test
     public void configuration_inherited_from_base_is_up_to_date_unless_it_has_unsaved_changes() {
-        final var baseUser = findUser(BASE_USER);
-        saveAsWithRoles(baseUser, "Base Config", "ROLE_1");
-        assertThat(openByUuid(user, uuidOf(baseUser, "Base Config"))).contains("Base Config");
-        assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(1);
+        asUser(USER_WITH_ALL_TOKENS, () -> {
+            final var user = currentUser();
+            final var baseUser = findUser(BASE_USER);
+            saveAsWithRoles(baseUser, "Base Config", "ROLE_1");
+            assertThat(openByUuid(user, uuidOf(baseUser, "Base Config"))).contains("Base Config");
+            assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(1);
 
-        // The base user saves a change, which reaches the user upon the next opening of the centre.
-        changeRoles(baseUser, SAVED_CENTRE_NAME, of("Base Config"), "ROLE_*");
-        final var savedState = savedState();
+            // The base user saves a change, which reaches the user upon the next opening of the centre.
+            changeRoles(baseUser, SAVED_CENTRE_NAME, of("Base Config"), "ROLE_*");
+            final var savedState = savedState();
 
-        assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(3);
-        assertThat(savedState()).isEqualTo(savedState);
+            assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(3);
+            assertThat(savedState()).isEqualTo(savedState);
 
-        // Opening the centre would keep unsaved changes of the user.
-        changeRoles(user, FRESH_CENTRE_NAME, of("Base Config"), "ROLE_1", "ROLE_2");
+            // Opening the centre would keep unsaved changes of the user.
+            changeRoles(user, FRESH_CENTRE_NAME, of("Base Config"), "ROLE_1", "ROLE_2");
 
-        assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(2);
+            assertThat(values(USER_ROLES).path(KEY_COUNT).asInt()).isEqualTo(2);
+        });
     }
 
     ////////////////////////////////// Authorisation //////////////////////////////////
 
     @Test
     public void role_with_only_the_access_token_of_the_menu_item_gets_the_values_without_the_summaries_of_guarded_columns() {
-        signIn(USER_WITH_MENU_ITEM_ACCESS);
+        asUser(USER_WITH_MENU_ITEM_ACCESS, () -> {
+            final var values = values(VEHICLES);
 
-        final var values = values(VEHICLES);
-
-        assertThat(values.path(KEY_COUNT).asInt()).isEqualTo(3);
-        assertThat(aliases(values)).containsExactly("sum_purchase_price");
-        assertThat(amount(values.path(KEY_SUMMARIES).path(0))).isEqualByComparingTo("6");
+            assertThat(values.path(KEY_COUNT).asInt()).isEqualTo(3);
+            assertThat(aliases(values)).containsExactly("sum_purchase_price");
+            assertThat(amount(values.path(KEY_SUMMARIES).path(0))).isEqualByComparingTo("6");
+        });
     }
 
     @Test
     public void role_without_the_access_token_of_the_menu_item_gets_no_values_even_if_reading_is_granted() {
-        signIn(USER_WITH_READING_ACCESS);
-
-        assertNoValues(values(USER_ROLES), NoValuesReason.ACCESS_DENIED, deniedBy(menuItemAccessToken(USER_ROLES)));
-        // The access token is checked for items without centres too.
-        assertNoValues(values("TgVehicleModel"), NoValuesReason.ACCESS_DENIED, deniedBy(menuItemAccessToken("TgVehicleModel")));
+        asUser(USER_WITH_READING_ACCESS, () -> {
+            assertNoValues(values(USER_ROLES), NoValuesReason.ACCESS_DENIED, deniedBy(menuItemAccessToken(USER_ROLES)));
+            // The access token is checked for items without centres too.
+            assertNoValues(values("TgVehicleModel"), NoValuesReason.ACCESS_DENIED, deniedBy(menuItemAccessToken("TgVehicleModel")));
+        });
     }
 
     @Test
     public void criteria_for_a_property_that_the_user_may_not_read_result_in_no_values() {
-        signIn(USER_WITH_MENU_ITEM_ACCESS);
-        changeVehicleCriteria(FRESH_CENTRE_NAME, centre -> centre.getFirstTick().setValue(TgVehicle.class, "price", new Money("15")));
+        asUser(USER_WITH_MENU_ITEM_ACCESS, () -> {
+            changeVehicleCriteria(FRESH_CENTRE_NAME, centre -> centre.getFirstTick().setValue(TgVehicle.class, "price", new Money("15")));
 
-        assertNoValues(values(VEHICLES), NoValuesReason.ACCESS_DENIED, deniedBy(TgVehicle_CanRead_price_Token.class));
+            assertNoValues(values(VEHICLES), NoValuesReason.ACCESS_DENIED, deniedBy(TgVehicle_CanRead_price_Token.class));
+        });
     }
 
     ////////////////////////////////// Other reasons for no values //////////////////////////////////
@@ -326,17 +332,16 @@ public class MenuItemSummaryResourceTest extends AbstractEntityCentreConfigTestC
 
     ////////////////////////////////// Operations //////////////////////////////////
 
-    private void signIn(final String username) {
-        user = findUser(username);
-        getInstance(IUserProvider.class).setUser(user);
+    private User currentUser() {
+        return getInstance(IUserProvider.class).getUser();
     }
 
-    /// Changes the default configuration of the centre of vehicles.
+    /// Changes the default configuration of the current user for the centre of vehicles.
     ///
     private void changeVehicleCriteria(final String surrogateName, final Consumer<ICentreDomainTreeManagerAndEnhancer> change) {
-        final var centre = updateCentre(user, MiTgVehicle.class, surrogateName, empty(), webUiConfig, coFinder);
+        final var centre = updateCentre(currentUser(), MiTgVehicle.class, surrogateName, empty(), webUiConfig, coFinder);
         change.accept(centre);
-        commitCentreWithoutConflicts(user, MiTgVehicle.class, surrogateName, empty(), centre, null, webUiConfig, coFinder);
+        commitCentreWithoutConflicts(currentUser(), MiTgVehicle.class, surrogateName, empty(), centre, null, webUiConfig, coFinder);
     }
 
     /// Saves a new configuration of `owner` for the centre of user roles, which matches the roles by `keyPatterns` and becomes preferred.

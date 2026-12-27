@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.google.inject.Injector;
 import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 import org.restlet.Request;
 import org.restlet.Response;
@@ -28,7 +27,6 @@ import ua.com.fielden.platform.menu.UserMenuSettings;
 import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
-import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociation;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociationCo;
 import ua.com.fielden.platform.security.user.User;
@@ -85,11 +83,6 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
     @Inject private ISerialiser serialiser;
     @Inject private ISecurityTokenProvider securityTokenProvider;
 
-    @Before
-    public void signInWithAccessToAllItems() {
-        signIn(USER);
-    }
-
     @After
     public void forgetTheDevice() {
         getInstance(IDeviceProvider.class).clearDeviceProfile();
@@ -97,8 +90,10 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
 
     @Test
     public void menu_is_provided_with_the_titles_and_descriptions_of_the_roles_of_the_user() {
-        assertThat(menu(DESKTOP).path("roles")).extracting(role -> role.path("key").asText(), role -> role.path("desc").asText())
-                .containsExactly(tuple("ROLE_OF_CUSTOM_VIEW", "Description of ROLE_OF_CUSTOM_VIEW"), tuple("ROLE_OF_MENU", "Description of ROLE_OF_MENU"));
+        asUser(USER, () -> {
+            assertThat(menu(DESKTOP).path("roles")).extracting(role -> role.path("key").asText(), role -> role.path("desc").asText())
+                    .containsExactly(tuple("ROLE_OF_CUSTOM_VIEW", "Description of ROLE_OF_CUSTOM_VIEW"), tuple("ROLE_OF_MENU", "Description of ROLE_OF_MENU"));
+        });
     }
 
     ////////////////////////////////// Order //////////////////////////////////
@@ -149,36 +144,39 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
 
     @Test
     public void order_with_entries_that_are_not_accessible_is_not_saved() {
-        signIn(USER_OF_ROLES);
-        assertThat(order(menu(DESKTOP))).isEqualTo("Users[MiUserRole], Vehicles[]");
+        asUser(USER_OF_ROLES, () -> {
+            assertThat(order(menu(DESKTOP))).isEqualTo("Users[MiUserRole], Vehicles[]");
 
-        // Entries are named by their titles, and a key that is not in the menu by itself.
-        assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", null, "CustomViewInMainMenu", "MiUserRole", "MiUnknown")),
-                     MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("Users", "Custom View, MiUnknown"));
-        // Only the mobile menu has vehicle models, first in module `Users on Mobile`.
-        assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", null, "TgVehicleModel", "MiUserRole")),
-                     MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("Users", "Vehicle Model on Mobile"));
-        // Module `Vehicles` has no accessible items, and neither has group `Home Cards`.
-        assertFailed(save(MenuOrderSaveAction.class, orderParams(null, null, "Vehicles", "Users")),
-                     MenuOrderSaveActionCo.ERR_NO_MODULES.formatted("Vehicles"));
-        assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", "Home Cards", "MiTgVehicle")),
-                     MenuOrderSaveActionCo.ERR_NO_SECTION.formatted("Users > Home Cards"));
-        assertFailed(save(MenuOrderSaveAction.class, orderParams("Unknown", null, "MiUserRole")),
-                     MenuOrderSaveActionCo.ERR_NO_SECTION.formatted("Unknown"));
+            // Entries are named by their titles, and a key that is not in the menu by itself.
+            assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", null, "CustomViewInMainMenu", "MiUserRole", "MiUnknown")),
+                         MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("Users", "Custom View, MiUnknown"));
+            // Only the mobile menu has vehicle models, first in module `Users on Mobile`.
+            assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", null, "TgVehicleModel", "MiUserRole")),
+                         MenuOrderSaveActionCo.ERR_NO_ENTRIES.formatted("Users", "Vehicle Model on Mobile"));
+            // Module `Vehicles` has no accessible items, and neither has group `Home Cards`.
+            assertFailed(save(MenuOrderSaveAction.class, orderParams(null, null, "Vehicles", "Users")),
+                         MenuOrderSaveActionCo.ERR_NO_MODULES.formatted("Vehicles"));
+            assertFailed(save(MenuOrderSaveAction.class, orderParams("Users", "Home Cards", "MiTgVehicle")),
+                         MenuOrderSaveActionCo.ERR_NO_SECTION.formatted("Users > Home Cards"));
+            assertFailed(save(MenuOrderSaveAction.class, orderParams("Unknown", null, "MiUserRole")),
+                         MenuOrderSaveActionCo.ERR_NO_SECTION.formatted("Unknown"));
 
-        assertThat(countOf(UserMenuSection.class)).isZero();
+            assertThat(countOf(UserMenuSection.class)).isZero();
+        });
     }
 
     @Test
     public void entries_that_are_no_longer_accessible_are_removed_from_the_order_when_it_is_changed() {
-        saveOrder("Users", null, "CustomViewInMainMenu", "MiUserRole", "Home Cards");
+        asUser(USER, () -> {
+            saveOrder("Users", null, "CustomViewInMainMenu", "MiUserRole", "Home Cards");
 
-        revoke("CustomViewInMainMenu");
-        saveOrder("Users", null, "Home Cards", "MiUserRole");
-        grant("CustomViewInMainMenu");
+            revoke("CustomViewInMainMenu");
+            saveOrder("Users", null, "Home Cards", "MiUserRole");
+            grant("CustomViewInMainMenu");
 
-        // Now this is a newly accessible entry, which goes last.
-        assertThat(order(menu(DESKTOP))).startsWith("Users[Home Cards[MiTgVehicle, MiTgEntityWithPropertyDependency, MiTgGeneratedEntity], MiUserRole, CustomViewInMainMenu]");
+            // Now this is a newly accessible entry, which goes last.
+            assertThat(order(menu(DESKTOP))).startsWith("Users[Home Cards[MiTgVehicle, MiTgEntityWithPropertyDependency, MiTgGeneratedEntity], MiUserRole, CustomViewInMainMenu]");
+        });
     }
 
     ////////////////////////////////// Collapsed groups //////////////////////////////////
@@ -195,12 +193,12 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
 
     @Test
     public void group_that_is_not_accessible_cannot_be_collapsed() {
-        signIn(USER_OF_ROLES);
+        asUser(USER_OF_ROLES, () -> {
+            assertFailed(save(MenuGroupCollapseAction.class, Map.of("module", "Users", "group", "Home Cards", "collapsed", true)),
+                         MenuGroupCollapseActionCo.ERR_NO_GROUP.formatted("Users > Home Cards"));
 
-        assertFailed(save(MenuGroupCollapseAction.class, Map.of("module", "Users", "group", "Home Cards", "collapsed", true)),
-                     MenuGroupCollapseActionCo.ERR_NO_GROUP.formatted("Users > Home Cards"));
-
-        assertThat(countOf(UserMenuSection.class)).isZero();
+            assertThat(countOf(UserMenuSection.class)).isZero();
+        });
     }
 
     ////////////////////////////////// Favourites //////////////////////////////////
@@ -222,29 +220,31 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
 
     @Test
     public void menu_item_that_is_not_accessible_cannot_be_added_to_favourites() {
-        signIn(USER_OF_ROLES);
+        asUser(USER_OF_ROLES, () -> {
+            assertFailed(save(MenuFavouriteAction.class, Map.of("menuItem", "MiTgVehicle", "favourite", true)),
+                         "Permission denied due to token [%s] restriction.".formatted(shortDesc(menuItemAccessToken("MiTgVehicle"))));
+            assertThat(save(MenuFavouriteAction.class, Map.of("menuItem", "MiUnknown", "favourite", true)).path("ex").isMissingNode()).isFalse();
 
-        assertFailed(save(MenuFavouriteAction.class, Map.of("menuItem", "MiTgVehicle", "favourite", true)),
-                     "Permission denied due to token [%s] restriction.".formatted(shortDesc(menuItemAccessToken("MiTgVehicle"))));
-        assertThat(save(MenuFavouriteAction.class, Map.of("menuItem", "MiUnknown", "favourite", true)).path("ex").isMissingNode()).isFalse();
-
-        assertThat(countOf(UserFavouriteMenuItem.class)).isZero();
+            assertThat(countOf(UserFavouriteMenuItem.class)).isZero();
+        });
     }
 
     @Test
     public void favourite_is_not_provided_while_it_is_not_accessible_and_can_be_removed() {
-        addFavourite("CustomViewInMainMenu");
-        addFavourite("MiUserRole");
+        asUser(USER, () -> {
+            addFavourite("CustomViewInMainMenu");
+            addFavourite("MiUserRole");
 
-        revoke("CustomViewInMainMenu");
-        assertThat(favourites(menu(DESKTOP))).containsExactly("MiUserRole");
-        grant("CustomViewInMainMenu");
-        assertThat(favourites(menu(DESKTOP))).containsExactly("CustomViewInMainMenu", "MiUserRole");
+            revoke("CustomViewInMainMenu");
+            assertThat(favourites(menu(DESKTOP))).containsExactly("MiUserRole");
+            grant("CustomViewInMainMenu");
+            assertThat(favourites(menu(DESKTOP))).containsExactly("CustomViewInMainMenu", "MiUserRole");
 
-        revoke("CustomViewInMainMenu");
-        assertSaved(save(MenuFavouriteAction.class, Map.of("menuItem", "CustomViewInMainMenu", "favourite", false)));
-        grant("CustomViewInMainMenu");
-        assertThat(favourites(menu(DESKTOP))).containsExactly("MiUserRole");
+            revoke("CustomViewInMainMenu");
+            assertSaved(save(MenuFavouriteAction.class, Map.of("menuItem", "CustomViewInMainMenu", "favourite", false)));
+            grant("CustomViewInMainMenu");
+            assertThat(favourites(menu(DESKTOP))).containsExactly("MiUserRole");
+        });
     }
 
     ////////////////////////////////// Navigation and ownership //////////////////////////////////
@@ -264,12 +264,12 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
     public void only_the_settings_of_the_current_user_are_changed() {
         final var menuBefore = menu(DESKTOP);
 
-        signIn(USER_OF_ROLES);
-        saveOrder("Users", null, "MiUserRole");
-        addFavourite("MiUserRole");
-        assertSaved(save(MenuNavigationAction.class, Map.of("classicNavigation", true)));
+        asUser(USER_OF_ROLES, () -> {
+            saveOrder("Users", null, "MiUserRole");
+            addFavourite("MiUserRole");
+            assertSaved(save(MenuNavigationAction.class, Map.of("classicNavigation", true)));
+        });
 
-        signIn(USER);
         assertThat(menu(DESKTOP)).isEqualTo(menuBefore);
     }
 
@@ -296,10 +296,6 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
     }
 
     ////////////////////////////////// Requests //////////////////////////////////
-
-    private void signIn(final String username) {
-        getInstance(IUserProvider.class).setUser(co(User.class).findByKey(username));
-    }
 
     private static Map<String, Object> orderParams(final String module, final String group, final String... entryKeys) {
         final var params = new LinkedHashMap<String, Object>();
@@ -438,11 +434,7 @@ public class MenuSettingsTest extends AbstractWebResourceWithDaoTestCase {
     }
 
     private void asAdministrator(final Consumer<SecurityRoleAssociationCo> change) {
-        final var userProvider = getInstance(IUserProvider.class);
-        final var currentUser = userProvider.getUser();
-        userProvider.setUser(co(User.class).findByKey(UNIT_TEST_USER));
-        change.accept(co$(SecurityRoleAssociation.class));
-        userProvider.setUser(currentUser);
+        asUser(UNIT_TEST_USER, () -> change.accept(co$(SecurityRoleAssociation.class)));
     }
 
 }

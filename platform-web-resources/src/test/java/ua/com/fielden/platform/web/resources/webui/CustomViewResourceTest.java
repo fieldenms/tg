@@ -8,7 +8,6 @@ import org.restlet.data.Method;
 import org.restlet.data.Status;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
-import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociation;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociationCo;
 import ua.com.fielden.platform.security.user.User;
@@ -89,11 +88,11 @@ public class CustomViewResourceTest extends AbstractWebResourceWithDaoTestCase {
     }
 
     private Response loadAs(final String username, final String viewName) {
-        getInstance(IUserProvider.class).setUser(co(User.class).findByKey(username));
         final var request = new Request(Method.GET, "https://tgdev.com/custom_view/" + viewName);
         request.getAttributes().put("viewName", viewName);
         final var response = new Response(request);
-        new CustomViewResourceFactory(webUiConfig, webResourceLoader, restUtil, authorisationModel, securityTokenProvider, deviceProvider, dates).handle(request, response);
+        asUser(username, () ->
+                new CustomViewResourceFactory(webUiConfig, webResourceLoader, restUtil, authorisationModel, securityTokenProvider, deviceProvider, dates).handle(request, response));
         return response;
     }
 
