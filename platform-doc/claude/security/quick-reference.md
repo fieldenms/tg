@@ -104,8 +104,8 @@ Each menu item requires its own token + annotation pair; like the compound-maste
 
 ## Main menu item access
 
-What a person sees in the main menu is granted per role: every menu item has a security token, and `MenuProducer` serves only the items whose token is granted to at least one role of the person, on desktop and mobile.
-Groups without accessible items are left out; modules without accessible items are kept as read-only tiles.
+What a person sees in the main menu is granted per role: every menu item has a security token, and `MenuProducer` serves only the items whose token is granted to at least one active role of the person, on desktop and mobile.
+Groups without accessible items are left out; modules without accessible items are read-only tiles in the classic navigation, and are not shown in the new one.
 
 - **The tokens are generated at startup**, in package `${tokens.package}.main_menu` — do not hand-write them.
   A token is named after the type that identifies the item: the `Mi…` type of a centre, the entity type of a master, or the class of a custom view, e.g. `MiWorkOrder_MainMenuCanAccess_Token`, `SecurityMatrixInsertionPoint_MainMenuCanAccess_Token`.

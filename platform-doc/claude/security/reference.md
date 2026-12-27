@@ -203,7 +203,8 @@ The tokens are generated once the Web UI is configured:
 - Application startup fails if two items are identified by different types with the same simple name.
 - If an application declares a token class with the name of an item's token, that class is used, and no token is generated for the item.
 - An item without a view has no token, and so is never shown.
-- Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script.
+- Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script, before the new version is started.
+  Favourites and saved orders refer to the type too, and need to be renamed by the same script, see *Menu settings of a user* in `web-ui/reference.md`.
 - Removing an item, or renaming its type without such a script, leaves grants of a token that does not exist.
   `SecurityRoleAssociationCo.findAllAssociations()`, which runs whenever the Security Matrix is opened, deletes such grants, and logs the name of each token followed by the keys of its roles (`MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS`), from which they can be restored.
 
@@ -219,7 +220,7 @@ They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a data
 | Any other centre, e.g., embedded | `CanRead` of its entity type; for a centre embedded in a compound master, besides the access token of the compound-master menu item. If a centre in the main menu is also embedded under the same menu item type, the rule above applies to both. |
 | Custom view in the main menu | `CustomViewResource` responds with status 403, unless its menu-item token is granted. |
 | Master in the main menu | Authorised by its own tokens. |
-| Web API | `CanRead` of the entity type, see `FieldVisibility`. Menu-item tokens have no effect on it. |
+| Web API | `CanRead` of the entity type to query its data (`RootEntityFetcher`), and `CanReadModel` for the fields of the type, of which only `id` is available without it, as well as the `READ_PROP` tokens of guarded properties (`FieldVisibility`). Menu-item tokens have no effect on it. |
 | Home card of a menu item (`MenuItemSummaryResource`) | The menu-item token, whatever the item opens. For a centre, the same checks as for running it (`CriteriaResource.authoriseCriteriaEntity`), including criteria for properties guarded by `@Authorise`. Summaries of columns that the user may not read are left out. A denial is not an error, but reason `ACCESS_DENIED` for the card to have no values. |
 | Menu settings of a user (`MenuOrderSaveAction`, `MenuGroupCollapseAction`, `MenuFavouriteAction`, `MenuFavouritesOrderAction`, `MenuNavigationAction`) | Every user may change their own settings, so the actions have no tokens of their own, and take the user from the session. Entries can be ordered, groups collapsed and items added to favourites only if they are accessible to the user. Favourites can be removed regardless. The persistent entities with the settings have no masters, and are not available through the Web API (`@DenyIntrospection`). |
 
@@ -234,10 +235,10 @@ An authorisation model that accesses external information should override this m
 2. Grant the menu-item tokens to roles in a release script, e.g. from the menu items that were visible to the users of each role.
    A menu-item token lets a role run the centre, so grant it only where the role may read the entity.
    Without grants, the menus of all users are empty, including the Security Matrix.
-3. Drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG, with script `20261221-#2915-stage2-mssql.sql` or `20261221-#2915-stage2-postgre.sql` of `platform-db-evolution`, once the release is accepted and the grants of step 2 no longer need it.
+3. Create the tables for the menu settings of users with script `20261213-#2915-mssql.sql` or `20261213-#2915-postgre.sql` of `platform-db-evolution`.
 4. Regenerate the vulcanised web resources, as they contain the type information of the menu and of the actions that save its settings.
    With outdated resources, the main menu does not load in the `deployment` workflow.
-5. Create the tables for the menu settings of users with script `20261213-#2915-mssql.sql` or `20261213-#2915-postgre.sql` of `platform-db-evolution`.
+5. Once the release is accepted and the grants of step 2 no longer need it, drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG, with script `20261221-#2915-stage2-mssql.sql` or `20261221-#2915-stage2-postgre.sql` of `platform-db-evolution`.
 
 ## Security Matrix
 
@@ -254,6 +255,7 @@ An application may rearrange the tree with `ISecurityTokenNodeTransformation`.
 The toolbar has a token filter, a role filter and toggles for templates: *All*, one for each template that the application has tokens of, and *Special* for tokens for a specific purpose, whose class names match no template.
 A toggle shows the number of its tokens.
 Module tokens have no template and only group other tokens, so no toggle counts them, and they are shown only as context.
+A module token without tokens under it is the exception: it counts as *Special*.
 Several templates can be selected together, and *All* clears the selection.
 
 - A token is shown if its template is selected, and either its title or the title of a token above it matches the token filter.
@@ -274,7 +276,7 @@ Both filters match titles, ignoring case:
 
 `filterRegExp` in `tg-highlighter.js` converts the text of a filter to a regular expression, which both selects the tokens and highlights the matched parts of their titles.
 The matched parts have the background of matches in other searches, `SEARCH_MATCH_BACKGROUND` of the same file, assigned to each part, as the titles are in the shadow root of the tree table.
-The palette and the editors have a syntax of their own, see `searchRegExp` in the same file.
+Other searches have a syntax of their own: the palette, see *Navigation* in `web-ui/reference.md`, and the editors and tree lists, where only `%` stands for any characters, see `searchRegExp` in the same file.
 
 ### Ticking
 

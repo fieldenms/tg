@@ -39,7 +39,8 @@ Each menu item gets a generated security token, and the menu that a user receive
   It suits a menu module that spans several module tokens, such as a module for equipment, fleet and facilities.
 
 A module and a group can be followed by `.securityToken(...)`, but not a menu item with a view, as its own token is generated.
-A module whose items are not accessible to a user is shown as a read-only tile; its tile actions are not filtered.
+A module without items that are accessible to a user is a read-only tile in the classic navigation, whose actions cannot be used, and is not shown in the new one.
+The actions of other modules are shown whether or not the user may run them.
 See *Main Menu Item Access* in `security/reference.md` for the names, titles and rules of these tokens.
 
 ### Module icons and glyphs
@@ -118,7 +119,7 @@ A strip with a pinned panel would take over a third of such a window.
 The drawer slides in from the left under the title bar, or from the right on iPhones:
 
 - The hamburger button opens and closes it.
-  It also closes upon opening Home, an item or a record, starting a tile action, a tap outside, and Back of the browser, which then does not leave the page.
+  It also closes upon opening Home, an item or a record, starting a tile action, a tap outside, Esc, and Back of the browser, which then does not leave the page.
 - With a finger, the drawer is closed by swiping it away, where it follows the finger.
   A swipe that starts at the very edge of the screen is left to the system, which goes back or forward.
 - Except on iPhones and iPads, it is also opened by swiping to the right from the left side of the page, where a swipe starts within 100 pixels of the edge.
@@ -140,7 +141,8 @@ The drawer slides in from the left under the title bar, or from the right on iPh
   The user menu is on Home only, which leaves space for the title.
 - On iPads, the drawer is on the left, where the strip is in landscape orientation, and Back is next to the hamburger button.
 
-**On phones**, the title bar has the title of the page, the palette and the user menu, and on Home also the idea and help buttons.
+**On phones**, the title bar has the title of the page, the palette and, except on iPhones, the user menu.
+On Home, it also has the idea and help buttons and, on iPhones, the user menu.
 Phones have the mobile menu, which is configured separately (`configMobileMainMenu`), and is filtered by the same access tokens as the desktop one.
 The settings of the user are the same for both menus, see *Menu settings of a user*.
 
@@ -199,8 +201,8 @@ builder.withHomeBackground(Optional.of("/resources/images_menu/Equipment.svg"), 
 It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of the title bar or the toolbar, in both navigations.
 On phones, it takes the whole screen above the keyboard, and the button at its top left closes it.
 
-- Without a query, it shows favourites, and then recent items and records.
-  Recent items include favourites, as in the Recent panel and on Home, so a favourite opened recently is listed in both sections.
+- Without a query, it shows favourites, and then all recent items, favourites included, and recent records.
+  A favourite opened recently is therefore listed in both sections; the Recent panel and Home list all recent items too.
 - Menu items are followed by actions, and then by recent records.
   In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
   Favourites precede other items that match equally well, and the rest is in the order of titles.
@@ -226,7 +228,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | F3, Ctrl+K, ⌘K | Opens or closes the palette, in both navigations. |
 | Up, Down, Enter, Esc | In the palette: selects a result, opens it, and closes the palette. |
 | F10 | Opens Home, or the tiles in the classic navigation. |
-| Esc | Closes the panel shown on hover. |
+| Esc | Closes the panel shown on hover, or the drawer. |
 
 - While focus is in the drawer of a module in the classic navigation, only the arrow keys, Enter and Esc have an effect, as `paper-listbox` uses letters to move between items and lets no key through.
 - The palette opens from any other place, including editors and dialogs, which remain as they are.
@@ -333,7 +335,7 @@ This includes moving to another entity within the dialog, and a new entity once 
 | `tg-record-shown` | `type`, the full name of the entity type, and `id` | The dialog shows a persisted entity, or the one that it shows has been saved. |
 | `tg-record-refused` | `action` that was to open the dialog | The server has refused to provide the entity. A failure to reach the server is not reported. |
 
-**On the device**, only the type and the id of each record and the time of opening are kept, in the local storage under `<user name>_recentRecords`, as a JSON array with the latest record first.
+**On the device**, only the type and the id of each record, the time of opening, and a mark if the server has refused to open it are kept, in the local storage under `<user name>_recentRecords`, as a JSON array with the latest record first.
 Keys and descriptions are not, as they may change, and may be confidential.
 
 **`RecentRecordsResource`** provides the current keys and descriptions: `POST /recent_records` with
@@ -408,7 +410,8 @@ A request needs neither a preceding retrieval nor a context: a `SavingInfoHolder
   "modifHolder": { "id": null, "version": 0, "menuItem": { "val": "MiWorkOrder", "origVal": null }, "favourite": { "val": true, "origVal": null } } }
 ```
 
-As for any other action, a failure is an unsuccessful result with status 200, e.g. an attempt to use an item that is not accessible.
+As for any other action, a failure is an unsuccessful result with status 200.
+Saving an order, collapsing a group and adding a favourite fail for what the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 An order that has entries which are no longer accessible is refused as a whole (`ERR_NO_ENTRIES`, or `ERR_NO_MODULES` for the order of modules), and the message names them by their titles (`AccessibleMenuProvider.entryTitles`), which the client has shown.
 
 A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
@@ -417,7 +420,7 @@ A module with another title in the mobile menu has an order of its own.
 
 **Other tabs and devices.** A tab shows the settings saved elsewhere once it loads the menu again (`TgNavigationBehavior._reloadMenu`), as `tg-app-template` does when the application is loaded:
 
-- once another tab of the user on the device has saved a setting: at once if the tab is shown, and once it is shown otherwise.
+- once another tab of the user on the device has saved a setting other than the choice of navigation: at once if the tab is shown, and once it is shown otherwise.
   The tab that has saved the setting writes the key `<user>_menuSettingSaved` of the local storage and removes it at once, and the browser reports that with `storage` events to the other tabs.
 - whenever the tab is shown after being hidden for a minute or more (`MENU_RELOAD_AFTER_HIDDEN`), which brings settings saved on other devices, and changes of access, such as revoked tokens.
 - once a change of the tab has been refused and undone, as the tab may show what is no longer accessible, e.g. an item whose token has been revoked, which then disappears, so that the change can be made again without it.
@@ -430,7 +433,6 @@ A menu that cannot be loaded, e.g. without a connection, leaves the tab as it is
 Recent items and records, which tabs keep in the local storage, are shown by other tabs of the device at once, as `storage` events report them too.
 A menu item becomes the latest of recent ones when a tab opens it, which includes loading the application with that item, but not when the model of a tab where it remains open changes (`_currentPlaceChanged`).
 Tabs with different items therefore do not reorder recent items in response to one another.
-An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 
 **Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:
 
@@ -439,7 +441,7 @@ final UserFavouriteMenuItemCo co$Favourite = co$(UserFavouriteMenuItem.class);
 co$Favourite.seedFavourites(user, List.of("MiWorkOrder", "MiPurchaseOrder"));
 ```
 
-Favourites are seeded only for a user who has none, so the method can be called repeatedly.
+Favourites are seeded only for a user who has none, so the method can be called repeatedly, except that it restores the initial favourites for a user who has removed all of them.
 
 The tables are created by the scripts `20261213-#2915-*.sql` in `platform-db-evolution`.
 Deleting a user (`UserDao.batchDelete`) deletes the settings of that user.

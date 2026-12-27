@@ -130,7 +130,7 @@ If it includes none, Recent has only menu items.
 | F2 | Shows or hides the pinned panel, or the drawer | Opens the module drawer |
 | F3, Ctrl+K, ⌘K | Palette: search of menu items, tile actions and recent records | The same |
 | F10 | Home | Main menu |
-| Esc | Closes the panel shown on hover | Closes the module drawer |
+| Esc | Closes the panel shown on hover, or the drawer | Closes the module drawer |
 
 Client code gets the menu, favourites, and recent items and records from `tg-app-template.navigation`, and changes them by firing `tg-navigation-…` events, see *Navigation* in `reference.md`.
 

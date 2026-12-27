@@ -61,6 +61,7 @@ The client files are in \texttt{platform-web-ui/src/main/web/ua/com/fielden/plat
           The model is never changed in place, and the functions of \texttt{tg-navigation-model.js} return changed copies, so every element can compare what it receives with what it had.
     \item The strip with its panels, \texttt{tg-navigation}, and the drawer, \texttt{tg-navigation-drawer}, take the place of one another as the window becomes narrow or wide, and share the state of the panel (\texttt{TgPanelStateBehavior}).
           Both are created only once the new navigation is used.
+          The drawer is an overlay over the page, so a tap beside it, Esc and Back of the browser close it, and Back does not leave the page then.
     \item \texttt{tg-navigation-panel} is the same element wherever a panel is shown: on hover, pinned, in the drawer, or in a dropdown of the classic navigation (\texttt{tg-navigation-lists}).
           It shows a module, Favourites or Recent, and reorders its rows with \texttt{TgReorderingBehavior}, as the strip does.
     \item \texttt{tg-app-menu} is the page of route \texttt{\#/menu}: Home in the new navigation, and the tiles in the classic one.

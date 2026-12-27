@@ -74,7 +74,8 @@ Code of the application that used it no longer compiles, and is removed.
         Inventory.class, InventoryPart.class, Stocktake.class, RotableStocktake.class,
         Person.class, Document.class))
 \end{lstlisting}
-    \item Favourites for users who have none, with \texttt{UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)}, e.g.\ by role or from the items that each user opens most, which can be called repeatedly.
+    \item Favourites for users who have none, with \texttt{UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)}, e.g.\ by role or from the items that each user opens most.
+          It can be called repeatedly, except that it restores the initial favourites for a user who has removed all of them.
 \end{itemize}
 
 \paragraph*{Step 6. Application properties.}
