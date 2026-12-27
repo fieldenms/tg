@@ -13,9 +13,10 @@
 </head>
 
 <body>
+    <!-- The mouse pointer of the person who runs the tests may rest over the navigation, which should respond only to the events of the tests. -->
     <test-fixture id="NavigationFixture">
         <template>
-            <div style="display: flex; width: 900px; height: 600px;">
+            <div style="display: flex; width: 900px; height: 600px; pointer-events: none;">
                 <tg-navigation></tg-navigation>
                 <button id="page" style="flex: 1;"></button>
             </div>
