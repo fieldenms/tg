@@ -31,7 +31,13 @@ A `READ_PROP` token is specified with `@Authorise` on the property, and guards i
 It guards the totals (`withSummary`) of the column with the property too, in the centre and on its Home card: the server does not compute them for a user without the token.
 A total is guarded by the property of its column, whatever properties its expression refers to.
 So a total that refers to a guarded property belongs under the column with that property, e.g., `SUM(price)` under `price`, as under another column it is provided to everyone who can run the centre.
-Entity Masters do not check it, so guard a master that shows such a property with the tokens of the master, e.g., `MASTER_OPEN`.
+In a centre, the token is checked for columns and for criteria.
+It is not checked for properties that are retrieved in addition to them, so do not use a guarded property in any of the following, as they provide its values to everyone who can use the centre or the autocompleter:
+- the tooltip of another column (`withTooltip`);
+- a custom fetch provider of a centre (`setFetchProvider`);
+- an additional property of an autocompleter, in a centre or in a master (`withProps`).
+
+Entity Masters do not check it either, so whoever may open a master sees all values in it, see *Values with restricted access* below.
 
 `Template.of(tokenType)` returns the template of a token, which is identified by the simple name of the token class, whether the class is hand-written or generated.
 The name may have nothing in place of the entity, as in the default tokens `_CanRead_Token` and `_CanReadModel_Token`.
@@ -39,6 +45,21 @@ A token whose name matches no pattern, such as a module token or a token for a s
 
 A new template needs a class-name format that does not overlap with the others, which `TemplateTest` checks, and a label (`Template.label()`), which names the template in the Security Matrix.
 The matrix lists templates in the order of their declaration.
+
+### Values with restricted access
+
+If only some of the users who may open a master may see certain values in it, such as costs, move these values to a separate entity.
+This way, access to them is granted separately from access to the rest of the record.
+
+1. Define a persistent entity with a one-to-one relationship, i.e. with the main entity as its key, e.g., `@KeyType(WorkOrder.class)` for `WorkOrderCost`.
+2. Embed its master into the compound master of the main entity as a menu item of its own.
+3. Guard it with its own tokens:
+   - `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` for the menu item, see *Compound master menu item access* below;
+   - `CanSave` for changing the values;
+   - `CanRead` and `CanReadModel` for centres and the Web API.
+
+Do not include the restricted values in the fetch model of the main entity, as they would be provided together with it.
+Where a centre for the main entity shows such values, guard each of them with a `READ_PROP` token on the property that the column refers to.
 
 ## Declarative Authorization
 

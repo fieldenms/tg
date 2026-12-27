@@ -27,7 +27,9 @@ Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cas
 
 A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
 In centres and on Home, it guards the totals of the column with the property too, so do not refer to a guarded property in a total of another column.
-Entity Masters do not check it, so guard a master that shows such a property with the tokens of the master, e.g., `MASTER_OPEN`.
+In a centre, it is checked for columns and criteria only, so do not use a guarded property as the tooltip of another column, in a custom fetch provider (`setFetchProvider`), or as an additional property of an autocompleter (`withProps`).
+Entity Masters do not check it, so whoever may open a master sees all values in it.
+To restrict access to some of the values, move them to a separate entity with a one-to-one relationship, and embed its master as a menu item with its own tokens (see *Values with restricted access* in `reference.md`).
 
 ## Standard token set for a new persistent entity
 
