@@ -100,7 +100,8 @@ public abstract class AbstractWebResourceGuard extends org.restlet.security.Auth
             final boolean skipRegeneration = SseUtils.isEventSourceRequest(request);
             final Optional<UserSession> session = coUserSession.currentSession(getUser(auth.username), auth.toString(), enforceUserSessionEvictionWhenDbSessionIsMissing(), skipRegeneration);
             // An expired session may be returned if its regeneration is skipped.
-            if (session.isEmpty() || !session.get().getExpiryTime().after(constants.serverNow().toDate())) {
+            // Otherwise, the returned session is valid, and its expiry time may have passed only if the server clock was moved forward while the session was cached.
+            if (session.isEmpty() || skipRegeneration && !session.get().getExpiryTime().after(constants.serverNow().toDate())) {
                 logger.warn(() -> "Authenticator validation failed for a request to a resource at URI %s (%s, %s, %s)".formatted(request.getResourceRef(), request.getClientInfo().getAddress(), request.getClientInfo().getAgentName(), request.getClientInfo().getAgentVersion()));
                 redirectGetToLoginOrForbid(request, response);
                 assignAuthenticatorCookieToExpire(response);

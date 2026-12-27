@@ -32,11 +32,12 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     /// The session that was replaced with a new one remains valid until the new authenticator is used, as a browser may receive it late (e.g., with the response to a long-running request), or not at all.
     /// Once the new authenticator is used, the replaced one is accepted for a few more minutes, for requests that were made earlier.
     /// The result for such requests is the replaced session with the presented authenticator, as they do not need a new one.
+    /// Requests made with the same authenticator may each receive a new one, and the browser may use any of these: using a successor of one of them ends all of them in this way.
     ///
     /// All sessions of the user are cleared in case of a suspected authenticator theft:
     ///
-    /// - The replaced authenticator is presented after those few minutes.
-    ///   The browser has moved on to the new one, so two parties have had the replaced one.
+    /// - The replaced authenticator, or one that was issued with the same predecessor, is presented after those few minutes.
+    ///   The browser has moved on to a later one, so two parties have had the same authenticator.
     /// - The authenticator is genuine, but there is no session for it, and `shouldConsiderTheftScenario` is `true`.
     ///   This is a weak sign of theft, as sessions are also ended by the user, e.g., all of them by resetting the password.
     ///
@@ -101,7 +102,7 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     void clearUntrusted(User user);
 
     /// Clears all expired sessions for `user`, except those that are still needed to recognise a stolen authenticator:
-    /// sessions that were replaced, and whose original duration is not over yet.
+    /// sessions that were replaced, and whose successors may not have expired yet.
     ///
     void clearExpired(User user);
 

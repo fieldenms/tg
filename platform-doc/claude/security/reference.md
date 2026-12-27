@@ -505,7 +505,9 @@ Therefore, a replaced session goes through these stages:
 
 1. **Replaced**: it remains valid until it expires, as any other session.
    If it is about to expire, it is prolonged, so that it is valid for at least the duration of sessions of untrusted devices (`prolongSession`).
-2. **Retired**: a request with the authenticator of its successor, which itself needs replacing, tells that the browser has received that authenticator (`retireSession`).
+2. **Retired**: a request with the authenticator of its successor tells that the browser has received that authenticator (`retireSession`).
+   If the successor is still in the session cache, the request counts only once the successor is a minute old (`MIN_AGE_OF_USED_SESSION_SECS`).
+   Browsers save cookies to disk with a delay, which is up to 30 seconds for those based on Chromium, so one that crashes soon after it has received a new authenticator returns with the previous one.
    From then on, the replaced session is valid for no longer than the duration of sessions of untrusted devices, which is for requests that were made earlier, and nothing prolongs it.
    Such requests are processed, but their session is not replaced again, so they receive no new authenticator, and an SSO session is not refreshed for them.
 3. **Expired after it was retired**: its authenticator is treated as stolen (see *Stolen authenticators* below).
@@ -514,19 +516,34 @@ Hence, while a user continues to work, only the last two authenticators and thos
 If the user stops, the last two are accepted for as long as their sessions last.
 
 A session knows what it replaced from its authenticator: the series ID of a session that replaced another one ends with the ID of that session (`Authenticator.replacedSessionId`), which is covered by the hash code of the authenticator.
-Requests that are made at the same time may each save a session to replace the same one; the browser keeps the authenticator of any one of them, and each of them is valid in its own right.
-A retired session is one with a version greater than 0, as sessions are otherwise saved only once.
 
-`IUserSession.clearSession`, which logout uses, also removes the session that was replaced with the one being cleared.
+**Generations.**
+Requests that are made with the same authenticator may each save a session to replace the same one, e.g., if they are processed at the same time or by different nodes.
+These sessions form a *generation*.
+The browser keeps only one authenticator at a time, but may use several sessions of a generation one after another, as each response with a new authenticator replaces the one that the browser has.
+Once it has used a session of the next generation, it does not return to this one.
+Therefore, a generation is retired as a whole:
+
+- The first session of a generation to be used represents it: the version of the replaced session becomes the ID of its representative (`retireSession`), and is 0 until then.
+- Whichever session of the generation is presented, the one that replaces it carries the ID of the representative.
+- Hence, the first use of any session of the next generation retires the representative, and `currentSession` checks the representative of the presented session (`representativeOf`) rather than that session alone.
+
+`IUserSession.clearSession`, which logout uses, also removes the session that was replaced with the one being cleared, and its representative.
+An SSO session is ended by its identifier (`clearAllWithSid`), which removes all generations.
 
 ### Stolen authenticators
 
-A browser that has used a later authenticator does not return to an earlier one.
-Therefore, if the authenticator of a retired session is presented after that session has expired, two parties have had it.
+A browser that has used an authenticator of a later generation does not return to an earlier one.
+Therefore, if an authenticator is presented after its generation was retired and has expired, two parties have had that authenticator, or the one that it replaced.
 The server cannot tell which of them makes the request:
 
 - the adversary, if the user has continued to work since the authenticator was stolen;
-- the user, if the adversary was the first to use the stolen authenticator, and the session was replaced for the adversary.
+- the user, if the adversary has moved on first.
+
+If both work at the same time, each has a session of the same generation at first, and both continue only for as long as each receives the next authenticator before the other has used it.
+Whoever misses this falls behind by a generation: their requests are processed for a few more minutes, but receive no new authenticator, and theft is recognised at the first request after that.
+This usually takes less than an hour.
+It may take longer if both make requests all the time, but a break of either of them for some 10 minutes, while the other continues, is sufficient.
 
 Hence, `UserSessionDao.currentSession` rejects the request, removes all sessions of the user on all devices, and logs a warning, "A stolen authenticator is suspected", with a log reference to the authenticator.
 The warning of `AbstractWebResourceGuard` that follows has the address and the URI of the request.
@@ -537,15 +554,28 @@ This is the approach of refresh token rotation in OAuth 2.0 ([RFC 9700, section 
 
 **Records of retired sessions.**
 Theft can be recognised only while the record of the retired session exists.
-Therefore, `clearExpired`, which every login and logout calls, retains such records until the original duration of their sessions is over, which is for how long a browser would keep the cookie.
+Therefore, `clearExpired`, which every login and logout calls, retains such records until the sessions that replaced them have expired too, i.e., for the duration of a session since their own expiry.
+
+**Server clock.**
+The order of sessions is known from their IDs, and the session cache measures time with a monotonic clock, which is the default of Guava, so neither depends on the clock of the server.
+The expiry times of sessions do, so correcting the clock affects them:
+
+- If it is moved forward, sessions expire earlier by as much, once they are no longer cached.
+  This is noticeable for untrusted devices, whose sessions last for a few minutes: the user of a password session may have to log in again, whereas an SSO session is refreshed.
+- If it is moved back, sessions expire later by as much, including the retired ones, so theft may be recognised later.
+
+If an application runs on several servers, their clocks must be synchronised, so that they differ by much less than the duration of a session of an untrusted device.
+Otherwise, a late request that is processed by a server whose clock is ahead looks like one with a stolen authenticator, and ends all sessions of the user.
 
 **A missing session record** is a weak sign of theft, as sessions are also ended from other devices, e.g., by resetting the password.
 It ends other sessions of the user only if argument `shouldConsiderTheftScenario` of `currentSession` is `true`.
 The guard (`enforceUserSessionEvictionWhenDbSessionIsMissing`), `LoginResource` and `LogoutResource` do not request this.
 
 **What is not recognised.**
-A stolen authenticator may be used before the browser has used a later one, in which case the adversary receives a successor of their own.
-This is recognised if the user returns after the adversary has moved on, but not if the user continues at about the same time: both then have a successor of the same authenticator, and each of these is valid in its own right.
+Theft is recognised only if both parties continue.
+If the user does not return with the stolen authenticator or a later one, e.g., because they have logged in again after their session had expired, the adversary keeps their access for as long as they use it regularly.
+For an SSO session, this ends once the OP refuses to refresh it, or the user logs out.
+Logging out of a password session ends only the sessions of that browser, whereas resetting the password ends all sessions of the user.
 
 **What is mistaken for theft.**
 The user has to log in again on all devices, once, if a browser presents an authenticator that it had long ago:

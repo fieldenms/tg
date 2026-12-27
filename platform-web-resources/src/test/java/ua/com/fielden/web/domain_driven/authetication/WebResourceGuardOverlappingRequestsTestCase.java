@@ -24,6 +24,7 @@ import ua.com.fielden.platform.web.security.AbstractWebResourceGuard;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -383,6 +384,31 @@ public class WebResourceGuardOverlappingRequestsTestCase extends AbstractWebReso
         assertEquals(expected, withCookie.getRequest().getClientInfo().getUser().getIdentifier());
     }
 
+    /// Sessions of untrusted devices last for a few minutes, so correcting the clock may move it past their expiry time, although they have just been used.
+    ///
+    @Test
+    public void user_of_an_untrusted_device_can_continue_if_the_server_clock_is_moved_forward() {
+        forPasswordAndSsoSessions(sid -> {
+            browser.login(false, sid);
+            browser.request();
+            final String cookie = browser.cookie;
+
+            moveClockForward(HOUR);
+            assertTrue(browser.request().getCookieSettings().isEmpty());
+            assertEquals(cookie, browser.cookie);
+
+            // Once the session is no longer cached, it has expired, and only an SSO session can be continued.
+            coSession.getCache().invalidateAll();
+            if (sid == null) {
+                browser.assertRejected();
+            }
+            else {
+                browser.request();
+                assertNotEquals(cookie, browser.cookie);
+            }
+        });
+    }
+
     /// Shared caches tend not to store responses with cookies, but most responses have none.
     ///
     @Test
@@ -432,7 +458,11 @@ public class WebResourceGuardOverlappingRequestsTestCase extends AbstractWebReso
         private String cookie;
 
         void login(final String sid) {
-            cookie = authenticatorOf(coSession.newSession(user(), true, sid));
+            login(true, sid);
+        }
+
+        void login(final boolean isDeviceTrusted, final String sid) {
+            cookie = authenticatorOf(coSession.newSession(user(), isDeviceTrusted, sid));
         }
 
         /// Clears the current session, as the logout resource does.
@@ -529,6 +559,14 @@ public class WebResourceGuardOverlappingRequestsTestCase extends AbstractWebReso
         if (minutes >= 3) {
             coSession.getCache().invalidateAll();
         }
+    }
+
+    /// Moves the server clock forward, as a correction does, i.e., without affecting the cache, as no time has passed.
+    ///
+    private void moveClockForward(final int minutes) {
+        final var cached = Map.copyOf(coSession.getCache().asMap());
+        constants.setNow(constants.now().plusMinutes(minutes));
+        coSession.getCache().putAll(cached);
     }
 
     private User user() {

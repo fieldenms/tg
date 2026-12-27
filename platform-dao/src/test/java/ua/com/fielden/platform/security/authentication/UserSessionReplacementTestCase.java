@@ -18,12 +18,14 @@ import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 import ua.com.fielden.platform.utils.IUniversalConstants;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,18 +75,54 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         });
     }
 
-    /// Requests with the successor that are answered from the cache do not matter, as the previous authenticator is replaced only by those that are not.
+    /// The browser has crashed soon after it received the successor, which it had not saved to disk yet, and so returns with the replaced authenticator.
     ///
     @Test
-    public void replaced_authenticator_is_accepted_after_the_successor_was_used_only_while_cached() {
+    public void replaced_authenticator_is_accepted_if_the_successor_was_used_only_within_a_minute() {
         forPasswordAndSsoSessions(sid -> {
+            final String otherDevice = login(sid);
             final String replaced = login(sid);
             passMinutes(3);
             final String successor = request(replaced);
             assertEquals(successor, request(successor));
+            passSeconds(59);
+            assertEquals(successor, request(successor));
 
             passMinutes(HOUR);
-            request(replaced);
+            assertNotEquals(replaced, request(replaced));
+            request(otherDevice);
+        });
+    }
+
+    /// Requests for server-sent events do not replace sessions, and do not affect the replaced ones either.
+    ///
+    @Test
+    public void replaced_authenticator_is_accepted_if_the_successor_was_used_only_for_events() {
+        forPasswordAndSsoSessions(sid -> {
+            final String replaced = login(sid);
+            passMinutes(3);
+            final String successor = request(replaced);
+            passMinutes(1);
+            assertTrue(coSession.currentSession(user(), successor, false, true).isPresent());
+
+            passMinutes(HOUR);
+            assertNotEquals(replaced, request(replaced));
+        });
+    }
+
+    /// Requests made with the replaced authenticator receive the successor from the cache, which does not tell that the browser has received it.
+    ///
+    @Test
+    public void replaced_authenticator_is_accepted_if_only_that_one_was_used_while_the_successor_was_cached() {
+        forPasswordAndSsoSessions(sid -> {
+            final String replaced = login(sid);
+            passMinutes(3);
+            final String successor = request(replaced);
+            passMinutes(1);
+            assertEquals(successor, request(replaced));
+
+            passMinutes(HOUR);
+            assertNotEquals(replaced, request(replaced));
         });
     }
 
@@ -103,24 +141,22 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         assertRejected(replaced);
     }
 
+    /// The browser continues with any one of the successors, e.g., the one that has arrived last.
+    ///
     @Test
-    public void every_successor_of_the_same_authenticator_is_accepted_after_any_of_them_was_used() {
-        forPasswordAndSsoSessions(sid -> {
-            final String replaced = login(sid);
-            passMinutes(3);
-            final List<String> successors = new ArrayList<>();
-            for (int i = 0; i < 3; i++) {
-                successors.add(request(replaced));
-                // The next request does not find the session of this one, e.g., because another node processes it.
-                coSession.getCache().invalidateAll();
-            }
-            assertThat(successors).doesNotHaveDuplicates().doesNotContain(replaced);
+    public void any_successor_of_the_same_authenticator_is_accepted_after_a_break_and_replaced() {
+        for (int i = 0; i < 3; i++) {
+            final int index = i;
+            forPasswordAndSsoSessions(sid -> {
+                final String received = successorsOf(login(sid), 3).get(index);
+                passMinutes(DAY);
 
-            request(successors.get(1));
-            passMinutes(DAY);
-
-            successors.forEach(this::request);
-        });
+                final String next = request(received);
+                assertNotEquals(received, next);
+                passMinutes(DAY);
+                assertNotEquals(next, request(next));
+            });
+        }
     }
 
     // ------------------------------------------------------------ The successor was used
@@ -145,6 +181,90 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
             request(successor);
             request(current);
             assertRejected(replaced);
+        });
+    }
+
+    /// Two parties would otherwise both continue to receive the successor from the cache.
+    ///
+    @Test
+    public void replaced_authenticator_is_accepted_for_five_minutes_since_its_successor_was_used_while_cached() {
+        forPasswordAndSsoSessions(sid -> {
+            final String replaced = login(sid);
+            passMinutes(HOUR);
+            final String successor = request(replaced);
+            assertTrue(coSession.isCurrent(successor));
+            passMinutes(1);
+            assertEquals(successor, request(successor));
+            // The browser has it already, and nobody else should receive it.
+            assertFalse(coSession.isCurrent(successor));
+
+            passMinutes(4);
+            assertEquals(replaced, request(replaced));
+            passMinutes(2);
+            assertRejected(replaced);
+            assertEquals(0, countSessions(user()));
+        });
+    }
+
+    /// The browser makes requests more often than once a minute, which must not postpone the time when its successor counts as used.
+    /// Counting accesses the database, so it is done at most once a minute.
+    ///
+    @Test
+    public void use_of_a_cached_successor_is_counted_after_a_minute_even_if_it_is_used_all_the_time() {
+        forPasswordAndSsoSessions(sid -> {
+            final String replaced = login(sid);
+            passMinutes(3);
+            final String successor = request(replaced);
+            for (int i = 0; i < 2; i++) {
+                assertTrue(coSession.isCurrent(successor));
+                passSeconds(30);
+                assertEquals(successor, request(successor));
+            }
+            assertFalse(coSession.isCurrent(successor));
+
+            final Date counted = constants.serverNow().toDate();
+            passSeconds(30);
+            assertEquals(successor, request(successor));
+            assertEquals(counted, coSession.getCache().getIfPresent(successor).getLastAccess());
+        });
+    }
+
+    /// Requests with the replaced authenticator, which receive the successor from the cache, do not postpone the time when the successor counts as used.
+    ///
+    @Test
+    public void using_a_replaced_authenticator_does_not_affect_when_its_successor_counts_as_used() {
+        forPasswordAndSsoSessions(sid -> {
+            final String first = login(sid);
+            passMinutes(HOUR);
+            final String replaced = request(first);
+            passMinutes(HOUR);
+            final String successor = request(replaced);
+            passMinutes(1);
+            assertEquals(successor, request(replaced));
+            assertTrue(coSession.isCurrent(successor));
+            assertEquals(successor, request(successor));
+            assertFalse(coSession.isCurrent(successor));
+        });
+    }
+
+    /// A correction of the server clock may make a session look older than the one that it has replaced.
+    ///
+    @Test
+    public void stolen_authenticator_is_recognised_if_the_server_clock_is_moved_back() {
+        forPasswordAndSsoSessions(sid -> {
+            final String stolen = login(sid);
+            passMinutes(2 * HOUR);
+            final String successor = request(stolen);
+
+            passMinutes(-HOUR);
+            coSession.getCache().invalidateAll();
+            assertNotEquals(successor, request(successor));
+
+            passMinutes(4);
+            assertEquals(stolen, request(stolen));
+            passMinutes(2);
+            assertRejected(stolen);
+            assertEquals(0, countSessions(user()));
         });
     }
 
@@ -226,7 +346,253 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         assertThat(controller.refreshedSids()).hasSize(1);
     }
 
+    // ------------------------------------------------------------ Several successors of the same authenticator
+
+    /// The browser makes a request with one successor, and receives another one while that request is on its way.
+    /// The response to that request is lost or late, so the browser continues with the other successor.
+    ///
+    @Test
+    public void browser_can_continue_with_another_successor_than_the_one_that_was_used_first() {
+        forPasswordAndSsoSessions(sid -> {
+            final String otherDevice = login(sid);
+            final List<String> successors = successorsOf(login(sid), 2);
+            passMinutes(HOUR);
+            final String late = request(successors.get(0));
+
+            passMinutes(HOUR);
+            final String received = request(successors.get(1));
+            assertNotEquals(successors.get(1), received);
+            // Whichever response arrives, the browser can continue with it.
+            assertTrue(coSession.isCurrent(late));
+            assertTrue(coSession.isCurrent(received));
+
+            passMinutes(HOUR);
+            assertNotEquals(received, request(received));
+            assertFalse(coSession.isCurrent(late));
+            request(otherDevice);
+        });
+    }
+
+    /// The browser has used an authenticator of the next generation, whichever successor that one has replaced.
+    /// Requests that were made earlier with any of the successors are processed, but receive no new authenticator, as an adversary could make them too.
+    ///
+    @Test
+    public void all_successors_are_accepted_for_five_minutes_without_being_replaced_since_the_browser_moved_on_from_any_of_them() {
+        for (int i = 0; i < 3; i++) {
+            final int index = i;
+            forPasswordAndSsoSessions(sid -> {
+                final List<String> successors = successorsOf(login(sid), 3);
+                passMinutes(HOUR);
+                final String ofFirstUsed = request(successors.get(0));
+                final String next = index == 0 ? ofFirstUsed : request(successors.get(index));
+                passMinutes(HOUR);
+                final String current = request(next);
+                final int count = countSessions(user());
+
+                for (int j = 0; j < 4; j++) {
+                    passMinutes(1);
+                    coSession.getCache().invalidateAll();
+                    successors.forEach(successor -> assertEquals(successor, request(successor)));
+                }
+                assertEquals(count, countSessions(user()));
+
+                passMinutes(2);
+                request(current);
+                assertRejected(successors.get(1));
+                assertEquals(0, countSessions(user()));
+            });
+        }
+    }
+
+    @Test
+    public void sso_session_is_not_refreshed_for_a_successor_after_the_browser_moved_on_from_another_one() {
+        final var controller = (SsoSessionControllerForTesting) getInstance(ISsoSessionController.class);
+        final List<String> successors = successorsOf(login("5daf08eb-9dcd-4baa-91e3-51d3daed5ba5"), 2);
+        passMinutes(HOUR);
+        final String next = request(successors.get(0));
+        passMinutes(HOUR);
+        request(next);
+        controller.reset();
+
+        assertEquals(successors.get(1), request(successors.get(1)));
+        assertThat(controller.refreshedSids()).isEmpty();
+    }
+
+    /// The successor that was used first expires earlier than the one that the browser has continued with.
+    /// A request that was made with the latter just before the browser moved on is not mistaken for theft.
+    ///
+    @Test
+    public void successor_is_accepted_after_the_browser_moved_on_even_if_the_first_used_one_was_to_expire_earlier() {
+        forPasswordAndSsoSessions(sid -> {
+            final String replaced = login(false, sid);
+            passMinutes(3);
+            final String firstUsed = request(replaced);
+            passMinutes(4);
+            final String received = request(replaced);
+            coSession.getCache().invalidateAll();
+            request(firstUsed);
+            passMinutes(4);
+            final String next = request(received);
+            passMinutes(3);
+            final String current = request(next);
+
+            passMinutes(1);
+            assertEquals(received, request(received));
+            request(current);
+        });
+    }
+
+    /// The session of a successor may expire before the few minutes are over, in which case the request is rejected, but not treated as theft.
+    /// An SSO session is not refreshed either.
+    ///
+    @Test
+    public void successor_that_has_expired_is_rejected_after_the_browser_moved_on_from_another_one() {
+        final var controller = (SsoSessionControllerForTesting) getInstance(ISsoSessionController.class);
+        forPasswordAndSsoSessions(sid -> {
+            final String otherDevice = login(sid);
+            final String replaced = login(false, sid);
+            passMinutes(3);
+            final String expired = request(replaced);
+            passMinutes(3);
+            final String used = request(replaced);
+            passMinutes(1);
+            coSession.getCache().invalidateAll();
+            final String next = request(used);
+            coSession.getCache().invalidateAll();
+            final String current = request(next);
+            passMinutes(2);
+            controller.reset();
+
+            assertRejected(expired);
+
+            assertThat(controller.refreshedSids()).isEmpty();
+            request(current);
+            request(otherDevice);
+        });
+    }
+
+    /// Several nodes may process the first requests with different successors at the same time.
+    /// Moving on from any of them still retires all of them.
+    ///
+    @Test
+    public void successors_that_are_used_for_the_first_time_at_the_same_time_are_retired_together() {
+        forPasswordAndSsoSessions(sid -> {
+            final User user = user();
+            for (int i = 0; i < 8; i++) {
+                final List<String> successors = successorsOf(login(sid), 4);
+                passMinutes(HOUR);
+                final var responses = requestConcurrently(user, successors);
+                assertThat(responses).allMatch(Optional::isPresent);
+
+                passMinutes(HOUR);
+                final String current = request(authenticatorOf(responses.get(i % 4).orElseThrow()));
+                passMinutes(6);
+
+                assertRejected(successors.get((i + 1 + i / 4) % 4));
+                assertRejected(current);
+            }
+        });
+    }
+
     // ------------------------------------------------------------ A stolen authenticator is used
+
+    /// The adversary uses the stolen authenticator while the user is away, and keeps the successor until the user has returned and moved on.
+    /// The times of these requests do not matter.
+    ///
+    @Test
+    public void successor_that_the_adversary_has_kept_is_recognised_after_the_user_has_moved_on_from_another_one() {
+        for (final int minutesBeforeUse : List.of(6, HOUR, 2 * DAY)) {
+            forPasswordAndSsoSessions(sid -> {
+                final String otherDevice = login(sid);
+                final String stolen = login(sid);
+                passMinutes(3);
+                final String kept = request(stolen);
+                passMinutes(HOUR);
+                final String received = request(stolen);
+                assertNotEquals(kept, received);
+                passMinutes(3);
+                final String next = request(received);
+                passMinutes(3);
+                final String current = request(next);
+
+                passMinutes(minutesBeforeUse);
+                assertRejected(kept);
+
+                assertEquals(0, countSessions(user()));
+                List.of(stolen, received, next, current, otherDevice).forEach(this::assertRejected);
+            });
+        }
+    }
+
+    /// The adversary has used the successor that they kept before the user moved on, and keeps the one that they received for it.
+    ///
+    @Test
+    public void adversary_who_has_replaced_their_successor_once_is_recognised_after_the_user_has_moved_on() {
+        forPasswordAndSsoSessions(sid -> {
+            final List<String> successors = successorsOf(login(sid), 2);
+            passMinutes(HOUR);
+            String user = request(successors.get(0));
+            passMinutes(HOUR);
+            final String kept = request(successors.get(1));
+            assertNotEquals(successors.get(1), kept);
+            for (int i = 0; i < 2; i++) {
+                passMinutes(HOUR);
+                user = request(user);
+            }
+            passMinutes(6);
+
+            assertRejected(kept);
+            assertEquals(0, countSessions(user()));
+            assertRejected(user);
+        });
+    }
+
+    /// The adversary has a successor of the stolen authenticator, and continues to work.
+    /// The user has received another successor, and returns with it.
+    ///
+    @Test
+    public void user_who_returns_with_another_successor_than_the_adversary_has_used_ends_the_session_of_the_adversary() {
+        forPasswordAndSsoSessions(sid -> {
+            final List<String> successors = successorsOf(login(sid), 2);
+            String adversary = successors.get(0);
+            for (int i = 0; i < 5; i++) {
+                passMinutes(10);
+                adversary = request(adversary);
+            }
+
+            assertRejected(successors.get(1));
+            assertEquals(0, countSessions(user()));
+            assertRejected(adversary);
+        });
+    }
+
+    /// The adversary and the user work at the same time, starting with the same authenticator, and make requests at random.
+    /// Neither can continue for longer than the other needs to get ahead by a generation.
+    ///
+    @Test
+    public void adversary_who_works_at_the_same_time_as_the_user_is_recognised() {
+        forPasswordAndSsoSessions(sid -> {
+            for (int seed = 0; seed < 10; seed++) {
+                final var random = new Random(seed);
+                final String stolen = login(sid);
+                final var parties = List.of(new Browser(stolen), new Browser(stolen));
+                int minutes = 0;
+                boolean recognised = false;
+                while (!recognised) {
+                    assertThat(minutes).as("Seed %s: minutes without recognising the theft", seed).isLessThan(4 * HOUR);
+                    final int pause = random.nextInt(4);
+                    passMinutes(pause);
+                    minutes += pause;
+                    final var party = parties.get(random.nextInt(2));
+                    final var session = coSession.currentSession(user(), party.authenticator, false, false);
+                    recognised = session.isEmpty();
+                    session.map(UserSessionReplacementTestCase::authenticatorOf).filter(coSession::isCurrent).ifPresent(received -> party.authenticator = received);
+                }
+                assertEquals(0, countSessions(user()));
+                parties.forEach(party -> assertRejected(party.authenticator));
+            }
+        });
+    }
 
     /// The user continues to work after an authenticator was stolen, and the adversary uses it later.
     ///
@@ -341,6 +707,18 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
                     assertEquals(Optional.empty(), coSession.currentSession(user(), stolen, shouldConsiderTheftScenario, skipRegeneration));
                     assertEquals(0, countSessions(user()));
                 });
+                // The same for a successor of the stolen authenticator.
+                forPasswordAndSsoSessions(sid -> {
+                    final List<String> successors = successorsOf(login(sid), 2);
+                    passMinutes(HOUR);
+                    final String next = request(successors.get(0));
+                    passMinutes(HOUR);
+                    request(next);
+                    passMinutes(HOUR);
+
+                    assertEquals(Optional.empty(), coSession.currentSession(user(), successors.get(1), shouldConsiderTheftScenario, skipRegeneration));
+                    assertEquals(0, countSessions(user()));
+                });
             }
         }
     }
@@ -366,24 +744,53 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         }));
     }
 
-    /// Records of replaced sessions do not accumulate: a browser keeps an authenticator for no longer than the duration of its session.
+    /// The successor of a stolen authenticator may have been issued just before the browser moved on, which is later than the stolen authenticator.
+    /// It is recognised for as long as its session lasts.
     ///
     @Test
-    public void replaced_sessions_are_cleared_once_their_original_duration_is_over() {
+    public void successor_of_a_stolen_authenticator_is_recognised_until_it_expires_after_expired_sessions_were_cleared() {
         final List<Runnable> clearing = List.of(() -> coSession.clearExpired(user()), () -> coSession.clearExpired());
         clearing.forEach(clearExpired -> forPasswordAndSsoSessions(sid -> {
-            final String first = login(sid);
+            final String stolen = login(sid);
+            passMinutes(2 * DAY);
+            final List<String> successors = successorsOf(stolen, 2);
+            coSession.getCache().invalidateAll();
+            final String next = request(successors.get(0));
+            coSession.getCache().invalidateAll();
+            request(next);
+
+            // More than three days since the stolen authenticator was issued, and just under three since its successors were.
+            passMinutes(3 * DAY - 10);
+            clearExpired.run();
+
+            assertRejected(successors.get(1));
+            assertEquals(0, countSessions(user()));
+        }));
+    }
+
+    /// Records of replaced sessions do not accumulate: they are of no use once the successors have expired too.
+    ///
+    @Test
+    public void replaced_sessions_are_cleared_once_their_successors_have_expired() {
+        final List<Runnable> clearing = List.of(() -> coSession.clearExpired(user()), () -> coSession.clearExpired());
+        clearing.forEach(clearExpired -> forPasswordAndSsoSessions(sid -> {
+            final UserSession first = coSession.newSession(user(), true, sid);
             passMinutes(HOUR);
-            final String second = request(first);
+            final String second = request(authenticatorOf(first));
             passMinutes(HOUR);
-            final String third = request(second);
+            request(second);
             assertEquals(3, countSessions(user()));
 
-            passMinutes(3 * DAY - 2 * HOUR + 1);
+            // The first session was retired just now, and so expires in 5 minutes.
+            // A successor that was issued just before that would expire in 3 days.
+            passMinutes(3 * DAY + 4);
             clearExpired.run();
-            assertEquals(2, countSessions(user()));
-            request(second);
-            request(third);
+            assertTrue(coSession.entityExists(first));
+
+            passMinutes(2);
+            clearExpired.run();
+            assertFalse(coSession.entityExists(first));
+            assertEquals(0, countSessions(user()));
         }));
     }
 
@@ -581,6 +988,48 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
             assertRejected(authenticatorOf(current));
             passMinutes(6);
             assertRejected(replaced);
+        });
+    }
+
+    /// The browser has continued with another successor than the one that was used first.
+    ///
+    @Test
+    public void clearing_a_session_ends_the_one_that_was_replaced_with_it_and_the_one_that_was_used_first() {
+        forPasswordAndSsoSessions(sid -> {
+            final String otherDevice = login(sid);
+            final List<String> successors = successorsOf(login(sid), 2);
+            passMinutes(3);
+            request(successors.get(0));
+            passMinutes(3);
+            final String current = request(successors.get(1));
+
+            coSession.clearSession(coSession.currentSession(user(), current, false, false).orElseThrow());
+
+            assertRejected(current);
+            successors.forEach(this::assertRejected);
+            request(otherDevice);
+        });
+    }
+
+    /// The browser logs out, which ends the session that was used first, and so represented the other successor.
+    /// That one then represents itself: it can be used, and is recognised as stolen once it was replaced and its successor has been used.
+    ///
+    @Test
+    public void successor_represents_itself_after_the_session_that_represented_it_was_cleared() {
+        forPasswordAndSsoSessions(sid -> {
+            final List<String> successors = successorsOf(login(sid), 2);
+            passMinutes(HOUR);
+            final String current = request(successors.get(0));
+            coSession.clearSession(coSession.currentSession(user(), current, false, false).orElseThrow());
+            assertRejected(successors.get(0));
+
+            final String next = request(successors.get(1));
+            assertNotEquals(successors.get(1), next);
+            passMinutes(HOUR);
+            request(next);
+            passMinutes(6);
+            assertRejected(successors.get(1));
+            assertEquals(0, countSessions(user()));
         });
     }
 
@@ -859,10 +1308,15 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         return getInstance(IUserProvider.class).getUser();
     }
 
-    /// Moves the clock forward and evicts the sessions that have been cached for longer than the cache keeps them.
+    /// Moves the clock, back if `minutes` is negative, and evicts the sessions that have been cached for longer than the cache keeps them.
     ///
     private void passMinutes(final int minutes) {
         constants.setNow(constants.now().plusMinutes(minutes));
+        coSession.getCache().cleanUp();
+    }
+
+    private void passSeconds(final int seconds) {
+        constants.setNow(constants.now().plusSeconds(seconds));
         coSession.getCache().cleanUp();
     }
 
@@ -906,6 +1360,19 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         } catch (final Exception ex) {
             throw new AssertionError("Concurrent requests did not complete.", ex);
         }
+    }
+
+    /// Makes requests with `authenticator`, which has to be replaced, and returns the different authenticators that they receive.
+    ///
+    private List<String> successorsOf(final String authenticator, final int count) {
+        final List<String> successors = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            // The next request does not find the session of the previous one, e.g., because another node processes it.
+            coSession.getCache().invalidateAll();
+            successors.add(request(authenticator));
+        }
+        assertThat(successors).doesNotHaveDuplicates().doesNotContain(authenticator);
+        return successors;
     }
 
     private int countSessions(final User user) {

@@ -680,16 +680,21 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	TG applications reject requests from other web sites that could change data, and browsers are instructed not to include the authenticator with such requests (\texttt{SameSite}).
 
 	\paragraph{What happens if an authenticator gets stolen?}
-	Due to the use of HTTPS and cookies that are not accessible to scripts, an adversary would need access to the device of the user to obtain an authenticator.
+	Due to the use of HTTPS and cookies that are not accessible to scripts, an adversary would need access to the device of the user, in person or through malware, to obtain an authenticator.
 	Although unlikely, this is still possible, and presenting a stolen authenticator from another device would give the adversary the same access as the user has.
 
 	The replacement of authenticators limits this.
 	Once the browser of the user has moved on to a later authenticator, a stolen one is accepted for a few minutes at most, and using it after that ends all sessions of the user.
 	If the adversary is the first to use it, the same happens when the user returns, which ends the session of the adversary.
-	In either case, the user needs to log in again, so an unexpected request to log in on a trusted device may be a sign of a stolen authenticator.
+	If both work at the same time, both receive new authenticators for a while, until one of them has moved on further than the other.
+	The theft is then recognised, usually within an hour.
+	In all these cases, the user needs to log in again, so an unexpected request to log in on a trusted device may be a sign of a stolen authenticator.
 	With SSO, a user who is still signed in at the identity provider may be signed in again without a prompt, and so may not notice this.
 	The application logs every theft that it recognises.
-	An adversary who uses a stolen authenticator while the user is working may not be recognised, so a suspected theft should always be acted upon.
+	A theft is not recognised if the user does not continue with the affected session, so a suspected theft should always be acted upon.
+
+	If the application runs on several servers, their clocks need to be synchronised.
+	If they differ by several minutes, a request that arrives late may be mistaken for one with a stolen authenticator.
 
 	In such cases, users who log in with a password should reset it, which ends all their sessions, including the one of the adversary.
 	An administrator can achieve the same for any user by deactivating that user.

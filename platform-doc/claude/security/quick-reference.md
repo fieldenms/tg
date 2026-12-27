@@ -221,6 +221,7 @@ While a user works, `UserSessionDao.currentSession` replaces their session with 
 
 - A replaced session remains valid until its successor is used, as a response may arrive late (a long-running request) or be lost.
   It is then *retired*: valid for a few more minutes (the duration of sessions of untrusted devices), without being replaced again.
+- Several requests with the same authenticator may each receive a successor; these form a *generation*, which is retired as a whole once the browser has used a session of the next one.
 - **Stolen authenticators**: an authenticator that is presented after its retired session has expired was most likely stolen, so all sessions of the user end, and a warning is logged.
   The user, who may be either party, logs in again.
 - `AbstractWebResourceGuard` sends the authenticating cookie only if the authenticator has changed, and only if it is still current once the request has been processed (`IUserSession.isCurrent`).

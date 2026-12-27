@@ -562,19 +562,67 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
     }
 
     /// Requests that are made at the same time may each save a session to replace the same one, and the browser keeps the authenticator of any one of them.
-    /// None of them was replaced, although others with the same `sid` were established later, so any of them continues after a long break.
+    /// None of them was replaced, although others with the same `sid` were established later, so whichever the browser has kept continues after a long break.
     ///
     @Test
-    public void every_authenticator_returned_to_concurrent_requests_is_accepted_after_a_long_break() throws Exception {
+    public void any_authenticator_returned_to_concurrent_requests_is_accepted_after_a_long_break() throws Exception {
         final User user = currentUser();
-        final String replaced = authenticatorOf(coSession.newSession(user, true, SID));
+        for (int i = 0; i < CONCURRENT_REQUESTS; i++) {
+            final String replaced = authenticatorOf(coSession.newSession(user, true, SID));
+            passMinutes(3);
+            final var returned = requestConcurrently(user, replaced).stream().map(session -> authenticatorOf(session.orElseThrow())).distinct().toList();
+            assertThat(returned).isNotEmpty().doesNotContain(replaced);
+            final String kept = returned.get(i % returned.size());
+
+            passMinutes(FOUR_DAYS);
+
+            assertNotEquals(kept, authenticatorOf(request(kept)));
+        }
+    }
+
+    /// Two parties have received a successor of the same authenticator, one of them has moved on, and the other returns after both sessions have expired.
+    /// The OP would confirm the SSO session, so the controller is not called.
+    ///
+    @Test
+    public void expired_authenticator_is_rejected_without_calling_the_controller_after_another_successor_was_replaced() {
+        for (final boolean skipRegeneration : new boolean[] {true, false}) {
+            final String replaced = authenticatorOf(coSession.newSession(currentUser(), true, SID));
+            passMinutes(3);
+            final String kept = authenticatorOf(request(replaced));
+            passMinutes(3);
+            final String received = authenticatorOf(request(replaced));
+            assertNotEquals(kept, received);
+            passMinutes(3);
+            final String next = authenticatorOf(request(received));
+            passMinutes(3);
+            request(next);
+            controller.reset();
+
+            passMinutes(FOUR_DAYS);
+
+            assertFalse(coSession.currentSession(currentUser(), kept, false, skipRegeneration).isPresent());
+            assertThat(controller.refreshedSids()).isEmpty();
+            assertThat(controller.invalidatedSids()).isEmpty();
+            assertEquals(0, countSessionsOf(currentUser()));
+        }
+    }
+
+    /// Logout from an SSO session ends all sessions with the same `sid`, which includes those of an adversary who has received a successor of a stolen authenticator.
+    ///
+    @Test
+    public void clearing_sessions_by_sid_ends_all_successors_of_the_same_authenticator() {
+        final String stolen = authenticatorOf(coSession.newSession(currentUser(), true, SID));
         passMinutes(3);
-        final var returned = requestConcurrently(user, replaced).stream().map(session -> authenticatorOf(session.orElseThrow())).distinct().toList();
-        assertThat(returned).isNotEmpty().doesNotContain(replaced);
+        final String kept = authenticatorOf(request(stolen));
+        passMinutes(3);
+        final UserSession received = request(stolen);
+        assertNotEquals(kept, authenticatorOf(received));
 
-        passMinutes(FOUR_DAYS);
+        coSession.clearAllWithSid(received.getSid());
 
-        returned.forEach(this::request);
+        for (final String authenticator : List.of(stolen, kept, authenticatorOf(received))) {
+            assertFalse(coSession.currentSession(currentUser(), authenticator, false, false).isPresent());
+        }
     }
 
     /// The application is opened after a long break, which sends several requests with the same authenticator of an expired session.
