@@ -182,7 +182,7 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
         assertThat(controller.invalidatedSids()).isEmpty();
     }
 
-    /// A request that skips regeneration, as a request for server-sent events does, proceeds with its application session as it is.
+    /// A request that skips regeneration proceeds with its application session as it is.
     ///
     @Test
     public void sso_session_is_not_refreshed_for_a_request_that_skips_regeneration() {
@@ -489,7 +489,7 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
 
     /// Once the browser uses the authenticator of the new session, the one that was replaced is accepted for 5 more minutes.
     /// After that, it is recognised as stolen, whether or not the OP would confirm the SSO session, so the controller is not called.
-    /// This is so for a request that skips regeneration too, as a request for server-sent events does.
+    /// This is so for a request that skips regeneration too.
     ///
     @Test
     public void replaced_authenticator_of_an_sso_session_is_rejected_without_calling_the_controller_after_its_successor_was_used() {

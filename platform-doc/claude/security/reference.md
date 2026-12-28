@@ -520,7 +520,8 @@ Archives of other types (e.g., RAR) are accepted without an inspection if the al
 ## Replacement of Sessions
 
 A request whose authenticator is not in the session cache makes `UserSessionDao.currentSession` save a new session (`UserSession`) that replaces the presented one, and the response carries the new authenticator in the authenticating cookie.
-This applies to password sessions and SSO sessions alike.
+This applies to password sessions and SSO sessions alike, and to all requests that `AbstractWebResourceGuard` authenticates, whatever their addresses are.
+Requests for server-sent events are not among them: `SseServlet` serves them on a port of its own.
 
 The browser receives the new authenticator only with the response, which may take many minutes for a long-running request, or be lost.
 Until then, all its tabs make requests with the previous authenticator.

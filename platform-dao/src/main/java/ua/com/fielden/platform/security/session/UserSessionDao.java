@@ -464,8 +464,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
 
         // If this point is reached, the identified session is considered valid (almost, as it may still be an expired SSO session).
         // Need to decide whether a new session should be generated.
-        // If not, return the identified session, even if it has expired.
-        // In practice, this is limited to SSE requests that never return a response, and thus would not be able to return a new security token back to the client.
+        // If not, return the identified session, even if it has expired, for the caller to decide what to do with it.
         if (skipRegeneration) {
             return of(session);
         }

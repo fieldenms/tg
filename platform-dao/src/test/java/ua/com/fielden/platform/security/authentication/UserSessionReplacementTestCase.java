@@ -94,7 +94,7 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         });
     }
 
-    /// Requests for server-sent events do not replace sessions, and do not affect the replaced ones either.
+    /// Requests that skip regeneration do not replace sessions, and do not affect the replaced ones either.
     ///
     @Test
     public void replaced_authenticator_is_accepted_if_the_successor_was_used_only_for_events() {
@@ -690,7 +690,7 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         });
     }
 
-    /// Theft is recognised for all kinds of requests: those for which a missing session is treated as theft and those for which it is not, and requests for server-sent events.
+    /// Theft is recognised for all kinds of requests: those for which a missing session is treated as theft and those for which it is not, and requests that skip regeneration.
     ///
     @Test
     public void stolen_authenticator_is_recognised_for_all_kinds_of_requests() {

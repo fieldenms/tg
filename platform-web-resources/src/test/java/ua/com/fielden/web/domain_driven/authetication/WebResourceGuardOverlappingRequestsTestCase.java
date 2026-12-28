@@ -424,23 +424,25 @@ public class WebResourceGuardOverlappingRequestsTestCase extends AbstractWebReso
         assertEquals(List.of(CacheDirective.privateInfo()), withCookie.getCacheDirectives());
     }
 
-    /// Requests for server-sent events do not regenerate the session, and so an SSO session that has expired is not refreshed.
+    /// The address of a request is chosen by whoever makes it, so it must not affect the session.
     ///
     @Test
-    public void request_for_events_with_an_expired_sso_session_is_rejected() {
-        startAt("2015-04-23 13:00:00");
-        browser.login("5daf08eb-9dcd-4baa-91e3-51d3daed5ba5");
-        passMinutes(DAY);
-        final var accepted = browser.newRequest("/sse/events");
-        final var acceptedResponse = new Response(accepted);
-        guard((req, res) -> {}).handle(accepted, acceptedResponse);
-        assertEquals(200, acceptedResponse.getStatus().getCode());
+    public void session_is_replaced_whatever_the_address_of_a_request_is() {
+        for (final var uri : List.of("/resource", "/sse/events", "/resource/sse/events", "/resource?param=/sse/", "/resource?checksum=true")) {
+            forPasswordAndSsoSessions(sid -> {
+                browser.login(sid);
+                passMinutes(HOUR);
+                final String cookie = browser.cookie;
+                browser.request(uri, (request, response) -> {});
+                assertNotEquals("The session should have been replaced for [%s].".formatted(uri), cookie, browser.cookie);
 
-        passMinutes(3 * DAY);
-        final var rejected = browser.newRequest("/sse/events");
-        final var rejectedResponse = new Response(rejected);
-        guard((req, res) -> fail("The request should not have been processed.")).handle(rejected, rejectedResponse);
-        assertNotEquals(200, rejectedResponse.getStatus().getCode());
+                // Only an SSO session can be continued once it has expired, as it is refreshed.
+                if (sid != null) {
+                    passMinutes(4 * DAY);
+                    browser.request(uri, (request, response) -> {});
+                }
+            });
+        }
     }
 
     // ------------------------------------------------------------ Utilities
@@ -480,11 +482,15 @@ public class WebResourceGuardOverlappingRequestsTestCase extends AbstractWebReso
             return request((request, response) -> processing.run());
         }
 
+        Response request(final Resource resource) {
+            return request("/resource", resource);
+        }
+
         /// Makes a request, and accepts the cookie of the response.
         /// Fails if the request is rejected.
         ///
-        Response request(final Resource resource) {
-            final var request = newRequest("/resource");
+        Response request(final String uri, final Resource resource) {
+            final var request = newRequest(uri);
             final var response = new Response(request);
             guard(resource).handle(request, response);
             assertEquals("The request should have been accepted.", 200, response.getStatus().getCode());

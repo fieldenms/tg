@@ -19,7 +19,6 @@ import ua.com.fielden.platform.security.session.UserSession;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.utils.IUniversalConstants;
-import ua.com.fielden.platform.web.sse.SseUtils;
 
 import java.util.Comparator;
 import java.util.Optional;
@@ -95,13 +94,10 @@ public abstract class AbstractWebResourceGuard extends org.restlet.security.Auth
 
             // Let's validate the authenticator.
             final IUserSession coUserSession = injector.getInstance(IUserSession.class);
-            // For SSE requests session ID should not be regenerated.
-            // This is due to the fact that for SSE requests no HTTP responses are sent, and so there is nothing to carry an updated cookie with a new authenticator back to the client.
-            final boolean skipRegeneration = SseUtils.isEventSourceRequest(request);
-            final Optional<UserSession> session = coUserSession.currentSession(getUser(auth.username), auth.toString(), enforceUserSessionEvictionWhenDbSessionIsMissing(), skipRegeneration);
-            // An expired session may be returned if its regeneration is skipped.
-            // Otherwise, the returned session is valid, and its expiry time may have passed only if the server clock was moved forward while the session was cached.
-            if (session.isEmpty() || skipRegeneration && !session.get().getExpiryTime().after(constants.serverNow().toDate())) {
+            // Sessions are replaced regardless of what is requested, as this is what limits the use of a stolen authenticator.
+            final Optional<UserSession> session = coUserSession.currentSession(getUser(auth.username), auth.toString(), enforceUserSessionEvictionWhenDbSessionIsMissing(), false /* skipRegeneration */);
+            // The returned session is valid, and its expiry time may have passed only if the server clock was moved forward while the session was cached.
+            if (session.isEmpty()) {
                 logger.warn(() -> "Authenticator validation failed for a request to a resource at URI %s (%s, %s, %s)".formatted(request.getResourceRef(), request.getClientInfo().getAddress(), request.getClientInfo().getAgentName(), request.getClientInfo().getAgentVersion()));
                 redirectGetToLoginOrForbid(request, response);
                 assignAuthenticatorCookieToExpire(response);
