@@ -475,24 +475,39 @@ A comparison that returns at the first difference (`String.equals`) could be use
 A refused file leaves nothing in the attachments location.
 
 The type is determined by Tika from the beginning of the file and its name.
+The name is taken as the file gets it when it is saved: without dots and spaces at the end, which Windows ignores, and without anything after a zero character.
 It is accepted if application property `attachments.allowlist` (a comma-separated list of MIME types) has it, or, if the property is blank, unless `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` has it.
 The denylist includes archives, so an application that accepts them needs an allowlist.
 
 ### Archives
 
 ZIP, TAR and GZIP archives, including TAR in GZIP, are inspected.
+A file with the name of a ZIP archive is inspected as such even if it begins with other content (e.g., of a PDF document), because programs extract files from it nevertheless.
 Archives of other types (e.g., RAR) are accepted without an inspection if the allowlist has their types.
 
 - A file in an archive is accepted if it would be accepted by itself.
   Only its type is determined, so neither its size nor a damage to it affects the inspection.
-- Folders, links and empty files have no content, and are skipped.
-- The files that macOS adds to archives (`._*` in the AppleDouble format and `.DS_Store`) are skipped, as people are not aware of them.
-  They are recognised by both name and content, so that other files cannot be disguised as such.
+- A file may have several names in an archive, and it depends on the program which of them the extracted file gets, so the type needs to be permitted with each of them:
+  - in a ZIP archive, the names in the central directory and in the local header, each of which may have a Unicode version;
+  - in a TAR archive, the names in the header of the file and in the extended headers that precede it;
+  - in a GZIP archive, the name of the archive without its extension, and the name that the file had when it was compressed.
+- Folders and empty files have no content, and are skipped.
+- Links have the content of other files, and are checked only by the types that their names state, if any.
+- The files that macOS adds to archives are permitted, as people are not aware of them.
+  They are recognised by both name and content: `.DS_Store`, and `._*` in the AppleDouble format.
+  The latter accompany other files (`._report.pdf` accompanies `report.pdf`), so the type that the rest of the name states, if any, needs to be permitted.
 - An archive inside of an archive is refused, even if its type is permitted, as its files are not inspected (`ERR_ARCHIVE_IN_ARCHIVE`).
+  This includes a ZIP archive with the name of a document whose type is based on ZIP (e.g., `report.docx`).
 - An archive that cannot be read is refused (`ERR_UNREADABLE_ARCHIVE`), and so is a ZIP archive with an encrypted file (`ERR_ENCRYPTED_ZIP`).
-- Files of a ZIP archive are taken from its central directory, as the programs that extract them do, so data before or between the files hide nothing.
+- An archive with data that only some programs take for files is refused (`ERR_INCONSISTENT_ARCHIVE`):
+  - A ZIP archive describes its files in the central directory at its end, and in the local header of each file.
+    Some programs extract files by the former, and others (e.g., `ditto` of macOS) by the latter, so both have to describe the same files, with the same sizes and compression methods.
+    `ZipLocalHeaders` compares them.
+    Other data before, between and after the files is permitted.
+  - In a TAR archive, entries that cannot have content, such as links, have to state no size.
+    Most programs ignore the size, and take the content for the files that follow.
 
-`AttachmentArchiveInspectionTest` covers these rules, with archives that it creates.
+`AttachmentArchiveInspectionTest` and `ZipLocalHeadersTest` cover these rules, with archives that they create.
 
 ## Replacement of Sessions
 

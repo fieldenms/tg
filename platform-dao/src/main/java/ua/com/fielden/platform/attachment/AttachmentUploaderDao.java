@@ -2,9 +2,10 @@ package ua.com.fielden.platform.attachment;
 
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
+import jakarta.annotation.Nullable;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.apache.commons.compress.compressors.gzip.GzipUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.tika.metadata.Metadata;
@@ -35,9 +36,12 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.zip.DataFormatException;
 import java.util.zip.GZIPInputStream;
 
 import static java.util.Optional.empty;
@@ -45,9 +49,13 @@ import static java.util.Optional.of;
 import static java.util.UUID.randomUUID;
 import static java.util.stream.Collectors.toUnmodifiableSet;
 import static org.apache.commons.lang3.StringUtils.isBlank;
+import static org.apache.commons.lang3.StringUtils.replaceChars;
+import static org.apache.commons.lang3.StringUtils.stripEnd;
+import static org.apache.commons.lang3.StringUtils.substringBefore;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.attachment.FileTypes.OTHER;
 import static ua.com.fielden.platform.attachment.FileTypes.TAR;
+import static ua.com.fielden.platform.attachment.FileTypes.ZIP;
 import static ua.com.fielden.platform.error.Result.*;
 
 /// DAO implementation for companion object [AttachmentUploaderCo].
@@ -69,23 +77,34 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     private static final Random RND = new Random(100);
     private static final int DEBUG_DELAY_PROCESSING_TIME_MILLIS = 0;
 
-    public static final String WARN_RESTRICTED_MIME = "An attempt to load file [%s] with a restricted mime type [%s] by user [%s].";
-    public static final String WARN_RESTRICTED_MIME_IN_ARCHIVE = "An attempt to load archive [%s] with entry [%s] of a restricted mime type [%s] by user [%s].";
-    public static final String WARN_ARCHIVE_IN_ARCHIVE = "An attempt to load archive [%s] with another archive [%s] by user [%s].";
-    public static final String ERR_RESTRICTED_MIME = "Files of type [%s] are not supported.";
-    public static final String ERR_RESTRICTED_MIME_IN_ARCHIVE = "Archives with files of type [%s] are not supported.";
-    public static final String ERR_MISSING_INPUT_STREAM = "Input stream was not provided.";
-    public static final String ERR_ATTACHMENT_NOT_FOUND = "Attachment [%s] could not be located.";
-    public static final String ERR_ENCRYPTED_ZIP = "Encrypted ZIP files are not supported.";
-    public static final String ERR_ARCHIVE_IN_ARCHIVE = "Archives with other archives are not supported.";
-    public static final String ERR_UNREADABLE_ARCHIVE = "The archive could not be read, and its files could not be checked.";
-    public static final String ERR_INFECTION_FOUND = "Infection found. This incident will be reported.";
-    public static final String ERR_MALWARE_SCANNING = "An error was encountered during malware scanning.";
+    public static final String
+            WARN_RESTRICTED_MIME = "An attempt to load file [%s] with a restricted mime type [%s] by user [%s].",
+            WARN_RESTRICTED_MIME_IN_ARCHIVE = "An attempt to load archive [%s] with entry [%s] of a restricted mime type [%s] by user [%s].",
+            WARN_ARCHIVE_IN_ARCHIVE = "An attempt to load archive [%s] with another archive [%s] by user [%s].",
+            WARN_INCONSISTENT_ARCHIVE = "An attempt to load archive [%s] with data that does not match the list of its files by user [%s].";
+
+    public static final String
+            ERR_RESTRICTED_MIME = "Files of type [%s] are not supported.",
+            ERR_RESTRICTED_MIME_IN_ARCHIVE = "Archives with files of type [%s] are not supported.",
+            ERR_MISSING_INPUT_STREAM = "Input stream was not provided.",
+            ERR_ATTACHMENT_NOT_FOUND = "Attachment [%s] could not be located.",
+            ERR_ENCRYPTED_ZIP = "Encrypted ZIP files are not supported.",
+            ERR_ARCHIVE_IN_ARCHIVE = "Archives with other archives are not supported.",
+            ERR_UNREADABLE_ARCHIVE = "The archive could not be read, and its files could not be checked.",
+            ERR_INCONSISTENT_ARCHIVE = "The archive has data that does not match the list of its files. Please create the archive again.",
+            ERR_INFECTION_FOUND = "Infection found. This incident will be reported.",
+            ERR_MALWARE_SCANNING = "An error was encountered during malware scanning.";
 
     /// The first bytes of the files that macOS adds to archives: `._*`, which are in the AppleDouble format, and `.DS_Store`.
     private static final byte[]
             APPLE_DOUBLE_SIGNATURE = {0x00, 0x05, 0x16, 0x07},
             DS_STORE_SIGNATURE = {0x00, 0x00, 0x00, 0x01, 'B', 'u', 'd', '1'};
+
+    /// The first bytes of a ZIP archive that has files.
+    private static final byte[] ZIP_SIGNATURE = {'P', 'K', 0x03, 0x04};
+
+    /// The type of a file if neither its content nor its name reveals a more specific one.
+    private static final String UNKNOWN_MIME = MediaType.OCTET_STREAM.toString();
 
     public final String attachmentsLocation;
     public final Set<String> attachmentsAllowlist;
@@ -251,9 +270,15 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     /// Determines the type of a file from its content and name.
     /// Reads as much of `stream` as this requires, and returns to the position where it was.
     ///
-    private static String detectMimeType(final BufferedInputStream stream, final String fileName) throws IOException {
+    /// @param stream  `null` to determine the type only from the name
+    /// @param filePath  `null` to determine the type only from the content
+    ///
+    private static String detectMimeType(final @Nullable BufferedInputStream stream, final @Nullable String filePath) throws IOException {
         final Metadata meta = new Metadata();
-        meta.set(TikaCoreProperties.RESOURCE_NAME_KEY, fileName);
+        if (filePath != null) {
+            // Tika takes the name for a URI, so it would ignore, for example, everything after `#`.
+            meta.set(TikaCoreProperties.RESOURCE_NAME_KEY, replaceChars(fileNameOf(filePath), "#?:", "___"));
+        }
         final MediaType mediaType = PARSER.getDetector().detect(stream, meta);
         // application/x-tika-ooxml     application/vnd.openxmlformats-officedocument.wordprocessingml.document
         // application/x-tika-ooxml     application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
@@ -265,38 +290,60 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return mediaType.getType() + "/" + mediaType.getSubtype();
     }
 
+    /// Returns the name that a file gets when it is saved.
+    ///
+    /// Most programs ignore everything after a zero character, and Windows ignores dots and spaces at the end of a name.
+    ///
+    private static String fileNameOf(final String filePath) {
+        final var path = stripEnd(substringBefore(filePath, "\0"), ". ");
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
     /// Checks the types of files in a ZIP, TAR or GZIP archive, by the same rules as for a file that is uploaded by itself.
     /// The result is successful for a file of any other type.
     ///
     /// The content of files is not parsed, so neither the size of a file nor a damage to it affects the inspection.
     /// An archive that cannot be read is refused, as it could contain files of restricted types.
     ///
+    /// Programs extract files from a ZIP archive even if it begins with other data, by which its type is determined.
+    /// Therefore, a file with the name of a ZIP archive is always inspected as such.
+    ///
     private Result inspectArchive(final AttachmentUploader uploader, final Path path, final User user) {
         try {
-            return switch (FileTypes.fromMime(uploader.getMime())) {
+            final var type = FileTypes.fromMime(uploader.getMime());
+            final Result check = switch (type) {
                 case ZIP -> inspectZipArchive(uploader, path, user);
                 case TAR -> inspectTarArchive(uploader, path, user);
                 case GZIP -> inspectGzipArchive(uploader, path, user);
                 case OTHER -> successful();
             };
+            return check.isSuccessful() && type != ZIP && hasNameOfZipArchive(uploader.getOrigFileName())
+                   ? inspectZipArchive(uploader, path, user)
+                   : check;
         } catch (final Exception ex) {
             LOGGER.warn(() -> "[%s] Error while inspecting archive [%s]. Aborting the file upload.".formatted(user, uploader.getOrigFileName()), ex);
             return failure(ERR_UNREADABLE_ARCHIVE);
         }
     }
 
-    /// Inspects the files that are listed in the central directory of a ZIP archive, which is what the programs that extract files rely on.
-    /// Reading an archive from its beginning (`ZipInputStream`) would silently stop at any data between its files.
+    /// Inspects the files that are listed in the central directory of a ZIP archive.
+    /// Some programs extract files by their local headers instead, so an archive is refused unless both describe the same files.
     ///
-    private Result inspectZipArchive(final AttachmentUploader uploader, final Path path, final User user) throws IOException {
-        try (final ZipFile zipFile = ZipFile.builder().setPath(path).get()) {
-            for (final var entry : Collections.list(zipFile.getEntries())) {
-                if (entry.getGeneralPurposeBit().usesEncryption()) {
-                    LOGGER.error(() -> "[%s] Could not extract encrypted zip archive [%s]. Aborting the file upload.".formatted(user, uploader.getOrigFileName()));
-                    return failure(ERR_ENCRYPTED_ZIP);
-                }
+    private Result inspectZipArchive(final AttachmentUploader uploader, final Path path, final User user) throws IOException, DataFormatException {
+        try (final ZipFile zipFile = ZipFile.builder().setPath(path).setIgnoreLocalFileHeader(true).get();
+             final ZipLocalHeaders localHeaders = new ZipLocalHeaders(path))
+        {
+            final var entries = Collections.list(zipFile.getEntriesInPhysicalOrder());
+            if (entries.stream().anyMatch(entry -> entry.getGeneralPurposeBit().usesEncryption())) {
+                LOGGER.error(() -> "[%s] Could not extract encrypted zip archive [%s]. Aborting the file upload.".formatted(user, uploader.getOrigFileName()));
+                return failure(ERR_ENCRYPTED_ZIP);
+            }
+            if (!localHeaders.match(entries)) {
+                return inconsistentArchive(uploader, user);
+            }
+            for (final var entry : entries) {
                 try (final BufferedInputStream stream = new BufferedInputStream(zipFile.getInputStream(entry))) {
-                    final Result check = inspectArchivedFile(uploader, entry.getName(), stream, user);
+                    final Result check = inspectArchivedFile(uploader, localHeaders.namesOf(entry), stream, user);
                     if (!check.isSuccessful()) {
                         return check;
                     }
@@ -319,19 +366,42 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
              final BufferedInputStream stream = new BufferedInputStream(new GZIPInputStream(input)))
         {
             // The name affects the type, so it should be the one that the file has once it is extracted, e.g., `script.sh` for `script.sh.gz`.
-            final var fileName = GzipUtils.getUncompressedFileName(uploader.getOrigFileName());
-            return FileTypes.fromMime(detectMimeType(stream, fileName)) == TAR
-                   ? inspectTarEntries(uploader, stream, user)
-                   : inspectArchivedFile(uploader, fileName, stream, user);
+            final var fileName = GzipUtils.getUncompressedFileName(fileNameOf(uploader.getOrigFileName()));
+            if (FileTypes.fromMime(detectMimeType(stream, fileName)) == TAR) {
+                return inspectTarEntries(uploader, stream, user);
+            }
+            final var names = new LinkedHashSet<String>();
+            names.add(fileName);
+            nameInGzipArchive(path).ifPresent(names::add);
+            return inspectArchivedFile(uploader, names, stream, user);
+        }
+    }
+
+    /// Returns the name that a file had when it was compressed, if a GZIP archive has it.
+    /// Some programs give this name to the extracted file.
+    ///
+    private static Optional<String> nameInGzipArchive(final Path path) throws IOException {
+        try (final InputStream input = Files.newInputStream(path);
+             final GzipCompressorInputStream stream = new GzipCompressorInputStream(input))
+        {
+            return Optional.ofNullable(stream.getMetaData().getFileName());
         }
     }
 
     private Result inspectTarEntries(final AttachmentUploader uploader, final InputStream stream, final User user) throws IOException {
-        final var archiveStream = new TarArchiveInputStream(stream);
+        final var archiveStream = new TarHeadersInputStream(stream);
         TarArchiveEntry entry;
         while ((entry = archiveStream.getNextEntry()) != null) {
-            // The archive stream ends where the current entry ends, so buffering does not affect the next entry.
-            final Result check = inspectArchivedFile(uploader, entry.getName(), new BufferedInputStream(archiveStream), user);
+            final boolean canHaveContent = !(entry.isLink() || entry.isSymbolicLink() || entry.isFIFO() || entry.isCharacterDevice() || entry.isBlockDevice());
+            if (!canHaveContent && entry.getSize() > 0) {
+                // Most programs ignore the size of such an entry, and take its content for the files that follow.
+                return inconsistentArchive(uploader, user);
+            }
+            final var names = archiveStream.namesOf(entry);
+            final Result check = canHaveContent
+                                 // The archive stream ends where the current entry ends, so buffering does not affect the next entry.
+                                 ? inspectArchivedFile(uploader, names, new BufferedInputStream(archiveStream), user)
+                                 : inspectNamesOfArchivedFile(uploader, names, user);
             if (!check.isSuccessful()) {
                 return check;
             }
@@ -339,39 +409,90 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return successful();
     }
 
+    private static Result inconsistentArchive(final AttachmentUploader uploader, final User user) {
+        LOGGER.warn(() -> WARN_INCONSISTENT_ARCHIVE.formatted(uploader.getOrigFileName(), user));
+        return failure(ERR_INCONSISTENT_ARCHIVE);
+    }
+
     /// Checks the type of a file in an archive.
     ///
-    /// Folders, links and empty files have no content, and there is nothing to check.
-    /// The files that macOS adds to archives are ignored, as people are not aware of them.
+    /// Folders and empty files have no content, and there is nothing to check.
+    ///
+    /// The files that macOS adds to archives are permitted, as people are not aware of them.
+    /// They are recognised by both their names and content.
+    /// `._report.pdf` accompanies `report.pdf`, so the type that its name states needs to be permitted too.
     ///
     /// An archive inside of an archive is refused even if its type is permitted, as its files are not inspected.
     ///
-    private Result inspectArchivedFile(final AttachmentUploader uploader, final String entryName, final BufferedInputStream stream, final User user) throws IOException {
+    /// @param names  all names of the file in the archive; each of them may be the one that the extracted file gets
+    ///
+    private Result inspectArchivedFile(final AttachmentUploader uploader, final Set<String> names, final BufferedInputStream stream, final User user) throws IOException {
         stream.mark(DS_STORE_SIGNATURE.length);
         final byte[] head = stream.readNBytes(DS_STORE_SIGNATURE.length);
         stream.reset();
-        if (head.length == 0 || isAddedByMacOs(entryName, head)) {
+        if (head.length == 0) {
             return successful();
         }
-
-        final var mime = detectMimeType(stream, entryName);
-        final Result check = checkMimeType(uploader, of(entryName), mime, user, WARN_RESTRICTED_MIME_IN_ARCHIVE, ERR_RESTRICTED_MIME_IN_ARCHIVE);
-        if (!check.isSuccessful()) {
-            return check;
-        }
-        if (FileTypes.fromMime(mime) != OTHER) {
-            LOGGER.warn(() -> WARN_ARCHIVE_IN_ARCHIVE.formatted(uploader.getOrigFileName(), entryName, user));
-            return failure(ERR_ARCHIVE_IN_ARCHIVE);
+        final var fileNames = new HashSet<String>();
+        for (final var name : names) {
+            final var fileName = fileNameOf(name);
+            if (fileNames.add(fileName)) {
+                final Result check = inspectArchivedFile(uploader, name, fileName, head, stream, user);
+                if (!check.isSuccessful()) {
+                    return check;
+                }
+            }
         }
         return successful();
     }
 
-    /// Recognises a file by both its name and content, so that other files cannot be disguised as such.
+    private Result inspectArchivedFile(final AttachmentUploader uploader, final String entryName, final String fileName, final byte[] head, final BufferedInputStream stream, final User user) throws IOException {
+        if (fileName.equals(".DS_Store") && startsWith(head, DS_STORE_SIGNATURE)) {
+            return successful();
+        }
+        if (fileName.startsWith("._") && startsWith(head, APPLE_DOUBLE_SIGNATURE)) {
+            return inspectNameOfArchivedFile(uploader, entryName, fileName.substring(2), user);
+        }
+
+        final var mime = detectMimeType(stream, fileName);
+        // Documents of some types are ZIP archives (e.g., DOCX), and a ZIP archive with the name of such a document is taken for one, unless the name is disregarded.
+        final boolean isArchive = FileTypes.fromMime(mime) != OTHER ||
+                                  hasNameOfZipArchive(fileName) ||
+                                  startsWith(head, ZIP_SIGNATURE) && FileTypes.fromMime(detectMimeType(stream, null)) == ZIP;
+        return checkArchivedFile(uploader, entryName, mime, isArchive, user);
+    }
+
+    private Result inspectNamesOfArchivedFile(final AttachmentUploader uploader, final Set<String> names, final User user) throws IOException {
+        for (final var name : names) {
+            final Result check = inspectNameOfArchivedFile(uploader, name, name, user);
+            if (!check.isSuccessful()) {
+                return check;
+            }
+        }
+        return successful();
+    }
+
+    /// Checks the type that the name of a file in an archive states, if it does, for a file whose content does not reveal how it can be used.
+    /// Such are links, which have the content of other files, and the files that macOS adds to archives.
     ///
-    private static boolean isAddedByMacOs(final String entryName, final byte[] head) {
-        final var fileName = entryName.substring(entryName.lastIndexOf('/') + 1);
-        return fileName.startsWith("._") && startsWith(head, APPLE_DOUBLE_SIGNATURE) ||
-               fileName.equals(".DS_Store") && startsWith(head, DS_STORE_SIGNATURE);
+    private Result inspectNameOfArchivedFile(final AttachmentUploader uploader, final String entryName, final String fileName, final User user) throws IOException {
+        final var mime = detectMimeType(null, fileName);
+        return UNKNOWN_MIME.equals(mime)
+               ? successful()
+               : checkArchivedFile(uploader, entryName, mime, FileTypes.fromMime(mime) != OTHER, user);
+    }
+
+    private Result checkArchivedFile(final AttachmentUploader uploader, final String entryName, final String mime, final boolean isArchive, final User user) {
+        final Result check = checkMimeType(uploader, of(entryName), mime, user, WARN_RESTRICTED_MIME_IN_ARCHIVE, ERR_RESTRICTED_MIME_IN_ARCHIVE);
+        if (check.isSuccessful() && isArchive) {
+            LOGGER.warn(() -> WARN_ARCHIVE_IN_ARCHIVE.formatted(uploader.getOrigFileName(), entryName, user));
+            return failure(ERR_ARCHIVE_IN_ARCHIVE);
+        }
+        return check;
+    }
+
+    private static boolean hasNameOfZipArchive(final String fileName) throws IOException {
+        return FileTypes.fromMime(detectMimeType(null, fileName)) == ZIP;
     }
 
     private static boolean startsWith(final byte[] bytes, final byte[] prefix) {

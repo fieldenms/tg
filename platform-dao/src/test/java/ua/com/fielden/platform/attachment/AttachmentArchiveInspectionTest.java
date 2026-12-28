@@ -3,6 +3,8 @@ package ua.com.fielden.platform.attachment;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
+import org.apache.commons.compress.compressors.gzip.GzipParameters;
 import org.junit.Test;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
@@ -35,17 +37,21 @@ import static ua.com.fielden.platform.attachment.AttachmentUploaderDao.*;
 /// A test case for the inspection of files in archives, which are uploaded as attachments.
 ///
 /// The test configuration permits plain text, PDF and DOCX files, and ZIP, TAR and GZIP archives.
-/// Shell scripts represent files of restricted types.
+/// Shell scripts represent files of restricted types that are recognised by their content, and batch files those that are recognised only by their names.
 ///
 /// Most tests go through all kinds of archives that can have several files, see [Kind].
 ///
 public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
 
-    private static final String ERR_SCRIPT_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-sh");
+    private static final String
+            ERR_SCRIPT_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-sh"),
+            ERR_BATCH_FILE_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-bat");
 
     private static final byte[]
             TEXT = bytes("Just a text.\n"),
             SCRIPT = bytes("#!/bin/sh\necho hello\n"),
+            // Only the name of such a file reveals its type.
+            BATCH_FILE = bytes("echo hello\r\n"),
             NO_CONTENT = {},
             // Tika extracts at most 100,000 characters from a file, unless told otherwise.
             LARGE_TEXT = bytes("Just a text.\n".repeat(20_000)),
@@ -144,9 +150,30 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
 
     @Test
     public void links_in_tar_archives_are_accepted() {
-        final var link = new File("link.sh", NO_CONTENT, TarConstants.LF_SYMLINK);
-        assertAccepted(Kind.TAR, file("readme.txt", TEXT), link);
-        assertAccepted(Kind.TAR_GZ, file("readme.txt", TEXT), link);
+        for (final byte linkType : new byte[] {TarConstants.LF_LINK, TarConstants.LF_SYMLINK}) {
+            forEachKindOfTar(kind -> assertAccepted(kind, file("readme.txt", TEXT), new File("link.txt", NO_CONTENT, linkType), new File("link", NO_CONTENT, linkType)));
+        }
+    }
+
+    @Test
+    public void files_with_long_names_in_tar_archives_are_accepted() {
+        // The header has space for 100 characters, to which the name is cut, and ends with `.sh`.
+        final var name = "a".repeat(97) + ".sheet.txt";
+        final var pax = TarArchiveOutputStream.LONGFILE_POSIX;
+        final var gnu = TarArchiveOutputStream.LONGFILE_GNU;
+        for (final int longFileMode : new int[] {pax, gnu}) {
+            assertAccepted("archive.tar", tar(longFileMode, file(name, TEXT), file("other-" + name, TEXT), file("readme.txt", TEXT)));
+        }
+
+        // Another extended header may be between the one with the long name and the header.
+        final var archive = tar(new File("header", bytes(name + '\0'), TarConstants.LF_GNUTYPE_LONGNAME),
+                                new File("header", bytes("12 uid=1000\n"), TarConstants.LF_GNUTYPE_LONGLINK),
+                                file("a".repeat(96) + ".sh", TEXT));
+        for (final byte type : new byte[] {TarConstants.LF_GNUTYPE_LONGLINK, TarConstants.LF_PAX_GLOBAL_EXTENDED_HEADER}) {
+            // The type of the second header, which follows the first one and its content.
+            archive[2 * 512 + 156] = type;
+            assertAccepted("archive.tar", archive);
+        }
     }
 
     // --------------------------------------------------------------------------------
@@ -159,12 +186,13 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
                                            file("folder/.DS_Store", DS_STORE),
                                            file("folder/._readme.txt", APPLE_DOUBLE),
                                            file("__MACOSX/folder/._readme.txt", APPLE_DOUBLE),
-                                           file("._folder", APPLE_DOUBLE)));
+                                           file("._folder", APPLE_DOUBLE),
+                                           file("._data.unknown", APPLE_DOUBLE)));
     }
 
     @Test
     public void restricted_file_after_the_files_added_by_macOS_is_found() {
-        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file(".DS_Store", DS_STORE), file("._script.sh", APPLE_DOUBLE), file("script.sh", SCRIPT)));
+        forEachKind(kind -> assertRefused(ERR_SCRIPT_IN_ARCHIVE, kind, file(".DS_Store", DS_STORE), file("._script", APPLE_DOUBLE), file("script", SCRIPT)));
     }
 
     @Test
@@ -181,6 +209,115 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         });
     }
 
+    @Test
+    public void files_added_by_macOS_are_refused_if_their_names_state_a_restricted_type() {
+        forEachKind(kind -> {
+            assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, kind, file("__MACOSX/._notes.bat", APPLE_DOUBLE));
+            assertRefused(ERR_ARCHIVE_IN_ARCHIVE, kind, file("__MACOSX/._inner.zip", APPLE_DOUBLE));
+        });
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Names of files.
+
+    @Test
+    public void type_is_determined_from_the_name_that_a_file_gets_when_it_is_saved() {
+        for (final var name : List.of("notes.bat", "NOTES.BAT",
+                                      // Windows ignores these characters.
+                                      "notes.bat.", "notes.bat ", "notes.bat. .",
+                                      // Most programs ignore what follows the zero character.
+                                      "notes.bat\0.txt",
+                                      // Tika ignores a part of such a name, unless told otherwise.
+                                      "notes.txt#1.bat", "notes.txt?1.bat", "notes:1.bat", "//notes.bat"))
+        {
+            assertRefused(ERR_RESTRICTED_MIME.formatted("application/x-bat"), name, BATCH_FILE);
+            assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, Kind.ZIP, file("folder/" + name, BATCH_FILE));
+            assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, name + ".gz", gzip(BATCH_FILE));
+        }
+        assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, "notes.bat.gz.", gzip(BATCH_FILE));
+    }
+
+    @Test
+    public void special_characters_in_names_of_permitted_files_do_not_matter() {
+        forEachKind(kind -> assertAccepted(kind, file("100% ready.txt", TEXT), file("10:30 #1?.txt", TEXT), file("bat#1.txt", TEXT), file("bat.", TEXT)));
+    }
+
+    @Test
+    public void file_in_a_zip_archive_is_checked_by_all_of_its_names() {
+        final var archive = Kind.ZIP.archive(file("notes.txt", BATCH_FILE));
+        final var listedName = lastCentralDirectoryHeader(archive) + 46;
+        // The local header is at the beginning of the archive.
+        for (final int namePosition : new int[] {30, listedName}) {
+            final var archiveWithOtherName = archive.clone();
+            System.arraycopy(bytes("notes.bat"), 0, archiveWithOtherName, namePosition, "notes.bat".length());
+            assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, "archive.zip", archiveWithOtherName);
+        }
+    }
+
+    @Test
+    public void file_in_a_tar_archive_is_checked_by_all_of_its_names() {
+        final var header = new File("header", bytes("18 path=notes.txt\n"), TarConstants.LF_PAX_EXTENDED_HEADER_LC);
+        assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, "archive.tar", tar(new File("header", bytes("18 path=notes.bat\n"), TarConstants.LF_PAX_EXTENDED_HEADER_LC), file("readme.txt", BATCH_FILE)));
+
+        final var permitted = tar(header, file("readme.txt", BATCH_FILE));
+        final var restricted = tar(header, file("notes.bat", BATCH_FILE));
+        for (final byte type : new byte[] {TarConstants.LF_PAX_EXTENDED_HEADER_LC, TarConstants.LF_PAX_EXTENDED_HEADER_UC, TarConstants.LF_PAX_GLOBAL_EXTENDED_HEADER}) {
+            // The type of the extended header, which is at the beginning of the archives.
+            permitted[156] = restricted[156] = type;
+            assertAccepted("archive.tar", permitted);
+            assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, "archive.tar", restricted);
+        }
+    }
+
+    @Test
+    public void file_in_a_tar_archive_with_repeated_extended_headers_is_refused() {
+        final var paxHeader = bytes("18 path=notes.txt\n");
+        final var longName = bytes("notes.txt\0");
+        forEachKindOfTar(kind -> {
+            assertRefused(ERR_UNREADABLE_ARCHIVE, kind, new File("header", paxHeader, TarConstants.LF_PAX_EXTENDED_HEADER_LC), new File("header", paxHeader, TarConstants.LF_PAX_EXTENDED_HEADER_UC), file("readme.txt", TEXT));
+            assertRefused(ERR_UNREADABLE_ARCHIVE, kind, new File("header", longName, TarConstants.LF_GNUTYPE_LONGNAME), new File("header", longName, TarConstants.LF_GNUTYPE_LONGNAME), file("readme.txt", TEXT));
+        });
+    }
+
+    @Test
+    public void compressed_file_is_checked_by_the_name_that_it_had() throws IOException {
+        assertAccepted("notes.txt.gz", gzip("readme.txt", BATCH_FILE));
+        assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, "notes.txt.gz", gzip("notes.bat", BATCH_FILE));
+    }
+
+    @Test
+    public void links_are_checked_by_their_names() {
+        for (final byte linkType : new byte[] {TarConstants.LF_LINK, TarConstants.LF_SYMLINK}) {
+            forEachKindOfTar(kind -> assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, kind, file("notes.txt", BATCH_FILE), new File("notes.bat", NO_CONTENT, linkType)));
+        }
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Files that only some programs extract.
+
+    @Test
+    public void zip_archive_with_a_file_that_is_not_listed_is_refused() {
+        // The list of files is at the end of an archive, so the first archive is taken for other data.
+        final var archives = concat(Kind.ZIP.archive(file("script.sh", SCRIPT)), Kind.ZIP.archive(file("readme.txt", TEXT)));
+        assertRefused(ERR_INCONSISTENT_ARCHIVE, "archive.zip", archives);
+    }
+
+    @Test
+    public void tar_archive_with_an_entry_that_has_content_but_should_not_is_refused() {
+        for (final byte type : new byte[] {TarConstants.LF_LINK, TarConstants.LF_SYMLINK, TarConstants.LF_CHR, TarConstants.LF_BLK, TarConstants.LF_FIFO}) {
+            forEachKindOfTar(kind -> assertRefused(ERR_INCONSISTENT_ARCHIVE, kind, file("readme.txt", TEXT), new File("entry", TEXT, type)));
+        }
+    }
+
+    @Test
+    public void zip_archive_that_begins_with_a_document_is_inspected() {
+        assertRefused(ERR_SCRIPT_IN_ARCHIVE, "archive.zip", concat(DAMAGED_PDF, Kind.ZIP.archive(file("script.sh", SCRIPT))));
+        assertAccepted("archive.zip", concat(DAMAGED_PDF, Kind.ZIP.archive(file("readme.txt", TEXT))));
+        // Without an archive.
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.zip", DAMAGED_PDF);
+        assertAccepted("document.pdf", DAMAGED_PDF);
+    }
+
     // --------------------------------------------------------------------------------
     // : Archives inside of archives.
 
@@ -192,7 +329,16 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
 
     @Test
     public void archive_with_another_archive_is_refused_if_its_name_does_not_reflect_this() {
-        forEachKind(kind -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, kind, file("readme.txt", Kind.ZIP.archive(file("readme.txt", TEXT)))));
+        final var archive = Kind.ZIP.archive(file("readme.txt", TEXT));
+        forEachKind(kind -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, kind, file("readme.txt", archive)));
+        // A document of this type is a ZIP archive, but not every ZIP archive is such a document.
+        forEachKind(kind -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, kind, file("document.docx", archive)));
+    }
+
+    @Test
+    public void archive_with_another_archive_is_refused_if_the_other_one_begins_with_a_document() {
+        final var archive = concat(DAMAGED_PDF, Kind.ZIP.archive(file("readme.txt", TEXT)));
+        forEachKind(kind -> assertRefused(ERR_ARCHIVE_IN_ARCHIVE, kind, file("inner.zip", archive)));
     }
 
     @Test
@@ -232,8 +378,9 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
 
     @Test
     public void zip_archive_with_an_unsupported_compression_method_is_refused() {
-        final var archive = Kind.ZIP.archive(file("readme.txt", TEXT), file("other.txt", TEXT));
-        // PPMd.
+        final var archive = Kind.ZIP.archive(file("readme.txt", TEXT));
+        // PPMd, both in the local header, which is at the beginning of the archive, and in the central directory.
+        archive[8] = 98;
         archive[lastCentralDirectoryHeader(archive) + 10] = 98;
         assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.zip", archive);
     }
@@ -280,7 +427,15 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
     }
 
     private static void forEachKind(final KindTest test) {
-        for (final var kind : Kind.values()) {
+        forEachKind(List.of(Kind.values()), test);
+    }
+
+    private static void forEachKindOfTar(final KindTest test) {
+        forEachKind(List.of(Kind.TAR, Kind.TAR_GZ), test);
+    }
+
+    private static void forEachKind(final List<Kind> kinds, final KindTest test) {
+        for (final var kind : kinds) {
             try {
                 test.test(kind);
             } catch (final AssertionError ex) {
@@ -379,11 +534,16 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
     }
 
     private static byte[] tar(final File... files) {
+        return tar(TarArchiveOutputStream.LONGFILE_ERROR, files);
+    }
+
+    private static byte[] tar(final int longFileMode, final File... files) {
         final var bytes = new ByteArrayOutputStream();
         try (final var out = new TarArchiveOutputStream(bytes)) {
+            out.setLongFileMode(longFileMode);
             for (final var file : files) {
                 final var entry = new TarArchiveEntry(file.name, file.tarType);
-                if (entry.isSymbolicLink()) {
+                if (entry.isSymbolicLink() || entry.isLink()) {
                     entry.setLinkName("readme.txt");
                 }
                 entry.setSize(file.content.length);
@@ -403,6 +563,18 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
             out.write(content);
         } catch (final IOException ex) {
             throw new UncheckedIOException(ex);
+        }
+        return bytes.toByteArray();
+    }
+
+    /// @param originalName  the name that the compressed file had
+    ///
+    private static byte[] gzip(final String originalName, final byte[] content) throws IOException {
+        final var bytes = new ByteArrayOutputStream();
+        final var parameters = new GzipParameters();
+        parameters.setFileName(originalName);
+        try (final var out = new GzipCompressorOutputStream(bytes, parameters)) {
+            out.write(content);
         }
         return bytes.toByteArray();
     }
