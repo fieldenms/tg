@@ -37,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static ua.com.fielden.platform.attachment.AttachmentUploaderCo.ATTACHMENTS_EXTENSIONS_DENYLIST;
 import static ua.com.fielden.platform.attachment.AttachmentUploaderDao.*;
 
 /// A test case for the inspection of files in archives, which are uploaded as attachments.
@@ -50,7 +51,9 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
 
     private static final String
             ERR_SCRIPT_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-sh"),
-            ERR_BATCH_FILE_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-bat");
+            ERR_BATCH_FILE_IN_ARCHIVE = ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("application/x-bat"),
+            // The type of such a file is not recognised, neither by its content nor by its name.
+            ERR_HTA_IN_ARCHIVE = ERR_RESTRICTED_EXTENSION_IN_ARCHIVE.formatted("hta");
 
     private static final byte[]
             TEXT = bytes("Just a text.\n"),
@@ -297,7 +300,8 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         {
             assertRefused(ERR_RESTRICTED_MIME.formatted("application/x-bat"), name, BATCH_FILE);
             assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, Kind.ZIP, file("folder/" + name, BATCH_FILE));
-            assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, name + ".gz", gzip(BATCH_FILE));
+            // An archive gets the name `notes.bat` too if this name is followed by the zero character.
+            assertRefused(name.contains("\0") ? ERR_RESTRICTED_EXTENSION.formatted("bat") : ERR_BATCH_FILE_IN_ARCHIVE, name + ".gz", gzip(BATCH_FILE));
         }
         assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, "notes.bat.gz.", gzip(BATCH_FILE));
     }
@@ -365,6 +369,79 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         for (final byte linkType : new byte[] {TarConstants.LF_LINK, TarConstants.LF_SYMLINK}) {
             forEachKindOfTar(kind -> assertRefused(ERR_BATCH_FILE_IN_ARCHIVE, kind, file("notes.txt", BATCH_FILE), new File("notes.bat", NO_CONTENT, linkType)));
         }
+    }
+
+    // --------------------------------------------------------------------------------
+    // : Extensions of files.
+
+    @Test
+    public void files_with_restricted_extensions_are_refused_whatever_their_content_is() {
+        ATTACHMENTS_EXTENSIONS_DENYLIST.forEach(extension -> assertRefused(ERR_RESTRICTED_EXTENSION.formatted(extension), "notes." + extension, DAMAGED_PDF));
+        for (final var content : List.of(TEXT, DAMAGED_PDF, Kind.ZIP.archive(file("readme.txt", TEXT)), Kind.TAR.archive(file("readme.txt", TEXT)))) {
+            assertRefused(ERR_RESTRICTED_EXTENSION.formatted("hta"), "notes.hta", content);
+        }
+    }
+
+    @Test
+    public void files_with_restricted_extensions_are_refused_in_archives() {
+        for (final var content : List.of(TEXT, DAMAGED_PDF)) {
+            forEachKind(kind -> assertRefused(ERR_HTA_IN_ARCHIVE, kind, file("readme.txt", TEXT), file("folder/notes.hta", content)));
+            assertRefused(ERR_HTA_IN_ARCHIVE, "notes.hta.gz", gzip(content));
+        }
+    }
+
+    @Test
+    public void extension_is_recognised_however_it_is_written() {
+        for (final var name : List.of("notes.HTA", "notes.txt.hta", ".hta",
+                                      "notes.hta.", "notes.hta ", "notes.hta. .", "notes.hta\0.txt",
+                                      // Characters that are not visible: a space without a line break, a space without a width, a tabulator, and one that reverses the text that follows.
+                                      "notes.hta\u00A0", "notes.hta.\u200B", "notes.h\u200Bta", "notes.hta\t", "notes\u202Etxt.hta"))
+        {
+            assertRefused(ERR_RESTRICTED_EXTENSION.formatted("hta"), name, TEXT);
+            assertRefused(ERR_HTA_IN_ARCHIVE, Kind.ZIP, file("folder/" + name, TEXT));
+        }
+    }
+
+    @Test
+    public void restricted_extension_in_another_part_of_a_name_does_not_matter() {
+        for (final var name : List.of("hta", "hta.txt", "notes.hta.txt", "notes.hta1", "notes.hta_", "notes-hta")) {
+            assertAccepted(name, TEXT);
+            forEachKind(kind -> assertAccepted(kind, file("folder.hta/" + name, TEXT)));
+        }
+    }
+
+    @Test
+    public void extension_is_checked_in_all_names_of_a_file() throws IOException {
+        final var archive = Kind.ZIP.archive(file("notes.txt", TEXT));
+        for (final int namePosition : new int[] {30, lastCentralDirectoryHeader(archive) + 46}) {
+            final var archiveWithOtherName = archive.clone();
+            System.arraycopy(bytes("notes.hta"), 0, archiveWithOtherName, namePosition, "notes.hta".length());
+            assertRefused(ERR_HTA_IN_ARCHIVE, "archive.zip", archiveWithOtherName);
+        }
+        assertRefused(ERR_HTA_IN_ARCHIVE, "notes.txt.gz", gzip("notes.hta", TEXT));
+        // A compressed file that is a TAR archive by its content.
+        final var tar = Kind.TAR.archive(file("readme.txt", TEXT));
+        assertRefused(ERR_HTA_IN_ARCHIVE, "notes.hta.gz", gzip(tar));
+        assertRefused(ERR_HTA_IN_ARCHIVE, "archive.tar.gz", gzip("notes.hta", tar));
+    }
+
+    @Test
+    public void extension_is_checked_for_links_and_for_files_added_by_macOS() {
+        for (final byte linkType : new byte[] {TarConstants.LF_LINK, TarConstants.LF_SYMLINK}) {
+            forEachKindOfTar(kind -> assertRefused(ERR_HTA_IN_ARCHIVE, kind, file("notes.txt", TEXT), new File("notes.hta", NO_CONTENT, linkType)));
+        }
+        forEachKind(kind -> assertRefused(ERR_HTA_IN_ARCHIVE, kind, file("__MACOSX/._notes.hta", APPLE_DOUBLE)));
+    }
+
+    @Test
+    public void restricted_extension_is_accepted_only_if_the_allowlist_has_it_in_addition_to_the_type_of_the_file() {
+        final var archive = Kind.ZIP.archive(file("notes.hta", TEXT));
+        assertSuccessful(inspectWithAllowlist("text/plain, .hta", archive));
+        assertFailure(ERR_HTA_IN_ARCHIVE, inspectWithAllowlist("text/plain", archive));
+        assertFailure(ERR_HTA_IN_ARCHIVE, inspectWithAllowlist("text/plain, .js, hta", archive));
+        assertFailure(ERR_RESTRICTED_MIME_IN_ARCHIVE.formatted("text/plain"), inspectWithAllowlist(".hta", archive));
+        assertFailure(ERR_HTA_IN_ARCHIVE, inspectWithAllowlist("", archive));
+        assertSuccessful(inspectWithAllowlist("", Kind.ZIP.archive(file("notes.txt", TEXT))));
     }
 
     // --------------------------------------------------------------------------------
@@ -526,14 +603,25 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
                 return time += Duration.ofMillis(100).toNanos();
             }
         };
+        return inspect(uploaderCo(), fileName, content, ticker);
+    }
+
+    /// Inspects a ZIP archive as if application property `attachments.allowlist` had value `allowlist`.
+    ///
+    private Result inspectWithAllowlist(final String allowlist, final byte[] content) {
+        final var co = new AttachmentUploaderDao(uploaderCo().attachmentsLocation, allowlist, new NoOpMalwareScanner());
+        return inspect(co, "archive.zip", content, Ticker.systemTicker());
+    }
+
+    private Result inspect(final AttachmentUploaderDao co, final String fileName, final byte[] content, final Ticker ticker) {
         final var uploader = new_(AttachmentUploader.class);
         uploader.setOrigFileName(fileName);
         uploader.setMime(fileName.endsWith(".zip") ? "application/zip" : fileName.endsWith(".tar") ? "application/x-tar" : "application/gzip");
-        final Path file = Path.of(uploaderCo().attachmentsLocation, "slowly-inspected-" + UUID.randomUUID());
+        final Path file = Path.of(uploaderCo().attachmentsLocation, "inspected-" + UUID.randomUUID());
         try {
             Files.write(file, content);
             try {
-                return uploaderCo().inspectArchive(uploader, file, getUser(), ticker);
+                return co.inspectArchive(uploader, file, getUser(), ticker);
             } finally {
                 Files.delete(file);
             }

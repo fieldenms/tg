@@ -507,7 +507,7 @@ A comparison that returns at the first difference (`String.equals`) could be use
 
 ## Types of Attachments
 
-`AttachmentUploaderDao.save` checks an uploaded file before it is stored: first its type, then the types of files in it if it is an archive, and then the file as a whole with `IMalwareScanner`.
+`AttachmentUploaderDao.save` checks an uploaded file before it is stored: first its type and extension, then those of the files in it if it is an archive, and then the file as a whole with `IMalwareScanner`.
 A refused file leaves nothing in the attachments location.
 
 The type is determined by Tika from the beginning of the file and its name.
@@ -515,23 +515,40 @@ The name is taken as the file gets it when it is saved: without dots and spaces 
 It is accepted if application property `attachments.allowlist` (a comma-separated list of MIME types) has it, or, if the property is blank, unless `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` has it.
 The denylist includes archives, so an application that accepts them needs an allowlist.
 
+### Extensions
+
+It is the extension of a file that determines which program opens it, whereas its type is determined mainly from its content.
+Therefore, files with the extensions in `AttachmentUploaderCo.ATTACHMENTS_EXTENSIONS_DENYLIST` are refused whatever their content is (`ERR_RESTRICTED_EXTENSION`, and `ERR_RESTRICTED_EXTENSION_IN_ARCHIVE` for a file in an archive).
+These are the extensions of:
+
+- programs, their libraries and installers (e.g., `.exe`);
+- scripts (e.g., `.ps1`);
+- shortcuts, settings, help and data files that can run programs, or change the settings of a computer (e.g., `.lnk`);
+- disk images (e.g., `.iso`), and archives whose files are not inspected (e.g., `.rar`).
+
+An application that needs one of them adds it to `attachments.allowlist`, with the dot and in lower case, along with the type of such files (e.g., `application/x-rar-compressed,.rar`).
+Without an allowlist, all these extensions are refused.
+
+The case of an extension does not matter, and characters that are not visible are disregarded, so that they cannot disguise it.
+Only the last extension counts, so `script.ps1.txt` is accepted as a text.
+
 ### Archives
 
 ZIP, TAR and GZIP archives, including TAR in GZIP, are inspected.
 A file with the name of a ZIP archive is inspected as such even if it begins with other content (e.g., of a PDF document), because programs extract files from it nevertheless.
-Archives of other types (e.g., RAR) are accepted without an inspection if the allowlist has their types.
+Archives of other types (e.g., RAR) are accepted without an inspection if the allowlist has their types and extensions.
 
 - A file in an archive is accepted if it would be accepted by itself.
   Only its type is determined, so neither its size nor a damage to it affects the inspection.
-- A file may have several names in an archive, and it depends on the program which of them the extracted file gets, so the type needs to be permitted with each of them:
+- A file may have several names in an archive, and it depends on the program which of them the extracted file gets, so the type and the extension need to be permitted with each of them:
   - in a ZIP archive, the names in the central directory and in the local header, each of which may have a Unicode version;
   - in a TAR archive, the names in the header of the file and in the extended headers that precede it;
   - in a GZIP archive, the name of the archive without its extension, and the name that the file had when it was compressed.
 - Folders and empty files have no content, and are skipped.
-- Links have the content of other files, and are checked only by the types that their names state, if any.
+- Links have the content of other files, and are checked only by their extensions, and the types that their names state, if any.
 - The files that macOS adds to archives are permitted, as people are not aware of them.
   They are recognised by both name and content: `.DS_Store`, and `._*` in the AppleDouble format.
-  The latter accompany other files (`._report.pdf` accompanies `report.pdf`), so the type that the rest of the name states, if any, needs to be permitted.
+  The latter accompany other files (`._report.pdf` accompanies `report.pdf`), so the extension, and the type that the rest of the name states, if any, need to be permitted.
 - An archive inside of an archive is refused, even if its type is permitted, as its files are not inspected (`ERR_ARCHIVE_IN_ARCHIVE`).
   This includes a ZIP archive with the name of a document whose type is based on ZIP (e.g., `report.docx`).
 - An archive that cannot be read is refused (`ERR_UNREADABLE_ARCHIVE`), and so is a ZIP archive with an encrypted file (`ERR_ENCRYPTED_ZIP`).

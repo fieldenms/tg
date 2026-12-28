@@ -210,6 +210,8 @@ See *Values That Stay on the Server* in `reference.md` for deserialisation, enti
 
 `AttachmentUploaderDao` determines the type of an uploaded file from its content and name, and accepts it according to application property `attachments.allowlist`, or `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` if the property is blank.
 
+- Files with the extensions of programs, scripts, shortcuts, disk images and archives that cannot be inspected (`ATTACHMENTS_EXTENSIONS_DENYLIST`) are refused whatever their content is.
+  To permit one, add it to the allowlist along with the type (e.g., `application/x-rar-compressed,.rar`).
 - Archives are not accepted by default; permit them with `application/zip`, `application/x-tar` and `application/gzip`.
 - Files in ZIP, TAR and GZIP archives are checked by the same rules as files that are uploaded by themselves, so permit the types that archives are expected to contain too.
 - An archive is refused if it is encrypted (ZIP), cannot be read, contains another archive, has files that only some programs would extract, has more than 10,000 files and folders, or takes more than 30 seconds to inspect.

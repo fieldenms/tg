@@ -40,9 +40,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.zip.DataFormatException;
 import java.util.zip.GZIPInputStream;
 
@@ -53,6 +55,7 @@ import static java.util.stream.Collectors.toUnmodifiableSet;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.replaceChars;
 import static org.apache.commons.lang3.StringUtils.stripEnd;
+import static org.apache.commons.lang3.StringUtils.substringAfterLast;
 import static org.apache.commons.lang3.StringUtils.substringBefore;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.attachment.FileTypes.OTHER;
@@ -82,6 +85,8 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     public static final String
             WARN_RESTRICTED_MIME = "An attempt to load file [%s] with a restricted mime type [%s] by user [%s].",
             WARN_RESTRICTED_MIME_IN_ARCHIVE = "An attempt to load archive [%s] with entry [%s] of a restricted mime type [%s] by user [%s].",
+            WARN_RESTRICTED_EXTENSION = "An attempt to load file [%s] with a restricted extension [%s] by user [%s].",
+            WARN_RESTRICTED_EXTENSION_IN_ARCHIVE = "An attempt to load archive [%s] with entry [%s] with a restricted extension [%s] by user [%s].",
             WARN_ARCHIVE_IN_ARCHIVE = "An attempt to load archive [%s] with another archive [%s] by user [%s].",
             WARN_INCONSISTENT_ARCHIVE = "An attempt to load archive [%s] with data that does not match the list of its files by user [%s].",
             WARN_TOO_MANY_FILES_IN_ARCHIVE = "An attempt to load archive [%s] with more than [%s] files and folders by user [%s].",
@@ -90,6 +95,8 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     public static final String
             ERR_RESTRICTED_MIME = "Files of type [%s] are not supported.",
             ERR_RESTRICTED_MIME_IN_ARCHIVE = "Archives with files of type [%s] are not supported.",
+            ERR_RESTRICTED_EXTENSION = "Files with extension [%s] are not supported.",
+            ERR_RESTRICTED_EXTENSION_IN_ARCHIVE = "Archives with files with extension [%s] are not supported.",
             ERR_MISSING_INPUT_STREAM = "Input stream was not provided.",
             ERR_ATTACHMENT_NOT_FOUND = "Attachment [%s] could not be located.",
             ERR_ENCRYPTED_ZIP = "Encrypted ZIP files are not supported.",
@@ -117,6 +124,9 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
 
     /// The type of a file if neither its content nor its name reveals a more specific one.
     private static final String UNKNOWN_MIME = MediaType.OCTET_STREAM.toString();
+
+    /// Spaces of all kinds, control characters, and those that only affect the presentation of a text.
+    private static final Pattern INVISIBLE_CHARACTER = Pattern.compile("[\\s\\p{Z}\\p{C}]");
 
     public final String attachmentsLocation;
     public final Set<String> attachmentsAllowlist;
@@ -250,6 +260,10 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
             if (!check.isSuccessful()) {
                 return check;
             }
+            final var extensionCheck = checkExtension(uploader, empty(), user);
+            if (!extensionCheck.isSuccessful()) {
+                return extensionCheck;
+            }
             // It is possible that MIME for the uploader is already specified.
             // Nevertheless, use Tika's MIME to ensure that the validated MIME is associated with the uploader.
             uploader.setMime(mime);
@@ -311,7 +325,15 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return path.substring(path.lastIndexOf('/') + 1);
     }
 
-    /// Checks the types of files in a ZIP, TAR or GZIP archive, by the same rules as for a file that is uploaded by itself.
+    /// Returns the extension that a file gets when it is saved, in lower case and without the dot, or an empty string if it gets none.
+    /// Characters that are not visible are disregarded, so that they cannot disguise an extension.
+    ///
+    private static String extensionOf(final String filePath) {
+        final var fileName = stripEnd(INVISIBLE_CHARACTER.matcher(fileNameOf(filePath)).replaceAll(""), ".");
+        return substringAfterLast(fileName, ".").toLowerCase(Locale.ROOT);
+    }
+
+    /// Checks the types and extensions of files in a ZIP, TAR or GZIP archive, by the same rules as for a file that is uploaded by itself.
     /// The result is successful for a file of any other type.
     ///
     /// The content of files is not parsed, so neither the size of a file nor a damage to it affects the inspection.
@@ -392,12 +414,19 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         {
             // The name affects the type, so it should be the one that the file has once it is extracted, e.g., `script.sh` for `script.sh.gz`.
             final var fileName = GzipUtils.getUncompressedFileName(fileNameOf(uploader.getOrigFileName()));
-            if (FileTypes.fromMime(detectMimeType(stream, fileName)) == TAR) {
-                return inspectTarEntries(uploader, stream, user, time);
-            }
             final var names = new LinkedHashSet<String>();
             names.add(fileName);
             nameInGzipArchive(path).ifPresent(names::add);
+            if (FileTypes.fromMime(detectMimeType(stream, fileName)) == TAR) {
+                // Some programs only decompress the TAR archive, which gets one of these names.
+                for (final var name : names) {
+                    final Result check = checkExtension(uploader, of(name), user);
+                    if (!check.isSuccessful()) {
+                        return check;
+                    }
+                }
+                return inspectTarEntries(uploader, stream, user, time);
+            }
             return inspectArchivedFile(uploader, names, stream, user);
         }
     }
@@ -449,7 +478,7 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return failuref(ERR_TOO_MANY_FILES_IN_ARCHIVE, MAX_FILES_IN_ARCHIVE);
     }
 
-    /// Checks the type of a file in an archive.
+    /// Checks the type and the extension of a file in an archive.
     ///
     /// Folders and empty files have no content, and there is nothing to check.
     ///
@@ -508,18 +537,19 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return successful();
     }
 
-    /// Checks the type that the name of a file in an archive states, if it does, for a file whose content does not reveal how it can be used.
+    /// Checks the extension of a file in an archive, and the type that its name states, if it does, for a file whose content does not reveal how it can be used.
     /// Such are links, which have the content of other files, and the files that macOS adds to archives.
     ///
     private Result inspectNameOfArchivedFile(final AttachmentUploader uploader, final String entryName, final String fileName, final User user) throws IOException {
         final var mime = detectMimeType(null, fileName);
         return UNKNOWN_MIME.equals(mime)
-               ? successful()
+               ? checkExtension(uploader, of(entryName), user)
                : checkArchivedFile(uploader, entryName, mime, FileTypes.fromMime(mime) != OTHER, user);
     }
 
     private Result checkArchivedFile(final AttachmentUploader uploader, final String entryName, final String mime, final boolean isArchive, final User user) {
-        final Result check = checkMimeType(uploader, of(entryName), mime, user, WARN_RESTRICTED_MIME_IN_ARCHIVE, ERR_RESTRICTED_MIME_IN_ARCHIVE);
+        final Result typeCheck = checkMimeType(uploader, of(entryName), mime, user, WARN_RESTRICTED_MIME_IN_ARCHIVE, ERR_RESTRICTED_MIME_IN_ARCHIVE);
+        final Result check = typeCheck.isSuccessful() ? checkExtension(uploader, of(entryName), user) : typeCheck;
         if (check.isSuccessful() && isArchive) {
             LOGGER.warn(() -> WARN_ARCHIVE_IN_ARCHIVE.formatted(uploader.getOrigFileName(), entryName, user));
             return failure(ERR_ARCHIVE_IN_ARCHIVE);
@@ -564,6 +594,20 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
             return failuref(errorTemplate, mime);
         }
         return successful();
+    }
+
+    /// Checks the extension of a file against [#ATTACHMENTS_EXTENSIONS_DENYLIST], and the allowlist, which can permit an extension explicitly (e.g., by `.rar`).
+    ///
+    /// @param maybeArchiveEntryName  the name of a file in the archive, or empty to check the uploaded file itself
+    ///
+    private Result checkExtension(final AttachmentUploader uploader, final Optional<String> maybeArchiveEntryName, final User user) {
+        final var extension = extensionOf(maybeArchiveEntryName.orElseGet(uploader::getOrigFileName));
+        if (!ATTACHMENTS_EXTENSIONS_DENYLIST.contains(extension) || attachmentsAllowlist.contains("." + extension)) {
+            return successful();
+        }
+        LOGGER.warn(() -> maybeArchiveEntryName.map(entryName -> WARN_RESTRICTED_EXTENSION_IN_ARCHIVE.formatted(uploader.getOrigFileName(), entryName, extension, user))
+                                               .orElseGet(() -> WARN_RESTRICTED_EXTENSION.formatted(uploader.getOrigFileName(), extension, user)));
+        return failuref(maybeArchiveEntryName.isPresent() ? ERR_RESTRICTED_EXTENSION_IN_ARCHIVE : ERR_RESTRICTED_EXTENSION, extension);
     }
 
     /**
