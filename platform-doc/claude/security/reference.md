@@ -18,7 +18,7 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 | `DELETE` | `Entity_CanDelete_Token` | Deletion |
 | `READ` | `Entity_CanRead_Token` | Reading data |
 | `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
+| `EXECUTE` | `Entity_CanExecute_Token` | Action execution; language support of DSL text editors |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
@@ -108,6 +108,39 @@ public class RosterProfileMaster_OpenMain_MenuItemDao
 
 The same silent-failure mode applies as for the compound-master open: the platform does not probe the menu-item token by convention, so a missing `@Authorise` leaves the menu item freely accessible to anyone who can open the master.
 PR review for a new menu item should check three artefacts: the menu-item entity / companion / DAO triple, the access-token class file, and the `@Authorise` annotation on `save()`.
+
+### Language support of DSL text editors
+
+The editor declared with `asDslText(FormulaSupport.class)` calls the language support on the server while the user types (see *DSL Text Editor* in `web-ui/reference.md`).
+These requests are served by `DslResource`, and are authorised by a token for the language support, whose name consists of the simple name of the class and `_CanExecute_Token` (template `EXECUTE`):
+
+```java
+public class FormulaSupport_CanExecute_Token implements ISecurityToken {
+    private static final String ENTITY_TITLE = "Formula Support";
+    public static final String TITLE = Template.EXECUTE.forTitle().formatted(ENTITY_TITLE);
+    public static final String DESC = Template.EXECUTE.forDesc().formatted(ENTITY_TITLE);
+}
+```
+
+- **One token per implementation.**
+  An implementation that is used by several editors, or in several masters, has one token.
+  Simple names of implementations should therefore be unique.
+- **The token is found by convention.**
+  A missing token is an error of the application: requests of all users are refused with status 403, which is logged as an error, and the editor remains an editor of plain text.
+- **It does not depend on access to the master.**
+  Grant it to all roles that can open the masters with such editors, incl. those that only view the text, whose colours come from the same requests.
+- **It protects the language support, not the property.**
+  Saving is governed by the tokens of the entity, and `DslTextValidator` refuses an incorrect text for everyone, whether or not they have the token.
+
+`DslResource` is subject to authentication and CSRF protection, as other resources are, and determines whether the user is authorised before it reads the body of a request.
+The implementation is found by the entity type and the property in the URI among the registered masters, so a request cannot name a class.
+A persisted entity is retrieved with the data filter; if it is not visible to the user, the response is the same as for an entity that does not exist.
+
+The values of an entity that has not been saved come from the client, incl. references to other entities.
+An implementation that finds data by such values, e.g., to offer names and descriptions of parameters, should retrieve it with the data filter (`setFilterable(true)` for a query, or companion methods that apply it), so that completions do not disclose what the user may not see.
+
+`AbstractExpressionSupport` reports properties that users cannot see, such as those with `@Invisible`, as non-existent.
+The Expression Language itself accepts them, so validate expressions that come from users with `DslTextValidator`.
 
 ### Where to declare each token
 

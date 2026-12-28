@@ -104,7 +104,7 @@ final EntityMaster<PmTask> master = new EntityMaster<>(
 builder.register(master);
 ```
 
-**Property editor types:** `.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asAutocompleter()`, `.asDateTimePicker()/.asDatePicker()/.asTimePicker()`, `.asDecimal()/.asSpinner()/.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()/.asCollectionalEditor()`, `.asFile()`, `.asComponent(importPath)` (see *Master Components*)
+**Property editor types:** `.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asDslText(supportType)` (see *DSL Text Editor*), `.asAutocompleter()`, `.asDateTimePicker()/.asDatePicker()/.asTimePicker()`, `.asDecimal()/.asSpinner()/.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()/.asCollectionalEditor()`, `.asFile()`, `.asComponent(importPath)` (see *Master Components*)
 
 **Standard actions:** `MasterActions.SAVE` (ctrl+s), `MasterActions.REFRESH` (ctrl+x), `MasterActions.VALIDATE`, `MasterActions.EDIT`, `MasterActions.VIEW`, `MasterActions.DELETE`, `MasterActions.NEW`
 
@@ -143,6 +143,162 @@ final String layout = cell(
 ```
 
 All constants (`CELL_LAYOUT`, `MARGIN`, `ROW_LAYOUT`, `PADDING_LAYOUT`, `SUBHEADER_LAYOUT`, `FLEXIBLE_ROW`, `FLEXIBLE_LAYOUT_WITH_PADDING`) live on `LayoutComposer`; `cell(...)` is `LayoutBuilder.cell` (`ua.com.fielden.platform.web.layout.api.impl`).
+
+## DSL Text Editor
+
+`asDslText` declares an editor for a property that holds text in a domain-specific language (DSL): a formula, a condition or a rule.
+It offers completions, marks problems while the user types, and colours the text.
+The language is provided by a Java class, an implementation of `IDslSupport`, so an application needs no client-side code, and the same class can serve the editor and the validator of the property.
+
+```java
+.addProp(Tariff_.formula()).asDslText(FormulaSupport.class)
+    .withHeight(120)            // resizable by the user; without it, the height follows the text
+    .withMinHeight(60)
+    .withAction(helpAction)     // a property action, as for other editors
+    .also()
+```
+
+The property must be of type `String`; `asDslText` is refused for any other type when the master is configured.
+Declare its length with `@IsProperty(length = …)`, up to `MAX_LENGTH`.
+
+### Language support
+
+Implementations of `IDslSupport<T>` (package `ua.com.fielden.platform.dsl`, module `platform-pojo-bl`) are created with the injector, so companions and other services can be injected.
+`T` is the entity type of the master or its supertype.
+`entity` is the entity of the master with its unsaved changes, so the names that are available can depend on its other properties; `property` tells apart the properties that share an implementation.
+The value of `property` in `entity` is the last accepted one, while `text` is what the user has typed so far.
+
+```java
+/// Support for formulas such as `distance * price + 10`.
+public class FormulaSupport implements IDslSupport<Tariff> {
+
+    private static final DslCompletionKind PARAMETER = new DslCompletionKind("Parameter", NAME);
+
+    private static final Map<String, String> PARAMETERS = new TreeMap<>(Map.of(
+            "distance", "The distance of a trip. It is taken from the odometer.",
+            "price", "The price for a kilometre."));
+
+    // possessive quantifiers prevent excessive backtracking
+    private static final Pattern TOKEN = Pattern.compile("(?<name>[a-z]++)|(?<number>[0-9]++)|(?<operator>[-+*/])|(?<unknown>\\S)");
+
+    @Override
+    public DslAnalysis analyse(final Tariff tariff, final CharSequence property, final String text) {
+        final var problems = new ArrayList<DslProblem>();
+        final var tokens = new ArrayList<DslToken>();
+        for (final var matcher = TOKEN.matcher(text); matcher.find();) {
+            final var range = new DslRange(matcher.start(), matcher.end());
+            if (matcher.group("unknown") != null) {
+                problems.add(new DslProblem(range, "“%s” is not a part of the language.".formatted(matcher.group()), "")); // the replacement removes it
+            }
+            else {
+                tokens.add(new DslToken(range, matcher.group("name") != null ? NAME : matcher.group("number") != null ? NUMBER : OPERATOR));
+                if (matcher.group("name") != null && !PARAMETERS.containsKey(matcher.group())) {
+                    problems.add(new DslProblem(range, "Parameter “%s” does not exist.".formatted(matcher.group())));
+                }
+            }
+        }
+        return new DslAnalysis(problems, tokens);
+    }
+
+    @Override
+    public List<DslCompletion> complete(final Tariff tariff, final CharSequence property, final String text, final int caret) {
+        int start = caret;
+        while (start > 0 && Character.isLetter(text.charAt(start - 1))) {
+            start--;
+        }
+        final var range = new DslRange(start, caret);
+        final var beginning = text.substring(start, caret);
+        return PARAMETERS.entrySet().stream()
+               .filter(parameter -> parameter.getKey().startsWith(beginning))
+               .map(parameter -> new DslCompletion(range, parameter.getKey(), PARAMETER)
+                       .withType("Number")
+                       .withDescription(parameter.getValue())
+                       .withExample(parameter.getKey() + " * 2"))
+               .toList();
+    }
+
+}
+```
+
+- Ranges (`DslRange`) are positions of `char` values in exactly the `text` that was passed, as in `String.substring`; an empty range, `DslRange.at(position)`, designates a place where something is missing.
+- `DslToken`: tokens determine the colours by `DslTokenKind` (`NUMBER`, `STRING`, `KEYWORD`, `NAME`, `FUNCTION`, `OPERATOR`, `COMMENT`), and should not overlap.
+- `DslProblem`: a message with an optional replacement for the range; return all problems, in the order of display.
+- `DslCompletion`: `range` is replaced with `text`; the range can include text after the caret, e.g., to replace a whole dot-notated name.
+  Kinds of completions (`DslCompletionKind`) are declared by the language, with a title and the kind of tokens whose colour the title takes.
+  `withLabel`, `withType`, `withDescription` and `withExample` are optional.
+  The first sentence of a description should suffice to choose a completion, as the list has a line of it for every completion, and all of it only for the selected one.
+- Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
+- Messages, labels, descriptions and examples are displayed as text, so HTML has no effect.
+- The text is arbitrary: it is often incomplete, and may be deeply nested, so protect recursive parsers, and write regular expressions without excessive backtracking.
+- An implementation keeps no state between calls, as `DslTextValidator` shares an instance between threads.
+- Data found by values of an unsaved entity, which come from the client, is retrieved with the data filter; see *Language support of DSL text editors* in `security/reference.md`.
+
+An application declares a security token for each implementation, `FormulaSupport_CanExecute_Token`; see the same section.
+
+### Validation
+
+The editor marks problems, but does not decide whether a value is acceptable, which is up to the validators of the property.
+`DslTextValidator` refuses a text with problems, using the same implementation of `IDslSupport`:
+
+```java
+@IsProperty(length = 255)
+@MapTo
+@Title(value = "Formula", desc = "Determines the amount.")
+@BeforeChange(@Handler(value = DslTextValidator.class, non_ordinary = @ClassParam(name = "support", value = FormulaSupport.class)))
+private String formula;
+
+@IsProperty
+@MapTo
+@Title(value = "Tariff Type", desc = "Determines the parameters that are available in the formula.")
+@Dependent("formula")       // the formula is validated again when this property changes
+private TariffType type;
+```
+
+- Its message names the property and tells the number of problems, such as “2 problems in Formula.”, and its extended message lists them.
+- It applies to every assignment, such as in data import, and does not depend on the security token.
+- As any other validator, it is not applied upon retrieval, so a text that has become incorrect since it was saved does not prevent saving other changes.
+- It refuses a text that cannot be checked: one that is longer than supported, or for which the implementation throws an exception, which is logged.
+- After a refusal, the editor commits the text again as soon as its analysis finds no problems, so the error disappears while the user is still in the editor.
+- The default validator of `String` properties, `SanitiseHtmlValidator`, comes first, and refuses what looks like an HTML tag, such as `price<discount`, while `price < discount` is accepted.
+  If a language has the operator `<`, tell its users to put a space after it.
+
+### Expression Language
+
+`AbstractExpressionSupport` (package `ua.com.fielden.platform.expression.dsl`) supports the language of calculated properties:
+
+```java
+public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
+
+    /// Expressions refer to properties of vehicles.
+    @Override
+    protected Optional<Class<? extends AbstractEntity<?>>> contextType(final Tariff tariff, final CharSequence property) {
+        return Optional.of(Vehicle.class);
+    }
+
+}
+```
+
+- `contextType` can depend on the values of the entity; if it is empty, names of properties are neither offered nor checked.
+- Override `check` for requirements beyond the language, e.g., that an expression yields a condition; see `TgExpressionSupport`.
+- It offers properties that are persistent or calculated, or belong to a synthetic entity, and reports properties that users cannot see as non-existent.
+
+### Behaviour of the editor
+
+- Completions open while a name is typed, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, and Escape closes the list, but not the dialog.
+- Problems are marked after a pause in typing of half a second, and are listed below the text; a click goes to the problem, and a click on the replacement, or Alt+Enter at the problem, applies it.
+- Ctrl/Cmd+Enter commits the text, Enter starts a new line, Tab moves to the next editor, and the shortcuts of the master remain available.
+- Displaying a text does not change it, incl. its line breaks, tabs and trailing spaces.
+- A read-only editor has colours; its text can be selected and copied.
+- Support is requested for a text of up to the length of the property, or 20,000 characters if the length is not limited (`IDslSupport.maxSupportedLength`).
+- If the support is not available (a failure, no response in 10 seconds, no token), the editor works as an editor of plain text; failures are logged in the browser console, and those of an implementation with their cause on the server.
+
+### Implementation
+
+- `DslResource` serves `POST /dsl/{entityType}/{property}/analysis` and `…/completion`, and finds the implementation by the registered master for the entity type and property.
+  The body has the context of the master, from which the entity is restored as for autocompletion, and the text being typed separately from the entity.
+- The client side is `editors/tg-dsl-text-editor.js` (the editor), `components/dsl-text/tg-dsl-text-input.js` (the input, which makes no requests) and `components/dsl-text/tg-dsl-text-requests.js` (the requests, of which at most one of each kind is in progress).
+- The input is based on [CodeMirror 6](https://codemirror.net), whose modules are available from `polymer/lib/codemirror-lib.js`; add an export to `platform-web-ui/src/main/resources/lib/codemirror-lib.js` to use more of it.
+- Applications have to vulcanise their resources to get the editor in the `deployment` workflow, as for any other change of client-side resources.
 
 ## Master Components
 

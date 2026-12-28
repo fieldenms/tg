@@ -20,7 +20,20 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 ## Property Editor Types
 
-`.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asAutocompleter()`, `.asDateTimePicker()` / `.asDatePicker()` / `.asTimePicker()`, `.asDecimal()` / `.asSpinner()` / `.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()` / `.asCollectionalEditor()`, `.asFile()`, `.asComponent(importPath)`
+`.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asDslText(IDslSupport.class)`, `.asAutocompleter()`, `.asDateTimePicker()` / `.asDatePicker()` / `.asTimePicker()`, `.asDecimal()` / `.asSpinner()` / `.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()` / `.asCollectionalEditor()`, `.asFile()`, `.asComponent(importPath)`
+
+## DSL Text Editor
+
+An editor for `String` properties that hold text in a domain-specific language, such as a formula, with completions, marking of problems while typing, and colours:
+
+- `.addProp(Entity_.prop()).asDslText(FormulaSupport.class)`, then optionally `withHeight(px)` (makes it resizable) → `withMinHeight(px)` → `skipValidation()` → `withAction(…)`.
+- `FormulaSupport implements IDslSupport<Entity>` (package `ua.com.fielden.platform.dsl`) provides the language: `analyse` returns problems and tokens, and `complete` returns completions; no client-side code is needed.
+- Each such class needs a security token `FormulaSupport_CanExecute_Token`, granted together with the right to open the master; without it, the editor is an editor of plain text.
+- The editor does not prevent saving a text with problems; to refuse it, declare `DslTextValidator` with the same class on the property, and `@Dependent` on the properties that the language support reads.
+- For expressions in the Expression Language, extend `AbstractExpressionSupport`, which only needs the type of entities that expressions refer to.
+- Example: `TgEntityWithDslText`, `TgExpressionSupport` and `TgEntityWithDslTextWebUiConfig`.
+
+See `web-ui/reference.md` § *DSL Text Editor*.
 
 ## Master Components
 
