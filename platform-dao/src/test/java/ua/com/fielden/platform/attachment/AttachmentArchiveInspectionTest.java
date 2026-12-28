@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.attachment;
 
+import com.google.common.base.Ticker;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
@@ -17,10 +18,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
@@ -31,6 +35,7 @@ import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static ua.com.fielden.platform.attachment.AttachmentUploaderDao.*;
 
@@ -177,6 +182,66 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
     }
 
     // --------------------------------------------------------------------------------
+    // : Limits, without which a small archive could occupy a processor for minutes, or take all memory.
+
+    @Test
+    public void archive_with_too_many_files_is_refused() {
+        final var files = new File[MAX_FILES_IN_ARCHIVE + 1];
+        for (int i = 0; i < files.length; i++) {
+            files[i] = i % 2 == 0 ? folder(i + "/") : file(i + ".txt", NO_CONTENT);
+        }
+        forEachKind(kind -> {
+            assertAccepted(kind, copyOf(files, MAX_FILES_IN_ARCHIVE));
+            assertRefused("Archives with more than [10000] files and folders are not supported.", kind, files);
+        });
+    }
+
+    @Test
+    public void inspection_stops_if_it_takes_too_long() throws IOException {
+        final var smallFile = file("readme.txt", TEXT);
+        // The whole file is read to get to the next one.
+        final var largeFile = file("large.txt", bytes("Just a text.\n".repeat(400_000)));
+        // Such a document is read until its type is recognised, i.e., as a whole.
+        final var document = zip(IntStream.range(0, 4000).mapToObj(i -> file("word/%s.xml".formatted(i), TEXT)).toArray(File[]::new));
+
+        forEachKind(kind -> {
+            final var name = "archive" + kind.extension;
+            assertSuccessful(inspectSlowly(name, kind.archive(smallFile, file("other.txt", TEXT))));
+            assertFailure(ERR_INSPECTION_TIME_IS_OVER, inspectSlowly(name, kind.archive(file("report.docx", document), smallFile)));
+        });
+        forEachKindOfTar(kind -> assertFailure(ERR_INSPECTION_TIME_IS_OVER, inspectSlowly("archive" + kind.extension, kind.archive(largeFile, smallFile))));
+
+        assertSuccessful(inspectSlowly("readme.txt.gz", gzip(TEXT)));
+        assertFailure(ERR_INSPECTION_TIME_IS_OVER, inspectSlowly("report.docx.gz", gzip(document)));
+    }
+
+    @Test
+    public void length_of_headers_in_tar_archives_is_limited() {
+        final int half = TarHeadersInputStream.MAX_HEADERS_LENGTH / 2;
+        final var smallFile = file("readme.txt", TEXT);
+        // The content of files does not count.
+        final var largeFile = file("large.txt", bytes("Just a text.\n".repeat(200_000)));
+        for (final byte type : new byte[] {TarConstants.LF_PAX_EXTENDED_HEADER_LC, TarConstants.LF_GNUTYPE_LONGNAME}) {
+            forEachKindOfTar(kind -> {
+                assertAccepted(kind, longHeader(type, half), largeFile, longHeader(type, half), smallFile);
+                assertRefused(ERR_UNREADABLE_ARCHIVE, kind, longHeader(type, 2 * half), smallFile);
+            });
+        }
+        forEachKindOfTar(kind -> {
+            // All headers of a file count together.
+            assertRefused(ERR_UNREADABLE_ARCHIVE, kind, longHeader(TarConstants.LF_PAX_EXTENDED_HEADER_LC, half), longHeader(TarConstants.LF_GNUTYPE_LONGNAME, half), smallFile);
+        });
+
+        // The list of regions with data in a sparse file, which precedes its content, counts too: their number, and the position and size of each.
+        final var paxHeader = new File("header", bytes("22 GNU.sparse.major=1\n22 GNU.sparse.minor=0\n25 GNU.sparse.realsize=0\n"), TarConstants.LF_PAX_EXTENDED_HEADER_LC);
+        forEachKindOfTar(kind -> {
+            final int count = half / 4;
+            assertAccepted(kind, paxHeader, file("sparse.txt", bytes(count + "\n" + "0\n0\n".repeat(count))), smallFile);
+            assertRefused(ERR_UNREADABLE_ARCHIVE, kind, paxHeader, file("sparse.txt", bytes(2 * count + "\n" + "0\n0\n".repeat(2 * count))), smallFile);
+        });
+    }
+
+    // --------------------------------------------------------------------------------
     // : Files that macOS adds to archives.
 
     @Test
@@ -276,7 +341,17 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         forEachKindOfTar(kind -> {
             assertRefused(ERR_UNREADABLE_ARCHIVE, kind, new File("header", paxHeader, TarConstants.LF_PAX_EXTENDED_HEADER_LC), new File("header", paxHeader, TarConstants.LF_PAX_EXTENDED_HEADER_UC), file("readme.txt", TEXT));
             assertRefused(ERR_UNREADABLE_ARCHIVE, kind, new File("header", longName, TarConstants.LF_GNUTYPE_LONGNAME), new File("header", longName, TarConstants.LF_GNUTYPE_LONGNAME), file("readme.txt", TEXT));
+            assertRefused(ERR_UNREADABLE_ARCHIVE, kind, new File("header", longName, TarConstants.LF_GNUTYPE_LONGLINK), new File("header", longName, TarConstants.LF_GNUTYPE_LONGLINK), file("readme.txt", TEXT));
         });
+
+        // Global headers remain in memory, so there can be only one in the whole archive.
+        final var header = new File("header", paxHeader, TarConstants.LF_PAX_EXTENDED_HEADER_LC);
+        final var archive = tar(header, file("readme.txt", TEXT), header, file("readme.txt", TEXT));
+        archive[156] = TarConstants.LF_PAX_GLOBAL_EXTENDED_HEADER;
+        assertAccepted("archive.tar", archive);
+        // The type of the second extended header; each file takes a block for its header, and another one for its content.
+        archive[4 * 512 + 156] = TarConstants.LF_PAX_GLOBAL_EXTENDED_HEADER;
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.tar", archive);
     }
 
     @Test
@@ -307,6 +382,38 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         for (final byte type : new byte[] {TarConstants.LF_LINK, TarConstants.LF_SYMLINK, TarConstants.LF_CHR, TarConstants.LF_BLK, TarConstants.LF_FIFO}) {
             forEachKindOfTar(kind -> assertRefused(ERR_INCONSISTENT_ARCHIVE, kind, file("readme.txt", TEXT), new File("entry", TEXT, type)));
         }
+    }
+
+    @Test
+    public void tar_archive_with_a_file_after_its_end_is_refused() {
+        // Two empty blocks are at the end, but some programs continue after a single one.
+        final var archive = tar(file("readme.txt", TEXT), file("empty.txt", NO_CONTENT), file("script.sh", SCRIPT));
+        Arrays.fill(archive, 2 * 512, 3 * 512, (byte) 0);
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.tar", archive);
+    }
+
+    @Test
+    public void tar_archive_with_a_sparse_file_is_refused_if_its_header_is_continued() {
+        // The header is followed by a block that continues it, and a block with the content of the file.
+        final var block = file("block", NO_CONTENT);
+        final var archive = tar(file("sparse.txt", NO_CONTENT), block, block, file("readme.txt", TEXT));
+        archive[156] = TarConstants.LF_GNUTYPE_SPARSE;
+        System.arraycopy(bytes("ustar  \0"), 0, archive, 257, 8);
+        // The size, the only region with data (its position and size), the indication of the continuation, and the actual size.
+        System.arraycopy(bytes("00000001000\0"), 0, archive, 124, 12);
+        System.arraycopy(bytes("00000000000\00000000001000\0"), 0, archive, 386, 24);
+        archive[482] = 1;
+        System.arraycopy(bytes("00000001000\0"), 0, archive, 483, 12);
+        // The second region, which is empty.
+        Arrays.fill(archive, 512, 2 * 512, (byte) 0);
+        System.arraycopy(bytes("00000001000\00000000000000\0"), 0, archive, 512, 24);
+        Arrays.fill(archive, 2 * 512, 3 * 512, (byte) 'a');
+        assertRefused(ERR_UNREADABLE_ARCHIVE, "archive.tar", archive);
+
+        archive[482] = 0;
+        // Without the continuation, the content follows the header.
+        final var withoutContinuation = concat(copyOf(archive, 512), Arrays.copyOfRange(archive, 2 * 512, archive.length));
+        assertAccepted("archive.tar", withoutContinuation);
     }
 
     @Test
@@ -408,6 +515,33 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         }
     }
 
+    /// Returns the result of an inspection during which 0.1 s pass each time when the clock is read.
+    ///
+    private Result inspectSlowly(final String fileName, final byte[] content) {
+        final var ticker = new Ticker() {
+            private long time;
+
+            @Override
+            public long read() {
+                return time += Duration.ofMillis(100).toNanos();
+            }
+        };
+        final var uploader = new_(AttachmentUploader.class);
+        uploader.setOrigFileName(fileName);
+        uploader.setMime(fileName.endsWith(".zip") ? "application/zip" : fileName.endsWith(".tar") ? "application/x-tar" : "application/gzip");
+        final Path file = Path.of(uploaderCo().attachmentsLocation, "slowly-inspected-" + UUID.randomUUID());
+        try {
+            Files.write(file, content);
+            try {
+                return uploaderCo().inspectArchive(uploader, file, getUser(), ticker);
+            } finally {
+                Files.delete(file);
+            }
+        } catch (final IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
     /// A file or a folder in an archive.
     ///
     private record File(String name, byte[] content, byte tarType) {}
@@ -419,6 +553,16 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
     private static File folder(final String name) {
         assertTrue("The name of a folder in an archive ends with a slash.", name.endsWith("/"));
         return new File(name, NO_CONTENT, TarConstants.LF_DIR);
+    }
+
+    /// @param type  the type of an extended header
+    ///
+    private static File longHeader(final byte type, final int length) {
+        if (type == TarConstants.LF_GNUTYPE_LONGNAME) {
+            return new File("header", bytes("a".repeat(length - 5) + ".txt\0"), type);
+        }
+        final var start = "%s comment=".formatted(length);
+        return new File("header", bytes(start + "a".repeat(length - start.length() - 1) + '\n'), type);
     }
 
     @FunctionalInterface
@@ -465,6 +609,15 @@ public class AttachmentArchiveInspectionTest extends AbstractDaoTestCase {
         } catch (final IOException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+    private static void assertSuccessful(final Result result) {
+        assertTrue(result.getMessage(), result.isSuccessful());
+    }
+
+    private static void assertFailure(final String expectedError, final Result result) {
+        assertFalse(result.isSuccessful());
+        assertEquals(expectedError, result.getMessage());
     }
 
     private void assertRefused(final String expectedError, final Kind kind, final File... files) {

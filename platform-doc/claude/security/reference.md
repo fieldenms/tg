@@ -506,8 +506,16 @@ Archives of other types (e.g., RAR) are accepted without an inspection if the al
     Other data before, between and after the files is permitted.
   - In a TAR archive, entries that cannot have content, such as links, have to state no size.
     Most programs ignore the size, and take the content for the files that follow.
+- An archive that would take too much time or memory to inspect is refused, as a small archive can have a very large content:
+  - It can have at most 10,000 files and folders (`ERR_TOO_MANY_FILES_IN_ARCHIVE`).
+  - The inspection of an archive can take at most 30 seconds (`ERR_INSPECTION_TIME_IS_OVER`), which `InspectionTime` ensures.
+    The inspection of 10,000 files takes a few seconds.
+    What can take much longer are files that look like documents of a type that is based on ZIP, as Tika extracts them to recognise their type.
+  - In a TAR archive, `TarHeadersInputStream` limits what is kept in memory (`ERR_UNREADABLE_ARCHIVE`).
+    The headers of a file can take at most 1 MB together, there can be one extended header of each kind for a file, and one global header for the whole archive.
+    Sparse files, which `tar -S` creates, are not supported if their headers are continued, i.e., if they have many regions with data; those in the PAX format are.
 
-`AttachmentArchiveInspectionTest` and `ZipLocalHeadersTest` cover these rules, with archives that they create.
+`AttachmentArchiveInspectionTest`, `InspectionTimeTest` and `ZipLocalHeadersTest` cover these rules, with archives that they create.
 
 ## Replacement of Sessions
 

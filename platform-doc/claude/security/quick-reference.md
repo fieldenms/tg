@@ -211,7 +211,7 @@ See *Values That Stay on the Server* in `reference.md` for deserialisation, enti
 
 - Archives are not accepted by default; permit them with `application/zip`, `application/x-tar` and `application/gzip`.
 - Files in ZIP, TAR and GZIP archives are checked by the same rules as files that are uploaded by themselves, so permit the types that archives are expected to contain too.
-- An archive is refused if it is encrypted (ZIP), cannot be read, contains another archive, or has files that only some programs would extract.
+- An archive is refused if it is encrypted (ZIP), cannot be read, contains another archive, has files that only some programs would extract, has more than 10,000 files and folders, or takes more than 30 seconds to inspect.
 
 See *Types of Attachments* in `reference.md`.
 

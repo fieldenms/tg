@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.attachment;
 
+import com.google.common.base.Ticker;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import jakarta.annotation.Nullable;
@@ -34,6 +35,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -81,7 +83,9 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
             WARN_RESTRICTED_MIME = "An attempt to load file [%s] with a restricted mime type [%s] by user [%s].",
             WARN_RESTRICTED_MIME_IN_ARCHIVE = "An attempt to load archive [%s] with entry [%s] of a restricted mime type [%s] by user [%s].",
             WARN_ARCHIVE_IN_ARCHIVE = "An attempt to load archive [%s] with another archive [%s] by user [%s].",
-            WARN_INCONSISTENT_ARCHIVE = "An attempt to load archive [%s] with data that does not match the list of its files by user [%s].";
+            WARN_INCONSISTENT_ARCHIVE = "An attempt to load archive [%s] with data that does not match the list of its files by user [%s].",
+            WARN_TOO_MANY_FILES_IN_ARCHIVE = "An attempt to load archive [%s] with more than [%s] files and folders by user [%s].",
+            WARN_INSPECTION_TIME_IS_OVER = "An attempt to load archive [%s] that could not be inspected in [%s] seconds by user [%s].";
 
     public static final String
             ERR_RESTRICTED_MIME = "Files of type [%s] are not supported.",
@@ -92,8 +96,16 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
             ERR_ARCHIVE_IN_ARCHIVE = "Archives with other archives are not supported.",
             ERR_UNREADABLE_ARCHIVE = "The archive could not be read, and its files could not be checked.",
             ERR_INCONSISTENT_ARCHIVE = "The archive has data that does not match the list of its files. Please create the archive again.",
+            ERR_TOO_MANY_FILES_IN_ARCHIVE = "Archives with more than [%s] files and folders are not supported.",
+            ERR_INSPECTION_TIME_IS_OVER = "It takes too long to check the files in the archive. Please split them into several archives.",
             ERR_INFECTION_FOUND = "Infection found. This incident will be reported.",
             ERR_MALWARE_SCANNING = "An error was encountered during malware scanning.";
+
+    /// The type of each file in an archive is determined, which takes a fraction of a millisecond, so their number is limited.
+    static final int MAX_FILES_IN_ARCHIVE = 10_000;
+
+    /// The inspection of the maximum number of files takes a few seconds, so this time is sufficient even if the server is busy.
+    static final Duration MAX_INSPECTION_TIME = Duration.ofSeconds(30);
 
     /// The first bytes of the files that macOS adds to archives: `._*`, which are in the AppleDouble format, and `.DS_Store`.
     private static final byte[]
@@ -244,7 +256,7 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         }
 
         // In the case of some archive files, we can inspect their contents.
-        final var res = inspectArchive(uploader, tmpPath, user);
+        final var res = inspectArchive(uploader, tmpPath, user, Ticker.systemTicker());
         // If the MIME inspection result is not successful, return that result.
         if (!res.isSuccessful()) {
             return res;
@@ -273,7 +285,7 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     /// @param stream  `null` to determine the type only from the name
     /// @param filePath  `null` to determine the type only from the content
     ///
-    private static String detectMimeType(final @Nullable BufferedInputStream stream, final @Nullable String filePath) throws IOException {
+    private static String detectMimeType(final @Nullable InputStream stream, final @Nullable String filePath) throws IOException {
         final Metadata meta = new Metadata();
         if (filePath != null) {
             // Tika takes the name for a URI, so it would ignore, for example, everything after `#`.
@@ -308,18 +320,28 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     /// Programs extract files from a ZIP archive even if it begins with other data, by which its type is determined.
     /// Therefore, a file with the name of a ZIP archive is always inspected as such.
     ///
-    private Result inspectArchive(final AttachmentUploader uploader, final Path path, final User user) {
+    /// Inspects the files in an archive, and returns a successful result for a file that is not an archive.
+    ///
+    /// @param ticker  measures the time of the inspection, which is limited
+    ///
+    Result inspectArchive(final AttachmentUploader uploader, final Path path, final User user, final Ticker ticker) {
+        final var time = new InspectionTime(ticker, MAX_INSPECTION_TIME, () -> {
+            LOGGER.warn(() -> WARN_INSPECTION_TIME_IS_OVER.formatted(uploader.getOrigFileName(), MAX_INSPECTION_TIME.toSeconds(), user));
+            return failure(ERR_INSPECTION_TIME_IS_OVER);
+        });
         try {
             final var type = FileTypes.fromMime(uploader.getMime());
             final Result check = switch (type) {
-                case ZIP -> inspectZipArchive(uploader, path, user);
-                case TAR -> inspectTarArchive(uploader, path, user);
-                case GZIP -> inspectGzipArchive(uploader, path, user);
+                case ZIP -> inspectZipArchive(uploader, path, user, time);
+                case TAR -> inspectTarArchive(uploader, path, user, time);
+                case GZIP -> inspectGzipArchive(uploader, path, user, time);
                 case OTHER -> successful();
             };
             return check.isSuccessful() && type != ZIP && hasNameOfZipArchive(uploader.getOrigFileName())
-                   ? inspectZipArchive(uploader, path, user)
+                   ? inspectZipArchive(uploader, path, user, time)
                    : check;
+        } catch (final Result ex) {
+            return ex;
         } catch (final Exception ex) {
             LOGGER.warn(() -> "[%s] Error while inspecting archive [%s]. Aborting the file upload.".formatted(user, uploader.getOrigFileName()), ex);
             return failure(ERR_UNREADABLE_ARCHIVE);
@@ -329,11 +351,14 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     /// Inspects the files that are listed in the central directory of a ZIP archive.
     /// Some programs extract files by their local headers instead, so an archive is refused unless both describe the same files.
     ///
-    private Result inspectZipArchive(final AttachmentUploader uploader, final Path path, final User user) throws IOException, DataFormatException {
+    private Result inspectZipArchive(final AttachmentUploader uploader, final Path path, final User user, final InspectionTime time) throws IOException, DataFormatException {
         try (final ZipFile zipFile = ZipFile.builder().setPath(path).setIgnoreLocalFileHeader(true).get();
              final ZipLocalHeaders localHeaders = new ZipLocalHeaders(path))
         {
             final var entries = Collections.list(zipFile.getEntriesInPhysicalOrder());
+            if (entries.size() > MAX_FILES_IN_ARCHIVE) {
+                return tooManyFilesInArchive(uploader, user);
+            }
             if (entries.stream().anyMatch(entry -> entry.getGeneralPurposeBit().usesEncryption())) {
                 LOGGER.error(() -> "[%s] Could not extract encrypted zip archive [%s]. Aborting the file upload.".formatted(user, uploader.getOrigFileName()));
                 return failure(ERR_ENCRYPTED_ZIP);
@@ -342,7 +367,7 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
                 return inconsistentArchive(uploader, user);
             }
             for (final var entry : entries) {
-                try (final BufferedInputStream stream = new BufferedInputStream(zipFile.getInputStream(entry))) {
+                try (final InputStream stream = time.limit(new BufferedInputStream(zipFile.getInputStream(entry)))) {
                     final Result check = inspectArchivedFile(uploader, localHeaders.namesOf(entry), stream, user);
                     if (!check.isSuccessful()) {
                         return check;
@@ -353,22 +378,22 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return successful();
     }
 
-    private Result inspectTarArchive(final AttachmentUploader uploader, final Path path, final User user) throws IOException {
-        try (final InputStream stream = new BufferedInputStream(Files.newInputStream(path))) {
-            return inspectTarEntries(uploader, stream, user);
+    private Result inspectTarArchive(final AttachmentUploader uploader, final Path path, final User user, final InspectionTime time) throws IOException {
+        try (final InputStream stream = time.limit(new BufferedInputStream(Files.newInputStream(path)))) {
+            return inspectTarEntries(uploader, stream, user, time);
         }
     }
 
     /// Unlike the other archives, GZIP is a single compressed file, which is often a TAR archive.
     ///
-    private Result inspectGzipArchive(final AttachmentUploader uploader, final Path path, final User user) throws IOException {
+    private Result inspectGzipArchive(final AttachmentUploader uploader, final Path path, final User user, final InspectionTime time) throws IOException {
         try (final InputStream input = Files.newInputStream(path);
-             final BufferedInputStream stream = new BufferedInputStream(new GZIPInputStream(input)))
+             final InputStream stream = time.limit(new BufferedInputStream(new GZIPInputStream(input))))
         {
             // The name affects the type, so it should be the one that the file has once it is extracted, e.g., `script.sh` for `script.sh.gz`.
             final var fileName = GzipUtils.getUncompressedFileName(fileNameOf(uploader.getOrigFileName()));
             if (FileTypes.fromMime(detectMimeType(stream, fileName)) == TAR) {
-                return inspectTarEntries(uploader, stream, user);
+                return inspectTarEntries(uploader, stream, user, time);
             }
             final var names = new LinkedHashSet<String>();
             names.add(fileName);
@@ -388,10 +413,15 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         }
     }
 
-    private Result inspectTarEntries(final AttachmentUploader uploader, final InputStream stream, final User user) throws IOException {
+    private Result inspectTarEntries(final AttachmentUploader uploader, final InputStream stream, final User user, final InspectionTime time) throws IOException {
         final var archiveStream = new TarHeadersInputStream(stream);
         TarArchiveEntry entry;
+        int count = 0;
         while ((entry = archiveStream.getNextEntry()) != null) {
+            count++;
+            if (count > MAX_FILES_IN_ARCHIVE) {
+                return tooManyFilesInArchive(uploader, user);
+            }
             final boolean canHaveContent = !(entry.isLink() || entry.isSymbolicLink() || entry.isFIFO() || entry.isCharacterDevice() || entry.isBlockDevice());
             if (!canHaveContent && entry.getSize() > 0) {
                 // Most programs ignore the size of such an entry, and take its content for the files that follow.
@@ -400,7 +430,7 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
             final var names = archiveStream.namesOf(entry);
             final Result check = canHaveContent
                                  // The archive stream ends where the current entry ends, so buffering does not affect the next entry.
-                                 ? inspectArchivedFile(uploader, names, new BufferedInputStream(archiveStream), user)
+                                 ? inspectArchivedFile(uploader, names, time.limit(new BufferedInputStream(archiveStream)), user)
                                  : inspectNamesOfArchivedFile(uploader, names, user);
             if (!check.isSuccessful()) {
                 return check;
@@ -414,6 +444,11 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return failure(ERR_INCONSISTENT_ARCHIVE);
     }
 
+    private static Result tooManyFilesInArchive(final AttachmentUploader uploader, final User user) {
+        LOGGER.warn(() -> WARN_TOO_MANY_FILES_IN_ARCHIVE.formatted(uploader.getOrigFileName(), MAX_FILES_IN_ARCHIVE, user));
+        return failuref(ERR_TOO_MANY_FILES_IN_ARCHIVE, MAX_FILES_IN_ARCHIVE);
+    }
+
     /// Checks the type of a file in an archive.
     ///
     /// Folders and empty files have no content, and there is nothing to check.
@@ -425,8 +460,9 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
     /// An archive inside of an archive is refused even if its type is permitted, as its files are not inspected.
     ///
     /// @param names  all names of the file in the archive; each of them may be the one that the extracted file gets
+    /// @param stream  the content of the file, which can be read repeatedly with [InputStream#mark(int)] and [InputStream#reset()]
     ///
-    private Result inspectArchivedFile(final AttachmentUploader uploader, final Set<String> names, final BufferedInputStream stream, final User user) throws IOException {
+    private Result inspectArchivedFile(final AttachmentUploader uploader, final Set<String> names, final InputStream stream, final User user) throws IOException {
         stream.mark(DS_STORE_SIGNATURE.length);
         final byte[] head = stream.readNBytes(DS_STORE_SIGNATURE.length);
         stream.reset();
@@ -446,7 +482,7 @@ public class AttachmentUploaderDao extends CommonEntityDao<AttachmentUploader> i
         return successful();
     }
 
-    private Result inspectArchivedFile(final AttachmentUploader uploader, final String entryName, final String fileName, final byte[] head, final BufferedInputStream stream, final User user) throws IOException {
+    private Result inspectArchivedFile(final AttachmentUploader uploader, final String entryName, final String fileName, final byte[] head, final InputStream stream, final User user) throws IOException {
         if (fileName.equals(".DS_Store") && startsWith(head, DS_STORE_SIGNATURE)) {
             return successful();
         }
