@@ -2,11 +2,13 @@ package ua.com.fielden.platform.security.user;
 
 import org.junit.Test;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
+import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 import ua.com.fielden.platform.security.user.impl.DefaultAuthenticationModel;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
+import ua.com.fielden.platform.user.UserInSsoModeTestCase;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -47,6 +49,32 @@ public class DefaultAuthenticationModelTest extends AbstractDaoTestCase {
 
         assertFalse(authenticationModel.authenticate("USER1", PASSWORD + " of USER2").isSuccessful());
         assertFalse(authenticationModel.authenticate("USER1", "").isSuccessful());
+    }
+
+    /// Deactivating a user removes their password, so an inactive user has one only if it was set after that, e.g., by a password reset that was in progress.
+    ///
+    @Test
+    public void inactive_user_is_not_authenticated_even_if_they_have_a_password() {
+        co$User.save(co$User.findUser("USER1").setActive(false));
+        final UserSecret secret = co$User.resetPasswd(co$User.findUser("USER1"), PASSWORD);
+        assertTrue("Invalid initial conditions: the password should be correct.", co$UserSecret.verifyPasswd(PASSWORD, secret));
+
+        assertFalse(authenticationModel.authenticate("USER1", PASSWORD).isSuccessful());
+
+        co$User.save(co$User.findUser("USER1").setActive(true));
+        assertTrue(authenticationModel.authenticate("USER1", PASSWORD).isSuccessful());
+    }
+
+    /// A user can be restricted to SSO in the RSO authentication mode if they were saved while the application was in the SSO mode.
+    /// The rule for the SSO mode is covered by [UserInSsoModeTestCase].
+    ///
+    @Test
+    public void restriction_of_a_user_to_SSO_is_ignored_in_the_RSO_authentication_mode() {
+        assertEquals("Invalid initial conditions for this test.", AuthMode.RSO, getInstance(IApplicationSettings.class).authMode());
+        assertTrue(co$User.save(co$User.findByKey("USER1").setSsoOnly(true)).isSsoOnly());
+        co$User.resetPasswd(co$User.findUser("USER1"), PASSWORD);
+
+        assertTrue(authenticationModel.authenticate("USER1", PASSWORD).isSuccessful());
     }
 
     @Test

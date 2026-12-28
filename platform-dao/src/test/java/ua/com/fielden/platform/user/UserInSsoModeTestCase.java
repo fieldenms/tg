@@ -9,6 +9,7 @@ import ua.com.fielden.platform.security.user.PasswordResetUuid;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.security.user.UserSecret;
 import ua.com.fielden.platform.security.user.UserSecretCo;
+import ua.com.fielden.platform.security.user.impl.DefaultAuthenticationModel;
 import ua.com.fielden.platform.test.ioc.UniversalConstantsForTesting;
 import ua.com.fielden.platform.test_config.AbstractDaoTestCase;
 import ua.com.fielden.platform.test_config.SsoAuthModeContextSelector;
@@ -67,6 +68,19 @@ public class UserInSsoModeTestCase extends AbstractDaoTestCase {
         final IUser coUser = co(User.class);
         assertTrue(coUser.canSignInWithPassword("USER4"));
         assertFalse(coUser.canSignInWithPassword("USER3"));
+    }
+
+    @Test
+    public void in_SSO_authentication_mode_only_users_not_restricted_to_SSO_only_are_authenticated_with_password() {
+        assertEquals("Invalid initial conditions for this test.", AuthMode.SSO, getInstance(IApplicationSettings.class).authMode());
+
+        final IUser coUser = co(User.class);
+        coUser.resetPasswd(coUser.findUser("USER3"), "a strong password for USER3");
+        coUser.resetPasswd(coUser.findUser("USER4"), "a strong password for USER4");
+
+        final var authenticationModel = getInstance(DefaultAuthenticationModel.class);
+        assertFalse(authenticationModel.authenticate("USER3", "a strong password for USER3").isSuccessful());
+        assertTrue(authenticationModel.authenticate("USER4", "a strong password for USER4").isSuccessful());
     }
 
     @Test

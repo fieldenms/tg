@@ -528,6 +528,31 @@ public class UserSessionSsoSessionControllerCallsTestCase extends AbstractDaoTes
         assertThat(controller.refreshedSids()).isEmpty();
     }
 
+    /// While a request with the authenticator of an expired session waits for the refresh, another request replaces that session, and the browser moves on to the successor.
+    /// This retires the replaced session, and the first request, which then replaces it too, must not prolong it.
+    ///
+    @Test
+    public void session_that_is_retired_during_the_refresh_is_not_prolonged() {
+        final UserSession session = coSession.newSession(currentUser(), true, SID);
+        final String replaced = authenticatorOf(session);
+        passMinutes(FOUR_DAYS);
+        controller.beforeNextRefresh(() -> {
+            final String successor = authenticatorOf(request(replaced));
+            passMinutes(3);
+            request(successor);
+            // The first request would otherwise find the successor in the cache, as if it was processed by the same server.
+            cache.invalidateAll();
+        });
+
+        final UserSession another = request(replaced);
+
+        assertNotEquals("Invalid initial conditions: the first request should have replaced the session too.", session.getId(), another.getId());
+        // The session was replaced 3 minutes ago, which made it valid for 5 minutes, and prolonging it now would add 3 more.
+        passMinutes(3);
+        assertFalse(coSession.currentSession(currentUser(), replaced, false, false).isPresent());
+        assertEquals("Theft should have been recognised.", 0, countSessionsOf(currentUser()));
+    }
+
     /// A browser that did not receive the new authenticator continues with the replaced one, which can be confirmed by the OP like any other that has expired.
     ///
     @Test
