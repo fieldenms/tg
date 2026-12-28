@@ -326,6 +326,31 @@ Others are refused with `PasswordHasherBusyException`, so that numerous login at
 An application-specific `IAuthenticationModel` that catches exceptions should let this one through.
 A refused password reset changes nothing, and can be repeated with the same link.
 
+**Rate of requests** — a flood of login attempts takes up all hashes that can be computed, so that legitimate attempts are refused too, although users who are logged in, or log in with SSO, can continue.
+Requests to reset a password are not hashed, but each takes up a thread for `LoginInitiateResetResource.RESPONSE_TIME`.
+The application does not know from which addresses requests come if there is a reverse proxy in front of it, so the reverse proxy should limit their rate by address, e.g., with HAProxy, in the section `frontend`:
+
+```
+stick-table type ipv6 size 100k expire 1m store http_req_rate(10s)
+
+# Compare the beginning of the path, as longer paths, e.g., /login/ or /loginx, reach the login form too
+acl password_form path_beg /login /forgotten
+
+# Track POST requests by address, and refuse those exceeding 20 per 10s
+http-request track-sc0 src if METH_POST password_form
+http-request deny deny_status 429 if METH_POST password_form { sc_http_req_rate(0) gt 20 }
+```
+
+- Only `POST` requests are limited, as the login page itself is requested much more often, e.g., by redirects.
+- The table has the type `ipv6`, which holds IPv4 addresses too.
+- `src` is the address that connects to HAProxy.
+  If there is another proxy in front of it, e.g., that of a content delivery network, the address of the client should be used instead.
+- The limit, 20 requests in 10 seconds, applies to all users behind the same address, e.g., in an office.
+  Refused requests count too, so an address is refused for as long as the flood from it continues.
+
+A flood from numerous addresses, each within the limit, needs the protection of the network or hosting provider.
+The login pages offer to try again after any refused request, whether or not its response is JSON.
+
 ## Login Lockout and Password Reset Cooldown
 
 Both are held in memory by `@Singleton` services in `platform-web-resources` (package `web.resources.webui`): they apply per application server and start afresh when it restarts.

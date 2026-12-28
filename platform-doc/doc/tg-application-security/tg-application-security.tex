@@ -547,6 +547,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	Computing a hash code takes 64~MiB of memory.
 	This makes it much harder to guess passwords with graphics cards and other specialised hardware, should somebody obtain the database or its backup.
 	The number of hash codes that are computed at the same time is limited, so that numerous login attempts cannot exhaust the memory of the server.
+	Attempts beyond this limit are refused, so the rate of login attempts should also be limited by the reverse proxy, as described in section \hyperref[sec:04]{Deployment and shared responsibility}.
 
 	\paragraph{Password strength.}
 	If user passwords can be easily guessed then no matter how reliable the rest of the security system is, an adversary would have one less barrier to break.
@@ -1021,7 +1022,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\toprule
 	Area & TG applications provide & The organisation is responsible for \\
 	\midrule
-	Communication & Operation over HTTPS, and support for encrypted connections to the database & Domain names, certificates, the reverse proxy, firewalls, and encryption of the connections to the database \\
+	Communication & Operation over HTTPS, and support for encrypted connections to the database & Domain names, certificates, the reverse proxy and its limits, firewalls, and encryption of the connections to the database \\
 	\addlinespace
 	Authentication & SSO, login with a password, protection of sessions & With SSO: the accounts, multi-factor authentication and policies of the identity provider, and emergency access \\
 	\addlinespace
@@ -1039,6 +1040,17 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\bottomrule
 	\end{tabular}
 	\end{center}
+
+	\paragraph{Limiting the rate of login attempts.}
+	Hash codes of passwords are intentionally slow to compute, so an application can process only a certain number of login attempts per second.
+	If somebody floods it with login attempts, attempts of users to log in with a password may be refused as well, although those who are logged in, or use SSO, can continue to work.
+
+	The reverse proxy should therefore limit how many login attempts and requests to reset a password it passes on from the same IP address, for example 20 within 10 seconds.
+	These are the \texttt{POST} requests whose path starts with \texttt{/login} or \texttt{/forgotten}.
+	Users in the same office often share an IP address, so the limit should not be much lower than this.
+	If there is another proxy in front of the reverse proxy, such as that of a content delivery network, the limit should apply to the address of the user, rather than to that of the other proxy.
+
+	A flood from numerous addresses at once cannot be stopped in this way, and requires a protection service of the network or hosting provider.
 
 	\paragraph{Reporting a vulnerability.}
 	If you believe that you have found a security vulnerability in Trident Genesis or an application that is based on it, please send an email to \href{mailto:security@fielden.com.au}{security@fielden.com.au}, rather than reporting it publicly.
