@@ -41,6 +41,8 @@ public interface IUserSession extends IEntityDao<UserSession>, ISaveWithFetch<Us
     /// - The authenticator is genuine, but there is no session for it, and `shouldConsiderTheftScenario` is `true`.
     ///   This is a weak sign of theft, as sessions are also ended by the user, e.g., all of them by resetting the password.
     ///
+    /// The result is empty in these cases, even if the sessions could not be cleared, which is attempted several times, and logged as an error if it fails.
+    ///
     /// @param shouldConsiderTheftScenario  if `true`, a missing session is treated as authenticator theft
     /// @param skipRegeneration  if `true`, a new authenticator will NOT be generated to replace the current one;
     ///                          if `false`, regeneration may take place, depending on whether values are cached

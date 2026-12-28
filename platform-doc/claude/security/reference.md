@@ -574,6 +574,12 @@ The warning of `AbstractWebResourceGuard` that follows has the address and the U
 The user can log in again, whereas the adversary cannot.
 Any later use of the authenticators that were issued before is only rejected.
 
+The database may abort the removal, e.g., to resolve a deadlock with another request of the same user.
+Therefore, the removal is attempted up to five times, with short delays, each time in a transaction of its own.
+This applies to all removals upon a suspected theft, including those for authenticators that were tampered with, or belong to another user.
+If all attempts fail, the request is rejected all the same, and an error is logged, "Could not remove sessions upon a suspected theft of an authenticator".
+The sessions may still be in use then, so an administrator should end them by deactivating the user.
+
 This is the approach of refresh token rotation in OAuth 2.0 ([RFC 9700, section 4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)).
 
 **Records of retired sessions.**
@@ -627,6 +633,7 @@ As sessions of untrusted devices are short, a request that is processed for long
 ### Tests
 
 `UserSessionReplacementTestCase` and `WebResourceGuardOverlappingRequestsTestCase` test the replacement of sessions, stolen authenticators and false alarms, including for browsers on two devices, with requests that overlap at random and arrive late, and responses that are lost.
+`UserSessionRemovalUponSuspectedTheftTestCase` tests that the removal of sessions is repeated if it is aborted.
 `LoginResourceExistingSessionTest` tests the login page for browsers that already have a cookie.
 
 ## SSO Session Contract

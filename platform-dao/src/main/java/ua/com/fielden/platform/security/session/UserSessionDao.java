@@ -29,12 +29,15 @@ import ua.com.fielden.platform.utils.IUniversalConstants;
 
 import java.security.SignatureException;
 import java.sql.PreparedStatement;
+import java.time.Duration;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntSupplier;
 import java.util.stream.Stream;
 
+import static com.google.common.util.concurrent.Uninterruptibles.sleepUninterruptibly;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.apache.logging.log4j.LogManager.getLogger;
@@ -95,6 +98,12 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     /// The longer it is, the longer two parties with the same authenticator can both receive its successor from the cache, which delays the recognition of theft.
     ///
     private static final int MIN_AGE_OF_USED_SESSION_SECS = 60;
+
+    /// The number of attempts to remove sessions once theft is suspected (see [#removeUponSuspectedTheft(User, IntSupplier)]).
+    private static final int REMOVAL_ATTEMPTS = 5;
+    /// The delay before the second attempt, in milliseconds.
+    /// Each further delay is longer by as much.
+    private static final int REMOVAL_DELAY_MILLIS = 50;
 
     private final Logger logger = getLogger(UserSessionDao.class);
     /// A key to be used for hashing authenticators and series ID before storing them.
@@ -375,7 +384,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
                 // This is because those users (should really be just one due to serial ID cryptographic randomness) have most likely been compromised.
                 // It is also possible that the provided series ID is fraudulent and does not match any existing sessions
                 // Then, no problems -- just deny the access and request explicit re-authentication.
-                final int count = removeSessionsForUsersBy(auth.seriesId);
+                final int count = removeUponSuspectedTheft(user, () -> removeSessionsForUsersBy(auth.seriesId));
                 logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
                 return Optional.empty();
             }
@@ -393,7 +402,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             // Authenticator has been stolen.
             logger.warn(() -> "The provided authenticator [%s] does not reference the current user [%s]. A stolen authenticator is suspected.".formatted(auth.logRef(), user.getKey()));
             // Similarly, as described previously, we need to remove all sessions for user(s) that are associated with the series ID in the presented authenticator.
-            final int count = removeSessionsForUsersBy(auth.seriesId);
+            final int count = removeUponSuspectedTheft(user, () -> removeSessionsForUsersBy(auth.seriesId));
             logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
             return Optional.empty();
         }
@@ -426,7 +435,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
                 // If the session was not found in the cache, then proceed with the theft story...
                 logger.warn(() -> "A seemingly correct authenticator [%s] did not have a corresponding session record.".formatted(auth.logRef()));
                 // In this case, sessions are removed based on the username and series ID, which are required, taking into consideration that the series ID could have been already regenerated.
-                final int count = clearAllForUserAndBySeriesId(user, auth);
+                final int count = removeUponSuspectedTheft(user, () -> clearAllForUserAndBySeriesId(user, auth));
                 logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
                 return Optional.empty();
             }
@@ -452,7 +461,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         if (isRetired(representative) && isExpired(representative)) {
             logger.warn(() -> "Authenticator [%s] was presented after a later one had been used, and was valid until [%s]. A stolen authenticator is suspected, access denied. Removing all sessions of user [%s].".formatted(
                     auth.logRef(), formatter.print(representative.getExpiryTime().getTime()), user));
-            clearAll(user);
+            removeUponSuspectedTheft(user, () -> clearAll(user));
             return empty();
         }
         if (sessionExpired && sessionRso) {
@@ -546,6 +555,31 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         } catch (final Exception ex) {
             logger.warn(() -> "Saving of a new session for user [%s] did not succeed. Using previously verified session, if not expired: [%s].".formatted(user, !sessionExpired), ex);
             return sessionExpired ? empty() : of(session);
+        }
+    }
+
+    /// Removes sessions with `removal`, because the authenticator that was presented as that of `user` is suspected to be stolen, and returns the number of removed sessions.
+    ///
+    /// Requests that are processed at the same time change the same sessions, so the database may abort a removal, e.g., to resolve a deadlock.
+    /// The theft might not be recognised again after that, as the browser does not keep an authenticator that was rejected, and the other party would keep its session.
+    /// Therefore, a removal that fails is repeated, each time in a transaction of its own, which `removal` should begin.
+    ///
+    /// If all attempts fail, this is logged as an error, and the result is 0.
+    /// The request should be rejected regardless of the result.
+    ///
+    private int removeUponSuspectedTheft(final User user, final IntSupplier removal) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return removal.getAsInt();
+            } catch (final Exception ex) {
+                final int failedAttempt = attempt;
+                if (failedAttempt == REMOVAL_ATTEMPTS) {
+                    logger.error(() -> "Could not remove sessions upon a suspected theft of an authenticator of user [%s] after [%s] attempts. The sessions may still be in use.".formatted(user, REMOVAL_ATTEMPTS), ex);
+                    return 0;
+                }
+                logger.warn(() -> "Attempt [%s] to remove sessions upon a suspected theft of an authenticator of user [%s] did not succeed, and will be repeated.".formatted(failedAttempt, user), ex);
+                sleepUninterruptibly(Duration.ofMillis((long) REMOVAL_DELAY_MILLIS * failedAttempt));
+            }
         }
     }
 
