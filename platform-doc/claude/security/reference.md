@@ -239,6 +239,7 @@ An authorisation model that accesses external information should override this m
 4. Regenerate the vulcanised web resources, as they contain the type information of the menu and of the actions that save its settings.
    With outdated resources, the main menu does not load in the `deployment` workflow.
 5. Once the release is accepted and the grants of step 2 no longer need it, drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG, with script `20261221-#2915-stage2-mssql.sql` or `20261221-#2915-stage2-postgre.sql` of `platform-db-evolution`.
+   The script refuses to drop the table while no role has an active grant of a menu-item token.
 
 ## Security Matrix
 
