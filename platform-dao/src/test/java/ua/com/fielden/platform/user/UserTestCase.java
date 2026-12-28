@@ -388,6 +388,16 @@ public class UserTestCase extends AbstractDaoTestCase {
     }
 
     @Test
+    public void password_reset_UUID_has_only_characters_that_need_no_escaping_in_links_and_pages_whatever_the_username_is() {
+        final User user = save(new_(User.class, "Jo_O'Smith/50%?#&<\"Ю\">@COMPANY.COM").setBase(true).setEmail("jo.smith@company.com").setActive(true));
+
+        final String uuid = coUser.assignPasswordResetUuid(user, expirationTime()).value();
+        assertThat(uuid).matches("Jo_O_Smith_50__________COMPANY\\.COM-[0-9a-z]+-[0-9]+");
+        assertEquals(Optional.of(user), coUser.findUserByResetUuid(uuid));
+        assertTrue(coUser.isPasswordResetUuidValid(uuid, constants.now().toDate()));
+    }
+
+    @Test
     public void user_can_be_found_by_password_reset_UUID() {
         final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
         consts.setNow(dateTime("2016-04-05 14:00:00"));

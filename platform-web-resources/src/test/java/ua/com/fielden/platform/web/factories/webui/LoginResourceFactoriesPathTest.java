@@ -27,6 +27,7 @@ import ua.com.fielden.platform.web.resources.webui.LoginResource;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.web.filters.CsrfProtectionFilter.HEADER_SEC_FETCH_SITE;
@@ -42,9 +43,9 @@ public class LoginResourceFactoriesPathTest extends AbstractWebResourceWithDaoTe
     ///
     private static final List<String> CONTINUATIONS = List.of("x", ".", ";x", "%20", "%3Fx", "/x", "//", "/.", "/x?auth=RSO");
 
-    /// A username with characters that are encoded in a reset link, or have a meaning in paths.
+    /// A username with characters that have a meaning in links, or in the page for a new password.
     ///
-    private static final String USERNAME = "JO SMITH;50%@COMPANY.COM";
+    private static final String USERNAME = "JO O'SMITH/50%?;#@COMPANY.COM";
 
     private final VirtualHost host = hostWithLoginResources();
 
@@ -90,7 +91,10 @@ public class LoginResourceFactoriesPathTest extends AbstractWebResourceWithDaoTe
     private static void assertPageForNewPassword(final String resetUuid, final Response response) throws IOException {
         assertNotNull(resetUuid, response.getEntity());
         final String page = new DecodeRepresentation(response.getEntity()).getText();
-        assertTrue(resetUuid, page.contains("name='uuid' type='hidden' value='%s'".formatted(resetUuid)));
+        // The value of the input ends with the first apostrophe, as in a browser.
+        final var uuidInput = Pattern.compile("<input name='uuid' type='hidden' value='([^']*)'").matcher(page);
+        assertTrue("The page should have an input with the reset UUID.", uuidInput.find());
+        assertEquals(resetUuid, uuidInput.group(1));
     }
 
     private Response get(final String path) {

@@ -1,6 +1,5 @@
 package ua.com.fielden.platform.security.user;
 
-import com.google.common.net.UrlEscapers;
 import com.google.inject.Inject;
 import com.nulabinc.zxcvbn.Strength;
 import com.nulabinc.zxcvbn.Zxcvbn;
@@ -393,11 +392,13 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     @Override
     public PasswordResetUuid assignPasswordResetUuid(final User user, final Date expirationTime) {
         final long expirationTimeMillis = expirationTime.getTime();
-        final String uuid = "%s%s%s%s%s".formatted(user.getKey(), SECRET_RESET_UUID_SEPERATOR, crypto.nextSessionId(), SECRET_RESET_UUID_SEPERATOR, expirationTimeMillis);
-        final var encodedUuid = UrlEscapers.urlFragmentEscaper().escape(uuid);
+        // The username only makes the UUID recognisable, so it is not encoded, but simplified.
+        // Encoding would not be sufficient, as web servers may refuse paths with an encoded slash.
+        final String username = user.getKey().replaceAll("[^A-Za-z0-9._]", "_");
+        final String uuid = "%s%s%s%s%s".formatted(username, SECRET_RESET_UUID_SEPERATOR, crypto.nextSessionId(), SECRET_RESET_UUID_SEPERATOR, expirationTimeMillis);
         final UserSecretCo co$UserSecret = co$(UserSecret.class);
         final UserSecret secret = findOrCreateNewSecret(user, co$UserSecret);
-        return new PasswordResetUuid(encodedUuid, co$UserSecret.save(secret.setResetUuid(hashResetUuid(encodedUuid))));
+        return new PasswordResetUuid(uuid, co$UserSecret.save(secret.setResetUuid(hashResetUuid(uuid))));
     }
 
     /// Returns the hash of a password reset UUID, which is stored in place of the UUID.

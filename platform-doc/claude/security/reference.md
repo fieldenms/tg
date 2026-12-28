@@ -382,6 +382,8 @@ A reset link remains valid for `UserSecretCo.RESET_UUID_EXPIRATION_IN_MINUTES` (
 Each reset sends a new link, which replaces the one sent before, including the 24-hour activation link for a new user.
 The cooldown thus also ensures that another request does not replace a link for at least 5 minutes.
 Only the SHA-256 hash of the reset UUID in a link is stored (`UserSecret.resetUuid`), so that whoever can read the database, or its backup, cannot use it to set a password.
+The UUID has the form `<username>-<random identifier>-<expiration time>`, where characters of the username other than Latin letters, digits, `.` and `_` are replaced with `_`, so that it needs no escaping in links and pages.
+The user is identified by the hash of the whole UUID, never by the username in it.
 The UUID itself is available only when it is assigned: `IUser.assignPasswordResetUuid` returns `PasswordResetUuid`, which has the UUID to send (`value`) and the saved secret with its hash (`secret`).
 `INewUserNotifier.notify` receives it too, so an application-specific notifier makes the link from `value`, not from `secret.getResetUuid()`.
 Tests obtain the UUID sent to a new user from their notifier, as `NewUserNotifierForTesting` of `platform-dao` does.
