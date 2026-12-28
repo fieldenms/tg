@@ -333,7 +333,7 @@ The application does not know from which addresses requests come if there is a r
 ```
 stick-table type ipv6 size 100k expire 1m store http_req_rate(10s)
 
-# Compare the beginning of the path, as longer paths, e.g., /login/ or /loginx, reach the login form too
+# Compare the beginning of the path, as a trailing slash is accepted too, e.g., /login/
 acl password_form path_beg /login /forgotten
 
 # Track POST requests by address, and refuse those exceeding 20 per 10s
@@ -341,6 +341,8 @@ http-request track-sc0 src if METH_POST password_form
 http-request deny deny_status 429 if METH_POST password_form { sc_http_req_rate(0) gt 20 }
 ```
 
+- The login and password reset resources are reached only by their paths, with an optional trailing slash, which is ensured by `ResourceFactoryUtils.rejectIfPathIsLonger`.
+  Other paths with the same beginning, e.g., `/loginx` or `/login/x`, are answered with 404, although the `Component` default host routes them to these resources.
 - Only `POST` requests are limited, as the login page itself is requested much more often, e.g., by redirects.
 - The table has the type `ipv6`, which holds IPv4 addresses too.
 - `src` is the address that connects to HAProxy.

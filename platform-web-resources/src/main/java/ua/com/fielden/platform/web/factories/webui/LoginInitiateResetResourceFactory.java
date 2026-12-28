@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web.factories.webui;
 
 import static org.restlet.data.Method.GET;
 import static org.restlet.data.Method.POST;
+import static ua.com.fielden.platform.web.factories.webui.ResourceFactoryUtils.rejectIfPathIsLonger;
 
 import org.restlet.Request;
 import org.restlet.Response;
@@ -35,6 +36,9 @@ public class LoginInitiateResetResourceFactory extends Restlet {
         super.handle(request, response);
         // This resource is attached outside of CsrfProtectionFilter, and a forged request would let another site initiate a password reset for any user.
         if (CsrfProtectionFilter.rejectIfForged(request, response)) {
+            return;
+        }
+        if (rejectIfPathIsLonger(request, response)) {
             return;
         }
         if (GET.equals(request.getMethod()) || POST.equals(request.getMethod())) {
