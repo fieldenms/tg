@@ -317,6 +317,8 @@ Therefore the parameters for new hashes can be changed without invalidating the 
 
 **Hashes of earlier versions**, which were computed with PBKDF2, are not verified.
 Their users need to reset their passwords ("Forgot password?" on the login page); an attempt to log in with such a password fails, and is recorded in the log as a warning.
+It counts as a failed attempt, so a user who keeps trying is locked out (see *Login Lockout and Password Reset Cooldown*), and can reset the password only after an administrator has activated the account again.
+Therefore, users should be told about the reset before an upgrade from such a version.
 
 **Response times** — `verifyPasswd` computes a hash also for a user without a password or with a hash of an earlier version, and `DefaultAuthenticationModel` does so for an unknown username, so that response times do not disclose which usernames identify accounts.
 
@@ -717,6 +719,8 @@ The application then finds out at the next refresh, and only if the OP refuses i
   After an exception or a `null` result, nothing is changed (no session is saved or cached, and the session remains expired), and the requests that follow are denied as well, until a refresh is successful.
 - A session that is removed while it is being regenerated (e.g., by a logout, or together with all sessions of its user) does not come back.
   The refresh of an expired session may take a while, and its regeneration follows the refresh, so the removal is detected after the regeneration (the session presented no longer exists): the regenerated session is removed, and the request is denied.
+  If the session is removed within the milliseconds that the regeneration itself takes, the record of the regenerated session may remain until it expires.
+  The browser does not receive its authenticator, as it is not current without the session that it replaced (`IUserSession.isCurrent`).
   A session that has not expired is regenerated before the refresh, so a removal by user or by `sid` during the refresh covers the regenerated session, which has the same user and `sid`.
 
 ### SSO sessions without application sessions

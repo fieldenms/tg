@@ -1113,6 +1113,9 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 ## Server-Sent Events (SSE)
 
 - `IEventSource` / `AbstractEventSource<T, OK>` — implement `eventToData(T event)`
+  - Its data is sent to all connected clients, whatever their users may access.
+    So it should only tell what has changed by its ID (`id`, optional), and when to respond (`minDelay` and `delay`, in milliseconds), and have no other values of entities.
+    Clients request the values that they need, e.g., by refreshing a centre, which is subject to authorisation.
 - `SseServlet` — separate Jetty server (default port 8092), configurable via `sse.*` properties.
   An application creates it with `SseServlet.createSseService`, and starts it along with itself, as `TgTestApplicationConfiguration` of the TG test application does.
 - Integration: `.hasEventSource(EventSourceClass.class).withMinAutoRefreshInterval(300).withCountdownRefreshPrompt(5)`
