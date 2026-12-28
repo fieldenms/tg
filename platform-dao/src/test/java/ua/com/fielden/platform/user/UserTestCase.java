@@ -30,7 +30,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.HOURS;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.joda.time.DateTimeZone.getDefault;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
@@ -342,6 +342,37 @@ public class UserTestCase extends AbstractDaoTestCase {
     }
     
     @Test
+    public void all_active_users_with_the_same_email_address_are_found_for_password_reset() {
+        coUser.save(new_(User.class, "BASE2").setBase(true).setEmail("base@company.com").setActive(true));
+        coUser.save(new_(User.class, "BASE1").setBase(true).setEmail("Base@company.com").setActive(true));
+        coUser.save(new_(User.class, "BASE3").setBase(true).setEmail("base@company.com"));
+
+        assertThat(coUser.findUsersForPasswordReset("BASE@company.com")).extracting(User::getKey).containsExactly("BASE1", "BASE2");
+        assertThat(coUser.findUsersForPasswordReset("base1")).extracting(User::getKey).containsExactly("BASE1");
+        assertThat(coUser.findUsersForPasswordReset("USER3@company.com")).extracting(User::getKey).containsExactly("USER3");
+        assertThat(coUser.findUsersForPasswordReset("base3")).isEmpty();
+    }
+
+    @Test
+    public void password_reset_UUID_is_not_assigned_if_several_users_have_the_same_email_address() {
+        coUser.save(new_(User.class, "BASE1").setBase(true).setEmail("base@company.com").setActive(true));
+        coUser.save(new_(User.class, "BASE2").setBase(true).setEmail("base@company.com").setActive(true));
+
+        assertThat(coUser.assignPasswordResetUuid("base@company.com", expirationTime())).isEmpty();
+        assertThat(coUser.assignPasswordResetUuid("BASE1", expirationTime())).isPresent();
+    }
+
+    @Test
+    public void new_active_user_is_assigned_an_activation_link_even_if_their_username_is_the_email_address_of_another_user() {
+        final User user = coUser.save(new_(User.class, "USER3@company.com").setBase(true).setEmail("another@company.com").setActive(true));
+
+        final PasswordResetUuid resetUuid = notifier.resetUuidOf(user.getKey()).orElseThrow();
+        assertEquals(user, resetUuid.secret().getKey());
+        assertEquals("another@company.com", resetUuid.secret().getKey().getEmail());
+        assertEquals(Optional.of(user), coUser.findUserByResetUuid(resetUuid.value()));
+    }
+
+    @Test
     public void password_reset_UUID_structure_is_valid() {
         final UniversalConstantsForTesting consts = (UniversalConstantsForTesting) getInstance(IUniversalConstants.class);
         consts.setNow(dateTime("2016-04-05 14:00:00"));
@@ -446,7 +477,7 @@ public class UserTestCase extends AbstractDaoTestCase {
     @Test
     public void new_password_reset_UUID_replaces_the_one_assigned_before() {
         constants.setNow(dateTime("2016-04-05 14:00:00"));
-        final User user = coUser.findUserForPasswordReset("USER3").orElseThrow();
+        final User user = coUser.findUsersForPasswordReset("USER3").getFirst();
         final String uuid = coUser.assignPasswordResetUuid(user, expirationTime()).value();
         assertTrue(coUser.isPasswordResetUuidValid(uuid, constants.now().toDate()));
 

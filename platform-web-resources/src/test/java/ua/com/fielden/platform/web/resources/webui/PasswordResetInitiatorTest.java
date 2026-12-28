@@ -72,6 +72,29 @@ public class PasswordResetInitiatorTest extends AbstractWebResourceWithDaoTestCa
     }
 
     @Test
+    public void each_user_with_the_same_email_address_is_sent_a_valid_link_of_their_own_unless_in_cooldown() {
+        for (final String username : List.of("BASE1", "BASE2", "BASE3")) {
+            co$User().save(new_(User.class, username).setBase(true).setEmail("base@company.com").setActive(true));
+        }
+        final List<Runnable> queue = new ArrayList<>();
+        final List<PasswordResetUuid> sent = new ArrayList<>();
+        final var initiator = newInitiator(sent::add, queue);
+
+        initiateAndPerform(initiator, queue, "BASE2");
+        assertThat(sent).extracting(resetUuid -> resetUuid.secret().getKey().getKey()).containsExactly("BASE2");
+
+        initiateAndPerform(initiator, queue, "base@company.com");
+        assertThat(sent).extracting(resetUuid -> resetUuid.secret().getKey().getKey()).containsExactly("BASE2", "BASE1", "BASE3");
+        assertThat(sent).allSatisfy(resetUuid -> {
+            assertThat(resetUuid.secret().getKey().getEmail()).isEqualTo("base@company.com");
+            assertThat(co$User().findUserByResetUuid(resetUuid.value())).contains(resetUuid.secret().getKey());
+        });
+
+        initiateAndPerform(initiator, queue, "base@company.com");
+        assertThat(sent).as("No more links should be sent within the cooldown.").hasSize(3);
+    }
+
+    @Test
     public void nothing_is_performed_for_an_unknown_user_and_a_user_in_cooldown() {
         final List<Runnable> queue = new ArrayList<>();
         final var initiator = newInitiator(_ -> {}, queue);

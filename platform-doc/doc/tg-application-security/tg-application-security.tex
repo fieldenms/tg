@@ -535,7 +535,7 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	You have been registered as a new user of Port Corrigan EAM, with username Shane.Wilkes.\par
 	Use the following link within 24 hours to set your password:\par
 	\textcolor{hyperlink}{https://eam.portcorrigan.example/reset_password/Shane.Wilkes-\ldots}\par
-	The link can be used only once, and stops working when a newer link is sent to you.\\
+	The link can be used only once, and stops working when a newer link for the same username is sent to you.\\
 	Don't forward this email, as anyone with the link can set your password.\par
 	To get a new link, visit \textcolor{hyperlink}{https://eam.portcorrigan.example/forgotten}\par
 	Thanks,\\Your support team}
@@ -599,6 +599,8 @@ PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
 	\end{figure}
 
 	The user receives an email with a link, which is valid for 15 minutes and can be used only once to set a new password.
+	Several base users may have the same email address.
+	If it is entered, an email with a link is sent for each of them, and states the username.
 	As with the link for a new user, only a hash code of its token is stored.
 	A reset can be requested at most once in 5 minutes for the same user, unless the email could not be sent, and each new link replaces the one sent before.
 	This limit, too, is applied by each application server, and starts afresh when it is restarted.

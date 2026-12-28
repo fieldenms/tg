@@ -58,9 +58,7 @@ public interface IUser extends IEntityDao<User>, ISaveWithFetch<User> {
     /// Generates a temporary password reset UUID for a user that is identified by the provided username or email address.
     /// The hash of the generated UUID gets immediately associated with the user, and the UUID is returned for further use, such as email sending with reset URI.
     ///
-    /// An empty optional is returned if no user was identified.
-    ///
-    /// Equivalent to [#findUserForPasswordReset(String)] followed by [#assignPasswordResetUuid(User, Date)].
+    /// An empty optional is returned if no user was identified, or if there are several such users (see [#findUsersForPasswordReset(String)]).
     ///
     /// @param usernameOrEmail either a username or their email address
     /// @param expirationTime  the moment in time at which generated UUID will become expired;
@@ -69,18 +67,18 @@ public interface IUser extends IEntityDao<User>, ISaveWithFetch<User> {
     ///
     Optional<PasswordResetUuid> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime);
 
-    /// Finds the user identified by the provided username or email address (case-insensitive) who can reset their password.
-    /// Such a user is active and, in the SSO authentication mode, is not restricted to SSO only.
+    /// Finds the users identified by the provided username or email address (case-insensitive) who can reset their password, ordered by username.
+    /// Such users are active and, in the SSO authentication mode, are not restricted to SSO only.
     ///
-    /// An empty optional is returned if no such user was identified.
+    /// There may be several such users, as base users may have the same email address, and a username may be the same as the email address of another user.
     ///
-    Optional<User> findUserForPasswordReset(final String usernameOrEmail);
+    List<User> findUsersForPasswordReset(final String usernameOrEmail);
 
     /// Generates a temporary password reset UUID for `user`, associates its hash with the user, and returns the UUID with the updated secret.
     /// The UUID cannot be obtained later, as only its hash is stored.
     /// A previously generated UUID of `user` is replaced, and thus can no longer be used.
     ///
-    /// @param user           a user, such as one found by [#findUserForPasswordReset(String)]
+    /// @param user           a user, such as one of those found by [#findUsersForPasswordReset(String)]
     /// @param expirationTime the moment in time at which generated UUID will become expired
     ///
     PasswordResetUuid assignPasswordResetUuid(final User user, final Date expirationTime);

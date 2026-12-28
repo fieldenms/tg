@@ -17,14 +17,16 @@ import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 
 import java.time.Duration;
 
+import static com.google.common.util.concurrent.Uninterruptibles.sleepUninterruptibly;
 import static org.restlet.data.MediaType.TEXT_HTML;
 import static ua.com.fielden.platform.web.resources.webui.FileResource.createRepresentation;
 
 /// A web resource to initiate user login recovery procedure.
 ///
 /// Password resets are performed by [PasswordResetInitiator], asynchronously and at most once per user within the cooldown of [PasswordResetCooldown].
-/// All requests receive the same response after the same time, [#RESPONSE_TIME], whether they are for an existing user, a user in cooldown or an unknown user,
+/// All requests receive the same response after the same time, [#RESPONSE_TIME], whether they are for an existing user, several users with the same email address, a user in cooldown or an unknown user,
 /// so that the response does not disclose whether an account exists.
+/// The response differs only if the lookup of users fails, e.g., because the database is not available, but takes the same time.
 ///
 public class LoginInitiateResetResource extends AbstractWebResource {
 
@@ -76,12 +78,13 @@ public class LoginInitiateResetResource extends AbstractWebResource {
         final long startTime = System.nanoTime();
         try {
             passwordResetInitiator.initiate(new Form(entity).getValues(PARAM_USERNAME_OR_EMAIL));
-            Thread.sleep(RESPONSE_TIME.minusNanos(System.nanoTime() - startTime));
             getResponse().setEntity(new JsonRepresentation("{\"msg\": \"Reset password email is probably sent.\"}"));
         } catch (final Exception ex) {
             LOGGER.fatal(ex);
             getResponse().setEntity(new JsonRepresentation("{\"msg\": \"There was an error when attempting to request a password reset.\"}"));
             getResponse().setStatus(Status.SERVER_ERROR_INTERNAL);
+        } finally {
+            sleepUninterruptibly(RESPONSE_TIME.minusNanos(System.nanoTime() - startTime));
         }
     }
 

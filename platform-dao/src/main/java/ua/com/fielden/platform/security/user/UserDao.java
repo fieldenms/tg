@@ -66,7 +66,6 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
 
     public static final String
             ERR_USER_ID_WAS_RETURNED_INSTEAD_OF_AN_INSTANCE = "Unexpected error: user ID [%s] was returned instead of an instance after saving user [%s].",
-            ERR_INITIATING_PASSWORD_RESET = "Could not initiate password reset.",
             ERR_DELETING_USERS_WITH_ROLES = "Users assigned to roles can’t be deleted. Deactivate such users instead.",
             ERR_SELF_EDITING = "Users are not permitted to modify their own record.";
 
@@ -158,7 +157,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
             final Function<Long, EntityCompanionException> error = (Long id) -> new EntityCompanionException(ERR_USER_ID_WAS_RETURNED_INSTEAD_OF_AN_INSTANCE.formatted(id, user));
             // The activation link expires by the server clock, against which reset links are validated.
             final Date expirationTime = serverNow().plusMinutes(INITIAL_USER_UUID_EXPIRATION_IN_MINUTES).toDate();
-            newUserNotifier.notify(assignPasswordResetUuid(savedUser.orElseThrow(error).getKey(), expirationTime).orElseThrow(() -> new SecurityException(ERR_INITIATING_PASSWORD_RESET)));
+            newUserNotifier.notify(assignPasswordResetUuid(savedUser.orElseThrow(error), expirationTime));
         } else {
             savedUser = super.save(user, maybeFetch);
         }
@@ -371,11 +370,12 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
 
     @Override
     public Optional<PasswordResetUuid> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
-        return findUserForPasswordReset(usernameOrEmail).map(user -> assignPasswordResetUuid(user, expirationTime));
+        final List<User> users = findUsersForPasswordReset(usernameOrEmail);
+        return users.size() == 1 ? of(assignPasswordResetUuid(users.getFirst(), expirationTime)) : empty();
     }
 
     @Override
-    public Optional<User> findUserForPasswordReset(final String usernameOrEmail) {
+    public List<User> findUsersForPasswordReset(final String usernameOrEmail) {
         final var query = select(User.class)
                 .where()
                 .prop(ACTIVE).eq().val(true)
@@ -387,7 +387,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
                 // In SSO mode exclude users restricted to SSO only.
                 .and().condition(ssoMode() ? cond().prop(User.SSO_ONLY).eq().val(false).model() : emptyCondition())
                 .model();
-        return ofNullable(getEntity(from(query).with(fetchAll(User.class)).model()));
+        return getAllEntities(from(query).with(fetchAll(User.class)).with(orderBy().prop(KEY).asc().model()).model());
     }
 
     @Override

@@ -111,7 +111,7 @@ public class NewUserNotifierByEmail extends WithTransaction implements INewUserN
 
                 %sreset_password/%s
 
-                The link can be used only once, and stops working when a newer link is sent to you.
+                The link can be used only once, and stops working when a newer link for the same username is sent to you.
                 Don’t forward this email, as anyone with the link can set your password.
 
                 To get a new link, visit %sforgotten

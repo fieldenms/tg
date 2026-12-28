@@ -35,7 +35,7 @@ public class LoginInitiateResetResourceTest extends AbstractWebResourceWithDaoTe
     private static final String MSG_PROBABLY_SENT = "{\"msg\": \"Reset password email is probably sent.\"}";
 
     @Test
-    public void response_is_the_same_for_a_user_and_a_user_in_cooldown_and_an_unknown_user_and_does_not_wait_for_the_reset() throws Exception {
+    public void response_is_the_same_for_a_user_and_users_with_the_same_email_address_and_a_user_in_cooldown_and_an_unknown_user_and_does_not_wait_for_the_reset() throws Exception {
         final List<Runnable> queue = new ArrayList<>();
         final var initiator = newInitiator(_ -> {}, queue::add);
 
@@ -45,6 +45,28 @@ public class LoginInitiateResetResourceTest extends AbstractWebResourceWithDaoTe
         assertProbablySent(post(initiator, "USER1"));
         assertProbablySent(post(initiator, "UNKNOWN"));
         assertEquals(1, queue.size());
+
+        assertProbablySent(post(initiator, "BASE@company.com"));
+        assertEquals("There should be a reset for each user with the same email address.", 3, queue.size());
+    }
+
+    /// The time should not tell why a request failed.
+    ///
+    @Test
+    public void failure_to_look_up_users_is_reported_after_the_same_time() throws Exception {
+        final var initiator = new PasswordResetInitiator(
+                getInstance(ICompanionObjectFinder.class), getInstance(IUserProvider.class), getInstance(IUniversalConstants.class), new PasswordResetCooldown(), _ -> {}, Runnable::run)
+        {
+            @Override
+            public void initiate(final String usernameOrEmail) {
+                throw new IllegalStateException("The database is not available.");
+            }
+        };
+
+        final var timedResponse = post(initiator, "USER1");
+        assertEquals(Status.SERVER_ERROR_INTERNAL, timedResponse.response().getStatus());
+        assertThat(timedResponse.response().getEntity().getText()).contains("There was an error").doesNotContain("database");
+        assertThat(timedResponse.time()).isGreaterThanOrEqualTo(RESPONSE_TIME);
     }
 
     @Test
@@ -109,6 +131,8 @@ public class LoginInitiateResetResourceTest extends AbstractWebResourceWithDaoTe
         final IUser coUser = co$(User.class);
         coUser.save(new_(User.class, User.system_users.SU.name()).setBase(true).setEmail("SU@company.com").setActive(true));
         coUser.save(new_(User.class, "USER1").setBase(true).setEmail("USER1@company.com").setActive(true));
+        coUser.save(new_(User.class, "BASE1").setBase(true).setEmail("base@company.com").setActive(true));
+        coUser.save(new_(User.class, "BASE2").setBase(true).setEmail("base@company.com").setActive(true));
     }
 
 }

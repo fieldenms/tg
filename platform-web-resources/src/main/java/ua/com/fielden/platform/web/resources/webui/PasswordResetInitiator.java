@@ -25,6 +25,7 @@ import static ua.com.fielden.platform.security.user.UserSecretCo.RESET_UUID_EXPI
 /// Initiates password resets for users who forgot their password, on behalf of [LoginInitiateResetResource].
 ///
 /// The requesting thread only looks up the user, which takes place whether or not there is such a user.
+/// If several users have the email address that was entered, which is possible for base users, the password of each of them is reset separately, and each is sent a link of their own.
 /// The reset itself, which assigns a new reset link to the user and emails it, is performed asynchronously, on a thread of its own.
 /// Otherwise, the time that it takes, or an error if the email cannot be sent, would disclose that the user exists.
 ///
@@ -78,14 +79,14 @@ public class PasswordResetInitiator {
         this.executor = executor;
     }
 
-    /// Initiates a password reset for the user identified by `usernameOrEmail`, unless no such user can reset their password, or the user is in cooldown.
-    /// The reset is performed asynchronously, and its failure is not reported to the caller.
+    /// Initiates a password reset for each user identified by `usernameOrEmail` who can reset their password, and is not in cooldown.
+    /// A reset is performed asynchronously, and its failure is not reported to the caller.
     ///
     public void initiate(final String usernameOrEmail) {
-        coFinder.<IUser, User>find(User.class, true).findUserForPasswordReset(usernameOrEmail)
+        coFinder.<IUser, User>find(User.class, true).findUsersForPasswordReset(usernameOrEmail).stream()
                 .filter(user -> !isEmpty(user.getEmail()))
                 .filter(cooldown::tryStart)
-                .ifPresent(user -> executor.execute(() -> {
+                .forEach(user -> executor.execute(() -> {
                     try {
                         emailSender.accept(assignPasswordResetUuid(user));
                     } catch (final Exception ex) {
@@ -137,7 +138,7 @@ public class PasswordResetInitiator {
 
                 %sreset_password/%s
 
-                The link can be used only once, and stops working when a newer link is sent to you.
+                The link can be used only once, and stops working when a newer link for the same username is sent to you.
                 Setting a new password logs you out on all devices.
 
                 If you didn’t request it, ignore this email, and your password will stay the same.
