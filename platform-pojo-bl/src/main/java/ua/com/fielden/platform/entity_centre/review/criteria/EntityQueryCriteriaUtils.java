@@ -18,11 +18,13 @@ import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.types.markers.IUtcDateTimeType;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.utils.Pair;
 import ua.com.fielden.platform.web.centre.CentreContext;
 import ua.com.fielden.platform.web.centre.IQueryEnhancer;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 import static java.util.stream.Collectors.toList;
@@ -182,21 +184,42 @@ public class EntityQueryCriteriaUtils {
         return paramValues;
     }
 
-    /// Converts `value` to a form suitable for EQL parameters.
-    ///
-    /// The only specific handling here is for UTC dates.
-    /// Date values are converted to the format in which UTC dates are persisted in the database.
-    ///
-    /// @param isDate `true` if the property is of type [Date]
+    /// The same as [#paramValue(Object, boolean, Class, String)], but for the property represented by `queryProperty`.
     ///
     public static Object paramValue(final Object value, final boolean isDate, final QueryProperty queryProperty) {
         return paramValue(value, isDate, queryProperty.getEntityClass(), queryProperty.getPropertyName());
     }
 
-    /// Converts `value` to a form suitable for EQL parameters.
+    /// Converts `value` for use in an EQL condition that compares it with the property at path `propertyName`, starting from `managedType`.
     ///
-    /// The only special handling is for UTC dates.
-    /// Date values are converted to the form in which UTC dates are persisted in the database.
+    /// Only a date that is compared with a UTC property (see [IUtcDateTimeType]) is changed.
+    /// Any other value is returned as is.
+    ///
+    /// ### Why UTC properties require a conversion
+    ///
+    /// A [Date] is an instant, but it is bound as a query parameter in the form of a [LocalDateTime], which has no time zone (see `DateTimeType`).
+    /// This transformation therefore requires a time zone, and the one used is always that of the server:
+    /// the parameter is bound on its own, without any knowledge of the property that the condition compares it with.
+    ///
+    /// The values of an ordinary date property are stored as date-times in the time zone of the server too, so a date can be compared with them as is.
+    /// The values of a UTC property, however, are stored as date-times in UTC.
+    /// Ideally, a date that is compared with them would be bound as a date-time in UTC.
+    /// As the time zone cannot be chosen, the date itself is replaced by the one whose date-time in the time zone of the server is
+    /// the same as the date-time of the original in UTC.
+    /// That is, the date is shifted by the offset of the server from UTC, in the opposite direction: back for a positive offset, forward for a negative one.
+    ///
+    /// For example, let the time zone of the server be `Europe/Kyiv`, and let a UTC property have value `2020-06-01 10:00+03:00`.
+    /// It is stored as its date-time in UTC, `2020-06-01 07:00`.
+    /// A condition that the property equals this very date behaves as follows:
+    ///
+    /// | Date in the condition               | Bound as           | Matches the stored value |
+    /// |-------------------------------------|--------------------|--------------------------|
+    /// | original, `2020-06-01 10:00+03:00`  | `2020-06-01 10:00` | no                       |
+    /// | converted, `2020-06-01 07:00+03:00` | `2020-06-01 07:00` | yes                      |
+    ///
+    /// Around a daylight saving transition, the offset at the converted date applies, which may differ from that at the original.
+    /// If the transition skips the date-time that is to be bound, no date has it in the time zone of the server, and the condition gives wrong results:
+    /// it compares the property with a date that is later than the original by the length of the transition, usually an hour.
     ///
     /// @param isDate `true` if the property is of type [Date]
     ///
@@ -204,7 +227,7 @@ public class EntityQueryCriteriaUtils {
         return value != null && isDate && isUtc(managedType, propertyName) ? utcDateParamValue((Date) value) : value;
     }
 
-    /// Converts a UTC `value` to the form used for persisting UTC dates in the database.
+    /// Returns the date whose date-time in the time zone of the server is the same as the date-time of `date` in UTC.
     ///
     private static Date utcDateParamValue(final Date date) {
         return new DateTime(date, UTC).withZoneRetainFields(getDefault()).toDate();

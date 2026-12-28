@@ -187,6 +187,28 @@ public class CollectionUtilTest {
     }
 
     @Test
+    public void mapValues_with_a_map_factory_maps_values_with_access_to_their_keys() {
+        final Map<String, Integer> inMap = Map.of("a", 1, "b", 2);
+        assertEquals(Map.of("a", "a1", "b", "b2"),
+                     mapValues(inMap, (k, v) -> k + v, HashMap::new));
+    }
+
+    @Test
+    public void mapValues_with_a_map_factory_returns_the_map_created_by_the_factory() {
+        final var createdMap = new LinkedHashMap<String, Integer>();
+        final LinkedHashMap<String, Integer> result = mapValues(Map.of("a", 1), (k, v) -> v * 10, () -> createdMap);
+        assertSame(createdMap, result);
+        assertEquals(Map.of("a", 10), result);
+    }
+
+    @Test
+    public void mapValues_with_a_map_factory_permits_null_values() {
+        final Map<String, Integer> inMap = mapOf(t2("a", null), t2("b", 2));
+        assertEquals(mapOf(t2("a", 0), t2("b", null)),
+                     mapValues(inMap, (_, v) -> v == null ? 0 : null, HashMap::new));
+    }
+
+    @Test
     public void merge_for_a_single_map_produces_a_new_map_of_the_same_type_with_elements_from_that_map() {
         final var map1 = new HashMap<Integer, String>();
         map1.put(1, "a");

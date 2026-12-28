@@ -13,4 +13,11 @@ public class AggregatedResultQueryModel extends QueryModel<EntityAggregates> {
     public AggregatedResultQueryModel(final List<? extends Token> tokens, final boolean yieldAll) {
         super(tokens, EntityAggregates.class, yieldAll);
     }
+
+    @Override
+    public AggregatedResultQueryModel setFilterable(final boolean filterable) {
+        super.setFilterable(filterable);
+        return this;
+    }
+
 }

@@ -49,6 +49,8 @@ public class TgWebApiEntitySyntheticSingle extends TgWebApiEntity {
         return select(TgWebApiEntity.class).where()
             .prop("dateProp").ge().iParam("date")
             .yieldAll()
+            // A yield into a crit-only property, which a query never retrieves.
+            .yield().prop("dateProp").as("date")
             .modelAsEntity(TgWebApiEntitySyntheticSingle.class);
     }
     

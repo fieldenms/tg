@@ -204,6 +204,43 @@ Cross-links from a quick-reference should prefer another quick-reference; from a
 | `security/` | Token templates, `@Authorise` usage, CSRF protection, login lockout and password reset cooldown, values that stay on the server (`@Invisible`, log references), SSO session contract | `reference.md` — `@Authorise` + AOP infrastructure, authorization scopes (DAO/Producer/Property/Action), CSRF protection (cookie attributes, reverse proxy requirements, wiring), login attempt counting, lockout and reset link rules, invisible properties (serialisation, deserialisation, common properties of union entities, keys and union properties, meta-properties), sensitive values in logs, SSO session contract (session identifiers, when the controller is called, results of `refresh`, SSO sessions without application sessions), runtime-generated audit tokens |
 | `auditing/` | @Audited basics, generated types, test config | `reference.md` — full type hierarchy, versioning, runtime plumbing, GenAudit, Web UI |
 
+## Specifications
+
+`platform-doc/spec/` holds high-level specifications of TG's internals, for TG developers.
+Specifications are grouped by area, with a file per feature, e.g., `graphql/schema.md`.
+A specification is the reference for the behaviour that it describes: read it before changing or reviewing that behaviour, and change it first when the behaviour changes.
+
+### Writing a Specification
+
+A specification is as simple as possible, but not simpler.
+It states the rules of the feature that it specifies, and every behaviour of that feature follows from them.
+Nothing else belongs in it: each further sentence has to be read and kept true, and blurs which statements are the rules.
+
+Test each sentence by removing it: if no behaviour of the feature becomes undetermined or ambiguous, leave it out.
+This excludes, in particular:
+* Rules of other features, including those this feature builds on.
+  Link to where they are specified.
+  Where the feature applies a mechanism of the platform, name the mechanism and state only what this feature decides about it, such as when it is applied, rather than how it works.
+* Comparisons with other features, such as "unlike the schema" or "differences from the schema".
+* Consequences of rules already stated.
+* Implementation: names of classes and methods, the order of checks, notes for readers of the code.
+  The specification comes before the implementation; code is explained in comments and commit messages.
+* Opinions and open questions, such as "looks like an oversight", which belong in issues.
+
+Give a reason only for a decision that this feature makes, where a reader would otherwise expect different behaviour.
+
+When a review flags a sentence, look for others of its kind throughout the specification, and rewrite the affected part from its rules rather than patching the flagged words.
+
+### Guides
+
+A guide restates specifications for readers other than TG developers, e.g., `graphql/query-guide.md` for the clients of the GraphQL Web API.
+It is given to its readers on its own, so it refers to no specification, and repeats whatever they need from the specifications.
+It states no rule that the specifications do not: a rule that a guide needs is added to a specification first.
+It leaves out what its readers cannot observe, and adds what helps them, such as examples, common mistakes, and ways around limitations.
+
+Each specification that a guide depends on mentions the guide, so that editing the specification leads to the guide.
+A change to the specification that the guide's readers can observe is made to the guide in the same commit.
+
 ## Development Guidelines
 
 ### Keep Documentation up-to-date

@@ -3,6 +3,7 @@ package ua.com.fielden.platform.pagination;
 import java.util.List;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
 
 /**
  * Represents a page abstraction for the data pagination functionality, which provides size of the page (i.e. the maximum number of instance page can include, the actual size could
@@ -17,6 +18,9 @@ import ua.com.fielden.platform.entity.AbstractEntity;
  * @param <T>
  */
 public interface IPage<T extends AbstractEntity<?>> {
+
+    String ERR_NON_POSITIVE_PAGE_CAPACITY = "Page capacity must be positive, but was [%s].";
+
     /**
      * Should return the number representing the maximum number of instance that page can contain. This value can (and in many cases will) be greater than the actual number of
      * instance associated with the page.
@@ -95,10 +99,14 @@ public interface IPage<T extends AbstractEntity<?>> {
      */
     T summary();
 
-    /**
-     * Returns real page count from known {@code resultSize} and {@code pageCapacity}.
-     */
+    /// Returns real page count from known `resultSize` and `pageCapacity`.
+    ///
+    /// @param pageCapacity  must be positive
+    ///
     static int realPageCount(final int resultSize, final int pageCapacity) {
+        if (pageCapacity < 1) {
+            throw new InvalidArgumentException(ERR_NON_POSITIVE_PAGE_CAPACITY.formatted(pageCapacity));
+        }
         return resultSize % pageCapacity == 0 ? resultSize / pageCapacity : resultSize / pageCapacity + 1;
     }
 
