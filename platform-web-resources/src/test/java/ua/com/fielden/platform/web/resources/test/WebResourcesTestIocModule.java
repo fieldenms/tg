@@ -2,6 +2,8 @@ package ua.com.fielden.platform.web.resources.test;
 
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.sample.domain.TgEntityWithDslTextCo;
+import ua.com.fielden.platform.sample.domain.TgEntityWithDslTextDao;
 import ua.com.fielden.platform.test.ioc.PlatformTestServerIocModule;
 import ua.com.fielden.platform.web.resources.webui.test_entities.*;
 
@@ -25,6 +27,7 @@ class WebResourcesTestIocModule extends PlatformTestServerIocModule {
         bind(Action1Co.class).to(Action1Dao.class);
         bind(Action2Co.class).to(Action2Dao.class);
         bind(Action3Co.class).to(Action3Dao.class);
+        bind(TgEntityWithDslTextCo.class).to(TgEntityWithDslTextDao.class);
     }
 
 }

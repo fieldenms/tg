@@ -4,6 +4,7 @@ import ua.com.fielden.platform.basic.IValueMatcherWithContext;
 import ua.com.fielden.platform.dom.DomContainer;
 import ua.com.fielden.platform.dom.DomElement;
 import ua.com.fielden.platform.dom.InnerTextElement;
+import ua.com.fielden.platform.dsl.IDslSupport;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.utils.ResourceLoader;
 import ua.com.fielden.platform.web.PrefDim;
@@ -34,6 +35,7 @@ import ua.com.fielden.platform.web.view.master.api.widgets.IHtmlTextConfig;
 import ua.com.fielden.platform.web.view.master.api.widgets.autocompleter.impl.AbstractEntityAutocompletionWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.component.IComponentRefreshCondition;
 import ua.com.fielden.platform.web.view.master.api.widgets.component.impl.AbstractComponentWidget;
+import ua.com.fielden.platform.web.view.master.api.widgets.dsltext.impl.DslTextWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.component.impl.EntityComponentWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.impl.AbstractWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.impl.ComponentConfig;
@@ -414,6 +416,19 @@ public class SimpleMasterBuilder<T extends AbstractEntity<?>> implements ISimple
                             .findFirst()
                             .map(w -> (AbstractEntityAutocompletionWidget) w.widget())
                             .map(ww -> (Class<V>) ww.propType));
+        }
+
+        /// The type of support is declared typed by the entity type of the master, which the widgets do not know.
+        ///
+        @Override
+        @SuppressWarnings("unchecked")
+        public Optional<Class<? extends IDslSupport<? super T>>> dslSupportTypeFor(final String propName) {
+            return widgets.stream()
+                    .map(WidgetSelector::widget)
+                    .<DslTextWidget>mapMulti(typeFilter(DslTextWidget.class))
+                    .filter(widget -> widget.propertyName().equals(propName))
+                    .findFirst()
+                    .map(widget -> (Class<? extends IDslSupport<? super T>>) widget.supportType());
         }
 
         /// Returns action configuration for concrete action kind and its number in that kind's space.
