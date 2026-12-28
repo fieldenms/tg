@@ -1,0 +1,519 @@
+package ua.com.fielden.platform.expression.dsl;
+
+import org.apache.commons.text.similarity.LevenshteinDistance;
+import ua.com.fielden.platform.dsl.*;
+import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.expression.*;
+import ua.com.fielden.platform.expression.ast.AstNode;
+import ua.com.fielden.platform.expression.automata.SequenceRecognitionFailed;
+import ua.com.fielden.platform.expression.exception.RecognitionException;
+import ua.com.fielden.platform.expression.exception.semantic.IncompatibleOperandException;
+import ua.com.fielden.platform.expression.exception.semantic.SemanticException;
+import ua.com.fielden.platform.reflection.TitlesDescsGetter;
+
+import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+import static java.util.Comparator.comparingInt;
+import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
+import static org.apache.commons.lang3.StringUtils.startsWithIgnoreCase;
+import static ua.com.fielden.platform.expression.EgTokenCategory.*;
+
+/// Support for the Expression Language in DSL text editors.
+/// This is the language of calculated properties, which is compiled by [ExpressionText2ModelConverter].
+///
+/// An implementation specifies the type of entities that expressions refer to, which can depend on the values of the entity being edited.
+/// As any other language support, it needs a security token, see [IDslSupport].
+/// For example:
+/// ```java
+/// public class FormulaSupport extends AbstractExpressionSupport<Formula> {
+///     @Override
+///     protected Optional<Class<? extends AbstractEntity<?>>> contextType(final Formula formula, final CharSequence property) {
+///         return Optional.of(Vehicle.class);
+///     }
+/// }
+/// ```
+///
+/// A property is offered if users can see it elsewhere, and queries can use it: it is persistent or calculated, or belongs to a synthetic entity.
+/// Properties that users cannot see are reported as non-existent.
+/// The language itself accepts any property, incl. invisible ones, so a validator of expressions that come from users has to restrict them too.
+///
+/// @param <T> the type of the entity with the property that holds an expression.
+///
+public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> implements IDslSupport<T> {
+
+    public static final DslCompletionKind
+            PROPERTY_KIND = new DslCompletionKind("Property", DslTokenKind.NAME),
+            FUNCTION_KIND = new DslCompletionKind("Function", DslTokenKind.FUNCTION),
+            KEYWORD_KIND = new DslCompletionKind("Keyword", DslTokenKind.KEYWORD);
+
+    public static final String
+            ERR_UNKNOWN_PROPERTY = "Property “%s” does not exist in %s.",
+            ERR_UNUSABLE_PROPERTY = "Property “%s” cannot be used in expressions.",
+            ERR_UNKNOWN_FUNCTION = "Function “%s” does not exist.",
+            ERR_UNKNOWN_CHARACTER = "“%s” is not a part of the language.",
+            ERR_WORD_FOR_OPERATOR = "Conditions are combined with && (and) and || (or).",
+            ERR_UNCLOSED_TEXT = "The closing quotation mark is missing.",
+            ERR_INVALID_TEXT = "This text has characters that are not supported.",
+            ERR_UNCLOSED_DATE = "The closing apostrophe is missing.",
+            ERR_INVALID_DATE = "This is not a date. Dates are written as '2001-12-31' or '2001-12-31 23:59:59'.",
+            ERR_INCOMPLETE_NAME = "The name is not complete.",
+            ERR_NUMBER_TOO_LARGE = "The number is too large.",
+            ERR_SELF_OUTSIDE_COUNT = "SELF can only be used as COUNT(SELF).",
+            ERR_TOO_DEEPLY_NESTED = "The expression is nested too deeply here.",
+            ERR_INCOMPLETE = "The expression is not complete.",
+            ERR_UNCLOSED_BRACKET = "The closing bracket is missing.",
+            ERR_UNEXPECTED = "“%s” is not expected here.",
+            ERR_INCOMPATIBLE_LEVELS = "Aggregated values, such as those of SUM, cannot be combined with individual ones.",
+            ERR_INAPPLICABLE = "“%s” cannot be applied to values of these types.",
+            ERR_INVALID_VALUE = "This value cannot be used here.";
+
+    static final int
+            MAX_NESTING = 50,
+            MAX_PROBLEMS = 20;
+
+    /// The largest number of characters to change in a name for it to be suggested instead of an unknown one.
+    private static final int MAX_DISTANCE = 2;
+
+    private static final List<DslCompletion> KEYWORDS = List.of(
+            keyword("CASE", "Chooses a value by conditions.", "CASE WHEN qty > 10 THEN \"High\" ELSE \"Low\" END"),
+            keyword("WHEN", "Precedes a condition in CASE.", "CASE WHEN qty > 10 THEN \"High\" ELSE \"Low\" END"),
+            keyword("THEN", "Precedes the value for a condition in CASE.", "CASE WHEN qty > 10 THEN \"High\" ELSE \"Low\" END"),
+            keyword("ELSE", "Precedes the value in CASE for when none of the conditions is satisfied.", "CASE WHEN qty > 10 THEN \"High\" ELSE \"Low\" END"),
+            keyword("END", "Ends CASE.", "CASE WHEN qty > 10 THEN \"High\" ELSE \"Low\" END"),
+            keyword("NOW", "The current date and time.", "DAYS(NOW, date)"),
+            keyword("NULL", "No value, to compare with.", "date <> NULL"),
+            keyword("TRUE", "The value of a boolean property that is ticked.", "active = TRUE"),
+            keyword("FALSE", "The value of a boolean property that is not ticked.", "active = FALSE"),
+            keyword("SELF", "The entity itself, to count entities.", "COUNT(SELF)"));
+
+    /// Returns the type of entities that expressions refer to.
+    /// If it is empty, e.g., because the user has not chosen it yet, names of properties are neither offered nor checked.
+    ///
+    /// @param entity    the entity being edited, with its unsaved changes.
+    /// @param property  the name of the property with an expression.
+    ///
+    protected abstract Optional<Class<? extends AbstractEntity<?>>> contextType(T entity, CharSequence property);
+
+    /// Checks an expression that is correct as far as the language is concerned, e.g., that it yields a value of a certain type.
+    /// Returns the message to display if it is not suitable for `property`.
+    ///
+    /// @param expression  the root node, which provides the type and the model.
+    /// @param entity      the entity being edited, with its unsaved changes.
+    /// @param property    the name of the property with an expression.
+    ///
+    protected Optional<String> check(final AstNode expression, final T entity, final CharSequence property) {
+        return Optional.empty();
+    }
+
+    // ---------------------------------------- Analysis ----------------------------------------
+
+    @Override
+    public final DslAnalysis analyse(final T entity, final CharSequence property, final String text) {
+        if (text.isBlank()) {
+            return new DslAnalysis(List.of(), List.of());
+        }
+        final var maybeContext = contextType(entity, property);
+        final var problems = new ArrayList<DslProblem>();
+        final var tokens = scan(text, problems);
+        checkOperators(tokens, text, problems);
+        checkWords(tokens, text, problems);
+        final boolean understood = problems.isEmpty();
+        checkOperands(tokens, maybeContext, text, problems);
+
+        // If some characters or words are not a part of the language, mistakes in the order of the remaining tokens would be misleading.
+        if (understood) {
+            findSyntaxProblem(tokens, text).ifPresent(problems::add);
+        }
+        if (problems.isEmpty()) {
+            maybeContext.flatMap(context -> findSemanticProblem(context, entity, property, text)).ifPresent(problems::add);
+        }
+
+        return new DslAnalysis(
+                problems.stream().sorted(comparingInt(problem -> problem.range().start())).limit(MAX_PROBLEMS).toList(),
+                tokens.stream().map(token -> new DslToken(rangeOf(token, text), kindOf(token))).toList());
+    }
+
+    /// Splits `text` into tokens, resuming after what cannot be recognised.
+    ///
+    private static List<Token> scan(final String text, final List<DslProblem> problems) {
+        final var tokens = new ArrayList<Token>();
+        int offset = 0;
+        while (problems.size() < MAX_PROBLEMS && !text.substring(offset).isBlank()) {
+            final var lexer = new ExpressionLexer(text.substring(offset));
+            try {
+                for (var token = lexer.nextToken(); token.category != EOF; token = lexer.nextToken()) {
+                    tokens.add(new Token(token.category, token.text, offset + token.beginIndex, offset + token.endIndex));
+                }
+                return tokens;
+            } catch (final SequenceRecognitionFailed ex) {
+                final int start = skipWhitespace(text, offset + ex.position());
+                if (start == text.length()) {
+                    return tokens;
+                }
+                final var problem = describeUnrecognised(text, start);
+                problems.add(problem);
+                offset = problem.range().end();
+            }
+        }
+        return tokens;
+    }
+
+    private static DslProblem describeUnrecognised(final String text, final int start) {
+        final char first = text.charAt(start);
+        if (first == '"' || first == '\'') {
+            final int closing = text.indexOf(first, start + 1);
+            final boolean isText = first == '"';
+            return closing < 0
+                    ? new DslProblem(new DslRange(start, text.length()), isText ? ERR_UNCLOSED_TEXT : ERR_UNCLOSED_DATE)
+                    : new DslProblem(new DslRange(start, closing + 1), isText ? ERR_INVALID_TEXT : ERR_INVALID_DATE);
+        }
+        if (isNamePart(first) && !Character.isDigit(first)) {
+            return new DslProblem(new DslRange(start, endOfName(text, start)), ERR_INCOMPLETE_NAME);
+        }
+        if (text.startsWith("!=", start)) {
+            return new DslProblem(new DslRange(start, start + 2), ERR_UNKNOWN_CHARACTER.formatted("!="), "<>");
+        }
+        final int end = text.offsetByCodePoints(start, 1);
+        final var range = new DslRange(start, end);
+        return switch (first) {
+            case '&' -> new DslProblem(range, ERR_WORD_FOR_OPERATOR, "&&");
+            case '|' -> new DslProblem(range, ERR_WORD_FOR_OPERATOR, "||");
+            default -> new DslProblem(range, ERR_UNKNOWN_CHARACTER.formatted(text.substring(start, end)));
+        };
+    }
+
+    /// Finds `==`, which is recognised as two tokens.
+    ///
+    private static void checkOperators(final List<Token> tokens, final String text, final List<DslProblem> problems) {
+        for (int index = 1; index < tokens.size(); index++) {
+            if (tokens.get(index - 1).category == EQ && tokens.get(index).category == EQ) {
+                final var range = new DslRange(rangeOf(tokens.get(index - 1), text).start(), rangeOf(tokens.get(index), text).end());
+                problems.add(new DslProblem(range, ERR_UNKNOWN_CHARACTER.formatted("=="), "="));
+            }
+        }
+    }
+
+    /// Finds words that are recognised as names of properties, but are not used as such.
+    ///
+    private static void checkWords(final List<Token> tokens, final String text, final List<DslProblem> problems) {
+        for (int index = 0; index < tokens.size(); index++) {
+            final var token = tokens.get(index);
+            if (token.category == NAME) {
+                final boolean isFunction = index + 1 < tokens.size() && tokens.get(index + 1).category == LPAREN;
+                checkWord(token.text, isFunction, rangeOf(token, text)).ifPresent(problems::add);
+            }
+        }
+    }
+
+    private static Optional<DslProblem> checkWord(final String word, final boolean isFunction, final DslRange range) {
+        if (word.equalsIgnoreCase(AND.name())) {
+            return Optional.of(new DslProblem(range, ERR_WORD_FOR_OPERATOR, "&&"));
+        }
+        if (word.equalsIgnoreCase(OR.name())) {
+            return Optional.of(new DslProblem(range, ERR_WORD_FOR_OPERATOR, "||"));
+        }
+        if (word.equalsIgnoreCase(SELF.name())) {
+            return Optional.of(new DslProblem(range, ERR_SELF_OUTSIDE_COUNT));
+        }
+        if (isFunction) {
+            final var functions = Arrays.stream(ExpressionFunction.values()).map(Enum::name).toList();
+            return Optional.of(new DslProblem(range, ERR_UNKNOWN_FUNCTION.formatted(word), closest(word, functions)));
+        }
+        return Optional.empty();
+    }
+
+    /// Checks names of properties and numbers one by one, so that all mistakes in them are reported at once.
+    ///
+    private static void checkOperands(
+            final List<Token> tokens,
+            final Optional<Class<? extends AbstractEntity<?>>> maybeContext,
+            final String text,
+            final List<DslProblem> problems)
+    {
+        for (final var token : tokens) {
+            final var range = rangeOf(token, text);
+            if ((token.category == INT || token.category == DATE_CONST) && !fitsInteger(token.text)) {
+                problems.add(new DslProblem(range, ERR_NUMBER_TOO_LARGE));
+            }
+            // Words that have been reported are not names of properties.
+            else if (token.category == NAME && problems.stream().noneMatch(problem -> problem.range().equals(range))) {
+                maybeContext.flatMap(context -> checkProperty(token.text, range, context)).ifPresent(problems::add);
+            }
+        }
+    }
+
+    private static boolean fitsInteger(final String text) {
+        final var digits = text.replaceAll("\\D", "");
+        return digits.length() <= 10 && Long.parseLong(digits) <= Integer.MAX_VALUE;
+    }
+
+    private static Optional<DslProblem> checkProperty(final String path, final DslRange range, final Class<?> context) {
+        final var names = List.of(path.split("\\."));
+        Class<?> owner = context;
+        for (int index = 0; index < names.size(); index++) {
+            final var name = names.get(index);
+            if (!ExpressionProperties.exists(owner, name)) {
+                final int position = index;
+                final var replacement = closest(name, ExpressionProperties.namesIn(owner)).map(closest -> {
+                    final var corrected = new ArrayList<>(names);
+                    corrected.set(position, closest);
+                    return String.join(".", corrected);
+                });
+                final var ownerTitle = index == 0 ? titleOf(context) : "“%s”".formatted(String.join(".", names.subList(0, index)));
+                return Optional.of(new DslProblem(range, ERR_UNKNOWN_PROPERTY.formatted(name, ownerTitle), replacement));
+            }
+            if (!ExpressionProperties.isQueryable(owner, name)) {
+                return Optional.of(new DslProblem(range, ERR_UNUSABLE_PROPERTY.formatted(name)));
+            }
+            owner = ExpressionProperties.ownerAt(owner, List.of(name)).orElseThrow();
+        }
+        return Optional.empty();
+    }
+
+    private static String titleOf(final Class<?> type) {
+        return TitlesDescsGetter.getEntityTitle((Class<? extends AbstractEntity<?>>) type);
+    }
+
+    /// Returns the candidate that is most similar to `name`, if any of them is similar enough.
+    ///
+    private static Optional<String> closest(final String name, final List<String> candidates) {
+        final var distance = new LevenshteinDistance(MAX_DISTANCE);
+        return candidates.stream()
+                .filter(candidate -> distance.apply(name.toLowerCase(), candidate.toLowerCase()) >= 0)
+                .min(comparingInt(candidate -> distance.apply(name.toLowerCase(), candidate.toLowerCase())));
+    }
+
+    private static Optional<DslProblem> findSyntaxProblem(final List<Token> tokens, final String text) {
+        final var maybeTooDeep = findTooDeeplyNested(tokens);
+        if (maybeTooDeep.isPresent()) {
+            return maybeTooDeep.map(token -> new DslProblem(rangeOf(token, text), ERR_TOO_DEEPLY_NESTED));
+        }
+
+        final var parser = new ExpressionParser(tokens.toArray(Token[]::new));
+        try {
+            parser.parse();
+            return Optional.empty();
+        }
+        // If tokens run out in the middle of a rule, the parser can throw a runtime exception.
+        catch (final RecognitionException | RuntimeException ex) {
+            if (parser.getFurthestPosition() < tokens.size()) {
+                final var token = tokens.get(parser.getFurthestPosition());
+                return Optional.of(new DslProblem(rangeOf(token, text), ERR_UNEXPECTED.formatted(token.text.trim())));
+            }
+            return Optional.of(findUnclosedBracket(tokens)
+                                       .map(token -> new DslProblem(rangeOf(token, text), ERR_UNCLOSED_BRACKET))
+                                       .orElseGet(() -> new DslProblem(rangeOf(tokens.getLast(), text), ERR_INCOMPLETE)));
+        }
+    }
+
+    /// Finds the first token that exceeds the supported nesting, as the parser descends one level at a time.
+    ///
+    private static Optional<Token> findTooDeeplyNested(final List<Token> tokens) {
+        int level = 0;
+        for (final var token : tokens) {
+            if (token.category == LPAREN || token.category == CASE) {
+                level++;
+            }
+            else if (token.category == RPAREN || token.category == END) {
+                level--;
+            }
+            if (level > MAX_NESTING) {
+                return Optional.of(token);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /// Finds the innermost opening bracket without a closing one.
+    ///
+    private static Optional<Token> findUnclosedBracket(final List<Token> tokens) {
+        final var opened = new ArrayDeque<Token>();
+        for (final var token : tokens) {
+            if (token.category == LPAREN) {
+                opened.push(token);
+            }
+            else if (token.category == RPAREN) {
+                opened.poll();
+            }
+        }
+        return Optional.ofNullable(opened.peek());
+    }
+
+    private Optional<DslProblem> findSemanticProblem(
+            final Class<? extends AbstractEntity<?>> context,
+            final T entity,
+            final CharSequence property,
+            final String text)
+    {
+        try {
+            return check(new ExpressionText2ModelConverter(context, text).convert(), entity, property)
+                    .map(message -> new DslProblem(trim(text, 0, text.length()), message));
+        } catch (final SemanticException ex) {
+            return Optional.of(new DslProblem(rangeOf(ex.token(), text), describe(ex)));
+        } catch (final RecognitionException ex) {
+            return Optional.of(new DslProblem(trim(text, 0, text.length()), ex.getMessage()));
+        }
+    }
+
+    private static String describe(final SemanticException ex) {
+        if (ex instanceof IncompatibleOperandException) {
+            return ERR_INCOMPATIBLE_LEVELS;
+        }
+        return switch (kindOf(ex.token())) {
+            case OPERATOR, FUNCTION, KEYWORD -> ERR_INAPPLICABLE.formatted(ex.token().text.trim());
+            default -> ERR_INVALID_VALUE;
+        };
+    }
+
+    // ---------------------------------------- Completion ----------------------------------------
+
+    @Override
+    public final List<DslCompletion> complete(final T entity, final CharSequence property, final String text, final int caret) {
+        if (isInLiteral(text, caret)) {
+            return List.of();
+        }
+        final int start = startOfName(text, caret);
+        final var typed = text.substring(start, caret);
+        if (typed.startsWith(".") || typed.contains("..") || !typed.isEmpty() && Character.isDigit(typed.charAt(0))) {
+            return List.of();
+        }
+
+        // The part of the name after the next dot is kept.
+        int end = caret;
+        while (end < text.length() && text.charAt(end) != '.' && isNamePart(text.charAt(end))) {
+            end++;
+        }
+        final var range = new DslRange(start, end);
+        final int dot = typed.lastIndexOf('.');
+        final var path = dot < 0 ? "" : typed.substring(0, dot + 1);
+        final var name = typed.substring(dot + 1);
+
+        final var properties = contextType(entity, property).stream().flatMap(context -> completeProperty(context, path, name, range));
+        if (dot >= 0) {
+            return properties.sorted(comparingInt(Match::rank)).map(Match::completion).toList();
+        }
+        final int next = skipWhitespace(text, end);
+        final boolean isBracketNext = next < text.length() && text.charAt(next) == '(';
+        final var functions = Arrays.stream(ExpressionFunction.values())
+                .flatMap(function -> match(name, function.name(), "", () -> completionOf(function, range, isBracketNext)));
+        final var keywords = KEYWORDS.stream()
+                .flatMap(keyword -> match(name, keyword.text(), "", () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example())));
+        return Stream.of(properties, functions, keywords)
+                .flatMap(matches -> matches)
+                .sorted(comparingInt(Match::rank))
+                .map(Match::completion)
+                .toList();
+    }
+
+    private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range) {
+        final var parents = path.isEmpty() ? List.<String> of() : List.of(path.split("\\."));
+        return ExpressionProperties.ownerAt(context, parents).stream()
+                .flatMap(owner -> ExpressionProperties.namesIn(owner).stream()
+                        .flatMap(name -> match(typed, name, ExpressionProperties.title(owner, name), () -> completionOf(owner, path, name, range))));
+    }
+
+    private static DslCompletion completionOf(final Class<?> owner, final String path, final String name, final DslRange range) {
+        final var text = path + name;
+        return new DslCompletion(range, text, text, PROPERTY_KIND, ExpressionProperties.typeTitle(owner, name), ExpressionProperties.description(owner, name), Optional.empty());
+    }
+
+    private static DslCompletion completionOf(final ExpressionFunction function, final DslRange range, final boolean isBracketNext) {
+        return new DslCompletion(range, isBracketNext ? function.name() : function.name() + "(", FUNCTION_KIND)
+                .withLabel("%s(%s)".formatted(function.name(), function.parameters))
+                .withType(function.type)
+                .withDescription(function.description)
+                .withExample(function.example);
+    }
+
+    private static DslCompletion keyword(final String text, final String description, final String example) {
+        return new DslCompletion(DslRange.at(0), text, KEYWORD_KIND).withDescription(description).withExample(example);
+    }
+
+    /// Matches what was typed with a name, or else with its title: names that start with it come first, then those that contain it.
+    ///
+    private static Stream<Match> match(final String typed, final String name, final String title, final Supplier<DslCompletion> completion) {
+        if (startsWithIgnoreCase(name, typed)) {
+            return Stream.of(new Match(0, completion.get()));
+        }
+        if (containsIgnoreCase(name, typed)) {
+            return Stream.of(new Match(1, completion.get()));
+        }
+        return containsIgnoreCase(title, typed) ? Stream.of(new Match(2, completion.get())) : Stream.empty();
+    }
+
+    private record Match(int rank, DslCompletion completion) {}
+
+    // ---------------------------------------- Text ----------------------------------------
+
+    private static boolean isInLiteral(final String text, final int caret) {
+        char quote = 0;
+        for (int index = 0; index < caret; index++) {
+            final char symbol = text.charAt(index);
+            if (quote == 0 && (symbol == '"' || symbol == '\'')) {
+                quote = symbol;
+            }
+            else if (symbol == quote) {
+                quote = 0;
+            }
+        }
+        return quote != 0;
+    }
+
+    private static boolean isNamePart(final char symbol) {
+        return symbol >= 'a' && symbol <= 'z' || symbol >= 'A' && symbol <= 'Z' || symbol >= '0' && symbol <= '9' || symbol == '_' || symbol == '.';
+    }
+
+    private static int startOfName(final String text, final int end) {
+        int start = end;
+        while (start > 0 && isNamePart(text.charAt(start - 1))) {
+            start--;
+        }
+        return start;
+    }
+
+    private static int endOfName(final String text, final int start) {
+        int end = start;
+        while (end < text.length() && isNamePart(text.charAt(end))) {
+            end++;
+        }
+        return end;
+    }
+
+    private static int skipWhitespace(final String text, final int start) {
+        int position = start;
+        while (position < text.length() && Character.isWhitespace(text.charAt(position))) {
+            position++;
+        }
+        return position;
+    }
+
+    /// Returns the range of `token` without the whitespace around it, which the lexer includes.
+    ///
+    private static DslRange rangeOf(final Token token, final String text) {
+        return trim(text, token.beginIndex, token.endIndex);
+    }
+
+    private static DslRange trim(final String text, final int start, final int end) {
+        final int first = Math.min(skipWhitespace(text, start), end);
+        int last = end;
+        while (last > first && Character.isWhitespace(text.charAt(last - 1))) {
+            last--;
+        }
+        return new DslRange(first, last);
+    }
+
+    private static DslTokenKind kindOf(final Token token) {
+        final var category = EgTokenCategory.byIndex(token.category.getIndex());
+        return switch (category) {
+            case INT, DECIMAL, DATE_CONST -> DslTokenKind.NUMBER;
+            case STRING, DATE -> DslTokenKind.STRING;
+            case NAME -> DslTokenKind.NAME;
+            case CASE, WHEN, THEN, ELSE, END, NOW, NULL, TRUE, FALSE, SELF -> DslTokenKind.KEYWORD;
+            case DAY_DIFF -> DslTokenKind.FUNCTION;
+            default -> ExpressionFunction.of(category).isPresent() ? DslTokenKind.FUNCTION : DslTokenKind.OPERATOR;
+        };
+    }
+
+}
