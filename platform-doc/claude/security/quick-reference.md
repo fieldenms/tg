@@ -161,7 +161,7 @@ See *CSRF Protection* in `reference.md` for the cookie attributes, reverse proxy
 
 Passwords are hashed with Argon2id by `PasswordHasher`.
 Hash with `UserSecretCo.hashPasswd(passwd, salt)`, and verify with `UserSecretCo.verifyPasswd(passwd, secret)`, not by comparing hashes, as each is verified with the parameters that it was computed with.
-Both throw `PasswordHasherBusyException` if too many passwords are being hashed, which is not a failed login attempt.
+Both throw `PasswordHasherBusyException` if too many passwords are being hashed, which is not a failed login attempt, and does not affect further ones.
 A reverse proxy should limit the rate of `POST` requests to paths that start with `/login` and `/forgotten` by address.
 
 See *Password Hashing* in `reference.md` for the parameters, limits, hashes of earlier versions, and an example for HAProxy.

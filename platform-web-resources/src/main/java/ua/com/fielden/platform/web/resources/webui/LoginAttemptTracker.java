@@ -25,6 +25,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 /// - The [#LOCKOUT_THRESHOLD]-th counted failed attempt is denied, and counting starts afresh.
 /// - A successful attempt resets the attempts of the username.
 ///
+/// An attempt whose authentication could not be performed, e.g., because too many passwords are being hashed, has no outcome, and does not affect further attempts.
+///
 /// Attempts with all usernames are tracked in the same way, and in the same cache, bounded by [#MAX_TRACKED_USERNAMES], so that neither the outcomes nor their eviction from the cache disclose which usernames identify accounts.
 ///
 /// Whether an account is locked out is decided separately, and is not reflected in the outcome.
@@ -85,7 +87,8 @@ public class LoginAttemptTracker {
     ///
     /// @param username        the username of the attempt
     /// @param passwordAccount whether `username` identifies an account that can sign in with a password, which can be locked out
-    /// @param authenticate    performs authentication, returning `true` if it succeeds
+    /// @param authenticate    performs authentication, returning `true` if it succeeds;
+    ///                        if it throws an exception, this method throws it too, and further attempts are not affected
     ///
     public AttemptResult attempt(final String username, final boolean passwordAccount, final BooleanSupplier authenticate) {
         final String key = username.toLowerCase(Locale.ROOT);
@@ -93,19 +96,21 @@ public class LoginAttemptTracker {
         synchronized (usernameAttempts) {
             final long now = ticker.read();
             final boolean withinBlockTime = now - usernameAttempts.lastAttemptTime < BLOCK_TIME_NANOS;
-            usernameAttempts.lastAttemptTime = now;
             if (withinBlockTime && (usernameAttempts.blockedUntil - now > 0 || usernameAttempts.failedCount > FAILED_ATTEMPTS_BEFORE_BLOCK)) {
+                usernameAttempts.lastAttemptTime = now;
                 usernameAttempts.blockedUntil = now + BLOCK_TIME_NANOS;
                 return new AttemptResult(Outcome.BLOCKED, false);
             }
 
             // If the user was locked out, authentication is expected to return false.
+            // If it throws an exception, the attempt has no outcome, and so must not change the state of this tracker.
             if (authenticate.getAsBoolean()) {
                 attempts.remove(key, usernameAttempts);
                 accountFailures.remove(key);
                 return new AttemptResult(Outcome.AUTHENTICATED, false);
             }
 
+            usernameAttempts.lastAttemptTime = now;
             final boolean lockout = passwordAccount && countAccountFailure(key, now);
             usernameAttempts.failedCount++;
             if (usernameAttempts.failedCount <= FAILED_ATTEMPTS_BEFORE_BLOCK) {

@@ -322,7 +322,8 @@ Their users need to reset their passwords ("Forgot password?" on the login page)
 
 **Limits** — at most `MAX_CONCURRENT` (4) hashes are computed at the same time, which takes up to 256 MiB, and at most `MAX_WAITING` (40) more requests wait for their turn.
 Others are refused with `PasswordHasherBusyException`, so that numerous login attempts can exhaust neither the memory of the server nor the threads that process requests.
-`LoginResource` responds to a refused attempt with status `503`, and does not count it as a failed one, as the credentials were not checked.
+`LoginResource` responds to a refused attempt with status `503`.
+As the credentials were not checked, such an attempt is not counted as a failed one, and does not affect whether the next one is blocked.
 An application-specific `IAuthenticationModel` that catches exceptions should let this one through.
 A refused password reset changes nothing, and can be repeated with the same link.
 
