@@ -421,10 +421,10 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
 
         // validate operand types
         if (!Date.class.isAssignableFrom(firstOperandType) && !DateTime.class.isAssignableFrom(firstOperandType)) {
-            throw new UnsupportedTypeException(firstOperandType, firstOperand.getToken());
+            throw new UnsupportedTypeException(firstOperandType, Date.class, firstOperand.getToken());
         }
         if (!Date.class.isAssignableFrom(secondOperandType) && !DateTime.class.isAssignableFrom(secondOperandType)) {
-            throw new UnsupportedTypeException(secondOperandType, secondOperand.getToken());
+            throw new UnsupportedTypeException(secondOperandType, Date.class, secondOperand.getToken());
         }
 
         // set the node type
@@ -474,7 +474,7 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
         }
         // validate operand type
         if (!Date.class.isAssignableFrom(operandType) && !DateTime.class.isAssignableFrom(operandType)) {
-            throw new UnsupportedTypeException(operandType, node.getChildren().get(0).getToken());
+            throw new UnsupportedTypeException(operandType, Date.class, node.getChildren().get(0).getToken());
         }
 
         // set the node type

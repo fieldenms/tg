@@ -1,15 +1,21 @@
 package ua.com.fielden.platform.dsl;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.security.tokens.Template;
 
 import java.util.List;
+
+import static ua.com.fielden.platform.entity.annotation.IsProperty.DEFAULT_LENGTH;
+import static ua.com.fielden.platform.entity.annotation.IsProperty.MAX_LENGTH;
+import static ua.com.fielden.platform.reflection.AnnotationReflector.getPropertyAnnotationOptionally;
 
 /// Support for a domain-specific language (DSL) in the editor of a property that holds text in that language.
 /// An implementation is specified in the configuration of an Entity Master, with `asDslText`.
 ///
 /// The editor calls it while the user types, to colour the text, to mark problems in it, and to offer completions.
 /// It does not decide whether a value is acceptable, which remains up to the validators of the property.
+/// [DslTextValidator] is a validator that uses the same implementation to refuse a text with problems.
 ///
 /// Every implementation needs a security token, whose name consists of the simple name of the implementing class and `_CanExecute_Token`, see [Template#EXECUTE].
 /// For example, `FormulaSupport` needs `FormulaSupport_CanExecute_Token`.
@@ -17,6 +23,7 @@ import java.util.List;
 /// This is the only token that is checked, so it should be granted together with the right to open the masters where the implementation is used.
 ///
 /// Instances are created with the injector, one for every request, unless the implementation is a singleton.
+/// [DslTextValidator] shares an instance between all entities, and thus threads, so an implementation should not keep any state between calls.
 ///
 /// An implementation should observe the following:
 ///
@@ -36,10 +43,26 @@ import java.util.List;
 ///
 public interface IDslSupport<T extends AbstractEntity<?>> {
 
+    /// The limit for properties that do not limit the length of their values.
+    ///
+    int DEFAULT_SUPPORTED_LENGTH = 20_000;
+
+    /// Returns the length of the longest text of a property that is passed to its language support.
+    /// It is the length declared for the property, or [#DEFAULT_SUPPORTED_LENGTH] if there is no limit.
+    ///
+    /// The editor does not request support for a longer text, the server refuses such requests, and [DslTextValidator] refuses such a text.
+    ///
+    static int maxSupportedLength(final Class<? extends AbstractEntity<?>> entityType, final CharSequence property) {
+        return getPropertyAnnotationOptionally(IsProperty.class, entityType, property.toString())
+               .map(IsProperty::length)
+               .filter(length -> length > DEFAULT_LENGTH && length < MAX_LENGTH)
+               .orElse(DEFAULT_SUPPORTED_LENGTH);
+    }
+
     /// Analyses `text`, and returns the problems and the tokens in it.
     ///
     /// @param entity    the entity being edited, with its unsaved changes.
-    ///                  The value of `property` in it is the one committed last, which can differ from `text`.
+    ///                  The value of `property` in it is the last one that was committed and accepted by validators, which can differ from `text`.
     /// @param property  the name of the property being edited, which tells apart the properties of an entity that share an implementation.
     /// @param text      the text in the editor; never `null`.
     ///

@@ -26,7 +26,6 @@ import ua.com.fielden.platform.web.resources.exceptions.InvalidRequestBodyExcept
 import ua.com.fielden.platform.web.utils.EntityResourceUtils.PropertyAssignmentErrorHandler;
 import ua.com.fielden.platform.web.utils.EntityRestorationUtils;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
-import ua.com.fielden.platform.web.view.master.api.widgets.dsltext.impl.DslTextWidget;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,7 +67,7 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.restoreCentre
 ///   Also, if the entity does not exist or is not visible to the user.
 /// - `403 Forbidden` -- if the user does not have the token for the language support, or there is no such token, see [IDslSupport].
 ///   This is determined before the body is read.
-/// - `400 Bad Request` -- if the body is invalid, or the text is longer than supported, see [DslTextWidget#maxSupportedLength].
+/// - `400 Bad Request` -- if the body is invalid, or the text is longer than supported, see [IDslSupport#maxSupportedLength].
 ///
 /// A failure of the language support is logged with its cause, and is responded to with status `500 Internal Server Error` and a generic message.
 ///
@@ -167,7 +166,7 @@ public class DslResource extends AbstractWebResource {
         if (!(customObject.get(TEXT) instanceof String text)) {
             throw invalidBody(WARN_INVALID_TEXT.formatted(TEXT));
         }
-        final int maxLength = DslTextWidget.maxSupportedLength(master.getEntityType(), propertyName);
+        final int maxLength = IDslSupport.maxSupportedLength(master.getEntityType(), propertyName);
         if (text.length() > maxLength) {
             return refuse(Status.CLIENT_ERROR_BAD_REQUEST, ERR_TEXT_IS_TOO_LONG.formatted(maxLength));
         }

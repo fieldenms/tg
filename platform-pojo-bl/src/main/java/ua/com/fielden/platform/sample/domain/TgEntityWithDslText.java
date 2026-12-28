@@ -1,8 +1,12 @@
 package ua.com.fielden.platform.sample.domain;
 
+import ua.com.fielden.platform.dsl.DslTextValidator;
 import ua.com.fielden.platform.entity.AbstractPersistentEntity;
 import ua.com.fielden.platform.entity.annotation.*;
 import ua.com.fielden.platform.entity.annotation.mutator.AfterChange;
+import ua.com.fielden.platform.entity.annotation.mutator.BeforeChange;
+import ua.com.fielden.platform.entity.annotation.mutator.ClassParam;
+import ua.com.fielden.platform.entity.annotation.mutator.Handler;
 import ua.com.fielden.platform.reflection.TitlesDescsGetter;
 import ua.com.fielden.platform.sample.domain.definers.TgEntityWithDslTextLockedDefiner;
 import ua.com.fielden.platform.utils.Pair;
@@ -30,21 +34,25 @@ public class TgEntityWithDslText extends AbstractPersistentEntity<String> {
     @IsProperty(length = EXPRESSION_LENGTH)
     @MapTo
     @Title(value = "Expression", desc = "An expression that yields a value.")
+    @BeforeChange(@Handler(value = DslTextValidator.class, non_ordinary = @ClassParam(name = "support", value = TgExpressionSupport.class)))
     private String expression;
 
     @IsProperty(length = MAX_LENGTH)
     @MapTo
     @Title(value = "Condition", desc = "An expression that yields a condition.")
+    @BeforeChange(@Handler(value = DslTextValidator.class, non_ordinary = @ClassParam(name = "support", value = TgExpressionSupport.class)))
     private String condition;
 
     @IsProperty
     @MapTo
     @Title(value = "For fuel usage?", desc = "Determines whether the text refers to properties of a fuel usage rather than those of a vehicle.")
+    @Dependent({"expression", "condition"})
     private boolean forFuelUsage;
 
     @IsProperty
     @MapTo
     @Title(value = "Parent", desc = "An entity that determines what the text refers to, if specified.")
+    @Dependent({"expression", "condition"})
     private TgEntityWithDslText parent;
 
     @IsProperty

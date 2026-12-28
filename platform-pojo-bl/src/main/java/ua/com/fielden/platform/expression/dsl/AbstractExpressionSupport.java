@@ -9,6 +9,7 @@ import ua.com.fielden.platform.expression.automata.SequenceRecognitionFailed;
 import ua.com.fielden.platform.expression.exception.RecognitionException;
 import ua.com.fielden.platform.expression.exception.semantic.IncompatibleOperandException;
 import ua.com.fielden.platform.expression.exception.semantic.SemanticException;
+import ua.com.fielden.platform.expression.exception.semantic.UnsupportedTypeException;
 import ua.com.fielden.platform.reflection.TitlesDescsGetter;
 
 import java.util.*;
@@ -37,7 +38,7 @@ import static ua.com.fielden.platform.expression.EgTokenCategory.*;
 ///
 /// A property is offered if users can see it elsewhere, and queries can use it: it is persistent or calculated, or belongs to a synthetic entity.
 /// Properties that users cannot see are reported as non-existent.
-/// The language itself accepts any property, incl. invisible ones, so a validator of expressions that come from users has to restrict them too.
+/// The language itself accepts any property, incl. invisible ones, so expressions that come from users should be validated with [DslTextValidator], which refuses those with problems.
 ///
 /// @param <T> the type of the entity with the property that holds an expression.
 ///
@@ -67,7 +68,8 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
             ERR_UNEXPECTED = "“%s” is not expected here.",
             ERR_INCOMPATIBLE_LEVELS = "Aggregated values, such as those of SUM, cannot be combined with individual ones.",
             ERR_INAPPLICABLE = "“%s” cannot be applied to values of these types.",
-            ERR_INVALID_VALUE = "This value cannot be used here.";
+            ERR_INVALID_VALUE = "This value cannot be used here.",
+            ERR_DATE_EXPECTED = "A date is expected here.";
 
     static final int
             MAX_NESTING = 50,
@@ -360,6 +362,9 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
     private static String describe(final SemanticException ex) {
         if (ex instanceof IncompatibleOperandException) {
             return ERR_INCOMPATIBLE_LEVELS;
+        }
+        if (ex instanceof UnsupportedTypeException unsupported && unsupported.getExpectedType().filter(Date.class::equals).isPresent()) {
+            return ERR_DATE_EXPECTED;
         }
         return switch (kindOf(ex.token())) {
             case OPERATOR, FUNCTION, KEYWORD -> ERR_INAPPLICABLE.formatted(ex.token().text.trim());

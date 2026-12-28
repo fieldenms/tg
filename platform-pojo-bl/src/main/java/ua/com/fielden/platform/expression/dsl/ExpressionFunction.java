@@ -20,12 +20,12 @@ enum ExpressionFunction {
     HOUR("date", "Integer", "The hour of a date.", "HOUR(NOW)"),
     MINUTE("date", "Integer", "The minute of a date.", "MINUTE(NOW)"),
     SECOND("date", "Integer", "The second of a date.", "SECOND(NOW)"),
-    YEARS("later, earlier", "Integer", "The number of years between two dates. The later date comes first.", "YEARS(NOW, '2001-12-31')"),
-    MONTHS("later, earlier", "Integer", "The number of months between two dates. The later date comes first.", "MONTHS(NOW, '2001-12-31')"),
-    DAYS("later, earlier", "Integer", "The number of days between two dates. The later date comes first.", "DAYS(NOW, '2001-12-31')"),
-    HOURS("later, earlier", "Integer", "The number of hours between two dates. The later date comes first.", "HOURS(NOW, '2001-12-31')"),
-    MINUTES("later, earlier", "Integer", "The number of minutes between two dates. The later date comes first.", "MINUTES(NOW, '2001-12-31')"),
-    SECONDS("later, earlier", "Integer", "The number of seconds between two dates. The later date comes first.", "SECONDS(NOW, '2001-12-31')"),
+    YEARS("later, earlier", "Integer", "The number of years between two dates. The later date comes first.", "YEARS(NOW, date)"),
+    MONTHS("later, earlier", "Integer", "The number of months between two dates. The later date comes first.", "MONTHS(NOW, date)"),
+    DAYS("later, earlier", "Integer", "The number of days between two dates. The later date comes first.", "DAYS(NOW, date)"),
+    HOURS("later, earlier", "Integer", "The number of hours between two dates. The later date comes first.", "HOURS(NOW, date)"),
+    MINUTES("later, earlier", "Integer", "The number of minutes between two dates. The later date comes first.", "MINUTES(NOW, date)"),
+    SECONDS("later, earlier", "Integer", "The number of seconds between two dates. The later date comes first.", "SECONDS(NOW, date)"),
     UPPER("text", "Text", "The text in upper case.", "UPPER(\"abc\")"),
     LOWER("text", "Text", "The text in lower case.", "LOWER(\"ABC\")");
 

@@ -10,20 +10,19 @@ import ua.com.fielden.platform.web.centre.api.impl.helpers.FunctionalEntity;
 import ua.com.fielden.platform.web.view.master.api.IMaster;
 import ua.com.fielden.platform.web.view.master.api.actions.MasterActions;
 import ua.com.fielden.platform.web.view.master.api.helpers.IPropertySelector;
-import ua.com.fielden.platform.web.view.master.api.widgets.dsltext.impl.DslTextWidget;
 import ua.com.fielden.platform.web.view.master.exceptions.EntityMasterConfigurationException;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.Assert.*;
+import static ua.com.fielden.platform.dsl.IDslSupport.DEFAULT_SUPPORTED_LENGTH;
 import static ua.com.fielden.platform.sample.domain.TgEntityWithDslText.EXPRESSION_LENGTH;
 import static ua.com.fielden.platform.web.centre.api.actions.impl.EntityActionBuilder.action;
 import static ua.com.fielden.platform.web.centre.api.context.impl.EntityCentreContextSelector.context;
 import static ua.com.fielden.platform.web.interfaces.ILayout.Device.DESKTOP;
 import static ua.com.fielden.platform.web.view.master.api.helpers.impl.WidgetSelector.ERR_INVALID_PROPERTY_FOR_DSL_TEXT;
 import static ua.com.fielden.platform.web.view.master.api.helpers.impl.WidgetSelector.ERR_MISSING_DSL_SUPPORT;
-import static ua.com.fielden.platform.web.view.master.api.widgets.dsltext.impl.DslTextWidget.DEFAULT_SUPPORTED_LENGTH;
 
 /// Tests for the configuration of DSL text editors in entity masters, which are declared with `asDslText`.
 ///
@@ -71,7 +70,6 @@ public class SimpleMasterBuilderDslTextTest {
 
         assertTrue(editorOf("expression", out).contains("max-supported-length='%s'".formatted(EXPRESSION_LENGTH)));
         assertTrue(editorOf("condition", out).contains("max-supported-length='%s'".formatted(DEFAULT_SUPPORTED_LENGTH)));
-        assertEquals("Property [desc] does not declare its length.", DEFAULT_SUPPORTED_LENGTH, DslTextWidget.maxSupportedLength(FunctionalEntity.class, "desc"));
     }
 
     @Test

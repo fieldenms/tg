@@ -42,6 +42,7 @@ import java.util.zip.GZIPInputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.*;
+import static ua.com.fielden.platform.dsl.IDslSupport.DEFAULT_SUPPORTED_LENGTH;
 import static ua.com.fielden.platform.sample.domain.TgEntityWithDslText.EXPRESSION_LENGTH;
 import static ua.com.fielden.platform.serialisation.api.SerialiserEngines.JACKSON;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
@@ -49,7 +50,6 @@ import static ua.com.fielden.platform.utils.CollectionUtil.linkedMapOf;
 import static ua.com.fielden.platform.web.resources.RestServerUtil.ERR_INVALID_REQUEST_BODY;
 import static ua.com.fielden.platform.web.resources.webui.DslResource.*;
 import static ua.com.fielden.platform.web.resources.webui.test_entities.DslSupportForTest.*;
-import static ua.com.fielden.platform.web.view.master.api.widgets.dsltext.impl.DslTextWidget.DEFAULT_SUPPORTED_LENGTH;
 
 /// Tests for [DslResource], with requests as the editor sends them.
 ///
@@ -60,6 +60,10 @@ public class DslResourceTest extends AbstractWebResourceWithDaoTestCase {
 
     private static final Class<TgEntityWithDslText> TYPE = TgEntityWithDslText.class;
     private static final String TYPE_NAME = TYPE.getName();
+
+    /// Correct expressions, as validators of [TgEntityWithDslText] do not accept others.
+    ///
+    private static final String SAVED = "1 + 1", COMMITTED = "2 + 2";
 
     ////////////////////////////////////// Responses //////////////////////////////////////
 
@@ -100,34 +104,34 @@ public class DslResourceTest extends AbstractWebResourceWithDaoTestCase {
         final var parent = save(new_(TYPE, "PARENT"));
 
         final var response = post(ANALYSIS, "expression", newEntityHolder(new_(TYPE, "E1"), linkedMapOf(
-                t2("expression", modified(null, "committed")),
+                t2("expression", modified(null, COMMITTED)),
                 t2("forFuelUsage", modified(false, true)),
                 t2("parent", linkedMapOf(t2("val", "PARENT"), t2("valId", parent.getId()), t2("origVal", null))))), "typed");
 
-        assertEquals("property: expression, key: E1, expression: committed, forFuelUsage: true, parent: PARENT", firstMessage(response));
+        assertEquals("property: expression, key: E1, expression: %s, forFuelUsage: true, parent: PARENT".formatted(COMMITTED), firstMessage(response));
     }
 
     @Test
     public void persisted_entity_is_restored_with_its_unsaved_changes() {
-        final var entity = save(new_(TYPE, "E1").setExpression("saved").setForFuelUsage(true));
+        final var entity = save(new_(TYPE, "E1").setExpression(SAVED).setForFuelUsage(true));
 
-        assertEquals("property: condition, key: E1, expression: saved, forFuelUsage: true, parent: null",
+        assertEquals("property: condition, key: E1, expression: %s, forFuelUsage: true, parent: null".formatted(SAVED),
                      firstMessage(post(ANALYSIS, "condition", persistedEntityHolder(entity, Map.of()), "typed")));
-        assertEquals("property: condition, key: E1, expression: committed, forFuelUsage: false, parent: null",
+        assertEquals("property: condition, key: E1, expression: %s, forFuelUsage: false, parent: null".formatted(COMMITTED),
                      firstMessage(post(ANALYSIS, "condition", persistedEntityHolder(entity, linkedMapOf(
-                             t2("expression", modified("saved", "committed")),
+                             t2("expression", modified(SAVED, COMMITTED)),
                              t2("forFuelUsage", modified(true, false)))), "typed")));
     }
 
     @Test
     public void nothing_is_saved() {
-        final var entity = save(new_(TYPE, "E1").setExpression("saved"));
+        final var entity = save(new_(TYPE, "E1").setExpression(SAVED));
 
-        assertEquals(Status.SUCCESS_OK, post(ANALYSIS, "expression", persistedEntityHolder(entity, linkedMapOf(t2("expression", modified("saved", "committed")))), "typed").getStatus());
+        assertEquals(Status.SUCCESS_OK, post(ANALYSIS, "expression", persistedEntityHolder(entity, linkedMapOf(t2("expression", modified(SAVED, COMMITTED)))), "typed").getStatus());
         assertEquals(Status.SUCCESS_OK, post(ANALYSIS, "expression", newEntityHolder(new_(TYPE, "E2"), Map.of()), "typed").getStatus());
 
         final var saved = co(TYPE).findByKey("E1");
-        assertEquals("saved", saved.getExpression());
+        assertEquals(SAVED, saved.getExpression());
         assertEquals(entity.getVersion(), saved.getVersion());
         assertNull(co(TYPE).findByKey("E2"));
     }

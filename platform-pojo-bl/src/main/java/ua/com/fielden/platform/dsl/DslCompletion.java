@@ -23,7 +23,8 @@ import static ua.com.fielden.platform.entity.exceptions.InvalidArgumentException
 /// @param kind         the kind of the completion.
 /// @param type         the type of the value, as it is called in the language.
 /// @param description  a description, usually a few sentences.
-/// @param example      an example of use, which is displayed as code.
+///                     The list has a line of it for every completion, and all of it for the selected one, so the first sentence should suffice to choose a completion.
+/// @param example      an example of use, which is displayed as code for the selected completion.
 ///
 public record DslCompletion(
         DslRange range,

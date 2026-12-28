@@ -168,6 +168,16 @@ public class AbstractExpressionSupportTest {
         assertEquals(List.of(problem(11, 12, ERR_INCOMPATIBLE_LEVELS)), problems("SUM(price) + price"));
     }
 
+    @Test
+    public void value_that_is_not_a_date_is_reported_where_a_function_expects_a_date() {
+        assertEquals(List.of(problem(10, 15, ERR_DATE_EXPECTED)), problems("DAYS(NOW, price)"));
+        assertEquals(List.of(problem(5, 10, ERR_DATE_EXPECTED)), problems("DAYS(price, NOW)"));
+        assertEquals(List.of(problem(10, 22, ERR_DATE_EXPECTED)), problems("DAYS(NOW, \"2001-12-31\")"));
+        assertEquals("The operator is of the whole argument.", List.of(problem(16, 17, ERR_DATE_EXPECTED)), problems("DAYS(NOW, price + 1)"));
+        assertEquals(List.of(problem(5, 10, ERR_DATE_EXPECTED)), problems("YEAR(price)"));
+        assertEquals("The mistake is inside the argument.", List.of(problem(16, 17, ERR_INAPPLICABLE.formatted("+"))), problems("DAYS(NOW, price + \"a\")"));
+    }
+
     @Test(timeout = 10_000)
     public void nesting_is_limited() {
         assertEquals(List.of(), problems("(".repeat(MAX_NESTING) + "1" + ")".repeat(MAX_NESTING)));
