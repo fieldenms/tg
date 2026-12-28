@@ -314,6 +314,8 @@ The factories of the login and password reset resources (`LoginResourceFactory`,
 **Use** — `UserSecretCo.hashPasswd(passwd, salt)` hashes a password, and `UserSecretCo.verifyPasswd(passwd, secret)` verifies one.
 A hash includes the parameters that it was computed with, `$argon2id$v=19$m=65536,t=3,p=4$<hash in Base64>`, and passwords are verified with the parameters of their hashes.
 Therefore the parameters for new hashes can be changed without invalidating the existing ones, and passwords should be verified with `verifyPasswd` rather than by comparing hashes.
+A hash whose parameters exceed `MAX_MEMORY_IN_KIB` (256 MiB) or `MAX_PASSES` (12) is not verified, like those of earlier versions, so that a hash that was altered in the database cannot take up the resources of the server.
+The parameters for new hashes must be within these limits.
 
 **Hashes of earlier versions**, which were computed with PBKDF2, are not verified.
 Their users need to reset their passwords ("Forgot password?" on the login page); an attempt to log in with such a password fails, and is recorded in the log as a warning.
@@ -322,7 +324,7 @@ Therefore, users should be told about the reset before an upgrade from such a ve
 
 **Response times** — `verifyPasswd` computes a hash also for a user without a password or with a hash of an earlier version, and `DefaultAuthenticationModel` does so for an unknown username, so that response times do not disclose which usernames identify accounts.
 
-**Limits** — at most `MAX_CONCURRENT` (4) hashes are computed at the same time, which takes up to 256 MiB, and at most `MAX_WAITING` (40) more requests wait for their turn.
+**Limits** — at most `MAX_CONCURRENT` (4) hashes are computed at the same time, which takes up to 256 MiB with the parameters for new hashes, and at most `MAX_WAITING` (40) more requests wait for their turn.
 Others are refused with `PasswordHasherBusyException`, so that numerous login attempts can exhaust neither the memory of the server nor the threads that process requests.
 `LoginResource` responds to a refused attempt with status `503`.
 As the credentials were not checked, such an attempt is not counted as a failed one, and does not affect whether the next one is blocked.

@@ -46,13 +46,22 @@ public class PasswordHasher {
             PASSES = 3,
             LANES = 4;
 
+    /// The limits for the parameters of the hashes that passwords are verified against, which the parameters for new hashes must not exceed.
+    ///
+    /// They leave room for changing those parameters.
+    /// At the same time, a hash that was altered in the database cannot take up the memory or the processors of the server at each attempt to log in.
+    ///
+    public static final int
+            MAX_MEMORY_IN_KIB = 256 * 1024,
+            MAX_PASSES = 12;
+
     public static final int
             MAX_CONCURRENT = 4,
             MAX_WAITING = 40;
 
     public static final String
             ERR_BUSY = "The server is busy. Please try again.",
-            WARN_UNRECOGNISED_HASH = "A password could not be verified, as its hash was not computed with Argon2id. The user needs to reset their password.";
+            WARN_UNRECOGNISED_HASH = "A password could not be verified, as its hash was not computed with Argon2id, or has parameters above the limits. The user needs to reset their password.";
 
     private static final Logger LOGGER = getLogger(PasswordHasher.class);
 
@@ -77,7 +86,7 @@ public class PasswordHasher {
 
     /// Tells whether `hash` is the hash of `password` with `salt`, as [#hash(String, String)] computes it.
     ///
-    /// If there is no `salt` or `hash`, which is so for users who have not set their password yet, or if `hash` was not computed with Argon2id, then `password` is not verified.
+    /// If there is no `salt` or `hash`, which is so for users who have not set their password yet, or if `hash` was not computed with Argon2id, or has parameters above [#MAX_MEMORY_IN_KIB] or [#MAX_PASSES], then `password` is not verified.
     /// This takes the same time as verifying a password, so that response times do not disclose the state of a user account.
     ///
     /// @throws PasswordHasherBusyException  if too many requests are waiting
@@ -134,9 +143,12 @@ public class PasswordHasher {
             return Optional.empty();
         }
         final var matcher = HASH_PATTERN.matcher(hash);
-        return matcher.matches()
-               ? Optional.of(new ParsedHash(new Parameters(parseInt(matcher.group(1)), parseInt(matcher.group(2)), parseInt(matcher.group(3))),
-                                            Base64.getDecoder().decode(matcher.group(4))))
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        final var parameters = new Parameters(parseInt(matcher.group(1)), parseInt(matcher.group(2)), parseInt(matcher.group(3)));
+        return parameters.memoryInKib <= MAX_MEMORY_IN_KIB && parameters.passes <= MAX_PASSES
+               ? Optional.of(new ParsedHash(parameters, Base64.getDecoder().decode(matcher.group(4))))
                : Optional.empty();
     }
 

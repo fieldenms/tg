@@ -42,6 +42,7 @@ import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.apache.logging.log4j.LogManager.getLogger;
 import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.AbstractEntity.VERSION;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
@@ -744,9 +745,11 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @SessionRequired
     public boolean isCurrent(final String authenticator) {
         final Authenticator auth = fromString(authenticator);
+        // The series ID is sufficient to identify a session, but only the unique index of the user and the series ID makes this fast, as there are numerous records of replaced sessions.
         final boolean valid = count(select(UserSession.class)
                 .where()
-                .prop(UserSession.SERIES_ID).eq().val(seriesHash(auth.seriesId))
+                .prop(UserSession.USER + "." + KEY).eq().val(auth.username)
+                .and().prop(UserSession.SERIES_ID).eq().val(seriesHash(auth.seriesId))
                 .and().prop(VERSION).eq().val(0)
                 .and().prop(UserSession.EXPIRY_TIME).gt().val(constants.serverNow().toDate())
                 .model()) > 0;

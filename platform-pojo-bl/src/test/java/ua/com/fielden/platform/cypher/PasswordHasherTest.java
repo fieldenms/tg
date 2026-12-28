@@ -77,6 +77,20 @@ public class PasswordHasherTest {
         assertFalse(hasher.verify(PASSWORD, SALT, HASH.replace("S1pw", "S1pW")));
     }
 
+    @Test
+    public void parameters_of_a_hash_above_the_limits_are_not_used() {
+        final var parameters = new Parameters(MEMORY_IN_KIB, PASSES, LANES);
+
+        hasher.verify(PASSWORD, SALT, HASH.replace("m=65536,t=3", "m=262144,t=1"));
+        hasher.verify(PASSWORD, SALT, HASH.replace("m=65536,t=3", "m=1024,t=12"));
+        assertEquals(List.of(new Parameters(262144, 1, LANES), new Parameters(1024, 12, LANES)), List.copyOf(hasher.computations));
+
+        hasher.computations.clear();
+        assertFalse(hasher.verify(PASSWORD, SALT, HASH.replace("m=65536", "m=262145")));
+        assertFalse(hasher.verify(PASSWORD, SALT, HASH.replace("t=3", "t=13")));
+        assertEquals(List.of(parameters, parameters), List.copyOf(hasher.computations));
+    }
+
     /// Otherwise, response times would disclose which users have not set their password, or have not reset it since it was hashed with another algorithm.
     ///
     @Test

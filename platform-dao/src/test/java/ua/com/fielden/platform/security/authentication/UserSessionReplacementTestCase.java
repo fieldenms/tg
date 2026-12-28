@@ -1069,6 +1069,15 @@ public class UserSessionReplacementTestCase extends AbstractDaoTestCase {
         });
     }
 
+    @Test
+    public void authenticator_is_current_only_for_the_user_of_its_session() {
+        final var auth = Authenticator.fromString(login(null));
+        final var authOfAnotherUser = coSession.mkAuthenticator(new_(User.class, "ANOTHER_USER"), auth.seriesId, auth.version, constants.now().toDate());
+
+        assertTrue(coSession.isCurrent(auth.toString()));
+        assertFalse(coSession.isCurrent(authOfAnotherUser.toString()));
+    }
+
     /// A new session did not replace another one, so only its own record tells that the browser has moved on.
     ///
     @Test
