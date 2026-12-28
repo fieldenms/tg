@@ -48,7 +48,8 @@ const findFirstInputToFocus = (preferredOnly, editors, preferredProperty) => {
     const selectEnabledEditor = editor => {
         const selectedElement = editor.shadowRoot.querySelector('.custom-input:not([hidden]):not([disabled]):not([readonly])');
         if (selectedElement && selectedElement.shadowRoot) {
-            const textArea = selectedElement.shadowRoot.querySelector('textarea');
+            // The text area is that of 'tg-multiline-text-editor' or the editable content in 'tg-dsl-text-editor'.
+            const textArea = selectedElement.shadowRoot.querySelector('textarea, .cm-content');
             if (textArea && textArea.offsetParent !== null) {
                 return textArea;
             }

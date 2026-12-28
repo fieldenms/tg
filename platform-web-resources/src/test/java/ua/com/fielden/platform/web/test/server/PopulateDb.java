@@ -310,6 +310,9 @@ public class PopulateDb extends DomainDrivenDataPopulation {
         LOGGER.info("\tPopulating bogies with union-typed locations...");
         populateBogies();
 
+        LOGGER.info("\tPopulating entities with text in a domain-specific language...");
+        populateEntitiesWithDslText();
+
         try {
             final ISecurityTokenProvider provider = config.getInstance(ISecurityTokenProvider.class); //  IDomainDrivenTestCaseConfiguration.hbc.getProperty("tokens.path"), IDomainDrivenTestCaseConfiguration.hbc.getProperty("tokens.package")
             final SortedSet<SecurityTokenNode> topNodes = provider.getTopLevelSecurityTokenNodes();
@@ -323,6 +326,23 @@ public class PopulateDb extends DomainDrivenDataPopulation {
         } catch (final Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /// Populates entities for the example of editors for text in a domain-specific language.
+    /// They cover text of both kinds, a parent, line breaks and other white space, text that has become incorrect, and text that is read-only.
+    ///
+    private void populateEntitiesWithDslText() {
+        save(new_(TgEntityWithDslText.class, "VEHICLE", "Refers to a vehicle.").setExpression("price.amount * 2").setCondition("price > purchasePrice"));
+        final var forFuelUsages = save(new_(TgEntityWithDslText.class, "FUEL", "Refers to a fuel usage.").setForFuelUsage(true).setExpression("qty * 1.5").setCondition("qty > 100"));
+        final var child = save(new_(TgEntityWithDslText.class, "CHILD", "Refers to a fuel usage, as its parent does.").setParent(forFuelUsages).setExpression("SUM(qty)").setCondition("qty > 100 && qty < 200"));
+
+        // Incorrect text cannot be saved, but correct text becomes incorrect if the choice in the parent changes afterwards.
+        // The text of the parent itself is not affected, as it depends on the choice in its own parent.
+        save(new_(TgEntityWithDslText.class, "MISTAKES", "Referred to a vehicle before its parent changed.").setParent(child).setExpression("price + purchasePrice").setCondition("price > 100"));
+        save(child.setForFuelUsage(true));
+
+        save(new_(TgEntityWithDslText.class, "SPACE", "Has different line breaks, a tab and trailing spaces.").setExpression("\tprice \r\n+ purchasePrice  \r\n").setCondition("price >\n    purchasePrice\n"));
+        save(new_(TgEntityWithDslText.class, "LOCKED", "Is read-only.").setExpression("price + purchasePrice").setCondition("price > 100").setLocked(true));
     }
 
     /// Populates bogies for the centre and master of [TgBogie], which demonstrate how an entity editor displays a value of union type [TgBogieLocation].
