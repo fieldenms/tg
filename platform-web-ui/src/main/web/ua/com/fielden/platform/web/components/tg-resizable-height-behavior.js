@@ -1,4 +1,5 @@
 import '/resources/polymer/@polymer/iron-icon/iron-icon.js';
+import '/resources/polymer/@polymer/paper-styles/color.js';
 import '/resources/images/tg-icons.js';
 
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';

@@ -76,10 +76,15 @@
             requests = [];
         };
 
-        const validated = action => new Promise(resolve => {
-            master.postValidated = (validatedEntity, bindingEntity) => resolve(bindingEntity);
+        /**
+         * Performs `action`, and waits until the entity is validated.
+         */
+        const validated = async action => {
+            let isValidated = false;
+            master.postValidated = () => isValidated = true;
             action();
-        });
+            await until(() => isValidated);
+        };
 
         const all = selector => [...editor.shadowRoot.querySelectorAll(selector)];
         const view = () => editor.decoratedInput()._view;
@@ -165,6 +170,8 @@
                 requests = [];
             };
 
+            const fullEntity = () => editor.reflector().tg_getFullEntity(editor.entity);
+
             const isAnalysed = async () => {
                 await until(() => requestsOf('analysis').length > 0);
                 await sleep(200);
@@ -200,6 +207,75 @@
                 assert.strictEqual(isModified(), false);
             });
 
+            for (const kind of ['warning', 'informative']) {
+                test(`with ${kind === 'warning' ? 'a warning' : 'an informative message'} is not committed while it is typed`, async () => {
+                    await open(VEHICLE);
+                    editor.entity[`@expression_${kind}`] = { message: 'Check it.' };
+                    editor._updateMessagesForEntity(editor.entity);
+                    assert.strictEqual(editor._error, 'Check it.');
+                    type('price + 1');
+                    await isAnalysed();
+                    assert.strictEqual(isModified(), false);
+                });
+            }
+
+            /**
+             * Corrects a refused text, and types `rest` while the corrected one is being validated.
+             * The validated entity is returned with `changes`.
+             */
+            const typeDuringValidation = async (rest, changes = { expression: 'price + 1' }) => {
+                await refused();
+                editor.decoratedInput().focus();
+                const postValidated = master._postValidatedDefault;
+                master._postValidatedDefault = entityAndCustomObject => {
+                    master._postValidatedDefault = postValidated;
+                    Object.assign(entityAndCustomObject[0], changes);
+                    postValidated(entityAndCustomObject);
+                };
+                type('price + 1 ');
+                await until(() => master._currBindingEntity.get('expression') === 'price + 1 ');
+                const { validationCallback } = editor;
+                let validations = 0;
+                editor.validationCallback = () => {
+                    validations++;
+                    validationCallback();
+                };
+                await validated(() => {
+                    if (rest) {
+                        type(`price + 1 ${rest}`);
+                    }
+                });
+                assert.strictEqual(validations, 0, 'there is nothing to validate yet');
+            };
+
+            test('that was typed during validation is kept even if the server changes the one being validated', async () => {
+                await typeDuringValidation('+ 2');
+                assert.strictEqual(editor._editingValue, 'price + 1 + 2');
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 + 2');
+                assert.strictEqual(editor._editingValue, 'price + 1 + 2');
+            });
+
+            test('that was typed during validation is committed even if it is the same as the one the server has changed', async () => {
+                await typeDuringValidation('+ 2');
+                type('price + 1 ');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 ');
+            });
+
+            test('that the server changes is replaced if nothing was typed in the meantime', async () => {
+                await typeDuringValidation();
+                assert.strictEqual(editor._editingValue, 'price + 1');
+                assert.strictEqual(editor._error, null);
+            });
+
+            test('that was typed during validation does not get to another entity', async () => {
+                await typeDuringValidation('+ 2', { id: Number(FUEL), expression: 'qty * 1.5' });
+                assert.strictEqual(editor._editingValue, 'qty * 1.5');
+                assert.strictEqual(editor.isTypingContinued, false);
+            });
+
             for (const [name, next] of [['typing continues', 'price + 12'], ['another change is reverted', 'price + 1']]) {
                 test(`is kept and has no error in the end if ${name} during validation`, async () => {
                     await refused();
@@ -224,7 +300,7 @@
 
             test('that was refused and then removed is not validated again if it is required, until another one is typed', async () => {
                 await refused();
-                editor.entity['@expression_required'] = true;
+                fullEntity().prop('expression')._required = true;
                 type('');
                 await isAnalysed();
                 assert.strictEqual(master._currBindingEntity.get('expression'), 'foo + 1');
@@ -445,6 +521,78 @@
         });
 
         suite('the focus', () => {
+
+            /**
+             * Returns the identifier of the focused editor.
+             * Elements should not be compared by assertions, as describing them in a message takes too long.
+             */
+            const focused = () => master.shadowRoot.activeElement && master.shadowRoot.activeElement.id;
+
+            /**
+             * Commits a text that is refused, and corrects it, for an entity whose preferred property is `preferred`.
+             */
+            const correct = async preferred => {
+                await open(VEHICLE);
+                const extractBindingView = master._extractBindingView;
+                master._extractBindingView = (entity, ...args) => {
+                    entity.preferredProperty = () => preferred;
+                    return extractBindingView.call(master, entity, ...args);
+                };
+                editor.decoratedInput().focus();
+                type('foo + 1');
+                await validated(() => editor.commitIfChanged());
+                await sleep(200);
+                editor.decoratedInput().focus();
+                type('price + 1');
+            };
+
+            for (const preferred of ['expression', 'key']) {
+                test(`stays at the caret while the user is typing, though the corrected text is validated and property ${preferred} is preferred`, async () => {
+                    await correct(preferred);
+                    await until(() => editor._error === null);
+                    await sleep(200);
+                    const input = editor.decoratedInput();
+                    assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+                    assert.strictEqual(focused(), 'editor_4_expression');
+                    assert.deepEqual([input.selectionStart, input.selectionEnd], [9, 9]);
+                });
+
+                test(`is given to preferred property ${preferred} when the user commits the text`, async () => {
+                    await correct(preferred);
+                    await validated(() => editor.commitIfChanged());
+                    await sleep(200);
+                    assert.strictEqual(focused(), `editor_4_${preferred}`);
+                    if (preferred === 'expression') {
+                        const input = editor.decoratedInput();
+                        assert.deepEqual([input.selectionStart, input.selectionEnd], [0, 9]);
+                    }
+                });
+            }
+
+            test('is given to the preferred property when the user commits the text after the corrected one was validated', async () => {
+                await correct('key');
+                await until(() => editor._error === null);
+                await sleep(200);
+                assert.strictEqual(focused(), 'editor_4_expression');
+                type('price + 12');
+                await validated(() => editor.commitIfChanged());
+                await sleep(200);
+                assert.strictEqual(focused(), 'editor_4_key');
+            });
+
+            test('is given to the text with the keys for moving between required properties, and with Tab', async () => {
+                await open(VEHICLE);
+                const { content } = editor.decoratedInput();
+                assert.strictEqual(master._getCurrentFocusableElements().includes(content), true);
+                editor.setAttribute('required', '');
+                const { editor_4_key } = master.$;
+                for (const keyCode of [190, 188]) { // `.` and `,`
+                    editor_4_key.decoratedInput().focus();
+                    assert.strictEqual(focused(), 'editor_4_key');
+                    editor_4_key.decoratedInput().dispatchEvent(new KeyboardEvent('keydown', { keyCode, ctrlKey: true, bubbles: true, composed: true, cancelable: true }));
+                    assert.strictEqual(focused(), 'editor_4_expression');
+                }
+            });
 
             test('is given to the text by the master, which also selects it, if the property is the preferred one', async () => {
                 await open(VEHICLE);

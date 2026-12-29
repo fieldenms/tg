@@ -1,5 +1,6 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 import '/resources/polymer/@polymer/polymer/lib/elements/dom-repeat.js';
+import '/resources/polymer/@polymer/paper-styles/color.js';
 
 import '/resources/components/dsl-text/tg-dsl-text-input.js';
 
@@ -78,7 +79,8 @@ const customInputTemplate = html`
             on-typed="_onTyped"
             on-keydown="_onKeydown"
             on-focus="_onFocus"
-            on-blur="_onBlur">
+            on-blur="_onBlur"
+            selectable-elements-container>
         </tg-dsl-text-input>
         ${resizerTemplate}
     </div>
@@ -195,6 +197,7 @@ export class TgDslTextEditor extends mixinBehaviors(TgResizableHeightBehavior, G
     constructor () {
         super();
         this._serialiser = new TgSerialiser();
+        this._isCommittedWhileTyping = false;
         this._requests = new DslTextRequests({
             uri: operation => `/dsl/${encodeURIComponent(this.entityType)}/${encodeURIComponent(this.propertyName)}/${operation}`,
             body: (text, caret) => JSON.stringify(this._serialiser.serialise(this._createContextHolder(text, caret))),
@@ -238,12 +241,17 @@ export class TgDslTextEditor extends mixinBehaviors(TgResizableHeightBehavior, G
     _entityChanged (newValue, oldValue) {
         super._entityChanged(newValue, oldValue);
         if (this.reflector().isEntity(newValue)) {
-            if (!this.reflector().isEntity(oldValue) || oldValue.get('id') !== newValue.get('id')) {
-                this._requests.resume();
+            if (!this._isSameEntity(newValue, oldValue)) {
+                this._isCommittedWhileTyping = false;
+                this._requests.reset();
             }
             // The support may depend on other properties of the entity.
             this._requests.analyse();
         }
+    }
+
+    _isSameEntity (entity, otherEntity) {
+        return this.reflector().isEntity(otherEntity) && entity.get('id') === otherEntity.get('id');
     }
 
     _editingValueChanged (newValue, oldValue) {
@@ -257,22 +265,52 @@ export class TgDslTextEditor extends mixinBehaviors(TgResizableHeightBehavior, G
 
     _onAnalysis (text, analysis) {
         this.decoratedInput().showAnalysis(text, analysis);
-        if (this._error && analysis && analysis.problems.length === 0) {
+        if (this._hasError() && analysis && analysis.problems.length === 0) {
             this._validateCorrectedText();
         }
     }
 
     /**
-     * Commits a text without problems while there is a validation message, which is about the text committed before.
+     * Determines whether the message, if there is any, is an error rather than a warning or an informative message.
+     */
+    _hasError () {
+        return !!this._error && !this.isInWarning() && !this.isWithInformative();
+    }
+
+    /**
+     * Commits a text without problems while there is an error, which is about the text committed before.
      */
     _validateCorrectedText () {
-        const isMissing = this._editingValue === '' && this.entity[`@${this.propertyName}_required`];
         if (this.reflector().equalsEx(this._editingValue, this._commValue)) {
             // Messages are not updated if the result of validation arrives while the text is different.
             this._updateMessagesForEntity(this.entity);
-        } else if (!isMissing) { // the user is about to type another text
+        } else if (this._editingValue !== '' || !this._isRequired()) { // otherwise, the user is about to type another text
             this.commit();
+            this._isCommittedWhileTyping = this.shadowRoot.activeElement === this.decoratedInput();
         }
+    }
+
+    /**
+     * The binding entity does not have this information for a property with an error.
+     */
+    _isRequired () {
+        return this.reflector().tg_getFullEntity(this.entity).prop(this.propertyName).isRequired();
+    }
+
+    commitIfChanged () {
+        this._isCommittedWhileTyping = false;
+        super.commitIfChanged();
+    }
+
+    get isTypingContinued () {
+        return this._isCommittedWhileTyping;
+    }
+
+    /**
+     * What was typed since a corrected text was committed should not be lost if the server changes that text, e.g., trims it.
+     */
+    _isEditingValueKept (newEntity, oldEntity) {
+        return this._isCommittedWhileTyping && this._isSameEntity(newEntity, oldEntity) && !this.reflector().equalsEx(this._editingValue, this._commValue);
     }
 
     _onBlur (event) {

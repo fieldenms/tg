@@ -73,7 +73,7 @@ class RequestQueue {
  * Requests support for a text in a domain-specific language from `DslResource`, for one editor.
  *
  * Failures are only logged, so that the editor remains usable as a plain text editor.
- * A request refused with a status of 4xx would be refused again, so there are no further requests until `resume` is called.
+ * A request refused with a status of 4xx would be refused again, so there are no further requests until `reset` is called.
  */
 export class DslTextRequests {
 
@@ -94,6 +94,7 @@ export class DslTextRequests {
         this._refused = false;
         this._typedAt = -Infinity;
         this._timer = null;
+        this._latestAnalysis = 0;
         this._analyses = new RequestQueue((signal, text) => this._send(signal, 'analysis', text));
         this._completions = new RequestQueue((signal, text, caret) => this._send(signal, 'completion', text, caret));
     }
@@ -109,14 +110,12 @@ export class DslTextRequests {
     /**
      * Analyses the text as soon as possible, but not before a pause in typing.
      * It has to be called when the text or something that its analysis depends on has changed.
-     * The result of an analysis in progress is then ignored.
+     * The results of the analyses requested before are then ignored.
      */
     analyse () {
         clearTimeout(this._timer);
-        this._timer = setTimeout(() => {
-            this._timer = null;
-            this._analyse();
-        }, Math.max(0, this._typedAt + PAUSE_IN_TYPING - performance.now()));
+        const analysis = ++this._latestAnalysis;
+        this._timer = setTimeout(() => this._analyse(analysis), Math.max(0, this._typedAt + PAUSE_IN_TYPING - performance.now()));
     }
 
     /**
@@ -132,23 +131,26 @@ export class DslTextRequests {
      */
     cancel () {
         clearTimeout(this._timer);
-        this._timer = null;
         this._analyses.cancel();
         this._completions.cancel();
     }
 
     /**
-     * Allows requests again after one of them was refused.
+     * Cancels the requests for the previous entity, and allows them again if one of them was refused.
+     * It has to be called when another entity is edited.
      */
-    resume () {
+    reset () {
+        this.cancel();
         this._refused = false;
     }
 
-    async _analyse () {
+    /**
+     * @param {Number} number - the number of the analysis among those requested, the last of which is of interest.
+     */
+    async _analyse (number) {
         const text = this._text();
         const analysis = await this._analyses.request(text);
-        // Another analysis may have been planned in the meantime.
-        if (analysis !== undefined && this._timer === null) {
+        if (analysis !== undefined && number === this._latestAnalysis) {
             this._onAnalysis(text, analysis);
         }
     }

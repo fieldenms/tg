@@ -1423,10 +1423,12 @@ const TgEntityMasterBehaviorImpl = {
     /**
      * For simple masters (no embedded view) and both desktop / mobile profiles, triggers focusing of preferred enabled input, if there is any.
      * Also selects contents of focused input.
+     * The focus stays where it is if the user goes on typing in an editor that has committed its value.
      */
     focusPreferredView: function () {
         this.async(() => {
-            if (!this._hasEmbededView()) {
+            const focusedEditor = this.shadowRoot.activeElement;
+            if (!this._hasEmbededView() && !(focusedEditor && focusedEditor.isTypingContinued)) {
                 this._focusPreferredInput();
             }
         }, 100);

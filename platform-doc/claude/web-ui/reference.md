@@ -228,6 +228,7 @@ public class FormulaSupport implements IDslSupport<Tariff> {
   `withLabel`, `withType`, `withDescription` and `withExample` are optional.
   The first sentence of a description should suffice to choose a completion, as the list has a line of it for every completion, and all of it only for the selected one.
 - Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
+  While the user goes on typing, it narrows them down to those whose `text` contains what is typed, ignoring case, until it receives the next ones.
 - Messages, labels, descriptions and examples are displayed as text, so HTML has no effect.
 - The text is arbitrary: it is often incomplete, and may be deeply nested, so protect recursive parsers, and write regular expressions without excessive backtracking.
 - An implementation keeps no state between calls, as `DslTextValidator` shares an instance between threads.
@@ -259,6 +260,8 @@ private TariffType type;
 - As any other validator, it is not applied upon retrieval, so a text that has become incorrect since it was saved does not prevent saving other changes.
 - It refuses a text that cannot be checked: one that is longer than supported, or for which the implementation throws an exception, which is logged.
 - After a refusal, the editor commits the text again as soon as its analysis finds no problems, so the error disappears while the user is still in the editor.
+  The user can go on typing: the focus does not move to the preferred property, and what is typed in the meantime is kept even if a definer changes the committed text.
+  If the property is required and the text was removed, the editor waits for another one.
 - The default validator of `String` properties, `SanitiseHtmlValidator`, comes first, and refuses what looks like an HTML tag, such as `price<discount`, while `price < discount` is accepted.
   If a language has the operator `<`, tell its users to put a space after it.
 
@@ -288,7 +291,7 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 
 ### Behaviour of the editor
 
-- Completions open while a name is typed, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, and Escape closes the list, but not the dialog.
+- Completions open while a name is typed, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, also right after typing, and Escape closes the list, but not the dialog.
 - Problems are marked after a pause in typing of half a second, and are listed below the text; a click goes to the problem, and a click on the replacement, or Alt+Enter at the problem, applies it.
 - Ctrl/Cmd+Enter commits the text, Enter starts a new line, Tab moves to the next editor, and the shortcuts of the master remain available.
 - Displaying a text does not change it, incl. its line breaks, tabs and trailing spaces.

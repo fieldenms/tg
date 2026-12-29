@@ -11,6 +11,7 @@ import { lineBreaksOf, textOf, toOffset, toPosition } from '/resources/component
 
 /**
  * The delay, in milliseconds, from typing a character of a name to requesting completions.
+ * If they are already displayed, the list is narrowed down immediately, and updated after this delay.
  */
 const COMPLETION_DELAY = 150;
 
@@ -31,6 +32,13 @@ const STANDARD_KEYS = standardKeymap.filter(({ mac }) => !mac || !/^Ctrl-[a-z]$/
  * Handling these events instead makes them do nothing, as in other editors.
  */
 const isNothingSelected = (event, view) => view.state.selection.main.empty;
+
+const includesIgnoringCase = (text, part) => text.toLowerCase().includes(part.toLowerCase());
+
+/**
+ * Determines whether options of the list of completions are the same except for their functions.
+ */
+const isSameOption = (option, other) => JSON.stringify(option) === JSON.stringify(other);
 
 const createElement = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -352,6 +360,11 @@ export class TgDslTextInput extends PolymerElement {
         this._view = null;
         this._editability = new Compartment();
         this._labelling = new Compartment();
+        // The state for which completions were requested last.
+        this._requestedState = null;
+        // The list that replaces the displayed one, while it is being replaced.
+        this._updatedList = null;
+        this._listTimer = null;
     }
 
     connectedCallback () {
@@ -366,6 +379,7 @@ export class TgDslTextInput extends PolymerElement {
 
     disconnectedCallback () {
         super.disconnectedCallback();
+        clearTimeout(this._listTimer);
         // The code editor listens to events of the window until it is destroyed.
         this._view.destroy();
         this._view = null;
@@ -514,6 +528,7 @@ export class TgDslTextInput extends PolymerElement {
             this.dispatchEvent(new CustomEvent('typed'));
             this.value = textOf(state);
         }
+        this._updateListLater();
     }
 
     _valueChanged (value) {
@@ -587,26 +602,92 @@ export class TgDslTextInput extends PolymerElement {
     }
 
     async _complete (context) {
-        const { state, pos, explicit } = context;
         // The code editor may ask for completions after it was destroyed, as it does so with a delay.
-        if (this._view === null || state.readOnly || !this.completer || !explicit && !context.matchBefore(BEGINNING_OF_NAME)) {
+        if (this._view === null || context.state.readOnly || !this.completer || !context.explicit && !context.matchBefore(BEGINNING_OF_NAME)) {
             return null;
         }
-        const completions = await this.completer(textOf(state), toOffset(state, pos));
-        if (!completions || completions.length === 0) {
-            return null;
-        }
-        const options = completions.map(completion => this._createOption(state, completion));
-        return { from: Math.min(pos, ...options.map(({ from }) => from)), options, filter: false };
+        // The code editor asks again if the text has changed in the meantime, but only if there is a list, even if it is empty.
+        return this._createList(context.state, await this._requestCompletions(context.state) || []);
+    }
+
+    _requestCompletions (state) {
+        this._requestedState = state;
+        return this.completer(textOf(state), toOffset(state, state.selection.main.head));
     }
 
     /**
-     * Converts `completion` to an option for the list of the code editor.
+     * Converts `completions` for `state` to a list for the code editor.
      */
-    _createOption (state, { start, end, text, label, kind, colouredAs, type, description, example }) {
-        const from = toPosition(state, start);
-        const to = toPosition(state, end);
-        return { from, label, kind, colouredAs, detail: type, description, example, apply: () => this._replace(from, to, text) };
+    _createList (state, completions) {
+        const caret = state.selection.main.head;
+        const from = Math.min(caret, ...completions.map(({ start }) => toPosition(state, start)));
+        return {
+            from,
+            options: completions.map(({ start, end, text, label, kind, colouredAs, type, description, example }) => {
+                // While the user is typing, the replaced range keeps its distances from the beginning of the list and from the caret.
+                const before = toPosition(state, start) - from;
+                const after = toPosition(state, end) - caret;
+                const apply = (view, option, listFrom) => this._replace(listFrom + before, view.state.selection.main.head + after, text);
+                return { text, before, after, label, kind, colouredAs, detail: type, description, example, apply };
+            }),
+            filter: false,
+            update: this._narrowList.bind(this)
+        };
+    }
+
+    /**
+     * Narrows `list` down to the options with the typed text, so that the keys for the list have an effect before the next response.
+     * How completions are matched depends on the language, so the list is updated afterwards.
+     */
+    _narrowList (list, from, to, context) {
+        if (this._updatedList !== null) {
+            // The selected option stays selected if it is the same object.
+            const options = this._updatedList.options.map(option => list.options.find(current => isSameOption(current, option)) || option);
+            return { ...this._updatedList, options };
+        }
+        if (!context.matchBefore(BEGINNING_OF_NAME)) {
+            return null;
+        }
+        const options = list.options.filter(({ text, before }) => includesIgnoringCase(text, context.state.sliceDoc(from + before, context.pos)));
+        return options.length > 0 ? { ...list, from, options } : null;
+    }
+
+    _updateListLater () {
+        clearTimeout(this._listTimer);
+        if (this._isListOutdated()) {
+            this._listTimer = setTimeout(() => this._updateList(), COMPLETION_DELAY);
+        }
+    }
+
+    async _updateList () {
+        const state = this._view.state;
+        const completions = await this._requestCompletions(state);
+        // If there is no response, the list remains as it is.
+        if (completions && this._view !== null && this._isListOpen() && this._isCurrent(state)) {
+            this._updatedList = this._createList(state, completions);
+            // This makes the code editor call `_narrowList` as if a character was typed.
+            this._view.dispatch({ userEvent: 'input.type' });
+            this._updatedList = null;
+        }
+    }
+
+    _isListOutdated () {
+        return this._view !== null && this._isListOpen() && !this._isCurrent(this._requestedState);
+    }
+
+    /**
+     * Determines whether there is a list, unless the code editor has disabled it while it asks for another one.
+     */
+    _isListOpen () {
+        return this.$.editor.querySelector('.cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)') !== null;
+    }
+
+    /**
+     * Determines whether `state` has the current text.
+     * The code editor closes the list if the caret is moved.
+     */
+    _isCurrent ({ doc }) {
+        return doc.eq(this._view.state.doc);
     }
 
 }

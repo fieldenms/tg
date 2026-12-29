@@ -334,6 +334,8 @@
 
         suite('completion', () => {
 
+            const option = (label, start, end) => ({ ...PRICE, text: label, label, start, end });
+
             let calls;
 
             setup(() => {
@@ -456,7 +458,194 @@
                 assert.notOk(list());
             });
 
+            suite('while the user goes on typing', () => {
+
+                const labels = () => texts('.cm-completionLabel');
+
+                /**
+                 * Types `pri` before ` * 2`, and waits for the list of completions.
+                 */
+                const open = async () => {
+                    input.value = '1 +  * 2';
+                    input.completer = async (text, caret) => {
+                        calls.push([text, caret]);
+                        return ['Price', 'priceList', 'sprinkler'].map(label => option(label, 4, caret));
+                    };
+                    for (const [i, char] of [...'pri'].entries()) {
+                        edit(4 + i, 4 + i, char);
+                    }
+                    await until(list);
+                    await sleep(100); // the list ignores keys right after it opens
+                    calls = [];
+                };
+
+                test('has only the matching ones at once, and Enter applies the selected one', async () => {
+                    await open();
+                    edit(7, 7, 'c');
+                    assert.deepEqual(labels(), ['Price', 'priceList']);
+                    press('Enter');
+                    assert.strictEqual(input.value, '1 + Price * 2');
+                    assert.notOk(list());
+                    await sleep(250);
+                    assert.deepEqual(calls, []);
+                });
+
+                test('keeps the selected one, also when the list is updated', async () => {
+                    await open();
+                    press('ArrowDown');
+                    edit(7, 7, 'c');
+                    const selected = () => texts('li[aria-selected] .cm-completionLabel');
+                    assert.deepEqual(selected(), ['priceList']);
+                    input.completer = async (text, caret) => {
+                        calls.push([text, caret]);
+                        return ['appreciation', 'priceList'].map(label => option(label, 4, caret));
+                    };
+                    await until(() => labels().includes('appreciation'));
+                    assert.deepEqual(selected(), ['priceList']);
+                    assert.deepEqual(calls, [['1 + pric * 2', 8]]);
+                    edit(8, 8, 'e');
+                    assert.deepEqual(labels(), ['priceList']);
+                    press('Enter');
+                    assert.strictEqual(input.value, '1 + priceList * 2');
+                    assert.strictEqual(input.selectionStart, 13);
+                });
+
+                test('is requested once, after a pause in typing', async () => {
+                    await open();
+                    for (const [i, char] of [...'ceLi'].entries()) {
+                        edit(7 + i, 7 + i, char);
+                        await sleep(60);
+                    }
+                    assert.deepEqual(calls, []);
+                    await sleep(300);
+                    assert.deepEqual(calls, [['1 + priceLi * 2', 11]]);
+                    assert.deepEqual(labels(), ['Price', 'priceList', 'sprinkler']);
+                });
+
+                test('replaces the same characters after the caret', async () => {
+                    input.value = 'prXX';
+                    input.completer = async () => [option('price', 0, 4)];
+                    view.dispatch({ selection: { anchor: 2 } });
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100);
+                    edit(2, 2, 'i');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price');
+                });
+
+                test('replaces the range of the selected one if they have different ranges', async () => {
+                    input.value = '1 + day.h';
+                    input.completer = async () => [option('day.holiday', 4, 9), option('holiday', 8, 9)];
+                    view.dispatch({ selection: { anchor: 9 } });
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100);
+                    edit(9, 9, 'o');
+                    assert.deepEqual(labels(), ['day.holiday', 'holiday']);
+                    press('ArrowDown');
+                    press('Enter');
+                    assert.strictEqual(input.value, '1 + day.holiday');
+                });
+
+                test('is requested if nothing matches, as a language may match completions differently', async () => {
+                    await open();
+                    edit(7, 7, 'q');
+                    await until(() => calls.length > 0 && list());
+                    await sleep(200);
+                    assert.deepEqual(calls, [['1 + priq * 2', 8]]);
+                    assert.deepEqual(labels(), ['Price', 'priceList', 'sprinkler']);
+                });
+
+                test('does not open the list that was closed in the meantime', async () => {
+                    await open();
+                    const answers = [];
+                    input.completer = () => new Promise(resolve => answers.push(resolve));
+                    edit(7, 7, 'c');
+                    await until(() => answers.length === 1);
+                    press('Escape');
+                    answers[0]([option('price', 4, 8)]);
+                    await sleep(300);
+                    assert.strictEqual(answers.length, 1);
+                    assert.notOk(list());
+                });
+
+                test('is not requested if the input is removed in the meantime', async () => {
+                    await open();
+                    const errors = [];
+                    const onError = event => errors.push(event.message);
+                    window.addEventListener('error', onError);
+                    window.addEventListener('unhandledrejection', onError);
+                    edit(7, 7, 'c');
+                    input.remove();
+                    await sleep(300);
+                    window.removeEventListener('error', onError);
+                    window.removeEventListener('unhandledrejection', onError);
+                    assert.deepEqual([calls, errors], [[], []]);
+                });
+
+                test('closes the list if the response has none, and leaves it as it is without a response', async () => {
+                    await open();
+                    const errors = [];
+                    const onError = event => errors.push(event.reason);
+                    window.addEventListener('unhandledrejection', onError);
+                    input.completer = async () => null;
+                    edit(7, 7, 'c');
+                    await sleep(300);
+                    window.removeEventListener('unhandledrejection', onError);
+                    assert.deepEqual(errors, []);
+                    assert.deepEqual(labels(), ['Price', 'priceList']);
+                    input.completer = async () => [];
+                    edit(8, 8, 'e');
+                    await until(() => !list());
+                });
+
+                test('does not apply anything once the name has ended, even if there is a completion with a space', async () => {
+                    input.completer = async (text, caret) => [option('order by', 0, caret)];
+                    edit(0, 0, 'order');
+                    await until(list);
+                    await sleep(100);
+                    edit(5, 5, ' ');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'order \n');
+                    await sleep(250);
+                    assert.notOk(list());
+                });
+
+                for (const [name, from, insert] of [['a longer one', 8, 'e'], ['one of the same length', 7, 'C'], ['one without matches', 7, 'x']]) {
+                    test(`ignores a response for an older text when there is ${name}`, async () => {
+                        await open();
+                        const answers = [];
+                        input.completer = () => new Promise(resolve => answers.push(resolve));
+                        edit(7, 7, 'c');
+                        await until(() => answers.length === 1);
+                        edit(from, 8, insert);
+                        answers[0]([option('old', 4, 8)]);
+                        await sleep(50);
+                        assert.notInclude(labels(), 'old');
+                        await until(() => answers.length === 2);
+                        answers[1]([option('new', 4, from + 1)]);
+                        await until(() => labels().includes('new'));
+                    });
+                }
+
+            });
+
             for (const none of [null, []]) {
+                test(`is offered for the next name if there was ${JSON.stringify(none)} for the previous one in the meantime`, async () => {
+                    const answers = [];
+                    input.completer = () => new Promise(resolve => answers.push(resolve));
+                    edit(0, 0, 'z');
+                    await until(() => answers.length === 1);
+                    for (const [i, char] of [...' + p'].entries()) {
+                        edit(1 + i, 1 + i, char);
+                    }
+                    answers[0](none);
+                    await until(() => answers.length === 2);
+                    answers[1]([option('price', 4, 5)]);
+                    await until(list);
+                });
+
                 test(`has no list for ${JSON.stringify(none)}`, async () => {
                     input.completer = async () => none;
                     press(' ', { ctrlKey: true, code: 'Space' });

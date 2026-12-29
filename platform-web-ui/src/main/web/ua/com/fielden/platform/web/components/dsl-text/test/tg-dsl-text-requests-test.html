@@ -98,7 +98,18 @@
                 await answer(0, ANALYSIS);
                 assert.deepEqual(sent.map(({ options }) => JSON.parse(options.body).text), ['a', 'd']);
                 await answer(1, ANALYSIS);
-                assert.deepEqual(analyses.map(([text]) => text), ['a', 'd']);
+                assert.deepEqual(analyses.map(([text]) => text), ['d']); // the first text is not of interest anymore
+            });
+
+            test('that is not the last one requested is ignored, even if the text is the same', async () => {
+                requests.analyse();
+                await sleep(20);
+                requests.analyse(); // e.g., because another property has changed
+                await sleep(20);
+                await answer(0, { problems: ['old'], tokens: [] });
+                assert.deepEqual(analyses, []);
+                await answer(1, ANALYSIS);
+                assert.deepEqual(analyses, [['a', ANALYSIS]]);
             });
 
             test('that arrives while the user is typing is ignored', async () => {
@@ -198,7 +209,7 @@
         suite('requests', () => {
 
             for (const status of [403, 404]) {
-                test(`that are refused with status ${status} are not repeated until they are resumed`, async () => {
+                test(`that are refused with status ${status} are not repeated until another entity is edited`, async () => {
                     requests.analyse();
                     await sleep(20);
                     await answer(0, {}, status);
@@ -206,12 +217,27 @@
                     assert.strictEqual(await requests.complete('a', 1), null);
                     await sleep(20);
                     assert.strictEqual(sent.length, 1);
-                    requests.resume();
+                    requests.reset();
                     requests.analyse();
                     await sleep(20);
                     assert.strictEqual(sent.length, 2);
                 });
             }
+
+            test('for the previous entity do not affect those for the next one', async () => {
+                requests.analyse();
+                const completions = requests.complete('a', 1);
+                await sleep(20);
+                requests.reset();
+                await answer(0, {}, 403);
+                await answer(1, {}, 403);
+                assert.strictEqual(await completions, null);
+                text = 'b';
+                requests.analyse();
+                await sleep(20);
+                await answer(2, ANALYSIS);
+                assert.deepEqual(analyses, [['b', ANALYSIS]]);
+            });
 
             test('are aborted when they are cancelled, without a warning, and can be made again', async () => {
                 requests.analyse();
