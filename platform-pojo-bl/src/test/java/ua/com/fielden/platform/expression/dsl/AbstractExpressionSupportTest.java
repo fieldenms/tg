@@ -6,11 +6,14 @@ import ua.com.fielden.platform.domaintree.testing.UnionEntityForIncludedProperti
 import ua.com.fielden.platform.dsl.*;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.expression.ast.AstNode;
+import ua.com.fielden.platform.expression.dsl.test_entities.EntityWithTaxedMoney;
+import ua.com.fielden.platform.expression.dsl.test_entities.UnionWithCommonProperties;
 import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.reflection.test_entities.EntityWithPropertiesOfActivatableTypes;
 import ua.com.fielden.platform.sample.domain.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -32,6 +35,24 @@ public class AbstractExpressionSupportTest {
                                       "CASE WHEN price > 1 THEN \"a\" ELSE \"b\" END", "DAYS(NOW, initDate) > 3", "initDate > '2001-12-31 23:59:59'")) {
             assertEquals(text, List.of(), problems(text));
         }
+    }
+
+    @Test
+    public void whitespace_around_expressions_makes_no_difference() {
+        for (final var text : List.of("price * 1.5", "active = TRUE", "active = FALSE", "initDate <> NULL", "initDate < NOW", "price", "price * 2")) {
+            for (final var whitespace : List.of(" ", "\n", "\r\n", "\t ")) {
+                assertEquals(text, List.of(), problems(text + whitespace));
+                assertEquals(text, List.of(), problems(whitespace + text));
+            }
+        }
+    }
+
+    @Test
+    public void whitespace_that_is_not_a_part_of_the_language_is_reported() {
+        final var emSpace = "\u2003";
+        final var message = ERR_UNKNOWN_CHARACTER.formatted(emSpace);
+        assertEquals(List.of(problem(1, 2, message)), problems("1" + emSpace + "+ 2"));
+        assertEquals(List.of(problem(11, 12, message)), problems("price * 1.5" + emSpace));
     }
 
     @Test
@@ -108,6 +129,54 @@ public class AbstractExpressionSupportTest {
         // Property `commonProp` is plain in the members.
         assertEquals(List.of(problem(0, 10, ERR_UNUSABLE_PROPERTY.formatted("commonProp"))),
                      new Support(UnionEntityForIncludedPropertiesLogic.class).analyse(null, "expression", "commonProp").problems());
+
+        final var support = new Support(UnionWithCommonProperties.class);
+        assertEquals(List.of(), support.analyse(null, "expression", "persistentInBoth").problems());
+        assertEquals(List.of(problem(0, 15, ERR_UNUSABLE_PROPERTY.formatted("persistentInOne"))), support.analyse(null, "expression", "persistentInOne").problems());
+    }
+
+    @Test
+    public void java_fields_that_are_not_properties_are_reported_as_unknown() {
+        assertEquals(List.of(problem(0, 3, ERR_UNKNOWN_PROPERTY.formatted("KEY", VEHICLE))), problems("KEY"));
+        assertEquals("The same applies to synthetic entities.",
+                     List.of(problem(0, 3, ERR_UNKNOWN_PROPERTY.formatted("KEY", "Tg Re Vehicle With High Price"))),
+                     new Support(TgReVehicleWithHighPrice.class).analyse(null, "expression", "KEY").problems());
+        assertEquals("The same applies to union entities.",
+                     List.of(problem(0, 27, ERR_UNKNOWN_PROPERTY.formatted("activePropertyName", "“location”"))),
+                     new Support(TgBogie.class).analyse(null, "expression", "location.activePropertyName").problems());
+        assertEquals("The same applies to money.",
+                     List.of(problem(0, 10, ERR_UNKNOWN_PROPERTY.formatted("zero", "“price”"))), problems("price.zero"));
+    }
+
+    @Test
+    public void properties_of_a_synthetic_entity_can_be_used_only_if_expressions_refer_to_this_entity() {
+        assertEquals(List.of(), new Support(TgReMaxVehicleReading.class).analyse(null, "expression", "reading * 2").problems());
+        assertFalse(new Support(TgReMaxVehicleReading.class).complete(null, "expression", "rea", 3).isEmpty());
+
+        assertEquals(List.of(problem(0, 18, ERR_UNUSABLE_PROPERTY.formatted("reading"))), problems("maxReading.reading * 2"));
+        assertEquals(List.of(), complete("maxReading.|"));
+    }
+
+    @Test
+    public void only_those_parts_of_money_that_are_in_the_database_exist() {
+        assertEquals(List.of(), problems("price.amount * 2"));
+        assertEquals(List.of(problem(0, 17, ERR_UNKNOWN_PROPERTY.formatted("exTaxAmount", "“price”"))), problems("price.exTaxAmount"));
+
+        final var support = new Support(EntityWithTaxedMoney.class);
+        assertEquals(List.of("taxedPrice.amount", "taxedPrice.taxAmount"), texts(support.complete(null, "expression", "taxedPrice.", 11)));
+        assertEquals(List.of(), support.analyse(null, "expression", "taxedPrice.amount + taxedPrice.taxAmount").problems());
+        assertEquals(List.of("priceWithoutTotal.exTaxAmount", "priceWithoutTotal.taxAmount"), texts(support.complete(null, "expression", "priceWithoutTotal.", 18)));
+        assertEquals(List.of(problem(0, 24, ERR_UNKNOWN_PROPERTY.formatted("amount", "“priceWithoutTotal”"))),
+                     support.analyse(null, "expression", "priceWithoutTotal.amount").problems());
+    }
+
+    @Test
+    public void money_with_several_parts_in_the_database_cannot_be_used_as_a_whole() {
+        final var support = new Support(EntityWithTaxedMoney.class);
+        assertEquals(List.of(new DslProblem(new DslRange(0, 10), ERR_SEVERAL_PARTS.formatted("taxedPrice", "taxedPrice.amount"), "taxedPrice.amount")),
+                     support.analyse(null, "expression", "taxedPrice * 2").problems());
+        assertEquals(List.of(new DslProblem(new DslRange(0, 16), ERR_SEVERAL_PARTS.formatted("taxedPrice", "taxed.taxedPrice.amount"), "taxed.taxedPrice.amount")),
+                     new Support(UnionWithCommonProperties.class).analyse(null, "expression", "taxed.taxedPrice + 1").problems());
     }
 
     @Test
@@ -142,10 +211,20 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
+    public void only_names_with_a_mistype_are_replaced() {
+        Map.of("MNTH", "MONTH", "DAYSS", "DAYS", "SU", "SUM", "CONT", "COUNT", "cuont", "COUNT", "YAER", "YEAR")
+           .forEach((name, function) -> assertEquals(name, Optional.of(function), problems(name + "(price)").getFirst().replacement()));
+        for (final var name : List.of("ABS", "ROUND", "IF", "LEN", "in", "DATE", "MEAN", "TODAY")) {
+            assertEquals(List.of(problem(0, name.length(), ERR_UNKNOWN_FUNCTION.formatted(name))), problems(name + "(price)"));
+        }
+    }
+
+    @Test
     public void literals_that_cannot_be_recognised_are_described() {
         assertEquals(List.of(problem(4, 8, ERR_UNCLOSED_TEXT)), problems("1 + \"abc"));
         assertEquals(List.of(problem(4, 8, ERR_UNCLOSED_DATE)), problems("1 + '200"));
         assertEquals(List.of(problem(0, 9, ERR_INVALID_DATE)), problems("'2020-13' = 1"));
+        assertEquals("There is no such day.", List.of(problem(11, 23, ERR_INVALID_DATE)), problems("initDate > '2001-02-31'"));
         assertEquals(List.of(problem(0, 6, ERR_INCOMPLETE_NAME)), problems("model."));
         assertEquals(List.of(problem(0, 10, ERR_NUMBER_TOO_LARGE)), problems("2147483648 + 1"));
         assertEquals(List.of(), problems("2147483647 + 1"));
@@ -166,6 +245,16 @@ public class AbstractExpressionSupportTest {
         assertEquals(List.of(problem(6, 7, ERR_INAPPLICABLE.formatted("+"))), problems("price + \"a\""));
         assertEquals(List.of(problem(6, 11, ERR_INVALID_VALUE)), problems("UPPER(price)"));
         assertEquals(List.of(problem(11, 12, ERR_INCOMPATIBLE_LEVELS)), problems("SUM(price) + price"));
+        assertEquals(List.of(problem(2, 3, ERR_INAPPLICABLE.formatted("/"))), problems("1 / FALSE"));
+        assertEquals(List.of(problem(7, 8, ERR_INAPPLICABLE.formatted("+"))), problems("active + active"));
+    }
+
+    @Test
+    public void division_by_zero_is_reported_at_the_operator() {
+        assertEquals(List.of(problem(12, 13, ERR_DIVISION_BY_ZERO)), problems("price * (10 / 0)"));
+        assertEquals(List.of(problem(6, 7, ERR_DIVISION_BY_ZERO)), problems("price / (1 - 1.0)"));
+        assertEquals(List.of(), problems("price * (100 / 0.5)"));
+        assertEquals(List.of(), problems("price * (100 / 0.00001)"));
     }
 
     @Test

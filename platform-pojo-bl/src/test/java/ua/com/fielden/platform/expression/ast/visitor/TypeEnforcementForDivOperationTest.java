@@ -2,8 +2,10 @@ package ua.com.fielden.platform.expression.ast.visitor;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.junit.Test;
 
@@ -16,6 +18,7 @@ import ua.com.fielden.platform.expression.ast.AstWalker;
 import ua.com.fielden.platform.expression.ast.visitor.entities.EntityLevel1;
 import ua.com.fielden.platform.expression.automata.SequenceRecognitionFailed;
 import ua.com.fielden.platform.expression.exception.RecognitionException;
+import ua.com.fielden.platform.expression.exception.semantic.DivisionByZeroException;
 import ua.com.fielden.platform.expression.exception.semantic.SemanticException;
 import ua.com.fielden.platform.expression.exception.semantic.UnsupportedTypeException;
 import ua.com.fielden.platform.types.Money;
@@ -331,6 +334,26 @@ public class TypeEnforcementForDivOperationTest {
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", Money.class, ast.getType());
         assertNull("Incorrect value.", ast.getValue());
+    }
+
+    @Test
+    public void division_by_a_value_that_is_always_zero_is_a_semantic_error() {
+        for (final String text : List.of("10 / 0", "10.5 / 0.0", "1 / (1 - 1)", "moneyProperty / 0", "intProperty / 0.00")) {
+            final var ex = assertThrows(text, DivisionByZeroException.class, () -> typed(text));
+            assertEquals(text, "/", ex.token().text);
+        }
+    }
+
+    @Test
+    public void constants_can_be_divided_by_small_decimals() throws Exception {
+        assertEquals(new BigDecimal("100000.0000"), typed("1 / 0.00001").getValue());
+        assertEquals(new BigDecimal("300.0030"), typed("100 / 0.33333").getValue());
+    }
+
+    private static AstNode typed(final String text) throws Exception {
+        final AstNode ast = new ExpressionParser(new ExpressionLexer(text).tokenize()).parse();
+        new AstWalker(ast, new TypeEnforcementVisitor(EntityLevel1.class)).walk();
+        return ast;
     }
 
 }

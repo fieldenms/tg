@@ -26,7 +26,10 @@ import static java.lang.String.format;
 ///
 public class TypeEnforcementVisitor extends AbstractAstVisitor {
 
-    public static final String ERR_INCOMPATIBLE_OPERANDS = "Operands for operation %s should have compatible types [%s, %s].";
+    public static final String
+            ERR_INCOMPATIBLE_OPERANDS = "Operands for operation %s should have compatible types [%s, %s].",
+            ERR_INAPPLICABLE_LEFT_OPERAND = "Left operand of type %s is not applicable to operation %s.",
+            ERR_INAPPLICABLE_RIGHT_OPERAND = "Right operand of type %s is not applicable to operation %s.";
 
     public TypeEnforcementVisitor(final Class<? extends AbstractEntity<?>> higherOrderType, final String contextProperty) {
         super(higherOrderType, contextProperty);
@@ -547,6 +550,10 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
             throw new CouldNotDetermineTypeException("Could not determine type for operation " + node, node.getToken());
         }
 
+        if (cat == EgTokenCategory.DIV && rightOperand.hasValue() && new BigDecimal(rightOperand.getValue().toString()).signum() == 0) {
+            throw new DivisionByZeroException(node.getToken());
+        }
+
         // evaluate the operation
         node.setValue(evaluateOperation(node));
     }
@@ -640,6 +647,14 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
             throw new UnsupportedTypeException("Right operand of entity type is not applicable to operation " + cat, leftOperandType, node.getToken());
         }
 
+        // boolean and NULL are not supported, even if both operands are of the same type
+        if (isBooleanOrNull(leftOperandType)) {
+            throw new UnsupportedTypeException(ERR_INAPPLICABLE_LEFT_OPERAND.formatted(leftOperandType.getSimpleName(), cat), leftOperandType, node.getToken());
+        }
+        if (isBooleanOrNull(rightOperandType)) {
+            throw new UnsupportedTypeException(ERR_INAPPLICABLE_RIGHT_OPERAND.formatted(rightOperandType.getSimpleName(), cat), rightOperandType, node.getToken());
+        }
+
         switch (cat) {
         case PLUS:
             return resolveExpressionTypes(leftOperandType, rightOperandType).orElse(null);
@@ -683,7 +698,6 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
                 } else if (Money.class.isAssignableFrom(rightOperandType)) {
                     return Money.class;
                 }
-                return Integer.class;
             }
             // is Money or Integer or BigDecimal?
             if (Money.class.isAssignableFrom(leftOperandType)) {
@@ -700,6 +714,10 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
         }
 
         return null;
+    }
+
+    private static boolean isBooleanOrNull(final Class<?> type) {
+        return type == boolean.class || type == Boolean.class || type == Null.class;
     }
 
     private boolean isDate(final Class<?> type) {
@@ -763,7 +781,7 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
                 break;
             case DIV:
                 if (BigDecimal.class.isAssignableFrom(node.getType()) || Integer.class.isAssignableFrom(node.getType())) {
-                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).setScale(4, RoundingMode.HALF_EVEN).divide(new BigDecimal(rightOperand.getValue().toString()).setScale(4, RoundingMode.HALF_EVEN), RoundingMode.HALF_EVEN);
+                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).setScale(4, RoundingMode.HALF_EVEN).divide(new BigDecimal(rightOperand.getValue().toString()), RoundingMode.HALF_EVEN);
                     return value;
                 }
                 break;

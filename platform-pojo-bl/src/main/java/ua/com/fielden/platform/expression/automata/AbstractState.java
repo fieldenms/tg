@@ -1,5 +1,7 @@
 package ua.com.fielden.platform.expression.automata;
 
+import ua.com.fielden.platform.expression.ExpressionLexer;
+
 /**
  * A base class for implementing a state used in non-deterministic automata.
  * 
@@ -37,7 +39,7 @@ public abstract class AbstractState {
 
     /** WS : (' '|'\t'|'\n'|'\r')* ; // ignore any whitespace */
     protected final boolean isWhiteSpace(final char symbol) {
-        return symbol == ' ' || symbol == '\t' || symbol == '\n' || symbol == '\r';
+        return ExpressionLexer.isWhitespace(symbol);
     }
 
     /**

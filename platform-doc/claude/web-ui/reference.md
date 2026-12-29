@@ -281,6 +281,10 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 - `contextType` can depend on the values of the entity; if it is empty, names of properties are neither offered nor checked.
 - Override `check` for requirements beyond the language, e.g., that an expression yields a condition; see `TgExpressionSupport`.
 - It offers properties that are persistent or calculated, or belong to a synthetic entity, and reports properties that users cannot see as non-existent.
+  - Of a `Money` property, it offers the parts that are stored, which depend on its `@PersistentType`, e.g., `price.amount` and `price.taxAmount`.
+    If there are several, the property cannot be used by itself, and the reported problem suggests one of them.
+  - A property whose type is a synthetic entity can be used only by itself, as queries cannot use the properties of its value.
+  - A property that the model of a synthetic entity does not yield is accepted, but fails in queries.
 
 ### Behaviour of the editor
 
