@@ -56,7 +56,7 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.restoreCentre
 ///
 /// The response is a JSON object.
 ///
-/// - [#ANALYSIS]: `{"problems": [{"start", "end", "message", "replacement"}], "tokens": [{"start", "end", "kind"}]}`, see [DslAnalysis].
+/// - [#ANALYSIS]: `{"problems": [{"start", "end", "message", "replacement"}], "tokens": [{"start", "end", "kind"}], "openingCharacters"}`, see [DslAnalysis] and [IDslSupport#openingCharacters()].
 /// - [#COMPLETION]: `{"completions": [{"start", "end", "text", "label", "kind", "colouredAs", "type", "description", "example", "alias"}]}`, see [DslCompletion].
 ///
 /// Optional values are omitted if they are missing.
@@ -173,7 +173,10 @@ public class DslResource extends AbstractWebResource {
 
         final Function<T, Map<String, Object>> action;
         if (ANALYSIS.equals(operation)) {
-            action = entity -> toMap(createSupport(master).analyse(entity, propertyName, text), text);
+            action = entity -> {
+                final var support = createSupport(master);
+                return toMap(support.analyse(entity, propertyName, text), support.openingCharacters(), text);
+            };
         }
         else if (customObject.get(CARET) instanceof Integer caret && caret >= 0 && caret <= text.length()) {
             action = entity -> toMap(createSupport(master).complete(entity, propertyName, text, caret), text);
@@ -246,7 +249,7 @@ public class DslResource extends AbstractWebResource {
         return restUtil.webApiResultRepresentation(result);
     }
 
-    private static Map<String, Object> toMap(final DslAnalysis analysis, final String text) {
+    private static Map<String, Object> toMap(final DslAnalysis analysis, final String openingCharacters, final String text) {
         return linkedMapOf(
                 t2("problems", analysis.problems().stream().map(problem -> {
                     final var map = toMap(problem.range(), text);
@@ -258,7 +261,8 @@ public class DslResource extends AbstractWebResource {
                     final var map = toMap(token.range(), text);
                     map.put("kind", token.kind().name());
                     return map;
-                }).toList()));
+                }).toList()),
+                t2("openingCharacters", openingCharacters));
     }
 
     private static Map<String, Object> toMap(final List<DslCompletion> completions, final String text) {

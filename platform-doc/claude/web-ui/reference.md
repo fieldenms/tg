@@ -232,6 +232,8 @@ public class FormulaSupport implements IDslSupport<Tariff> {
   Meanwhile, those whose `text` begins with what is typed come first, followed by those whose `text` contains it.
   Therefore, a completion that is found by something other than its `text`, e.g., by the title of a property, should have that as its alias, which is not displayed.
   In a dot-notated name, the part after the last dot is matched, e.g., `day.oli` with `day.holiday`.
+- Completions are also requested after an opening bracket or quote, whether it is typed or inserted with a completion such as `min(`, so return what can go inside for such a caret position.
+  Override `openingCharacters` to return only the brackets and quotes that are a part of the language and have something to offer inside, e.g., `"("`; by default, they are `(`, `[`, `{`, `"`, `'` and `` ` ``.
 - Messages, labels, descriptions and examples are displayed as text, so HTML has no effect.
 - The text is arbitrary: it is often incomplete, and may be deeply nested, so protect recursive parsers, and write regular expressions without excessive backtracking.
 - An implementation keeps no state between calls, as `DslTextValidator` shares an instance between threads.
@@ -286,6 +288,7 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 
 - `contextType` can depend on the values of the entity; if it is empty, names of properties are neither offered nor checked.
 - Override `check` for requirements beyond the language, e.g., that an expression yields a condition; see `TgExpressionSupport`.
+- Completions open by themselves inside `(`, but not inside quotes, where there is nothing to offer.
 - It offers properties that are persistent or calculated, or belong to a synthetic entity, and reports properties that users cannot see as non-existent.
   - Of a `Money` property, it offers the parts that are stored, which depend on its `@PersistentType`, e.g., `price.amount` and `price.taxAmount`.
     If there are several, the property cannot be used by itself, and the reported problem suggests one of them.
@@ -294,8 +297,10 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 
 ### Behaviour of the editor
 
-- Completions open while a name is typed, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, also right after typing, and Escape closes the list, but not the dialog.
+- Completions open while a name is typed, after an opening bracket or quote of the language, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, also right after typing, and Escape closes the list, but not the dialog.
   A completion that was selected with the arrow keys stays selected while the user goes on typing, as long as it matches.
+  The bracket or quote can be typed, or come with an inserted completion, so what can go inside is offered right after inserting `min(`.
+  A quote that closes another one on the same line has no such effect.
 - Problems are marked after a pause in typing of half a second, and are listed below the text; a click goes to the problem, and a click on the replacement, or Alt+Enter at the problem, applies it.
 - Ctrl/Cmd+Enter commits the text, Enter starts a new line, Tab moves to the next editor, and the shortcuts of the master remain available.
 - Displaying a text does not change it, incl. its line breaks, tabs and trailing spaces.

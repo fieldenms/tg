@@ -54,6 +54,11 @@ public class DslSupportForTest implements IDslSupport<TgEntityWithDslText> {
                         .withLabel("holiday").withType("Hours").withDescription(describe(entity, property)).withExample("day.holiday * 2").withAlias("Public Holiday"));
     }
 
+    @Override
+    public String openingCharacters() {
+        return "(\"";
+    }
+
     private static void failIfNecessary(final String text) {
         if (text.equals(TEXT_TO_THROW)) {
             throw new IllegalStateException(FAILURE_MESSAGE);

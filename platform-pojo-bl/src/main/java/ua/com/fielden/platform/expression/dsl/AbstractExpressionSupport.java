@@ -427,6 +427,13 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
                 .toList();
     }
 
+    /// Nothing is offered inside quotes, and there are no other brackets in the language.
+    ///
+    @Override
+    public final String openingCharacters() {
+        return "(";
+    }
+
     private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range) {
         final var parents = path.isEmpty() ? List.<String> of() : List.of(path.split("\\."));
         return ExpressionProperties.ownerAt(PropertyOwner.of(context), parents).stream()

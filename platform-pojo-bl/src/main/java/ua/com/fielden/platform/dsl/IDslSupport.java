@@ -75,11 +75,24 @@ public interface IDslSupport<T extends AbstractEntity<?>> {
     /// While the user goes on typing, the editor narrows it down by [DslCompletion#text()] and [DslCompletion#alias()] until it receives the next one.
     /// Therefore, a completion that is found by something other than its text should have that as its alias.
     ///
+    /// Completions are requested while a name is typed, after one of [#openingCharacters()], and whenever the user asks for them.
+    ///
     /// @param entity    as in [#analyse(AbstractEntity, CharSequence, String)].
     /// @param property  as in [#analyse(AbstractEntity, CharSequence, String)].
     /// @param text      as in [#analyse(AbstractEntity, CharSequence, String)].
     /// @param caret     a position in `text`, from 0 to its length.
     ///
     List<DslCompletion> complete(T entity, CharSequence property, String text, int caret);
+
+    /// Returns the opening brackets and quotes after which the editor requests completions, to offer what can go inside.
+    /// They can be typed, or come with an inserted completion, such as `min(`.
+    /// A quote that closes another one on the same line is not an opening one.
+    ///
+    /// By default, these are all common brackets and quotes.
+    /// An implementation should return only those that are a part of the language and have something to offer inside, as this saves requests.
+    ///
+    default String openingCharacters() {
+        return "([{\"'`";
+    }
 
 }

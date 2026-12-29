@@ -373,6 +373,11 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
+    public void completions_are_requested_only_after_round_brackets() {
+        assertEquals("(", support.openingCharacters());
+    }
+
+    @Test
     public void every_offered_property_is_accepted_by_the_language() {
         for (final var type : List.of(TgVehicle.class, TgFuelUsage.class, TgPerson.class, TeAverageFuelUsage.class, TgBogieLocation.class)) {
             final var support = new Support(type);

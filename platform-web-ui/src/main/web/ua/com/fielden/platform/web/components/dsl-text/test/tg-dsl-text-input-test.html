@@ -340,6 +340,7 @@
 
             setup(() => {
                 calls = [];
+                input.openingCharacters = '([{"\'`';
                 input.completer = async (...args) => {
                     calls.push(args);
                     return [PRICE];
@@ -355,13 +356,55 @@
                 assert.deepEqual(texts('.cm-completionLabel'), ['price']);
             });
 
-            for (const text of ['1', ' ', '+', 'a ', '"']) {
+            for (const text of ['1', ' ', '+', 'a ', ',', 'min()', '"a"', '("a"', '( ', '<']) {
                 test(`is not requested after [${text}]`, async () => {
                     edit(0, 0, text);
                     await sleep(300);
                     assert.deepEqual(calls, []);
                 });
             }
+
+            for (const [before, char] of [['min', '('], ['1 + ', '('], ['items', '['], ['set ', '{'], ['type = ', '"'], ['type = ', "'"], ['type = ', '`'], ['"a" + ', '"']]) {
+                test(`is offered inside if ${char} is typed after [${before}]`, async () => {
+                    input.value = before;
+                    edit(before.length, before.length, char);
+                    await until(list);
+                    assert.deepEqual(calls, [[before + char, before.length + 1]]);
+                });
+            }
+
+            for (const [openingCharacters, text] of [['(', 'set {'], ['(', '"'], ['', 'min(']]) {
+                test(`is not requested after [${text}] if the opening characters are [${openingCharacters}]`, async () => {
+                    input.openingCharacters = openingCharacters;
+                    edit(0, 0, text);
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
+            }
+
+            test('is offered inside a bracket that is typed in the middle of the text', async () => {
+                input.value = 'min * (2)';
+                edit(3, 3, '(');
+                await until(list);
+                assert.deepEqual(calls, [['min( * (2)', 4]]);
+            });
+
+            test('is offered inside a bracket instead of the list for the name before it, and again once the name inside is removed', async () => {
+                input.completer = async (text, caret) => {
+                    calls.push(text);
+                    return caret < 4 ? [option('min(', 0, caret)] : ['price', 'qty'].map(label => option(label, 4, caret));
+                };
+                edit(0, 0, 'min');
+                await until(() => texts('.cm-completionLabel').includes('min('));
+                edit(3, 3, '(');
+                await until(() => texts('.cm-completionLabel').includes('price'));
+                edit(4, 4, 'q');
+                await until(() => texts('.cm-completionLabel').length === 1);
+                edit(4, 5, '');
+                await until(() => texts('.cm-completionLabel').length === 2);
+                assert.strictEqual(input.value, 'min(');
+                assert.deepEqual([calls[0], calls[1], calls[calls.length - 1]], ['min', 'min(', 'min(']);
+            });
 
             test('is offered everywhere with Ctrl+Space', async () => {
                 assert.strictEqual(press(' ', { ctrlKey: true, code: 'Space' }).defaultPrevented, true);
@@ -750,6 +793,92 @@
                         await until(() => labels().includes('new'));
                     });
                 }
+
+            });
+
+            suite('after inserting one', () => {
+
+                const labels = () => texts('.cm-completionLabel');
+
+                /**
+                 * Inserts `text` as a completion after `before`, where `price` and `qty` are offered after that.
+                 */
+                const insert = async (before, text) => {
+                    input.value = before;
+                    view.dispatch({ selection: { anchor: before.length } });
+                    input.completer = async () => [option(text, before.length, before.length)];
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100); // the list ignores keys right after it opens
+                    input.completer = async (...args) => {
+                        calls.push(args);
+                        return ['price', 'qty'].map(label => option(label, before.length + text.length, args[1]));
+                    };
+                    press('Enter');
+                    assert.strictEqual(input.value, before + text);
+                    assert.notOk(list());
+                };
+
+                for (const [before, text] of [['', 'min('], ['1 + ', 'items['], ['', 'set {'], ['', 'type = "'], ['', "type = '"], ['', 'type = `'],
+                                              ['"a" + ', 'left("b", "'], ['"it\'s" + ', "'"], ["don't\n", "'"], ['"a', '" + "']]) {
+                    test(`is offered inside if ${text} is inserted after [${before}]`, async () => {
+                        await insert(before, text);
+                        await until(list);
+                        assert.deepEqual(calls, [[before + text, before.length + text.length]]);
+                        assert.deepEqual(labels(), ['price', 'qty']);
+                        await sleep(100);
+                        press('ArrowDown');
+                        press('Enter');
+                        assert.strictEqual(input.value, `${before}${text}qty`);
+                        await sleep(250);
+                        assert.strictEqual(calls.length, 1, 'nothing is offered after a completion without a bracket');
+                    });
+                }
+
+                for (const [before, text] of [['', 'price'], ['', 'now()'], ['', '"High"'], ['type = "', 'High"'], ["type = '", "High'"], ['min(', '"a"'], ['a ', '<']]) {
+                    test(`is not requested if ${text} is inserted after [${before}]`, async () => {
+                        await insert(before, text);
+                        await sleep(300);
+                        assert.deepEqual(calls, []);
+                        assert.notOk(list());
+                    });
+                }
+
+                test('is not requested if it does not end with one of the opening characters', async () => {
+                    input.openingCharacters = '(';
+                    await insert('', 'set {');
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
+
+                test('is narrowed down to what the user types inside', async () => {
+                    await insert('', 'min(');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, 'q');
+                    assert.deepEqual(labels(), ['qty']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'min(qty');
+                });
+
+                test('has no list once the user types something other than a name inside', async () => {
+                    await insert('', 'min(');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, '8');
+                    await sleep(300);
+                    assert.notOk(list());
+                    assert.strictEqual(calls.length, 1);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'min(8\n');
+                });
+
+                test('is not requested if the caret has moved in the meantime', async () => {
+                    await insert('', 'min(');
+                    view.dispatch({ selection: { anchor: 0 } });
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
 
             });
 

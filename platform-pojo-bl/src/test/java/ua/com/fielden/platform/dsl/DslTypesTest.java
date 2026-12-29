@@ -2,6 +2,7 @@ package ua.com.fielden.platform.dsl;
 
 import org.junit.Test;
 import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
+import ua.com.fielden.platform.entity.validation.test_entities.EntityWithDslTextValidation.WordSupport;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +69,11 @@ public class DslTypesTest {
         assertEquals(new DslCompletion(RANGE, "hours", "Hours", PARAMETER, Optional.of("Number"), Optional.of("Worked hours."), Optional.of("hours * 2"), Optional.of("Time")), detailed);
         assertEquals(detailed, completion.withLabel("Hours").withType("Number").withDescription("Worked hours.").withExample("hours * 2").withAlias("Time"));
         assertEquals(new DslCompletion(RANGE, "hours", "hours", PARAMETER, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), completion);
+    }
+
+    @Test
+    public void opening_characters_are_all_common_brackets_and_quotes_by_default() {
+        assertEquals("([{\"'`", new WordSupport().openingCharacters());
     }
 
     @Test

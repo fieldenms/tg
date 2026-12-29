@@ -57,7 +57,8 @@
          */
         const analyse = text => ({
             tokens: text.startsWith('foo') ? [{ start: 0, end: 3, kind: 'NAME' }] : [],
-            problems: [...text.matchAll(/foo/g)].map(({ index }) => ({ start: index, end: index + 3, message: '<b>foo</b> is not known.', replacement: 'price' }))
+            problems: [...text.matchAll(/foo/g)].map(({ index }) => ({ start: index, end: index + 3, message: '<b>foo</b> is not known.', replacement: 'price' })),
+            openingCharacters: '('
         });
 
         let master, editor, requests, respond;
@@ -404,6 +405,25 @@
                 await open(VEHICLE);
                 editor._editingValue = 'foo';
                 await until(() => all('.problem').length === 1);
+            });
+
+            test('offers completions after an opening bracket of the language, but not after another one', async () => {
+                await open(VEHICLE);
+                type('price * {');
+                await sleep(300);
+                assert.strictEqual(requestsOf('completion').length, 0);
+                type('price * (');
+                await until(() => requestsOf('completion').length === 1);
+            });
+
+            test('offers completions after an opening bracket even if the last analysis has failed', async () => {
+                await open(VEHICLE);
+                respond = operation => operation === 'analysis' ? new Response('', { status: 500 }) : new Response(JSON.stringify({ completions: [] }));
+                editor._requests.analyse();
+                await until(() => requestsOf('analysis').length === 1);
+                await sleep(50);
+                type('price * (');
+                await until(() => requestsOf('completion').length === 1);
             });
 
             test('that is refused is requested again only for another entity', async () => {
