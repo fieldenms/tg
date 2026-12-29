@@ -55,7 +55,7 @@ public class DslSupportForTest implements IDslSupport<TgEntityWithDslText> {
     }
 
     @Override
-    public String openingCharacters() {
+    public String triggerCharacters() {
         return "(\"";
     }
 

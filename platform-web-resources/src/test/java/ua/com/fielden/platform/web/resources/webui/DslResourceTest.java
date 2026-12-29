@@ -68,7 +68,7 @@ public class DslResourceTest extends AbstractWebResourceWithDaoTestCase {
     ////////////////////////////////////// Responses //////////////////////////////////////
 
     @Test
-    public void analysis_consists_of_problems_and_tokens_and_has_the_opening_characters_of_the_language() {
+    public void analysis_consists_of_problems_and_tokens_and_has_the_trigger_characters_of_the_language() {
         final var response = post(ANALYSIS, "expression", newEntityHolder(new_(TYPE, "E1"), Map.of()), "1 +\r\n x");
 
         assertEquals(Map.of(
@@ -76,7 +76,7 @@ public class DslResourceTest extends AbstractWebResourceWithDaoTestCase {
                         Map.of("start", 0, "end", 7, "message", "property: expression, key: E1, expression: null, forFuelUsage: false, parent: null", "replacement", "replacement"),
                         Map.of("start", 7, "end", 7, "message", "1 +\r\n x")),
                 "tokens", List.of(Map.of("start", 0, "end", 1, "kind", "KEYWORD")),
-                "openingCharacters", "(\""), okJson(response));
+                "triggerCharacters", "(\""), okJson(response));
     }
 
     @Test

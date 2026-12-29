@@ -72,8 +72,8 @@ public class DslTypesTest {
     }
 
     @Test
-    public void opening_characters_are_all_common_brackets_and_quotes_by_default() {
-        assertEquals("([{\"'`", new WordSupport().openingCharacters());
+    public void trigger_characters_are_a_comma_and_all_common_brackets_and_quotes_by_default() {
+        assertEquals("([{,\"'`", new WordSupport().triggerCharacters());
     }
 
     @Test

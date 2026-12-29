@@ -414,17 +414,17 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         final var path = dot < 0 ? "" : typed.substring(0, dot + 1);
         final var name = typed.substring(dot + 1);
 
-        final var kinds = kindsAcceptedAt(text, start);
-        final var properties = contextType(entity, property).stream().flatMap(context -> completeProperty(context, path, name, range, kinds));
+        final var argument = argumentAt(text, start, end);
+        final var properties = contextType(entity, property).stream().flatMap(context -> completeProperty(context, path, name, range, argument));
         if (dot >= 0) {
             return inOrder(properties);
         }
         final int next = skipWhitespace(text, end);
         final boolean isBracketNext = next < text.length() && text.charAt(next) == '(';
         final var functions = Arrays.stream(ExpressionFunction.values())
-                .flatMap(function -> match(name, function.name(), "", Suitability.of(function, kinds), () -> completionOf(function, range, isBracketNext)));
+                .flatMap(function -> match(name, function.name(), "", Suitability.of(function, argument.kinds), () -> completionOf(function, range, isBracketNext)));
         final var keywords = KEYWORDS.stream()
-                .flatMap(keyword -> match(name, keyword.text(), "", Suitability.of(keyword, kinds), () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example(), keyword.alias())));
+                .flatMap(keyword -> match(name, keyword.text(), "", Suitability.of(keyword, argument.kinds), () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example(), keyword.alias())));
         return inOrder(Stream.of(properties, functions, keywords).flatMap(matches -> matches));
     }
 
@@ -432,18 +432,19 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         return matches.sorted(comparingInt(Match::rank).thenComparing(Match::suitability)).map(Match::completion).toList();
     }
 
-    /// Nothing is offered inside quotes, and there are no other brackets in the language.
+    /// Arguments of functions start after these characters.
+    /// Nothing is offered inside quotes, and there are no other brackets and separators in the language.
     ///
     @Override
-    public final String openingCharacters() {
-        return "(";
+    public final String triggerCharacters() {
+        return "(,";
     }
 
-    private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range, final Set<ValueKind> kinds) {
+    private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range, final Argument argument) {
         final var parents = path.isEmpty() ? List.<String> of() : List.of(path.split("\\."));
         return ExpressionProperties.ownerAt(PropertyOwner.of(context), parents).stream()
                 .flatMap(owner -> ExpressionProperties.namesIn(owner).stream()
-                        .flatMap(name -> match(typed, name, ExpressionProperties.title(owner, name), Suitability.of(owner, name, kinds), () -> completionOf(owner, path, name, range))));
+                        .flatMap(name -> match(typed, name, ExpressionProperties.title(owner, name), Suitability.of(owner, path, name, argument), () -> completionOf(owner, path, name, range))));
     }
 
     private static DslCompletion completionOf(final PropertyOwner owner, final String path, final String name, final DslRange range) {
@@ -484,16 +485,18 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
     private enum Suitability {
         /// A value of a kind that the function accepts.
         VALUE,
+        /// Such a value that is already another argument of the function, e.g., `DAYS(date, date)` is always 0.
+        REPEATED_VALUE,
         /// An entity, which may have properties with such values.
         ENTITY_WITH_VALUES,
         /// A function or `CASE` that can return such a value.
         CALCULATION,
         OTHER;
 
-        static Suitability of(final PropertyOwner owner, final String name, final Set<ValueKind> kinds) {
+        static Suitability of(final PropertyOwner owner, final String path, final String name, final Argument argument) {
             final var kind = ExpressionProperties.typeOf(owner, name).map(PropertyType::kind);
-            return kind.filter(kinds::contains).isPresent() ? VALUE
-                    : !kinds.isEmpty() && kind.filter(ValueKind.ENTITY::equals).isPresent() ? ENTITY_WITH_VALUES
+            return kind.filter(argument.kinds::contains).isPresent() ? argument.otherProperties.contains(path + name) ? REPEATED_VALUE : VALUE
+                    : !argument.kinds.isEmpty() && kind.filter(ValueKind.ENTITY::equals).isPresent() ? ENTITY_WITH_VALUES
                     : OTHER;
         }
 
@@ -511,30 +514,72 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         }
     }
 
-    /// Returns the kinds of values that a function accepts if its argument starts at `position`, possibly after brackets for grouping, e.g., `SUM((`.
-    /// The result is empty anywhere else, such as after an operator or in `CASE`.
+    /// The argument of a function that starts where completions are offered.
     ///
-    private static Set<ValueKind> kindsAcceptedAt(final String text, final int position) {
-        final var categories = scan(text.substring(0, position), new ArrayList<>()).stream()
-                .map(token -> EgTokenCategory.byIndex(token.category.getIndex()))
-                .toList();
-        if (categories.isEmpty() || categories.getLast() != LPAREN && categories.getLast() != COMMA) {
-            return Set.of();
+    /// @param kinds            the kinds of values that the function accepts, which is empty if no argument starts there.
+    /// @param otherProperties  the names of properties that are other arguments of the same function.
+    ///
+    private record Argument(Set<ValueKind> kinds, Set<String> otherProperties) {
+        static final Argument NONE = new Argument(Set.of(), Set.of());
+    }
+
+    /// Returns the argument that starts at `start`, possibly after brackets for grouping, e.g., `SUM((`.
+    /// The result is [Argument#NONE] anywhere else, such as after an operator or in `CASE`.
+    ///
+    /// @param end  the end of the name that a completion replaces, which is not one of the other arguments.
+    ///
+    private static Argument argumentAt(final String text, final int start, final int end) {
+        final var tokens = scan(text.substring(0, start), new ArrayList<>());
+        if (tokens.isEmpty() || !precedesArgument(tokens.getLast())) {
+            return Argument.NONE;
         }
         int closed = 0;
-        for (int index = categories.size() - 1; index > 0; index--) {
-            final var category = categories.get(index);
+        for (int index = tokens.size() - 1; index > 0; index--) {
+            final var category = categoryOf(tokens.get(index));
             if (category == RPAREN) {
                 closed++;
             }
             else if (category == LPAREN && closed > 0) {
                 closed--;
             }
-            else if (category == LPAREN && categories.get(index - 1) != LPAREN && categories.get(index - 1) != COMMA) {
-                return ExpressionFunction.of(categories.get(index - 1)).map(function -> function.accepts).orElse(Set.of());
+            else if (category == LPAREN && !precedesArgument(tokens.get(index - 1))) {
+                final var arguments = Stream.concat(tokens.stream().skip(index), scan(text.substring(end), new ArrayList<>()).stream()).toList();
+                return ExpressionFunction.of(categoryOf(tokens.get(index - 1)))
+                        .map(function -> new Argument(function.accepts, propertiesIn(arguments)))
+                        .orElse(Argument.NONE);
             }
         }
-        return Set.of();
+        return Argument.NONE;
+    }
+
+    /// Returns the names of properties that arguments start with, e.g., `date` in `(date, MIN(initDate))`.
+    /// For dates, these are the arguments that are properties, as there are no operations with dates.
+    ///
+    /// @param tokens  the arguments with the opening bracket, and possibly with what follows the closing one.
+    ///
+    private static Set<String> propertiesIn(final List<Token> tokens) {
+        final var names = new HashSet<String>();
+        int depth = 0;
+        for (int index = 0; index < tokens.size(); index++) {
+            final var category = categoryOf(tokens.get(index));
+            if (category == LPAREN) {
+                depth++;
+            }
+            else if (category == RPAREN) {
+                depth--;
+                if (depth == 0) {
+                    break;
+                }
+            }
+            else if (category == NAME && depth == 1 && precedesArgument(tokens.get(index - 1))) {
+                names.add(tokens.get(index).text);
+            }
+        }
+        return names;
+    }
+
+    private static boolean precedesArgument(final Token token) {
+        return categoryOf(token) == LPAREN || categoryOf(token) == COMMA;
     }
 
     // ---------------------------------------- Text ----------------------------------------
@@ -596,8 +641,12 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         return new DslRange(first, last);
     }
 
+    private static EgTokenCategory categoryOf(final Token token) {
+        return EgTokenCategory.byIndex(token.category.getIndex());
+    }
+
     private static DslTokenKind kindOf(final Token token) {
-        final var category = EgTokenCategory.byIndex(token.category.getIndex());
+        final var category = categoryOf(token);
         return switch (category) {
             case INT, DECIMAL, DATE_CONST -> DslTokenKind.NUMBER;
             case STRING, DATE -> DslTokenKind.STRING;

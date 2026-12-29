@@ -10,7 +10,7 @@ import {
 import { lineBreaksOf, textOf, toOffset, toPosition } from '/resources/components/dsl-text/tg-dsl-text-line-breaks.js';
 
 /**
- * The delay, in milliseconds, from typing a character of a name, or an opening bracket or quote, to requesting completions.
+ * The delay, in milliseconds, from typing a character of a name, or one of `triggerCharacters`, to requesting completions.
  * If they are already displayed, the list is narrowed down immediately, and updated after this delay.
  */
 const COMPLETION_DELAY = 150;
@@ -21,10 +21,10 @@ const COMPLETION_DELAY = 150;
 const BEGINNING_OF_NAME = /[\p{L}_$][\p{L}\p{N}_$.]*$/u;
 
 /**
- * Determines whether `text` ends with one of `openingCharacters`, which are brackets and quotes.
- * A quote is an opening one unless it closes another one on the same line.
+ * Determines whether `text` ends with one of `triggerCharacters`, possibly followed by whitespace.
+ * This does not apply to a quote that closes another one on the same line.
  */
-const endsWithOpening = (text, openingCharacters) => [...openingCharacters].includes(text.replace(/(["'`]).*?\1/g, ' ').slice(-1));
+const endsWithTrigger = (text, triggerCharacters) => [...triggerCharacters].includes(text.trimEnd().replace(/(["'`]).*?\1/g, ' ').slice(-1));
 
 /**
  * Bindings of the standard keys for moving the caret, selecting and deleting.
@@ -346,9 +346,9 @@ export class TgDslTextInput extends PolymerElement {
             },
 
             /**
-             * The opening brackets and quotes after which completions are requested.
+             * The characters after which completions are requested, such as opening brackets and quotes, and separators.
              */
-            openingCharacters: {
+            triggerCharacters: {
                 type: String,
                 value: ''
             },
@@ -637,7 +637,7 @@ export class TgDslTextInput extends PolymerElement {
         if (this._view === null || context.state.readOnly || !this.completer) {
             return null;
         }
-        if (!context.explicit && !context.matchBefore(BEGINNING_OF_NAME) && !this._isAfterOpening(context.state)) {
+        if (!context.explicit && !context.matchBefore(BEGINNING_OF_NAME) && !this._isAfterTrigger(context.state)) {
             return null;
         }
         // The code editor asks again if the text has changed in the meantime, but only if there is a list, even if it is empty.
@@ -671,18 +671,18 @@ export class TgDslTextInput extends PolymerElement {
 
     /**
      * Replaces the text between the positions with that of a completion.
-     * If it ends with one of `openingCharacters`, completions are requested again, to offer what can go inside.
+     * If it ends with one of `triggerCharacters`, completions are requested again, to offer what can follow.
      */
     _insertCompletion (from, to, text) {
         this._replace(from, to, text);
-        if (this._isAfterOpening(this._view.state)) {
+        if (this._isAfterTrigger(this._view.state)) {
             // This makes the code editor call `_complete` as if a character was typed.
             this._view.dispatch({ userEvent: 'input.type' });
         }
     }
 
-    _isAfterOpening (state) {
-        return endsWithOpening(state.sliceDoc(0, state.selection.main.head), this.openingCharacters);
+    _isAfterTrigger (state) {
+        return endsWithTrigger(state.sliceDoc(0, state.selection.main.head), this.triggerCharacters);
     }
 
     /**

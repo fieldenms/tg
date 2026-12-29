@@ -72,7 +72,7 @@ const customInputTemplate = html`
             disabled="[[_disabled]]"
             is-readonly="[[isReadonly]]"
             completer="[[_completer]]"
-            opening-characters="[[_openingCharacters]]"
+            trigger-characters="[[_triggerCharacters]]"
             label="[[propTitle]]"
             problems="{{_problems}}"
             height="[[_calcHeight(height, entityType, propertyName)]]"
@@ -172,9 +172,9 @@ export class TgDslTextEditor extends mixinBehaviors(TgResizableHeightBehavior, G
             },
 
             /**
-             * The opening brackets and quotes of the language, which are received with every analysis.
+             * The characters of the language after which completions are requested, which are received with every analysis.
              */
-            _openingCharacters: {
+            _triggerCharacters: {
                 type: String,
                 value: ''
             },
@@ -274,7 +274,7 @@ export class TgDslTextEditor extends mixinBehaviors(TgResizableHeightBehavior, G
 
     _onAnalysis (text, analysis) {
         if (analysis) {
-            this._openingCharacters = analysis.openingCharacters;
+            this._triggerCharacters = analysis.triggerCharacters;
         }
         this.decoratedInput().showAnalysis(text, analysis);
         if (this._hasError() && analysis && analysis.problems.length === 0) {

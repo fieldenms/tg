@@ -340,7 +340,7 @@
 
             setup(() => {
                 calls = [];
-                input.openingCharacters = '([{"\'`';
+                input.triggerCharacters = '([{,"\'`';
                 input.completer = async (...args) => {
                     calls.push(args);
                     return [PRICE];
@@ -356,7 +356,7 @@
                 assert.deepEqual(texts('.cm-completionLabel'), ['price']);
             });
 
-            for (const text of ['1', ' ', '+', 'a ', ',', 'min()', '"a"', '("a"', '( ', '<']) {
+            for (const text of ['1', ' ', '+', 'a ', 'min()', 'min() ', '"a"', '"a" ', '("a"', '("a" ', '<']) {
                 test(`is not requested after [${text}]`, async () => {
                     edit(0, 0, text);
                     await sleep(300);
@@ -364,8 +364,8 @@
                 });
             }
 
-            for (const [before, char] of [['min', '('], ['1 + ', '('], ['items', '['], ['set ', '{'], ['type = ', '"'], ['type = ', "'"], ['type = ', '`'], ['"a" + ', '"']]) {
-                test(`is offered inside if ${char} is typed after [${before}]`, async () => {
+            for (const [before, char] of [['min', '('], ['1 + ', '('], ['items', '['], ['set ', '{'], ['type = ', '"'], ['type = ', "'"], ['type = ', '`'], ['"a" + ', '"'], ['min(a', ','], ['min("a"', ','], ['min(', ' '], ['min(a,', ' '], ['min(a, ', ' '], ['min(\n', ' ']]) {
+                test(`is offered if ${char} is typed after [${before}]`, async () => {
                     input.value = before;
                     edit(before.length, before.length, char);
                     await until(list);
@@ -373,9 +373,9 @@
                 });
             }
 
-            for (const [openingCharacters, text] of [['(', 'set {'], ['(', '"'], ['', 'min(']]) {
-                test(`is not requested after [${text}] if the opening characters are [${openingCharacters}]`, async () => {
-                    input.openingCharacters = openingCharacters;
+            for (const [triggerCharacters, text] of [['(', 'set {'], ['(', '"'], ['(', 'min(a,'], ['(', 'min(a, '], ['', 'min(']]) {
+                test(`is not requested after [${text}] if the trigger characters are [${triggerCharacters}]`, async () => {
+                    input.triggerCharacters = triggerCharacters;
                     edit(0, 0, text);
                     await sleep(300);
                     assert.deepEqual(calls, []);
@@ -387,6 +387,22 @@
                 edit(3, 3, '(');
                 await until(list);
                 assert.deepEqual(calls, [['min( * (2)', 4]]);
+            });
+
+            test('is offered for the next argument once a comma and a space are typed', async () => {
+                input.completer = async (...args) => {
+                    calls.push(args);
+                    return ['price', 'qty'].map(label => option(label, args[1], args[1]));
+                };
+                input.value = 'min(qty';
+                edit(7, 7, ',');
+                await until(list);
+                edit(8, 8, ' ');
+                await until(() => calls.length === 2 && list());
+                assert.deepEqual(calls, [['min(qty,', 8], ['min(qty, ', 9]]);
+                await sleep(100); // the list ignores keys right after it opens
+                press('Enter');
+                assert.strictEqual(input.value, 'min(qty, price');
             });
 
             test('is offered inside a bracket instead of the list for the name before it, and again once the name inside is removed', async () => {
@@ -820,8 +836,8 @@
                 };
 
                 for (const [before, text] of [['', 'min('], ['1 + ', 'items['], ['', 'set {'], ['', 'type = "'], ['', "type = '"], ['', 'type = `'],
-                                              ['"a" + ', 'left("b", "'], ['"it\'s" + ', "'"], ["don't\n", "'"], ['"a', '" + "']]) {
-                    test(`is offered inside if ${text} is inserted after [${before}]`, async () => {
+                                              ['"a" + ', 'left("b", "'], ['"it\'s" + ', "'"], ["don't\n", "'"], ['"a', '" + "'], ['min(', 'a, '], ['', 'min( ']]) {
+                    test(`is offered if ${text} is inserted after [${before}]`, async () => {
                         await insert(before, text);
                         await until(list);
                         assert.deepEqual(calls, [[before + text, before.length + text.length]]);
@@ -844,8 +860,8 @@
                     });
                 }
 
-                test('is not requested if it does not end with one of the opening characters', async () => {
-                    input.openingCharacters = '(';
+                test('is not requested if it does not end with one of the trigger characters', async () => {
+                    input.triggerCharacters = '(';
                     await insert('', 'set {');
                     await sleep(300);
                     assert.deepEqual(calls, []);

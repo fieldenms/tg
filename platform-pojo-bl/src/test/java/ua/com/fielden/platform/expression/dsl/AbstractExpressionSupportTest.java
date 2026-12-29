@@ -408,6 +408,25 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
+    public void properties_that_are_already_other_arguments_come_after_the_other_suitable_completions() {
+        for (final var text : List.of("DAYS(date, |", "DAYS(date,|)", "days( date , |", "DAYS(|, date)", "DAYS(|, date", "DAYS(date, (|", "DAYS((|), date)", "1 + DAYS(date, |) * DAYS(NOW, NOW)")) {
+            assertEquals(text, List.of("NOW", "date", "fuelType", "vehicle", "MIN("), first(5, text));
+        }
+        for (final var text : List.of("DAYS(|", "DAYS(NOW, |", "DAYS(|, NOW)", "DAYS(MIN(date), |", "DAYS(|, MIN(date))", "DAYS(CASE WHEN qty > 1 THEN date ELSE date END, |", "DAYS(vehicle.initDate, |", "DAYS(date, DAYS(|", "DAYS(date, NOW) + DAYS(NOW, |",
+                                      "DAYS(NOW, |) + DAYS(NOW, date)", "DAYS(|date", "DAYS(|date, NOW)", "SUM(DAYS(NOW, |), date)")) {
+            assertEquals(text, List.of("date", "NOW", "fuelType", "vehicle", "MIN("), first(5, text));
+        }
+    }
+
+    @Test
+    public void properties_of_an_entity_that_are_already_other_arguments_come_after_the_other_suitable_ones() {
+        final var support = new Support(TgAuthorship.class);
+        assertEquals(List.of("author.dob", "author.utcDob"), texts(support.complete(null, "expression", "DAYS(author.", 12)).subList(0, 2));
+        assertEquals(List.of("author.utcDob", "author.dob"), texts(support.complete(null, "expression", "DAYS(author.dob, author.", 24)).subList(0, 2));
+        assertEquals(List.of("author.dob", "author.utcDob"), texts(support.complete(null, "expression", "DAYS(dob, author.", 17)).subList(0, 2));
+    }
+
+    @Test
     public void suitable_completions_are_the_same_ones_in_another_order() {
         final var all = first(100, "|");
         for (final var function : ExpressionFunction.values()) {
@@ -462,8 +481,8 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
-    public void completions_are_requested_only_after_round_brackets() {
-        assertEquals("(", support.openingCharacters());
+    public void completions_are_requested_only_where_arguments_start() {
+        assertEquals("(,", support.triggerCharacters());
     }
 
     @Test
