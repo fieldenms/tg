@@ -23,7 +23,8 @@ import static ua.com.fielden.platform.reflection.AnnotationReflector.getProperty
 /// This is the only token that is checked, so it should be granted together with the right to open the masters where the implementation is used.
 ///
 /// Instances are created with the injector, one for every request, unless the implementation is a singleton.
-/// [DslTextValidator] shares an instance between all entities, and thus threads, so an implementation should not keep any state between calls.
+/// [DslTextValidator] uses one instance for each property that it validates, and shares it between all entities of the same type, and thus threads.
+/// Therefore, an implementation should not keep any state between calls.
 ///
 /// An implementation should observe the following:
 ///
