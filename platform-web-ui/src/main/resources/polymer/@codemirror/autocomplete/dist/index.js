@@ -1,5 +1,5 @@
 import { Prec, StateEffect, Facet, combineConfig, StateField, RangeValue, Annotation, EditorSelection, codePointAt, codePointSize, fromCodePoint } from '../../state/dist/index.js';
-import { keymap, showTooltip, EditorView, ViewPlugin, logException, getTooltip, Direction } from '../../view/dist/index.js';
+import { getTooltip, keymap, showTooltip, EditorView, ViewPlugin, logException, Direction } from '../../view/dist/index.js';
 import { syntaxTree } from '../../language/dist/index.js';
 
 /**

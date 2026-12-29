@@ -390,7 +390,7 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
 
     // ---------------------------------------- Completion ----------------------------------------
 
-    /// Completions that match the typed text better come first.
+    /// Completions that match the typed text better come first, starting with the name that is typed in full.
     /// Those that match it equally well are ordered by [Suitability] where an argument of a function starts, e.g., dates come first after `MONTH(`.
     ///
     @Override
@@ -412,7 +412,7 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         final var range = new DslRange(start, end);
         final int dot = typed.lastIndexOf('.');
         final var path = dot < 0 ? "" : typed.substring(0, dot + 1);
-        final var name = typed.substring(dot + 1);
+        final var name = new TypedName(typed.substring(dot + 1), text.substring(start + dot + 1, end));
 
         final var argument = argumentAt(text, start, end);
         final var properties = contextType(entity, property).stream().flatMap(context -> completeProperty(context, path, name, range, argument));
@@ -440,7 +440,7 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         return "(,";
     }
 
-    private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range, final Argument argument) {
+    private static Stream<Match> completeProperty(final Class<?> context, final String path, final TypedName typed, final DslRange range, final Argument argument) {
         final var parents = path.isEmpty() ? List.<String> of() : List.of(path.split("\\."));
         return ExpressionProperties.ownerAt(PropertyOwner.of(context), parents).stream()
                 .flatMap(owner -> ExpressionProperties.namesIn(owner).stream()
@@ -465,19 +465,29 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         return new DslCompletion(DslRange.at(0), text, KEYWORD_KIND).withDescription(description).withExample(example);
     }
 
-    /// Matches what was typed with a name, or else with its title: names that start with it come first, then those that contain it.
+    /// Matches what was typed with a name, or else with its title.
     ///
-    private static Stream<Match> match(final String typed, final String name, final String title, final Suitability suitability, final Supplier<DslCompletion> completion) {
-        if (startsWithIgnoreCase(name, typed)) {
-            return Stream.of(new Match(0, suitability, completion.get()));
-        }
-        if (containsIgnoreCase(name, typed)) {
-            return Stream.of(new Match(1, suitability, completion.get()));
-        }
-        return containsIgnoreCase(title, typed) ? Stream.of(new Match(2, suitability, completion.get())) : Stream.empty();
+    /// The first completion is the selected one, so the name that is typed in full comes first, preferably in the same case, e.g., function `YEAR` rather than property `year`.
+    /// It is followed by names that start with what was typed, then by those that contain it, and then by those whose titles do.
+    ///
+    private static Stream<Match> match(final TypedName typed, final String name, final String title, final Suitability suitability, final Supplier<DslCompletion> completion) {
+        final int rank = name.equals(typed.whole) ? 0
+                : name.equalsIgnoreCase(typed.whole) ? 1
+                : startsWithIgnoreCase(name, typed.beforeCaret) ? 2
+                : containsIgnoreCase(name, typed.beforeCaret) ? 3
+                : containsIgnoreCase(title, typed.beforeCaret) ? 4
+                : -1;
+        return rank < 0 ? Stream.empty() : Stream.of(new Match(rank, suitability, completion.get()));
     }
 
     private record Match(int rank, Suitability suitability, DslCompletion completion) {}
+
+    /// The name at the caret, or that part of a dot-notated name which a completion replaces.
+    ///
+    /// @param beforeCaret  the beginning of the name, which completions have to match.
+    /// @param whole        the name with what follows the caret.
+    ///
+    private record TypedName(String beforeCaret, String whole) {}
 
     /// How suitable a completion is for an argument of a function, from the most suitable to the least.
     /// Where no argument starts, all completions are equally suitable.

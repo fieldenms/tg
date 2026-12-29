@@ -228,6 +228,7 @@ public class FormulaSupport implements IDslSupport<Tariff> {
   `withLabel`, `withType`, `withDescription`, `withExample` and `withAlias` are optional.
   The first sentence of a description should suffice to choose a completion, as the list has a line of it for every completion, and all of it only for the selected one.
 - Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
+  The first one is the selected one, which Enter inserts, so a name that is typed in full should come first, even if a longer one is more suitable.
   While the user goes on typing, it narrows them down to those whose `text` or alias contains what is typed, ignoring case, until it receives the next ones.
   Meanwhile, those whose `text` begins with what is typed come first, followed by those whose `text` contains it.
   Therefore, a completion that is found by something other than its `text`, e.g., by the title of a property, should have that as its alias, which is not displayed.
@@ -291,7 +292,8 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 - Completions open by themselves for every argument of a function, i.e., after `(` and `,`, but not inside quotes, where there is nothing to offer.
 - Where an argument of a function starts, suitable completions come first, e.g., after `MONTH(`: dates and `NOW`, then entities, which may have dates, then functions that can return a date and `CASE`, and then all others.
   A property that is already another argument of the same function comes after the other suitable values, e.g., after `DAYS(date, `, as such a difference is always 0.
-  Names that match the typed text better still come before the others, and nothing is left out.
+  Names that match the typed text better still come before the others, and nothing is left out: first the name that is typed in full, then those that start with the typed text, then those that contain it, and then properties whose titles contain it.
+  Case makes no difference to this, except between names that are otherwise the same, e.g., for `YEAR` the function comes before property `year`.
   After operators and in `CASE`, types make no difference to the order.
 - It offers properties that are persistent or calculated, or belong to a synthetic entity, and reports properties that users cannot see as non-existent.
   - Of a `Money` property, it offers the parts that are stored, which depend on its `@PersistentType`, e.g., `price.amount` and `price.taxAmount`.
@@ -306,7 +308,10 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
   Such a character can be typed, or come with an inserted completion, so what can go inside is offered right after inserting `min(`.
   Whitespace after it makes no difference, so the next argument is offered after a comma both with and without a space.
   A quote that closes another one on the same line has no such effect.
+  Completions are also displayed for a name that is already there, with its type, description and example.
+  If the selected completion would change neither the text nor the position of the caret, Enter closes the list and starts a new line; if it was selected with the arrow keys, Enter only closes the list.
 - Problems are marked after a pause in typing of half a second, and are listed below the text; a click goes to the problem, and a click on the replacement, or Alt+Enter at the problem, applies it.
+  A replacement that is empty is displayed as “remove”, and spaces at the beginning and the end of a replacement as `␣`, which is read as “space” by screen readers.
 - Ctrl/Cmd+Enter commits the text, Enter starts a new line, Tab moves to the next editor, and the shortcuts of the master remain available.
 - Displaying a text does not change it, incl. its line breaks, tabs and trailing spaces.
 - A read-only editor has colours; its text can be selected and copied.

@@ -4,7 +4,7 @@ import { PolymerElement, html } from '/resources/polymer/@polymer/polymer/polyme
 
 import {
     Compartment, Decoration, EditorState, EditorView, Prec, StateEffect, StateField, WidgetType,
-    autocompletion, closeCompletion, history, historyKeymap, keymap, standardKeymap, tooltips
+    acceptCompletion, autocompletion, closeCompletion, history, historyKeymap, keymap, moveCompletionSelection, standardKeymap, tooltips
 } from '/resources/polymer/lib/codemirror-lib.js';
 
 import { lineBreaksOf, textOf, toOffset, toPosition } from '/resources/components/dsl-text/tg-dsl-text-line-breaks.js';
@@ -32,6 +32,16 @@ const endsWithTrigger = (text, triggerCharacters) => [...triggerCharacters].incl
  * It supports them too, but does not hide them from the shortcuts of a master.
  */
 const STANDARD_KEYS = standardKeymap.filter(({ mac }) => !mac || !/^Ctrl-[a-z]$/.test(mac));
+
+/**
+ * The keys for choosing a completion in the list, with their commands of the code editor.
+ */
+const CHOOSING_KEYS = {
+    ArrowDown: moveCompletionSelection(true),
+    ArrowUp: moveCompletionSelection(false),
+    PageDown: moveCompletionSelection(true, 'page'),
+    PageUp: moveCompletionSelection(false, 'page')
+};
 
 /**
  * Without a selection, the code editor copies and cuts the whole line.
@@ -396,6 +406,8 @@ export class TgDslTextInput extends PolymerElement {
         this._updatedList = null;
         this._listTimer = null;
         this._chosenOption = null;
+        // The option selected last with one of `CHOOSING_KEYS`, which can also be the first one, unlike `_chosenOption`.
+        this._optionChosenWithKey = null;
     }
 
     connectedCallback () {
@@ -523,6 +535,14 @@ export class TgDslTextInput extends PolymerElement {
                 lineBreaksOf(text),
                 analysisField,
                 history(),
+                // These bindings precede those of the list of completions, so that Enter is handled here first.
+                Prec.highest(keymap.of([
+                    // This Escape closes only the list of completions, and does not reach the dialog.
+                    { key: 'Escape', run: closeCompletion, stopPropagation: true },
+                    { key: 'Alt-Enter', run: () => this.applyReplacement() },
+                    { key: 'Enter', run: () => this._acceptCompletion() },
+                    ...Object.entries(CHOOSING_KEYS).map(([key, command]) => ({ key, run: () => this._chooseCompletion(command) }))
+                ])),
                 autocompletion({
                     override: [this._complete.bind(this)],
                     activateOnTypingDelay: COMPLETION_DELAY,
@@ -535,11 +555,6 @@ export class TgDslTextInput extends PolymerElement {
                     ]
                 }),
                 tooltips({ position: 'fixed' }),
-                Prec.highest(keymap.of([
-                    // This Escape closes only the list of completions, and does not reach the dialog.
-                    { key: 'Escape', run: closeCompletion, stopPropagation: true },
-                    { key: 'Alt-Enter', run: () => this.applyReplacement() }
-                ])),
                 keymap.of([...STANDARD_KEYS, ...historyKeymap]),
                 EditorView.domEventHandlers({ copy: isNothingSelected, cut: isNothingSelected }),
                 EditorView.lineWrapping,
@@ -670,11 +685,37 @@ export class TgDslTextInput extends PolymerElement {
     }
 
     /**
+     * Selects another option of the list with `command`, and remembers it as the one that the user has chosen.
+     */
+    _chooseCompletion (command) {
+        const isHandled = command(this._view);
+        this._optionChosenWithKey = this._selectedOption();
+        return isHandled;
+    }
+
+    /**
+     * Applies the selected completion, which closes the list.
+     * If this has changed neither the text nor the caret, it returns `false`, so that Enter starts a new line, unless the user has chosen the completion.
+     */
+    _acceptCompletion () {
+        const isChosen = this._selectedOption() === this._optionChosenWithKey;
+        const { doc, selection } = this._view.state;
+        const isAccepted = acceptCompletion(this._view);
+        return isAccepted && (isChosen || !doc.eq(this._view.state.doc) || !selection.eq(this._view.state.selection));
+    }
+
+    /**
      * Replaces the text between the positions with that of a completion.
+     * If it is already there, only the caret is moved, so that there is nothing to undo.
      * If it ends with one of `triggerCharacters`, completions are requested again, to offer what can follow.
      */
     _insertCompletion (from, to, text) {
-        this._replace(from, to, text);
+        const { state } = this._view;
+        if (state.doc.slice(from, to).eq(state.toText(text))) {
+            this._view.dispatch({ selection: { anchor: to }, scrollIntoView: true });
+        } else {
+            this._replace(from, to, text);
+        }
         if (this._isAfterTrigger(this._view.state)) {
             // This makes the code editor call `_complete` as if a character was typed.
             this._view.dispatch({ userEvent: 'input.type' });

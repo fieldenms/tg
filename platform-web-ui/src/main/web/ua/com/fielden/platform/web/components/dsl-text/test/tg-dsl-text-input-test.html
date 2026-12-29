@@ -898,6 +898,130 @@
 
             });
 
+            suite('of a name that is already there', () => {
+
+                /**
+                 * Displays `text` with the caret at the end, and opens the list of completions that replace the text from `start` to `end`.
+                 */
+                const open = async (text, completions, { start = 0, end = text.length, selection } = {}) => {
+                    input.value = text;
+                    input.completer = async (...args) => {
+                        calls.push(args);
+                        return completions.map(completion => option(completion, start, end));
+                    };
+                    view.dispatch({ selection: selection || { anchor: view.state.doc.length } });
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100); // the list ignores keys right after it opens
+                    calls = [];
+                };
+
+                const caret = () => [input.selectionStart, input.selectionEnd];
+
+                for (const [text, start] of [['price', 0], ['1 +\r\nprice', 5], ['min(', 0]]) {
+                    test(`is displayed, and Enter closes the list and starts a new line after ${JSON.stringify(text)}`, async () => {
+                        await open(text, [text.slice(start), 'priceList'], { start });
+                        assert.strictEqual(list().querySelectorAll('li').length, 2);
+                        assert.strictEqual(press('Enter').defaultPrevented, true);
+                        assert.strictEqual(input.value, `${text}\n`);
+                        assert.deepEqual(caret(), [text.length + 1, text.length + 1]);
+                        assert.strictEqual(typed, 1);
+                        assert.notOk(list());
+                        await sleep(300);
+                        assert.notOk(list());
+                        assert.deepEqual(calls, []);
+                    });
+                }
+
+                test('lets Enter start a new line right after its last character is typed, which can be undone at once', async () => {
+                    input.completer = async (text, caret) => ['price', 'priceList'].map(label => option(label, 0, caret));
+                    edit(0, 0, 'pric');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, 'e');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price\n');
+                    press('z', { ctrlKey: true, metaKey: false });
+                    press('z', { ctrlKey: false, metaKey: true });
+                    assert.strictEqual(input.value, 'price');
+                    assert.deepEqual(caret(), [5, 5]);
+                    assert.notOk(list());
+                });
+
+                for (const [text, completion] of [['min', 'min('], ['Price', 'price'], ['price', 'cost']]) {
+                    test(`is applied without a new line if it replaces ${text} with ${completion}`, async () => {
+                        await open(text, [completion]);
+                        press('Enter');
+                        assert.strictEqual(input.value, completion);
+                        assert.deepEqual(caret(), [completion.length, completion.length]);
+                    });
+                }
+
+                test('moves the caret from the inside of the name to its end without a new line, and leaves nothing to undo', async () => {
+                    await open('price + 1', ['price'], { end: 5, selection: { anchor: 2 } });
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price + 1');
+                    assert.deepEqual(caret(), [5, 5]);
+                    assert.strictEqual(typed, 0);
+                    assert.notOk(list());
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price\n+ 1');
+                });
+
+                test('does not let Enter replace the name if it is selected', async () => {
+                    await open('price', ['price'], { selection: { anchor: 0, head: 5 } });
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price');
+                    assert.deepEqual(caret(), [5, 5]);
+                });
+
+                for (const [completions, keys] of [
+                    [['priceList', 'price'], ['ArrowDown']],
+                    [['priceList', 'price'], ['ArrowUp']],
+                    [['price', 'priceList'], ['ArrowDown', 'ArrowUp']],
+                    [['priceList', 'price'], ['PageDown']],
+                    [['price', 'priceList'], ['PageDown', 'PageUp']]
+                ]) {
+                    test(`is only closed with Enter if it was chosen from ${completions} with ${keys}`, async () => {
+                        await open('price', completions);
+                        keys.forEach(key => press(key));
+                        assert.deepEqual(texts('li[aria-selected] .cm-completionLabel'), ['price']);
+                        press('Enter');
+                        assert.strictEqual(input.value, 'price');
+                        assert.strictEqual(typed, 0);
+                        assert.notOk(list());
+                        press('Enter');
+                        assert.strictEqual(input.value, 'price\n');
+                    });
+                }
+
+                test('is only closed with Enter if it was chosen before the rest of the name is typed', async () => {
+                    input.completer = async (text, caret) => ['prime', 'price'].map(label => option(label, 0, caret));
+                    edit(0, 0, 'pri');
+                    await until(list);
+                    await sleep(100);
+                    press('ArrowDown');
+                    edit(3, 3, 'ce');
+                    await sleep(300); // the list is updated
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price');
+                    assert.notOk(list());
+                });
+
+                test('lets Enter start a new line if another one was chosen before the rest of the name is typed', async () => {
+                    input.completer = async (text, caret) => ['prime', 'price'].map(label => option(label, 0, caret));
+                    edit(0, 0, 'pri');
+                    await until(list);
+                    await sleep(100);
+                    press('ArrowDown');
+                    press('ArrowUp');
+                    edit(3, 3, 'ce');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price\n');
+                });
+
+            });
+
             for (const none of [null, []]) {
                 test(`is offered for the next name if there was ${JSON.stringify(none)} for the previous one in the meantime`, async () => {
                     const answers = [];
@@ -938,6 +1062,15 @@
                 input.value = 'a';
                 assert.strictEqual(press('Tab').defaultPrevented, false);
                 assert.strictEqual(input.value, 'a');
+            });
+
+            test('for choosing a completion move the caret if there is no list', () => {
+                input.value = 'a\nb\nc';
+                const caretAfter = key => {
+                    press(key);
+                    return input.selectionStart;
+                };
+                assert.deepEqual(['ArrowDown', 'ArrowDown', 'ArrowUp', 'PageUp', 'PageDown'].map(caretAfter), [2, 4, 2, 0, 5]);
             });
 
             test('Ctrl+X cuts the selected text, and reaches the master without a selection', () => {

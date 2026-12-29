@@ -70,6 +70,7 @@ public interface IDslSupport<T extends AbstractEntity<?>> {
     DslAnalysis analyse(T entity, CharSequence property, String text);
 
     /// Returns what can be inserted at `caret`, in the order of display.
+    /// The first completion is the selected one, which Enter inserts, so a name that is typed in full should come first, even if a longer one is more suitable.
     ///
     /// The list should be limited to what matches the text before `caret`, as the editor displays all of it.
     /// While the user goes on typing, the editor narrows it down by [DslCompletion#text()] and [DslCompletion#alias()] until it receives the next one.

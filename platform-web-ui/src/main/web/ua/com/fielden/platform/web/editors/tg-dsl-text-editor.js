@@ -17,6 +17,11 @@ import { tearDownEvent, allDefined, escapeHtmlText } from '/resources/reflection
 const TEXT_KEY = '@@text';
 const CARET_KEY = '@@caret';
 
+/**
+ * Replaces each space at the beginning and the end of `text` with `substitute`.
+ */
+const replaceOuterSpaces = (text, substitute) => text.replace(/^ +| +$/g, spaces => substitute.repeat(spaces.length));
+
 const additionalTemplate = html`
     <style>
         :host {
@@ -89,7 +94,7 @@ const customInputTemplate = html`
         <template is="dom-repeat" items="[[_problems]]">
             <div class="problem" outdated$="[[item.outdated]]" on-mousedown="_goToProblem">
                 <span>[[item.message]]</span>
-                <span class="replacement" role="button" hidden$="[[!_hasReplacement(item)]]" on-mousedown="_applyReplacement" tooltip-text="Apply the replacement, Alt+Enter">[[_replacementTitle(item)]]</span>
+                <span class="replacement" role="button" aria-label$="[[_replacementLabel(item)]]" hidden$="[[!_hasReplacement(item)]]" on-mousedown="_applyReplacement" tooltip-text="Apply the replacement, Alt+Enter">[[_replacementTitle(item)]]</span>
             </div>
         </template>
     </div>`;
@@ -395,8 +400,18 @@ export class TgDslTextEditor extends mixinBehaviors(TgResizableHeightBehavior, G
         return replacement !== undefined;
     }
 
+    /**
+     * Spaces at the beginning and the end would not be visible, so they are displayed as `␣`.
+     */
     _replacementTitle ({ replacement }) {
-        return replacement === '' ? 'remove' : replacement;
+        return replacement ? replaceOuterSpaces(replacement, '␣') : 'remove';
+    }
+
+    /**
+     * The title for screen readers, which may skip `␣`, so these spaces are named.
+     */
+    _replacementLabel ({ replacement }) {
+        return replacement ? replaceOuterSpaces(replacement, ' space ').trim() : 'remove';
     }
 
     /**

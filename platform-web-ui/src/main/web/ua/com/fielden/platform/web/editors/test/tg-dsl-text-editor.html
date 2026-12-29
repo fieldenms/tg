@@ -521,6 +521,27 @@
                 assert.strictEqual(editor._editingValue, 'a ');
             });
 
+            for (const [replacement, title, label] of [
+                ['< ', '<␣', '< space'],
+                ['  and ', '␣␣and␣', 'space  space and space'],
+                [' ', '␣', 'space'],
+                ['a  b', 'a  b', 'a  b'],
+                ['a \n b', 'a \n b', 'a \n b'],
+                ['a,\n', 'a,\n', 'a,'],
+                ['', 'remove', 'remove']
+            ]) {
+                test(`have replacement ${JSON.stringify(replacement)} displayed as ${JSON.stringify(title)}, and inserted as it is`, async () => {
+                    await open(VEHICLE);
+                    respond = () => new Response(JSON.stringify({ tokens: [], problems: [{ start: 1, end: 2, message: 'A', replacement }] }));
+                    type('1<2');
+                    const [element] = await until(() => all('.replacement').length === 1 && all('.replacement'));
+                    assert.strictEqual(element.textContent, title);
+                    assert.strictEqual(element.getAttribute('aria-label'), label);
+                    mousedown(element);
+                    assert.strictEqual(editor._editingValue, `1${replacement}2`);
+                });
+            }
+
             test('lead to their places in the text', async () => {
                 await open(VEHICLE);
                 type('1 + foo');

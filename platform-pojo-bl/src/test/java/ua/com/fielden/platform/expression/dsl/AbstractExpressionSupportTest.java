@@ -314,8 +314,9 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
-    public void properties_are_found_by_their_titles() {
+    public void properties_are_found_by_their_titles_after_those_with_matching_names() {
         assertEquals(List.of("desc"), texts(complete("descript|")));
+        assertEquals("“station” is found by title “Tg Org Unit5”.", List.of("COUNT(", "station"), texts(complete("un|")));
     }
 
     @Test
@@ -441,6 +442,31 @@ public class AbstractExpressionSupportTest {
         assertEquals(List.of("DAY(", "DAYS(", "initDate"), texts(complete("MONTH(da|")));
         assertEquals(List.of("NOW", "COUNT(", "MONTH("), first(3, "MONTH(o|"));
         assertEquals(List.of("COUNT(", "MONTH("), first(2, "1 + o|"));
+    }
+
+    @Test
+    public void name_that_is_typed_in_full_comes_first_even_if_a_longer_one_is_more_suitable() {
+        for (final var text : List.of("SUM(lastFuelUsage|", "SUM(LASTFUELUSAGE|", "SUM(lastfuel|usage", "SUM(lastFuelUsage|.qty)", "1 + lastFuelUsage|")) {
+            assertEquals(text, List.of("lastFuelUsage", "lastFuelUsageQty"), texts(complete(text)).subList(0, 2));
+        }
+        final var support = new Support(TgMeterReading.class);
+        assertEquals(List.of("reading", "readingDate"), texts(support.complete(null, "expression", "MONTH(reading", 13)));
+        assertEquals(List.of("fuelUsage.vehicle.lastFuelUsage", "fuelUsage.vehicle.lastFuelUsageQty"), texts(support.complete(null, "expression", "SUM(fuelUsage.vehicle.lastFuelUsage", 35)));
+    }
+
+    @Test
+    public void name_is_not_typed_in_full_if_it_continues_after_the_caret() {
+        for (final var text : List.of("1 + lastFuelUsage|Qty", "SUM(lastFuelUsage|Qty", "SUM(lastFuelUsage|Q")) {
+            assertEquals(text, List.of("lastFuelUsageQty", "lastFuelUsage"), texts(complete(text)).subList(0, 2));
+        }
+    }
+
+    @Test
+    public void name_that_is_typed_in_full_comes_first_in_the_same_case() {
+        final var support = new Support(TgAuthorship.class);
+        assertEquals(List.of("YEAR(", "year", "YEARS("), texts(support.complete(null, "expression", "YEAR", 4)));
+        assertEquals(List.of("year", "YEAR(", "YEARS("), texts(support.complete(null, "expression", "year", 4)));
+        assertEquals(List.of("year", "YEAR(", "YEARS("), texts(support.complete(null, "expression", "MONTH(year", 10)));
     }
 
     @Test
