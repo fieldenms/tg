@@ -13,6 +13,7 @@ import {
     localStorageKey,
     getRelativePos,
     getFlattenedParentAnd,
+    getScrollingParent,
     isInert,
     FOCUSABLE_ELEMENTS_SELECTOR,
     setHtmlOrText
@@ -710,7 +711,7 @@ const TgMasterComponentBehaviorImpl = {
         if (event.detail.state === 'track') {
             const prevHeight = parseFloat(getComputedStyle(this).height);
             let newHeight = prevHeight + event.detail.ddy;
-            const scrollContainer = this._scrollingParent();
+            const scrollContainer = getScrollingParent(this);
             const mousePos = scrollContainer && getRelativePos(event.detail.x, event.detail.y, scrollContainer);
             const beyondScrollContainer = !!mousePos && (mousePos.y > scrollContainer.offsetHeight || mousePos.y < 0);
             if (beyondScrollContainer) {
@@ -757,13 +758,6 @@ const TgMasterComponentBehaviorImpl = {
         if (document.styleSheets.length > 0 && document.styleSheets[0].cssRules.length > 0) {
             document.styleSheets[0].deleteRule(0);
         }
-    },
-
-    /**
-     * Returns the nearest ancestor of the component that scrolls, through the slots and shadow roots on the way.
-     */
-    _scrollingParent: function () {
-        return getFlattenedParentAnd(this, current => current.offsetHeight !== current.scrollHeight);
     },
 
     _heightKey: function () {

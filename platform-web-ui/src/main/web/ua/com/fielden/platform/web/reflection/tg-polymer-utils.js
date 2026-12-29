@@ -188,6 +188,15 @@ export function getFlattenedParentAnd(element, predicate) {
 }
 
 /**
+ * Returns 'element' or its nearest ancestor in the flattened tree whose content can be scrolled vertically.
+ * It returns a falsy value if there is none.
+ * An element can have different heights without being able to scroll, such as an inline element in Safari, where its 'scrollHeight' is 0.
+ */
+export function getScrollingParent(element) {
+    return getFlattenedParentAnd(element, current => current.scrollHeight > current.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(current).overflowY));
+}
+
+/**
  * Determines whether 'element' of 'container' is inert, as are the elements of a blocked master component.
  * These elements cannot be focused.
  * It checks whether 'element' or any of its ancestors up to 'container' in the flattened tree is inert.

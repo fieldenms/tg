@@ -529,6 +529,34 @@
 
         });
 
+        suite('the height', () => {
+
+            test('follows the dragged icon, even if a parent with different heights cannot be scrolled', async () => {
+                await open(VEHICLE);
+                master.style.display = 'block';
+                master.style.height = '10px';
+                const { resizer, input } = editor.$;
+                input.height = '80px';
+                const { left, top } = resizer.getBoundingClientRect();
+                const fireMouse = (target, type, offset, buttons) => target.dispatchEvent(new MouseEvent(type, {
+                    clientX: left + 5, clientY: top + 5 + offset, buttons, bubbles: true, composed: true, cancelable: true
+                }));
+                const heights = [];
+                fireMouse(resizer, 'mousedown', 0, 1);
+                for (const offset of [10, 20, 30, 20]) {
+                    fireMouse(document.body, 'mousemove', offset, 1);
+                    heights.push(input.getHeight());
+                }
+                fireMouse(document.body, 'mouseup', 20, 0);
+                const saved = editor._readHeight();
+                localStorage.removeItem(editor._generateKey());
+                // The first movement only starts the dragging.
+                assert.deepEqual(heights, ['80px', '90px', '100px', '90px']);
+                assert.strictEqual(saved, '90px');
+            });
+
+        });
+
         suite('the focus', () => {
 
             /**

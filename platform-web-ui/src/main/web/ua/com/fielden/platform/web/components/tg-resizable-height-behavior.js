@@ -5,7 +5,7 @@ import '/resources/images/tg-icons.js';
 import { html } from '/resources/polymer/@polymer/polymer/lib/utils/html-tag.js';
 
 import { TgDoubleTapHandlerBehavior } from '/resources/components/tg-double-tap-handler-behavior.js';
-import { tearDownEvent, localStorageKey, getRelativePos, getFlattenedParentAnd } from '/resources/reflection/tg-polymer-utils.js';
+import { tearDownEvent, localStorageKey, getRelativePos, getScrollingParent } from '/resources/reflection/tg-polymer-utils.js';
 
 /**
  * The styles of the icon that resizes the input of an editor.
@@ -49,7 +49,7 @@ const TgResizableHeightBehaviorImpl = {
                     const prevHeight = parseInt(this.$.input.getHeight());
                     let newHeight = prevHeight + event.detail.ddy;
                     //Adjust height if mouse is out of the scroll container
-                    const scrollContainer = this._getScrollingParent();
+                    const scrollContainer = getScrollingParent(this);
                     const mousePos = scrollContainer && getRelativePos(event.detail.x, event.detail.y, scrollContainer);
                     if (scrollContainer && mousePos) {
                         if (mousePos.y > scrollContainer.offsetHeight) {
@@ -79,11 +79,6 @@ const TgResizableHeightBehaviorImpl = {
             }
         }
         tearDownEvent(event);
-    },
-
-    _getScrollingParent: function () {
-        // Go through parent elements in the flattened tree, including going out from shadow DOM.
-        return getFlattenedParentAnd(this, current => current.offsetHeight !== current.scrollHeight);
     },
 
     _makeInputUnselectable: function (e) {
