@@ -611,6 +611,53 @@
                     });
                 }
 
+                for (const [typed, char, longer, completion, expected] of [
+                    ['pric', 'e', 'priceList', 'price', 'price\n'],
+                    ['PRIC', 'E', 'priceList', 'price', 'price'],
+                    ['model.pric', 'e', 'model.priceList', 'model.price', 'model.price\n'],
+                    ['mi', 'n', 'minimum', 'min(', 'min('],
+                    ['MI', 'N', 'minimum', 'min(', 'min('],
+                    ['YEA', 'R', 'year', 'YEAR(', 'YEAR('],
+                    ['yea', 'r', 'YEAR(', 'year', 'year\n']
+                ]) {
+                    test(`has first ${completion}, rather than ${longer}, once ${typed}${char} is typed, and Enter does not replace the name`, async () => {
+                        await openFor(typed, [{ text: longer }, { text: completion }]);
+                        edit(typed.length, typed.length, char);
+                        assert.deepEqual(labels(), [completion, longer]);
+                        press('Enter');
+                        assert.strictEqual(input.value, expected);
+                    });
+                }
+
+                test('has only the parts of a name once a dot is typed after it, and Enter does not remove the dot', async () => {
+                    await openFor('model', [{ text: 'model' }, { text: 'model.make' }, { text: 'modelYear' }]);
+                    edit(5, 5, '.');
+                    assert.deepEqual(labels(), ['model.make']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'model.make');
+                });
+
+                test('has first the name that continues after the caret', async () => {
+                    input.value = 'List + 1';
+                    input.completer = async (text, caret) => ['price', 'priceList'].map(label => option(label, 0, caret + 4));
+                    edit(0, 0, 'pric');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, 'e');
+                    assert.deepEqual(labels(), ['priceList', 'price']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'priceList + 1');
+                });
+
+                test('has symbols that can follow a name in the order in which they were received after deleting its last character', async () => {
+                    input.completer = async (text, caret) => [option('priceList', 0, caret), option('+', caret, caret)];
+                    edit(0, 0, 'price');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 5, '');
+                    assert.deepEqual(labels(), ['priceList', '+']);
+                });
+
                 const CLOSED = { text: 'replacedBy', alias: 'Closed By' };
 
                 /**

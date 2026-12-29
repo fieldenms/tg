@@ -53,14 +53,25 @@ const startsWithIgnoringCase = (text, part) => text.toLowerCase().startsWith(par
 const includesIgnoringCase = (text, part) => text.toLowerCase().includes(part.toLowerCase());
 
 /**
- * Determines how a completion matches what is `typed`: 0 if its text begins with it, 1 if its text contains it, 2 if its alias contains it, and -1 if it does not match.
+ * Returns `text` without the symbols after a name in it, e.g., `min` for `min(`.
+ */
+const nameIn = text => text.replace(/([\p{L}\p{N}_$])[^\p{L}\p{N}_$]+$/u, '$1');
+
+/**
+ * Determines how well a completion matches what is `typed` before the caret, from 0 for the best match, or returns -1 if it does not match.
+ *
+ * The name that is typed in full is the best match, preferably in the same case, as Enter applies the first completion.
+ * It is compared with `replaced`, which includes what follows the caret.
+ * Then come the completions whose text begins with what is typed, those whose text contains it, and those whose alias contains it.
  * The last part of a dot-notated name is matched separately, as what precedes it is already there.
  */
-const rankOf = (typed, { text, alias = '' }) => {
+const rankOf = (typed, replaced, { text, alias = '' }) => {
     const path = typed.slice(0, typed.lastIndexOf('.') + 1);
     const name = typed.slice(path.length);
     const hasPath = startsWithIgnoringCase(text, path);
     return [
+        nameIn(text) === replaced,
+        nameIn(text).toLowerCase() === replaced.toLowerCase(),
         startsWithIgnoringCase(text, typed),
         includesIgnoringCase(text, typed) || hasPath && includesIgnoringCase(text.slice(path.length), name),
         includesIgnoringCase(alias, typed) || hasPath && includesIgnoringCase(alias, name)
@@ -739,8 +750,12 @@ export class TgDslTextInput extends PolymerElement {
         if (!context.matchBefore(BEGINNING_OF_NAME)) {
             return null;
         }
+        const { state, pos } = context;
         const options = list.options
-            .map(option => ({ option, rank: rankOf(context.state.sliceDoc(from + option.before, context.pos), option) }))
+            .map(option => {
+                const start = from + option.before;
+                return { option, rank: rankOf(state.sliceDoc(start, pos), state.sliceDoc(start, pos + option.after), option) };
+            })
             .filter(({ rank }) => rank >= 0)
             .sort((one, other) => one.rank - other.rank)
             .map(({ option }) => option);

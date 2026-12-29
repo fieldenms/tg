@@ -230,7 +230,7 @@ public class FormulaSupport implements IDslSupport<Tariff> {
 - Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
   The first one is the selected one, which Enter inserts, so a name that is typed in full should come first, even if a longer one is more suitable.
   While the user goes on typing, it narrows them down to those whose `text` or alias contains what is typed, ignoring case, until it receives the next ones.
-  Meanwhile, those whose `text` begins with what is typed come first, followed by those whose `text` contains it.
+  Meanwhile, the name that is typed in full comes first, followed by those whose `text` begins with what is typed, and by those whose `text` contains it.
   Therefore, a completion that is found by something other than its `text`, e.g., by the title of a property, should have that as its alias, which is not displayed.
   In a dot-notated name, the part after the last dot is matched, e.g., `day.oli` with `day.holiday`.
 - Completions are also requested after opening brackets and quotes, and after commas, whether they are typed or inserted with a completion such as `min(`, so return what can follow for such a caret position, incl. after a space.
