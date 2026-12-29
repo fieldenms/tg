@@ -51,7 +51,7 @@ public class DslSupportForTest implements IDslSupport<TgEntityWithDslText> {
         return List.of(
                 new DslCompletion(new DslRange(0, caret), text, PARAMETER),
                 new DslCompletion(DslRange.at(caret), "day.holiday", PARAMETER)
-                        .withLabel("holiday").withType("Hours").withDescription(describe(entity, property)).withExample("day.holiday * 2"));
+                        .withLabel("holiday").withType("Hours").withDescription(describe(entity, property)).withExample("day.holiday * 2").withAlias("Public Holiday"));
     }
 
     private static void failIfNecessary(final String text) {

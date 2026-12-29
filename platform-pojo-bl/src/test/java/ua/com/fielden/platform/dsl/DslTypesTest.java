@@ -63,10 +63,11 @@ public class DslTypesTest {
     @Test
     public void completion_details_are_added_independently_and_leave_the_original_as_is() {
         final var completion = new DslCompletion(RANGE, "hours", PARAMETER);
-        final var detailed = completion.withExample("hours * 2").withDescription("Worked hours.").withType("Number").withLabel("Hours");
+        final var detailed = completion.withAlias("Time").withExample("hours * 2").withDescription("Worked hours.").withType("Number").withLabel("Hours");
 
-        assertEquals(new DslCompletion(RANGE, "hours", "Hours", PARAMETER, Optional.of("Number"), Optional.of("Worked hours."), Optional.of("hours * 2")), detailed);
-        assertEquals(new DslCompletion(RANGE, "hours", "hours", PARAMETER, Optional.empty(), Optional.empty(), Optional.empty()), completion);
+        assertEquals(new DslCompletion(RANGE, "hours", "Hours", PARAMETER, Optional.of("Number"), Optional.of("Worked hours."), Optional.of("hours * 2"), Optional.of("Time")), detailed);
+        assertEquals(detailed, completion.withLabel("Hours").withType("Number").withDescription("Worked hours.").withExample("hours * 2").withAlias("Time"));
+        assertEquals(new DslCompletion(RANGE, "hours", "hours", PARAMETER, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), completion);
     }
 
     @Test
@@ -87,6 +88,7 @@ public class DslTypesTest {
         assertMissing("type", () -> completion.withType(null));
         assertMissing("description", () -> completion.withDescription(null));
         assertMissing("example", () -> completion.withExample(null));
+        assertMissing("alias", () -> completion.withAlias(null));
     }
 
     private static void assertMissing(final String name, final Runnable action) {

@@ -264,6 +264,15 @@
                 assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 ');
             });
 
+            test('that was typed during validation can be validated later if the server did not change the one being validated', async () => {
+                await typeDuringValidation('+ foo', {});
+                assert.strictEqual(editor._editingValue, 'price + 1 + foo');
+                type('price + 1 + foo2');
+                await validated(() => editor.commitIfChanged());
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 + foo2');
+                assert.strictEqual(editor._error, '1 problem in Expression.');
+            });
+
             test('that the server changes is replaced if nothing was typed in the meantime', async () => {
                 await typeDuringValidation();
                 assert.strictEqual(editor._editingValue, 'price + 1');

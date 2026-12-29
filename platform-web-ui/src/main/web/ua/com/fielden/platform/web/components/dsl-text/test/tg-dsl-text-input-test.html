@@ -490,6 +490,57 @@
                     assert.deepEqual(calls, []);
                 });
 
+                /**
+                 * Types `typed`, waits for the list with `completions` for the whole text, and selects the one at `index`.
+                 */
+                const openFor = async (typed, completions, index = 0) => {
+                    input.completer = async (text, caret) => completions.map(completion => ({ ...PRICE, start: 0, end: caret, label: completion.text, ...completion }));
+                    edit(0, 0, typed);
+                    await until(list);
+                    await sleep(100);
+                    for (let i = 0; i < index; i++) {
+                        press('ArrowDown');
+                    }
+                };
+
+                test('has those that are found by their aliases, so that the selected one stays selected', async () => {
+                    await openFor('fu', [{ text: 'fuelType', alias: 'Fuel Type' }, { text: 'qty', alias: 'Fuel Qty' }, { text: 'fund' }], 1);
+                    edit(2, 2, 'e');
+                    assert.deepEqual(labels(), ['fuelType', 'qty']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'qty');
+                });
+
+                test('has the only one that is found by its alias', async () => {
+                    await openFor('desc', [{ text: 'desc', alias: 'Description' }]);
+                    edit(4, 4, 'ription');
+                    assert.deepEqual(labels(), ['desc']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'desc');
+                });
+
+                for (const [typed, char, expected] of [['model.a', 'k', 'model.make'], ['MODEL.a', 'k', 'model.make'], ['model.b', 'r', 'model.make'], ['l.m', 'a', 'model.make']]) {
+                    test(`has those that match the last part of dot-notated ${typed}${char}`, async () => {
+                        await openFor(typed, [{ text: 'model.name' }, { text: 'model.make', alias: 'Brand' }]);
+                        edit(typed.length, typed.length, char);
+                        assert.deepEqual(labels(), ['model.make']);
+                        press('Enter');
+                        assert.strictEqual(input.value, expected);
+                    });
+                }
+
+                test('has none where only the path has what is typed after it', async () => {
+                    await openFor('model.m', [{ text: 'model.mode' }, { text: 'model.make' }]);
+                    edit(7, 7, 'o');
+                    assert.deepEqual(labels(), ['model.mode']);
+                });
+
+                test('has none with another path, even if its last part or alias matches', async () => {
+                    await openFor('model.m', [{ text: 'model.make' }, { text: 'type.make', alias: 'Make' }]);
+                    edit(7, 7, 'a');
+                    assert.deepEqual(labels(), ['model.make']);
+                });
+
                 test('keeps the selected one, also when the list is updated', async () => {
                     await open();
                     press('ArrowDown');

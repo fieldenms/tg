@@ -57,7 +57,7 @@ import static ua.com.fielden.platform.web.utils.WebUiResourceUtils.restoreCentre
 /// The response is a JSON object.
 ///
 /// - [#ANALYSIS]: `{"problems": [{"start", "end", "message", "replacement"}], "tokens": [{"start", "end", "kind"}]}`, see [DslAnalysis].
-/// - [#COMPLETION]: `{"completions": [{"start", "end", "text", "label", "kind", "colouredAs", "type", "description", "example"}]}`, see [DslCompletion].
+/// - [#COMPLETION]: `{"completions": [{"start", "end", "text", "label", "kind", "colouredAs", "type", "description", "example", "alias"}]}`, see [DslCompletion].
 ///
 /// Optional values are omitted if they are missing.
 ///
@@ -271,6 +271,7 @@ public class DslResource extends AbstractWebResource {
             completion.type().ifPresent(type -> map.put("type", type));
             completion.description().ifPresent(description -> map.put("description", description));
             completion.example().ifPresent(example -> map.put("example", example));
+            completion.alias().ifPresent(alias -> map.put("alias", alias));
             return map;
         }).toList()));
     }

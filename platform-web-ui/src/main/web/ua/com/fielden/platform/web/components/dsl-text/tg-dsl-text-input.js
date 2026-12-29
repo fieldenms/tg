@@ -36,6 +36,17 @@ const isNothingSelected = (event, view) => view.state.selection.main.empty;
 const includesIgnoringCase = (text, part) => text.toLowerCase().includes(part.toLowerCase());
 
 /**
+ * Determines whether a completion with `text` and `alias` can be meant by what is `typed`.
+ * The last part of a dot-notated name is matched separately, as what precedes it is already there.
+ */
+const isMeantBy = (typed, text, alias = '') => {
+    const path = typed.slice(0, typed.lastIndexOf('.') + 1);
+    const name = typed.slice(path.length);
+    return includesIgnoringCase(text, typed)
+        || text.toLowerCase().startsWith(path.toLowerCase()) && [text.slice(path.length), alias].some(part => includesIgnoringCase(part, name));
+};
+
+/**
  * Determines whether options of the list of completions are the same except for their functions.
  */
 const isSameOption = (option, other) => JSON.stringify(option) === JSON.stringify(other);
@@ -623,12 +634,12 @@ export class TgDslTextInput extends PolymerElement {
         const from = Math.min(caret, ...completions.map(({ start }) => toPosition(state, start)));
         return {
             from,
-            options: completions.map(({ start, end, text, label, kind, colouredAs, type, description, example }) => {
+            options: completions.map(({ start, end, text, label, kind, colouredAs, type, description, example, alias }) => {
                 // While the user is typing, the replaced range keeps its distances from the beginning of the list and from the caret.
                 const before = toPosition(state, start) - from;
                 const after = toPosition(state, end) - caret;
                 const apply = (view, option, listFrom) => this._replace(listFrom + before, view.state.selection.main.head + after, text);
-                return { text, before, after, label, kind, colouredAs, detail: type, description, example, apply };
+                return { text, alias, before, after, label, kind, colouredAs, detail: type, description, example, apply };
             }),
             filter: false,
             update: this._narrowList.bind(this)
@@ -636,8 +647,8 @@ export class TgDslTextInput extends PolymerElement {
     }
 
     /**
-     * Narrows `list` down to the options with the typed text, so that the keys for the list have an effect before the next response.
-     * How completions are matched depends on the language, so the list is updated afterwards.
+     * Narrows `list` down to the options that match the typed text, so that the keys for the list have an effect before the next response.
+     * How completions are matched and ordered depends on the language, so the list is updated afterwards.
      */
     _narrowList (list, from, to, context) {
         if (this._updatedList !== null) {
@@ -648,7 +659,7 @@ export class TgDslTextInput extends PolymerElement {
         if (!context.matchBefore(BEGINNING_OF_NAME)) {
             return null;
         }
-        const options = list.options.filter(({ text, before }) => includesIgnoringCase(text, context.state.sliceDoc(from + before, context.pos)));
+        const options = list.options.filter(({ text, alias, before }) => isMeantBy(context.state.sliceDoc(from + before, context.pos), text, alias));
         return options.length > 0 ? { ...list, from, options } : null;
     }
 

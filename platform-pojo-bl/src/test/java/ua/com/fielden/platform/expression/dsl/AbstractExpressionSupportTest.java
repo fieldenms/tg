@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
+import static org.apache.commons.lang3.StringUtils.substringAfterLast;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.dsl.DslTokenKind.*;
 import static ua.com.fielden.platform.expression.dsl.AbstractExpressionSupport.*;
@@ -316,6 +318,21 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
+    public void every_completion_contains_the_typed_text_in_its_name_or_alias() {
+        for (final var typed : List.of("pr", "descript", "fu", "ca", "su", "model.a", "model.ak", "model.descr", "price.a", "lastFuelUsage.fu")) {
+            final var completions = complete(typed + "|");
+            assertFalse(typed, completions.isEmpty());
+            final var name = substringAfterLast("." + typed, ".");
+            for (final var completion : completions) {
+                assertTrue("%s for %s".formatted(completion, typed), Stream.of(Optional.of(substringAfterLast("." + completion.text(), ".")), completion.alias())
+                        .flatMap(Optional::stream).anyMatch(part -> containsIgnoreCase(part, name)));
+            }
+        }
+        assertEquals(Optional.empty(), complete("price.a|").getFirst().alias());
+        assertEquals(Optional.empty(), complete("AVG|").getFirst().alias());
+    }
+
+    @Test
     public void dotted_name_is_replaced_up_to_the_next_dot() {
         assertEquals(List.of("model.make", "model.makeModelsCount"), texts(complete("1 + model.ma|")));
         assertEquals(List.of(new DslRange(4, 12)), ranges(complete("1 + model.ma|")));
@@ -327,7 +344,7 @@ public class AbstractExpressionSupportTest {
 
     @Test
     public void property_completion_has_a_type_and_a_description() {
-        assertEquals(new DslCompletion(new DslRange(0, 8), "sumOfPrices", PROPERTY_KIND).withType("Money").withDescription("Sum of prices. Sum of price.amount and purchasePrice.amount."),
+        assertEquals(new DslCompletion(new DslRange(0, 8), "sumOfPrices", PROPERTY_KIND).withType("Money").withDescription("Sum of prices. Sum of price.amount and purchasePrice.amount.").withAlias("Sum of prices"),
                      complete("sumOfPri|").getFirst());
     }
 

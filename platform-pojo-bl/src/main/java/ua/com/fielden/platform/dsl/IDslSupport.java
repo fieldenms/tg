@@ -72,6 +72,8 @@ public interface IDslSupport<T extends AbstractEntity<?>> {
     /// Returns what can be inserted at `caret`, in the order of display.
     ///
     /// The list should be limited to what matches the text before `caret`, as the editor displays all of it.
+    /// While the user goes on typing, the editor narrows it down by [DslCompletion#text()] and [DslCompletion#alias()] until it receives the next one.
+    /// Therefore, a completion that is found by something other than its text should have that as its alias.
     ///
     /// @param entity    as in [#analyse(AbstractEntity, CharSequence, String)].
     /// @param property  as in [#analyse(AbstractEntity, CharSequence, String)].

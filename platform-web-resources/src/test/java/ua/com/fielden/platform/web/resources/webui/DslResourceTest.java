@@ -85,7 +85,7 @@ public class DslResourceTest extends AbstractWebResourceWithDaoTestCase {
         assertEquals(Map.of("completions", List.of(
                 Map.of("start", 0, "end", 3, "text", "hol * 2", "label", "hol * 2", "kind", "Parameter", "colouredAs", "NAME"),
                 Map.of("start", 3, "end", 3, "text", "day.holiday", "label", "holiday", "kind", "Parameter", "colouredAs", "NAME",
-                       "type", "Hours", "description", "property: condition, key: E1, expression: null, forFuelUsage: false, parent: null", "example", "day.holiday * 2"))), okJson(response));
+                       "type", "Hours", "description", "property: condition, key: E1, expression: null, forFuelUsage: false, parent: null", "example", "day.holiday * 2", "alias", "Public Holiday"))), okJson(response));
     }
 
     @Test

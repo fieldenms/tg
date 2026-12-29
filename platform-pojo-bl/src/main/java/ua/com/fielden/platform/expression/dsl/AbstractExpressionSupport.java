@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import static java.util.Comparator.comparingDouble;
 import static java.util.Comparator.comparingInt;
 import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.startsWithIgnoreCase;
 import static ua.com.fielden.platform.expression.EgTokenCategory.*;
 import static ua.com.fielden.platform.expression.ExpressionLexer.isWhitespace;
@@ -418,7 +419,7 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         final var functions = Arrays.stream(ExpressionFunction.values())
                 .flatMap(function -> match(name, function.name(), "", () -> completionOf(function, range, isBracketNext)));
         final var keywords = KEYWORDS.stream()
-                .flatMap(keyword -> match(name, keyword.text(), "", () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example())));
+                .flatMap(keyword -> match(name, keyword.text(), "", () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example(), keyword.alias())));
         return Stream.of(properties, functions, keywords)
                 .flatMap(matches -> matches)
                 .sorted(comparingInt(Match::rank))
@@ -435,7 +436,8 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
 
     private static DslCompletion completionOf(final PropertyOwner owner, final String path, final String name, final DslRange range) {
         final var text = path + name;
-        return new DslCompletion(range, text, text, PROPERTY_KIND, ExpressionProperties.typeTitle(owner, name), ExpressionProperties.description(owner, name), Optional.empty());
+        return new DslCompletion(range, text, text, PROPERTY_KIND, ExpressionProperties.typeTitle(owner, name), ExpressionProperties.description(owner, name), Optional.empty(),
+                                 Optional.of(ExpressionProperties.title(owner, name)).filter(title -> !isBlank(title)));
     }
 
     private static DslCompletion completionOf(final ExpressionFunction function, final DslRange range, final boolean isBracketNext) {

@@ -225,10 +225,12 @@ public class FormulaSupport implements IDslSupport<Tariff> {
 - `DslProblem`: a message with an optional replacement for the range; return all problems, in the order of display.
 - `DslCompletion`: `range` is replaced with `text`; the range can include text after the caret, e.g., to replace a whole dot-notated name.
   Kinds of completions (`DslCompletionKind`) are declared by the language, with a title and the kind of tokens whose colour the title takes.
-  `withLabel`, `withType`, `withDescription` and `withExample` are optional.
+  `withLabel`, `withType`, `withDescription`, `withExample` and `withAlias` are optional.
   The first sentence of a description should suffice to choose a completion, as the list has a line of it for every completion, and all of it only for the selected one.
 - Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
-  While the user goes on typing, it narrows them down to those whose `text` contains what is typed, ignoring case, until it receives the next ones.
+  While the user goes on typing, it narrows them down to those whose `text` or alias contains what is typed, ignoring case, until it receives the next ones.
+  Therefore, a completion that is found by something other than its `text`, e.g., by the title of a property, should have that as its alias, which is not displayed.
+  In a dot-notated name, the part after the last dot is matched, e.g., `day.oli` with `day.holiday`.
 - Messages, labels, descriptions and examples are displayed as text, so HTML has no effect.
 - The text is arbitrary: it is often incomplete, and may be deeply nested, so protect recursive parsers, and write regular expressions without excessive backtracking.
 - An implementation keeps no state between calls, as `DslTextValidator` shares an instance between threads.
