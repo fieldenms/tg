@@ -15,7 +15,7 @@ import ua.com.fielden.platform.types.Money;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.math.MathContext;
 import java.util.Collection;
 import java.util.Date;
 import java.util.Optional;
@@ -30,6 +30,11 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
             ERR_INCOMPATIBLE_OPERANDS = "Operands for operation %s should have compatible types [%s, %s].",
             ERR_INAPPLICABLE_LEFT_OPERAND = "Left operand of type %s is not applicable to operation %s.",
             ERR_INAPPLICABLE_RIGHT_OPERAND = "Right operand of type %s is not applicable to operation %s.";
+
+    /// The precision of operations with decimal constants.
+    /// The number of significant digits is limited, so that the values of long expressions do not grow with every operation.
+    /// The number of decimal places is not, as it would turn a small value into zero, and dividing by it would look like a division by zero.
+    private static final MathContext PRECISION = MathContext.DECIMAL128;
 
     public TypeEnforcementVisitor(final Class<? extends AbstractEntity<?>> higherOrderType, final String contextProperty) {
         super(higherOrderType, contextProperty);
@@ -738,7 +743,7 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
             switch (cat) {
             case PLUS:
                 if (BigDecimal.class.isAssignableFrom(node.getType())) {
-                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).add(new BigDecimal(rightOperand.getValue().toString()));
+                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).add(new BigDecimal(rightOperand.getValue().toString()), PRECISION);
                     return value;
                 } else if (Integer.class.isAssignableFrom(node.getType())) {
                     final Integer value = Integer.valueOf(leftOperand.getValue().toString()) + Integer.valueOf(rightOperand.getValue().toString());
@@ -756,7 +761,7 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
                 break;
             case MINUS:
                 if (BigDecimal.class.isAssignableFrom(node.getType())) {
-                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).subtract(new BigDecimal(rightOperand.getValue().toString()));
+                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).subtract(new BigDecimal(rightOperand.getValue().toString()), PRECISION);
                     return value;
                 } else if (Integer.class.isAssignableFrom(node.getType())) {
                     final Integer value = Integer.valueOf(leftOperand.getValue().toString()) - Integer.valueOf(rightOperand.getValue().toString());
@@ -772,7 +777,7 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
                 break;
             case MULT:
                 if (BigDecimal.class.isAssignableFrom(node.getType())) {
-                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).multiply(new BigDecimal(rightOperand.getValue().toString()));
+                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).multiply(new BigDecimal(rightOperand.getValue().toString()), PRECISION);
                     return value;
                 } else if (Integer.class.isAssignableFrom(node.getType())) {
                     final Integer value = Integer.valueOf(leftOperand.getValue().toString()) * Integer.valueOf(rightOperand.getValue().toString());
@@ -781,8 +786,7 @@ public class TypeEnforcementVisitor extends AbstractAstVisitor {
                 break;
             case DIV:
                 if (BigDecimal.class.isAssignableFrom(node.getType()) || Integer.class.isAssignableFrom(node.getType())) {
-                    final BigDecimal value = new BigDecimal(leftOperand.getValue().toString()).setScale(4, RoundingMode.HALF_EVEN).divide(new BigDecimal(rightOperand.getValue().toString()), RoundingMode.HALF_EVEN);
-                    return value;
+                    return new BigDecimal(leftOperand.getValue().toString()).divide(new BigDecimal(rightOperand.getValue().toString()), PRECISION);
                 }
                 break;
             }

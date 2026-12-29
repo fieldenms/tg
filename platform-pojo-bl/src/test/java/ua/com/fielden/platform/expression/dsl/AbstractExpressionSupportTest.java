@@ -255,6 +255,7 @@ public class AbstractExpressionSupportTest {
         assertEquals(List.of(problem(6, 7, ERR_DIVISION_BY_ZERO)), problems("price / (1 - 1.0)"));
         assertEquals(List.of(), problems("price * (100 / 0.5)"));
         assertEquals(List.of(), problems("price * (100 / 0.00001)"));
+        assertEquals(List.of(), problems("price / (0.01 / 365)"));
     }
 
     @Test

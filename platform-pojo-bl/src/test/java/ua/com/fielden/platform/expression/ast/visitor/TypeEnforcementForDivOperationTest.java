@@ -33,7 +33,7 @@ public class TypeEnforcementForDivOperationTest {
         final TypeEnforcementVisitor visitor = new TypeEnforcementVisitor(EntityLevel1.class);
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", BigDecimal.class, ast.getType());
-        assertEquals("Incorrect value.", new BigDecimal("0.5000"), ast.getValue());
+        assertEquals("Incorrect value.", new BigDecimal("0.5"), ast.getValue());
     }
 
     @Test
@@ -44,7 +44,7 @@ public class TypeEnforcementForDivOperationTest {
         final TypeEnforcementVisitor visitor = new TypeEnforcementVisitor(EntityLevel1.class);
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", BigDecimal.class, ast.getType());
-        assertEquals("Incorrect value.", new BigDecimal("0.3846"), ast.getValue());
+        assertEquals("Incorrect value.", new BigDecimal("0.3846153846153846153846153846153846"), ast.getValue());
     }
 
     @Test
@@ -55,7 +55,7 @@ public class TypeEnforcementForDivOperationTest {
         final TypeEnforcementVisitor visitor = new TypeEnforcementVisitor(EntityLevel1.class);
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", BigDecimal.class, ast.getType());
-        assertEquals("Incorrect value.", new BigDecimal("2.6000"), ast.getValue());
+        assertEquals("Incorrect value.", new BigDecimal("2.6"), ast.getValue());
     }
 
     @Test
@@ -66,7 +66,7 @@ public class TypeEnforcementForDivOperationTest {
         final TypeEnforcementVisitor visitor = new TypeEnforcementVisitor(EntityLevel1.class);
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", BigDecimal.class, ast.getType());
-        assertEquals("Incorrect value.", new BigDecimal("1.8571"), ast.getValue());
+        assertEquals("Incorrect value.", new BigDecimal("1.857142857142857142857142857142857"), ast.getValue());
     }
 
     @Test
@@ -129,7 +129,7 @@ public class TypeEnforcementForDivOperationTest {
         final TypeEnforcementVisitor visitor = new TypeEnforcementVisitor(EntityLevel1.class);
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", BigDecimal.class, ast.getType());
-        assertEquals("Incorrect value.", new BigDecimal("6.4998"), ast.getValue());
+        assertEquals("Incorrect value.", new BigDecimal("6.500000000000000000000000000000000"), ast.getValue());
     }
 
     @Test
@@ -140,7 +140,7 @@ public class TypeEnforcementForDivOperationTest {
         final TypeEnforcementVisitor visitor = new TypeEnforcementVisitor(EntityLevel1.class);
         new AstWalker(ast, visitor).walk();
         assertEquals("Incorrect type.", BigDecimal.class, ast.getType());
-        assertEquals("Incorrect value.", new BigDecimal("0.2000"), ast.getValue());
+        assertEquals("Incorrect value.", new BigDecimal("0.2"), ast.getValue());
     }
 
     @Test
@@ -346,8 +346,26 @@ public class TypeEnforcementForDivOperationTest {
 
     @Test
     public void constants_can_be_divided_by_small_decimals() throws Exception {
-        assertEquals(new BigDecimal("100000.0000"), typed("1 / 0.00001").getValue());
-        assertEquals(new BigDecimal("300.0030"), typed("100 / 0.33333").getValue());
+        assertEquals(new BigDecimal("1E+5"), typed("1 / 0.00001").getValue());
+        assertEquals(new BigDecimal("300.0030000300003000030000300003000"), typed("100 / 0.33333").getValue());
+    }
+
+    @Test
+    public void small_quotient_of_constants_is_not_zero() throws Exception {
+        for (final String divisor : List.of("0.01 / 365", "1 / 20000", "1 / 100000", "0.00001 / 1", "1 / 3 - 0.3333")) {
+            assertEquals(divisor, 1, ((BigDecimal) typed(divisor).getValue()).signum());
+            assertEquals(divisor, Money.class, typed("moneyProperty / (%s)".formatted(divisor)).getType());
+            assertEquals(divisor, 1, ((BigDecimal) typed("1 / (%s)".formatted(divisor)).getValue()).signum());
+        }
+        assertThrows(DivisionByZeroException.class, () -> typed("moneyProperty / (0 / 365)"));
+        assertThrows(DivisionByZeroException.class, () -> typed("moneyProperty / (1 / 3 - 1 / 3)"));
+    }
+
+    @Test
+    public void number_of_digits_does_not_grow_with_every_operation() throws Exception {
+        for (final String text : List.of("(1 / 3) * (1 / 3)", "(1 / 3) + (1 / 30000)", "(1 / 3) - (1 / 30000)")) {
+            assertEquals(text, 34, ((BigDecimal) typed(text).getValue()).precision());
+        }
     }
 
     private static AstNode typed(final String text) throws Exception {
