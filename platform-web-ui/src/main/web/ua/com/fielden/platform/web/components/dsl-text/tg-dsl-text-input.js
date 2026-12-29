@@ -33,17 +33,22 @@ const STANDARD_KEYS = standardKeymap.filter(({ mac }) => !mac || !/^Ctrl-[a-z]$/
  */
 const isNothingSelected = (event, view) => view.state.selection.main.empty;
 
+const startsWithIgnoringCase = (text, part) => text.toLowerCase().startsWith(part.toLowerCase());
 const includesIgnoringCase = (text, part) => text.toLowerCase().includes(part.toLowerCase());
 
 /**
- * Determines whether a completion with `text` and `alias` can be meant by what is `typed`.
+ * Determines how a completion matches what is `typed`: 0 if its text begins with it, 1 if its text contains it, 2 if its alias contains it, and -1 if it does not match.
  * The last part of a dot-notated name is matched separately, as what precedes it is already there.
  */
-const isMeantBy = (typed, text, alias = '') => {
+const rankOf = (typed, { text, alias = '' }) => {
     const path = typed.slice(0, typed.lastIndexOf('.') + 1);
     const name = typed.slice(path.length);
-    return includesIgnoringCase(text, typed)
-        || text.toLowerCase().startsWith(path.toLowerCase()) && [text.slice(path.length), alias].some(part => includesIgnoringCase(part, name));
+    const hasPath = startsWithIgnoringCase(text, path);
+    return [
+        startsWithIgnoringCase(text, typed),
+        includesIgnoringCase(text, typed) || hasPath && includesIgnoringCase(text.slice(path.length), name),
+        includesIgnoringCase(alias, typed) || hasPath && includesIgnoringCase(alias, name)
+    ].indexOf(true);
 };
 
 /**
@@ -376,6 +381,7 @@ export class TgDslTextInput extends PolymerElement {
         // The list that replaces the displayed one, while it is being replaced.
         this._updatedList = null;
         this._listTimer = null;
+        this._chosenOption = null;
     }
 
     connectedCallback () {
@@ -509,7 +515,7 @@ export class TgDslTextInput extends PolymerElement {
                     icons: false,
                     optionClass: ({ colouredAs }) => tokenClass(colouredAs),
                     addToOptions: [
-                        { position: 90, render: ({ kind }) => createElement('span', 'completion-kind', kind) },
+                        { position: 90, render: option => Object.assign(createElement('span', 'completion-kind', option.kind), { option }) },
                         { position: 100, render: ({ description }) => description ? createElement('div', 'completion-description', description) : null },
                         { position: 110, render: ({ example }) => example ? createElement('div', 'completion-example', example) : null }
                     ]
@@ -652,15 +658,40 @@ export class TgDslTextInput extends PolymerElement {
      */
     _narrowList (list, from, to, context) {
         if (this._updatedList !== null) {
-            // The selected option stays selected if it is the same object.
+            // An option can stay selected only if it is the same object.
             const options = this._updatedList.options.map(option => list.options.find(current => isSameOption(current, option)) || option);
-            return { ...this._updatedList, options };
+            return { ...this._updatedList, options: this._keepChosen(options, list.options) };
         }
         if (!context.matchBefore(BEGINNING_OF_NAME)) {
             return null;
         }
-        const options = list.options.filter(({ text, alias, before }) => isMeantBy(context.state.sliceDoc(from + before, context.pos), text, alias));
-        return options.length > 0 ? { ...list, from, options } : null;
+        const options = list.options
+            .map(option => ({ option, rank: rankOf(context.state.sliceDoc(from + option.before, context.pos), option) }))
+            .filter(({ rank }) => rank >= 0)
+            .sort((one, other) => one.rank - other.rank)
+            .map(({ option }) => option);
+        return options.length > 0 ? { ...list, from, options: this._keepChosen(options, list.options) } : null;
+    }
+
+    /**
+     * Returns `options`, which replace `currentOptions`, in the order that keeps the option chosen by the user selected.
+     *
+     * The first option is selected by default, so another one is selected only if the user has chosen it.
+     * The code editor keeps it selected, but only until it becomes the first one, so it stays the first one from then on.
+     */
+    _keepChosen (options, currentOptions) {
+        const selected = this._selectedOption();
+        if (selected !== this._chosenOption) {
+            this._chosenOption = selected !== currentOptions[0] ? selected : null;
+        }
+        return this._chosenOption === currentOptions[0] && options.includes(this._chosenOption)
+            ? [this._chosenOption, ...options.filter(option => option !== this._chosenOption)]
+            : options;
+    }
+
+    _selectedOption () {
+        const kind = this.$.editor.querySelector('.cm-tooltip-autocomplete li[aria-selected] .completion-kind');
+        return kind && kind.option;
     }
 
     _updateListLater () {

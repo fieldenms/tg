@@ -529,6 +529,77 @@
                     });
                 }
 
+                test('has those that match the last part of a name with several dots', async () => {
+                    await openFor('vehicle.model.a', [{ text: 'vehicle.model.name' }, { text: 'vehicle.model.make' }]);
+                    edit(15, 15, 'k');
+                    assert.deepEqual(labels(), ['vehicle.model.make']);
+                });
+
+                test('has those whose alias contains the whole dot-notated name', async () => {
+                    await openFor('veh.c', [{ text: 'vehicle.price', alias: 'veh.cost' }]);
+                    edit(5, 5, 'o');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'vehicle.price');
+                });
+
+                for (const path of ['', 'attachment.']) {
+                    test(`has first those that begin with ${path}lat, followed by those that contain it, and by those found by their aliases`, async () => {
+                        await openFor(`${path}la`, [{ text: `${path}lastRevision`, alias: 'Latest Rev.' }, { text: `${path}plate` }, { text: `${path}latestRev` }, { text: `${path}latency` }]);
+                        edit(path.length + 2, path.length + 2, 't');
+                        assert.deepEqual(labels(), ['latestRev', 'latency', 'plate', 'lastRevision'].map(name => path + name));
+                        press('Enter');
+                        assert.strictEqual(input.value, `${path}latestRev`);
+                    });
+                }
+
+                const CLOSED = { text: 'replacedBy', alias: 'Closed By' };
+
+                /**
+                 * Types `rest`, and waits until the list is updated with completions that have `updated` as the first one.
+                 * Returns the labels of the list, with the selected one marked.
+                 */
+                const typeAndUpdate = async (rest, updated) => {
+                    const { completer } = input;
+                    input.completer = async (text, caret) => [{ ...PRICE, start: 0, end: caret, text: updated, label: updated }, ...await completer(text, caret)];
+                    for (const char of rest) {
+                        const caret = input.value.length;
+                        edit(caret, caret, char);
+                    }
+                    await until(() => labels().includes(updated));
+                    return all('.cm-tooltip-autocomplete li').map(item => (item.hasAttribute('aria-selected') ? '>' : '') + item.querySelector('.cm-completionLabel').textContent);
+                };
+
+                test('keeps the chosen one selected once it is the first one, also when the list is updated', async () => {
+                    await openFor('c', [{ text: 'cost' }, CLOSED], 1);
+                    edit(1, 1, 'l');
+                    assert.deepEqual(labels(), ['replacedBy']);
+                    assert.deepEqual(await typeAndUpdate('o', 'cloth'), ['>replacedBy', 'cloth', 'cost']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'replacedBy');
+                });
+
+                test('does not have the chosen one once it no longer matches', async () => {
+                    await openFor('c', [{ text: 'cost' }, { text: 'clad' }, { text: 'claim' }], 1);
+                    edit(1, 1, 'l');
+                    assert.deepEqual(labels(), ['clad', 'claim']);
+                    edit(2, 2, 'ai');
+                    assert.deepEqual(labels(), ['claim']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'claim');
+                });
+
+                test('selects the first one of the updated list if the user has not chosen another one', async () => {
+                    await openFor('c', [CLOSED]);
+                    assert.deepEqual(await typeAndUpdate('l', 'class'), ['>class', 'replacedBy']);
+                });
+
+                test('does not keep the chosen one selected after the user has returned to the first one', async () => {
+                    await openFor('c', [{ text: 'clay' }, { text: 'clad' }], 1);
+                    edit(1, 1, 'l');
+                    press('ArrowUp');
+                    assert.deepEqual(await typeAndUpdate('ad', 'cladding'), ['>cladding', 'clay', 'clad']);
+                });
+
                 test('has none where only the path has what is typed after it', async () => {
                     await openFor('model.m', [{ text: 'model.mode' }, { text: 'model.make' }]);
                     edit(7, 7, 'o');
@@ -536,7 +607,7 @@
                 });
 
                 test('has none with another path, even if its last part or alias matches', async () => {
-                    await openFor('model.m', [{ text: 'model.make' }, { text: 'type.make', alias: 'Make' }]);
+                    await openFor('model.m', [{ text: 'model.make' }, { text: 'type.make', alias: 'Make' }, { text: 'brand.make' }]);
                     edit(7, 7, 'a');
                     assert.deepEqual(labels(), ['model.make']);
                 });

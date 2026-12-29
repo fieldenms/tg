@@ -229,6 +229,7 @@ public class FormulaSupport implements IDslSupport<Tariff> {
   The first sentence of a description should suffice to choose a completion, as the list has a line of it for every completion, and all of it only for the selected one.
 - Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
   While the user goes on typing, it narrows them down to those whose `text` or alias contains what is typed, ignoring case, until it receives the next ones.
+  Meanwhile, those whose `text` begins with what is typed come first, followed by those whose `text` contains it.
   Therefore, a completion that is found by something other than its `text`, e.g., by the title of a property, should have that as its alias, which is not displayed.
   In a dot-notated name, the part after the last dot is matched, e.g., `day.oli` with `day.holiday`.
 - Messages, labels, descriptions and examples are displayed as text, so HTML has no effect.
@@ -294,6 +295,7 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 ### Behaviour of the editor
 
 - Completions open while a name is typed, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, also right after typing, and Escape closes the list, but not the dialog.
+  A completion that was selected with the arrow keys stays selected while the user goes on typing, as long as it matches.
 - Problems are marked after a pause in typing of half a second, and are listed below the text; a click goes to the problem, and a click on the replacement, or Alt+Enter at the problem, applies it.
 - Ctrl/Cmd+Enter commits the text, Enter starts a new line, Tab moves to the next editor, and the shortcuts of the master remain available.
 - Displaying a text does not change it, incl. its line breaks, tabs and trailing spaces.
