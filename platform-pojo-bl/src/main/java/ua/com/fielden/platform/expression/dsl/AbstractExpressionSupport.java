@@ -7,6 +7,7 @@ import ua.com.fielden.platform.expression.*;
 import ua.com.fielden.platform.expression.ast.AstNode;
 import ua.com.fielden.platform.expression.automata.SequenceRecognitionFailed;
 import ua.com.fielden.platform.expression.dsl.ExpressionProperties.PropertyOwner;
+import ua.com.fielden.platform.expression.dsl.ExpressionProperties.PropertyType;
 import ua.com.fielden.platform.expression.exception.RecognitionException;
 import ua.com.fielden.platform.expression.exception.semantic.DivisionByZeroException;
 import ua.com.fielden.platform.expression.exception.semantic.IncompatibleOperandException;
@@ -389,6 +390,9 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
 
     // ---------------------------------------- Completion ----------------------------------------
 
+    /// Completions that match the typed text better come first.
+    /// Those that match it equally well are ordered by [Suitability] where an argument of a function starts, e.g., dates come first after `MONTH(`.
+    ///
     @Override
     public final List<DslCompletion> complete(final T entity, final CharSequence property, final String text, final int caret) {
         if (isInLiteral(text, caret)) {
@@ -410,21 +414,22 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         final var path = dot < 0 ? "" : typed.substring(0, dot + 1);
         final var name = typed.substring(dot + 1);
 
-        final var properties = contextType(entity, property).stream().flatMap(context -> completeProperty(context, path, name, range));
+        final var kinds = kindsAcceptedAt(text, start);
+        final var properties = contextType(entity, property).stream().flatMap(context -> completeProperty(context, path, name, range, kinds));
         if (dot >= 0) {
-            return properties.sorted(comparingInt(Match::rank)).map(Match::completion).toList();
+            return inOrder(properties);
         }
         final int next = skipWhitespace(text, end);
         final boolean isBracketNext = next < text.length() && text.charAt(next) == '(';
         final var functions = Arrays.stream(ExpressionFunction.values())
-                .flatMap(function -> match(name, function.name(), "", () -> completionOf(function, range, isBracketNext)));
+                .flatMap(function -> match(name, function.name(), "", Suitability.of(function, kinds), () -> completionOf(function, range, isBracketNext)));
         final var keywords = KEYWORDS.stream()
-                .flatMap(keyword -> match(name, keyword.text(), "", () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example(), keyword.alias())));
-        return Stream.of(properties, functions, keywords)
-                .flatMap(matches -> matches)
-                .sorted(comparingInt(Match::rank))
-                .map(Match::completion)
-                .toList();
+                .flatMap(keyword -> match(name, keyword.text(), "", Suitability.of(keyword, kinds), () -> new DslCompletion(range, keyword.text(), keyword.label(), KEYWORD_KIND, keyword.type(), keyword.description(), keyword.example(), keyword.alias())));
+        return inOrder(Stream.of(properties, functions, keywords).flatMap(matches -> matches));
+    }
+
+    private static List<DslCompletion> inOrder(final Stream<Match> matches) {
+        return matches.sorted(comparingInt(Match::rank).thenComparing(Match::suitability)).map(Match::completion).toList();
     }
 
     /// Nothing is offered inside quotes, and there are no other brackets in the language.
@@ -434,16 +439,16 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
         return "(";
     }
 
-    private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range) {
+    private static Stream<Match> completeProperty(final Class<?> context, final String path, final String typed, final DslRange range, final Set<ValueKind> kinds) {
         final var parents = path.isEmpty() ? List.<String> of() : List.of(path.split("\\."));
         return ExpressionProperties.ownerAt(PropertyOwner.of(context), parents).stream()
                 .flatMap(owner -> ExpressionProperties.namesIn(owner).stream()
-                        .flatMap(name -> match(typed, name, ExpressionProperties.title(owner, name), () -> completionOf(owner, path, name, range))));
+                        .flatMap(name -> match(typed, name, ExpressionProperties.title(owner, name), Suitability.of(owner, name, kinds), () -> completionOf(owner, path, name, range))));
     }
 
     private static DslCompletion completionOf(final PropertyOwner owner, final String path, final String name, final DslRange range) {
         final var text = path + name;
-        return new DslCompletion(range, text, text, PROPERTY_KIND, ExpressionProperties.typeTitle(owner, name), ExpressionProperties.description(owner, name), Optional.empty(),
+        return new DslCompletion(range, text, text, PROPERTY_KIND, ExpressionProperties.typeOf(owner, name).map(PropertyType::title), ExpressionProperties.description(owner, name), Optional.empty(),
                                  Optional.of(ExpressionProperties.title(owner, name)).filter(title -> !isBlank(title)));
     }
 
@@ -461,17 +466,76 @@ public abstract class AbstractExpressionSupport<T extends AbstractEntity<?>> imp
 
     /// Matches what was typed with a name, or else with its title: names that start with it come first, then those that contain it.
     ///
-    private static Stream<Match> match(final String typed, final String name, final String title, final Supplier<DslCompletion> completion) {
+    private static Stream<Match> match(final String typed, final String name, final String title, final Suitability suitability, final Supplier<DslCompletion> completion) {
         if (startsWithIgnoreCase(name, typed)) {
-            return Stream.of(new Match(0, completion.get()));
+            return Stream.of(new Match(0, suitability, completion.get()));
         }
         if (containsIgnoreCase(name, typed)) {
-            return Stream.of(new Match(1, completion.get()));
+            return Stream.of(new Match(1, suitability, completion.get()));
         }
-        return containsIgnoreCase(title, typed) ? Stream.of(new Match(2, completion.get())) : Stream.empty();
+        return containsIgnoreCase(title, typed) ? Stream.of(new Match(2, suitability, completion.get())) : Stream.empty();
     }
 
-    private record Match(int rank, DslCompletion completion) {}
+    private record Match(int rank, Suitability suitability, DslCompletion completion) {}
+
+    /// How suitable a completion is for an argument of a function, from the most suitable to the least.
+    /// Where no argument starts, all completions are equally suitable.
+    ///
+    private enum Suitability {
+        /// A value of a kind that the function accepts.
+        VALUE,
+        /// An entity, which may have properties with such values.
+        ENTITY_WITH_VALUES,
+        /// A function or `CASE` that can return such a value.
+        CALCULATION,
+        OTHER;
+
+        static Suitability of(final PropertyOwner owner, final String name, final Set<ValueKind> kinds) {
+            final var kind = ExpressionProperties.typeOf(owner, name).map(PropertyType::kind);
+            return kind.filter(kinds::contains).isPresent() ? VALUE
+                    : !kinds.isEmpty() && kind.filter(ValueKind.ENTITY::equals).isPresent() ? ENTITY_WITH_VALUES
+                    : OTHER;
+        }
+
+        static Suitability of(final ExpressionFunction function, final Set<ValueKind> kinds) {
+            return function.canReturn(kinds) ? CALCULATION : OTHER;
+        }
+
+        static Suitability of(final DslCompletion keyword, final Set<ValueKind> kinds) {
+            return switch (keyword.text()) {
+                case "NOW" -> kinds.contains(ValueKind.DATE) ? VALUE : OTHER;
+                case "SELF" -> kinds.contains(ValueKind.ENTITY) ? VALUE : OTHER;
+                case "CASE" -> kinds.isEmpty() ? OTHER : CALCULATION;
+                default -> OTHER;
+            };
+        }
+    }
+
+    /// Returns the kinds of values that a function accepts if its argument starts at `position`, possibly after brackets for grouping, e.g., `SUM((`.
+    /// The result is empty anywhere else, such as after an operator or in `CASE`.
+    ///
+    private static Set<ValueKind> kindsAcceptedAt(final String text, final int position) {
+        final var categories = scan(text.substring(0, position), new ArrayList<>()).stream()
+                .map(token -> EgTokenCategory.byIndex(token.category.getIndex()))
+                .toList();
+        if (categories.isEmpty() || categories.getLast() != LPAREN && categories.getLast() != COMMA) {
+            return Set.of();
+        }
+        int closed = 0;
+        for (int index = categories.size() - 1; index > 0; index--) {
+            final var category = categories.get(index);
+            if (category == RPAREN) {
+                closed++;
+            }
+            else if (category == LPAREN && closed > 0) {
+                closed--;
+            }
+            else if (category == LPAREN && categories.get(index - 1) != LPAREN && categories.get(index - 1) != COMMA) {
+                return ExpressionFunction.of(categories.get(index - 1)).map(function -> function.accepts).orElse(Set.of());
+            }
+        }
+        return Set.of();
+    }
 
     // ---------------------------------------- Text ----------------------------------------
 

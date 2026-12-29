@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import static java.util.stream.Collectors.joining;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation.isExcluded;
+import static ua.com.fielden.platform.expression.dsl.ValueKind.*;
 import static ua.com.fielden.platform.reflection.AnnotationReflector.*;
 import static ua.com.fielden.platform.reflection.Finder.commonPropertiesForUnion;
 import static ua.com.fielden.platform.reflection.Finder.streamUnionMembers;
@@ -101,7 +102,7 @@ final class ExpressionProperties {
             return List.of();
         }
         return Finder.streamProperties(owner.type)
-                .filter(field -> typeTitle(field).isPresent())
+                .filter(field -> typeOf(field).isPresent())
                 .map(Field::getName)
                 .filter(name -> exists(owner, name) && isQueryable(owner, name))
                 .distinct()
@@ -162,35 +163,42 @@ final class ExpressionProperties {
         return isSyntheticEntityType(entityType) || isPropertyPersistent(entityType, name) || isPropertyCalculated(entityType, name);
     }
 
-    /// Returns what the type of a property is called for users, which is empty if the language does not support this type.
+    /// The type of a property.
+    ///
+    /// @param title  what the type is called for users.
+    /// @param kind   the kind of values, which several types can share, e.g., all numeric ones.
+    ///
+    record PropertyType(String title, ValueKind kind) {}
+
+    /// Returns the type of a property, which is empty if the language does not support it.
     /// The supported types are determined by [TypeEnforcementVisitor].
     ///
-    static Optional<String> typeTitle(final PropertyOwner owner, final String name) {
-        return Finder.findFieldByNameOptionally(owner.type, name).flatMap(ExpressionProperties::typeTitle);
+    static Optional<PropertyType> typeOf(final PropertyOwner owner, final String name) {
+        return Finder.findFieldByNameOptionally(owner.type, name).flatMap(ExpressionProperties::typeOf);
     }
 
-    private static Optional<String> typeTitle(final Field field) {
+    private static Optional<PropertyType> typeOf(final Field field) {
         final Class<?> type = field.getType();
         if (Money.class.isAssignableFrom(type)) {
-            return Optional.of("Money");
+            return Optional.of(new PropertyType("Money", NUMBER));
         }
         if (type == BigDecimal.class || type == double.class) {
-            return Optional.of("Decimal");
+            return Optional.of(new PropertyType("Decimal", NUMBER));
         }
         if (type == Integer.class || type == int.class) {
-            return Optional.of("Integer");
+            return Optional.of(new PropertyType("Integer", NUMBER));
         }
         if (type == String.class) {
-            return Optional.of("Text");
+            return Optional.of(new PropertyType("Text", TEXT));
         }
         if (Date.class.isAssignableFrom(type) || type == DateTime.class) {
-            return Optional.of("Date");
+            return Optional.of(new PropertyType("Date", DATE));
         }
         if (type == boolean.class || type == Boolean.class) {
-            return Optional.of("Boolean");
+            return Optional.of(new PropertyType("Boolean", BOOLEAN));
         }
         if (AbstractEntity.class.isAssignableFrom(type)) {
-            return Optional.of(TitlesDescsGetter.getEntityTitle((Class<? extends AbstractEntity<?>>) type));
+            return Optional.of(new PropertyType(TitlesDescsGetter.getEntityTitle((Class<? extends AbstractEntity<?>>) type), ENTITY));
         }
         return Optional.empty();
     }

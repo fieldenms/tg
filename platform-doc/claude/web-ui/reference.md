@@ -289,6 +289,9 @@ public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
 - `contextType` can depend on the values of the entity; if it is empty, names of properties are neither offered nor checked.
 - Override `check` for requirements beyond the language, e.g., that an expression yields a condition; see `TgExpressionSupport`.
 - Completions open by themselves inside `(`, but not inside quotes, where there is nothing to offer.
+- Where an argument of a function starts, suitable completions come first, e.g., after `MONTH(`: dates and `NOW`, then entities, which may have dates, then functions that can return a date and `CASE`, and then all others.
+  Names that match the typed text better still come before the others, and nothing is left out.
+  After operators and in `CASE`, types make no difference to the order.
 - It offers properties that are persistent or calculated, or belong to a synthetic entity, and reports properties that users cannot see as non-existent.
   - Of a `Money` property, it offers the parts that are stored, which depend on its `@PersistentType`, e.g., `price.amount` and `price.taxAmount`.
     If there are several, the property cannot be used by itself, and the reported problem suggests one of them.

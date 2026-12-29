@@ -15,6 +15,7 @@ import ua.com.fielden.platform.sample.domain.*;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
@@ -373,6 +374,94 @@ public class AbstractExpressionSupportTest {
     }
 
     @Test
+    public void suitable_completions_come_first_where_an_argument_of_a_function_starts() {
+        final var dates = List.of("date", "NOW", "fuelType", "vehicle", "MIN(", "MAX(", "CASE", "pricePerLitre");
+        for (final var function : List.of("YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND", "YEARS", "MONTHS", "DAYS", "HOURS", "MINUTES", "SECONDS")) {
+            assertEquals(function, dates, first(8, function + "(|"));
+        }
+        assertEquals(List.of("pricePerLitre", "qty", "fuelType", "vehicle", "SUM(", "AVG(", "MIN(", "MAX(", "COUNT(", "YEAR("), first(10, "SUM(|"));
+        assertEquals(first(100, "SUM(|"), first(100, "AVG(|"));
+        assertEquals(List.of("date", "pricePerLitre", "qty", "NOW", "fuelType", "vehicle", "SUM("), first(7, "MIN(|"));
+        assertEquals(first(100, "MIN(|"), first(100, "MAX(|"));
+        assertEquals(List.of("date", "fuelType", "pricePerLitre", "qty", "vehicle", "NOW", "SELF", "SUM("), first(8, "COUNT(|"));
+        assertEquals(List.of("fuelType", "vehicle", "MIN(", "MAX(", "UPPER(", "LOWER(", "CASE", "date"), first(8, "UPPER(|"));
+        assertEquals(first(100, "UPPER(|"), first(100, "LOWER(|"));
+        assertEquals("desc", texts(complete("UPPER(|")).getFirst());
+    }
+
+    @Test
+    public void suitable_completions_come_first_for_every_argument_and_inside_brackets_for_grouping() {
+        final var dates = first(100, "MONTH(|");
+        for (final var text : List.of("month(|", "MONTH (|", "MONTH(\n  |", "1 + MONTH(|", "MONTH(|)", "MONTH((|", "DAYS(NOW, |", "DAYS(MIN(date), |", "DAYS((NOW), (|", "SUM(DAYS(|", "UPPER(\"(\") + MONTH(|", "1 # MONTH(|")) {
+            assertEquals(text, dates, first(100, text));
+        }
+        assertEquals(first(100, "SUM(|"), first(100, "MONTH(date) + SUM(|"));
+    }
+
+    @Test
+    public void order_of_completions_does_not_depend_on_types_where_no_argument_starts() {
+        final var all = first(100, "|");
+        assertEquals(List.of("date", "fuelType", "pricePerLitre", "qty", "vehicle", "SUM("), all.subList(0, 6));
+        for (final var text : List.of("(|", "((|", "1 + |", "1 + (|", "SUM(qty * |", "SUM(qty * (|", "MONTH(CASE WHEN |", "MONTH(CASE WHEN (|", "MONTH(date) + |", "MONTH(date) + (|", "MONTH(date), |", ", |", ")(|")) {
+            assertEquals(text, all, first(100, text));
+        }
+    }
+
+    @Test
+    public void suitable_completions_are_the_same_ones_in_another_order() {
+        final var all = first(100, "|");
+        for (final var function : ExpressionFunction.values()) {
+            final var completions = first(100, function + "(|");
+            assertEquals(function.name(), all.size(), completions.size());
+            assertEquals(function.name(), Set.copyOf(all), Set.copyOf(completions));
+        }
+    }
+
+    @Test
+    public void suitable_completions_come_first_only_among_those_that_match_the_typed_text_equally_well() {
+        assertEquals(List.of("DAY(", "DAYS(", "initDate"), texts(complete("MONTH(da|")));
+        assertEquals(List.of("NOW", "COUNT(", "MONTH("), first(3, "MONTH(o|"));
+        assertEquals(List.of("COUNT(", "MONTH("), first(2, "1 + o|"));
+    }
+
+    @Test
+    public void suitable_properties_of_an_entity_come_first_after_a_dot() {
+        assertEquals("lastFuelUsage.date", texts(complete("MONTH(lastFuelUsage.|")).getFirst());
+        assertEquals(List.of("lastFuelUsage.pricePerLitre", "lastFuelUsage.qty", "lastFuelUsage.fuelType", "lastFuelUsage.vehicle", "lastFuelUsage.date"), texts(complete("SUM(lastFuelUsage.|")));
+        assertEquals(List.of("lastFuelUsage.date", "lastFuelUsage.fuelType", "lastFuelUsage.pricePerLitre", "lastFuelUsage.qty", "lastFuelUsage.vehicle"), texts(complete("1 + lastFuelUsage.|")));
+    }
+
+    /// Aligns the kinds of values that functions accept with what the language does.
+    ///
+    @Test
+    public void functions_accept_values_of_the_kinds_they_declare() {
+        final var values = Map.of(ValueKind.NUMBER, "price", ValueKind.DATE, "initDate", ValueKind.TEXT, "desc", ValueKind.BOOLEAN, "active", ValueKind.ENTITY, "model");
+        for (final var function : ExpressionFunction.values()) {
+            for (final var kind : ValueKind.values()) {
+                final var value = values.get(kind);
+                final var text = function.parameters.contains(",") ? "%s(%s, %2$s)" : "%s(%s)";
+                assertEquals("%s of %s".formatted(function, kind), function.accepts.contains(kind), problems(text.formatted(function, value)).isEmpty());
+            }
+        }
+    }
+
+    /// Aligns the kinds of values that functions return with what the language does.
+    ///
+    @Test
+    public void functions_return_values_of_the_kinds_they_declare() {
+        final var values = Map.of(ValueKind.NUMBER, "price", ValueKind.DATE, "initDate", ValueKind.TEXT, "desc");
+        final var consumers = Map.of(ValueKind.NUMBER, "SUM(%s)", ValueKind.DATE, "MONTH(%s)", ValueKind.TEXT, "UPPER(%s)");
+        for (final var function : ExpressionFunction.values()) {
+            for (final var consumer : consumers.entrySet()) {
+                final boolean isAccepted = function.accepts.stream().filter(values::containsKey).map(values::get)
+                        .map(value -> (function.parameters.contains(",") ? "%s(%s, %2$s)" : "%s(%s)").formatted(function, value))
+                        .anyMatch(value -> problems(consumer.getValue().formatted(value)).isEmpty());
+                assertEquals("%s returns %s".formatted(function, consumer.getKey()), isAccepted, function.canReturn(Set.of(consumer.getKey())));
+            }
+        }
+    }
+
+    @Test
     public void completions_are_requested_only_after_round_brackets() {
         assertEquals("(", support.openingCharacters());
     }
@@ -416,6 +505,13 @@ public class AbstractExpressionSupportTest {
     private List<DslCompletion> complete(final String textWithCaret) {
         final int caret = textWithCaret.indexOf('|');
         return support.complete(null, "expression", textWithCaret.substring(0, caret) + textWithCaret.substring(caret + 1), caret);
+    }
+
+    /// Returns the texts of the first completions for an expression that refers to [TgFuelUsage], which has few properties.
+    ///
+    private static List<String> first(final int count, final String textWithCaret) {
+        final int caret = textWithCaret.indexOf('|');
+        return texts(new Support(TgFuelUsage.class).complete(null, "expression", textWithCaret.replace("|", ""), caret)).stream().limit(count).toList();
     }
 
     private static List<String> texts(final List<DslCompletion> completions) {
