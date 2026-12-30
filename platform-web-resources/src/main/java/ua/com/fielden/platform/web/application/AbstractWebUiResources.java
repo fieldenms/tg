@@ -114,6 +114,7 @@ public abstract class AbstractWebUiResources extends Application {
 
         // Registering autocompletion resources:
         attachAutocompletionResources(guardedRouter, webApp);
+        attachDslResources(guardedRouter, webApp);
 
         guardedRouter.attach("/tiny/{%s}".formatted(TinyHyperlinkResourceFactory.HASH), new TinyHyperlinkResourceFactory(webApp, injector));
 
@@ -176,6 +177,13 @@ public abstract class AbstractWebUiResources extends Application {
     private void attachAutocompletionResources(final Router router, final IWebUiConfig webUiConfig) {
         logger.info("\t\tAutocompletion resources attaching...");
         router.attach("/autocompletion/{type}/{property}", new EntityAutocompletionResourceFactory(webUiConfig, injector));
+    }
+
+    /// Attaches the resource behind editors for text in domain-specific languages.
+    ///
+    private void attachDslResources(final Router router, final IWebUiConfig webUiConfig) {
+        logger.info("\t\tDSL resources attaching...");
+        router.attach(DslResourceFactory.BINDING_PATH, new DslResourceFactory(webUiConfig, injector));
     }
 
     /// Configures router for entity centre resources.

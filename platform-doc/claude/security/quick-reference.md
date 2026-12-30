@@ -14,7 +14,7 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
 | `SAVE_NEW` / `SAVE_MODIFIED` | `Entity_CanSaveNew_Token` / `Entity_CanSaveModified_Token` | Can Save New / Can Save Modified | Separate create vs update (rare) |
 | `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
-| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution; language support of DSL text editors (see below) |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
 | `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading in centres and with the Web API |
 
@@ -134,6 +134,15 @@ Tokens are granted to roles in the Security Matrix, which shows the tokens as a 
   E.g., to grant a role all menu items of a module and nothing else, select *Can Access · main menu* and tick the module token for that role.
 
 See *Security Matrix* in `reference.md`.
+
+## Language Support of DSL Text Editors
+
+- Each implementation of `IDslSupport` that is used with `asDslText` needs a token named after its class, `<SupportClass>_CanExecute_Token`, such as `FormulaSupport_CanExecute_Token` for `FormulaSupport`.
+- The platform looks the token up by this name for every request of the editor; if it does not exist, nobody is authorised, which is logged as an error.
+- It is the only token that is checked, so grant it to all roles that can open the masters with such editors, incl. those that only view the text, as the colours depend on it too.
+- Users without the token get an editor of plain text; `DslTextValidator` applies to their changes regardless.
+
+See *Language support of DSL text editors* in `reference.md`.
 
 ## Applying a Token
 

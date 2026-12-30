@@ -6,6 +6,7 @@ import ua.com.fielden.platform.basic.autocompleter.FallbackPropertyDescriptorMat
 import ua.com.fielden.platform.basic.autocompleter.FallbackValueMatcherWithContext;
 import ua.com.fielden.platform.dom.DomElement;
 import ua.com.fielden.platform.dom.InnerTextElement;
+import ua.com.fielden.platform.dsl.IDslSupport;
 import ua.com.fielden.platform.entity.*;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
@@ -19,6 +20,7 @@ import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKin
 import ua.com.fielden.platform.web.interfaces.IRenderable;
 import ua.com.fielden.platform.web.minijs.JsCode;
 import ua.com.fielden.platform.web.view.master.api.IMaster;
+import ua.com.fielden.platform.web.view.master.api.widgets.component.IComponentRefreshCondition;
 import ua.com.fielden.platform.web.view.master.api.with_centre.impl.MasterWithCentre;
 
 import java.util.Map;
@@ -112,6 +114,12 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
     ///
     public Optional<Class<? extends IEntityProducer<T>>> maybeEntityProducerType() {
         return Optional.ofNullable(entityProducerType);
+    }
+
+    /// Returns the type of language support for property `propertyName`, if this master has a DSL text editor for it.
+    ///
+    public Optional<Class<? extends IDslSupport<? super T>>> dslSupportTypeFor(final String propertyName) {
+        return masterConfig.dslSupportTypeFor(propertyName);
     }
 
     /// Creates an entity producer instance.
@@ -257,9 +265,22 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
     }
 
     /// Returns the map between property names and action selector for properties those have associated action.
+    /// Components bound to the entity with an associated action are included under their component keys, such as `component-0`.
     ///
     public Map<String, ? extends IEntityMultiActionSelector> getPropertyActionSelectors() {
         return masterConfig.propertyActionSelectors().entrySet().stream()
+                .map(entry -> t2(entry.getKey(), injector.getInstance(entry.getValue())))
+                .collect(toMap(tt -> tt._1, tt -> tt._2));
+    }
+
+    /// Returns the declared conditions for refreshing components after a validation of the entity.
+    /// The conditions are created with the injector.
+    /// They are keyed in the same way as [#getPropertyActionSelectors()].
+    /// A component in place of an editor is keyed by its property name.
+    /// A component bound to the entity is keyed by its component key.
+    ///
+    public Map<String, ? extends IComponentRefreshCondition<T>> getComponentRefreshConditions() {
+        return masterConfig.componentRefreshConditions().entrySet().stream()
                 .map(entry -> t2(entry.getKey(), injector.getInstance(entry.getValue())))
                 .collect(toMap(tt -> tt._1, tt -> tt._2));
     }

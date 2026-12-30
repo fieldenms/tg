@@ -4,6 +4,8 @@ import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.sample.domain.ITgEntityWithPropertyDependency;
 import ua.com.fielden.platform.sample.domain.ITgGeneratedEntity;
+import ua.com.fielden.platform.sample.domain.TgEntityWithDslTextCo;
+import ua.com.fielden.platform.sample.domain.TgEntityWithDslTextDao;
 import ua.com.fielden.platform.sample.domain.TgEntityWithPropertyDependencyDao;
 import ua.com.fielden.platform.sample.domain.TgGeneratedEntityDao;
 import ua.com.fielden.platform.test.ioc.PlatformTestServerIocModule;
@@ -32,6 +34,7 @@ class WebResourcesTestIocModule extends PlatformTestServerIocModule {
         bind(OpenTgVehicleMakeMasterActionCo.class).to(OpenTgVehicleMakeMasterActionDao.class);
         bind(ITgEntityWithPropertyDependency.class).to(TgEntityWithPropertyDependencyDao.class);
         bind(ITgGeneratedEntity.class).to(TgGeneratedEntityDao.class);
+        bind(TgEntityWithDslTextCo.class).to(TgEntityWithDslTextDao.class);
     }
 
 }

@@ -1,7 +1,9 @@
 package ua.com.fielden.platform.expression;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import ua.com.fielden.platform.expression.ast.AstNode;
 import ua.com.fielden.platform.expression.exception.MismatchedTokenException;
@@ -45,6 +47,8 @@ public class ExpressionParser {
     private final Token[] tokens;
     private int position;
     private final List<Integer> markers = new ArrayList<>();
+    private final Map<Speculation, Boolean> speculations = new HashMap<>();
+    private int furthestPosition = 0;
 
     /**
      * Construct an array of tokens to be parsed.
@@ -63,11 +67,23 @@ public class ExpressionParser {
      * @throws RecognitionException
      */
     public AstNode parse() throws RecognitionException {
-        final AstNode root = sentence();
-        if (position < tokens.length) {
-            throw new UnwantedTokenException("Unwanted token " + tokens[position], tokens[position]);
+        try {
+            final AstNode root = sentence();
+            if (position < tokens.length) {
+                throw new UnwantedTokenException("Unwanted token " + tokens[position], tokens[position]);
+            }
+            return root;
+        } finally {
+            furthestPosition = Math.max(furthestPosition, position);
         }
-        return root;
+    }
+
+    /// Returns the furthest position in the token stream that was reached by any of the rules that were tried.
+    /// If parsing fails, this is where the input stops making sense, whereas the exception describes a mistake with respect to the last rule that was tried.
+    /// It equals the number of tokens if the input is incomplete.
+    ///
+    public int getFurthestPosition() {
+        return furthestPosition;
     }
 
     /**
@@ -96,15 +112,8 @@ public class ExpressionParser {
     }
 
     private boolean speculate_case_expression() {
-        mark();
-        try {
-            case_keyword(); // this is the minimum rule to indicate that this is a CASE expression
-            return true;
-        } catch (final Exception ex) {
-            return false;
-        } finally {
-            release();
-        }
+        // keyword CASE is the minimum that indicates a CASE expression
+        return speculate("case_expression", this::case_keyword);
     }
 
     /**
@@ -137,39 +146,15 @@ public class ExpressionParser {
     }
 
     private boolean speculate_arithmetic_expression() {
-        mark();
-        try {
-            match_arithmetic_expression();
-            return true;
-        } catch (final Exception ex) {
-            return false;
-        } finally {
-            release();
-        }
+        return speculate("arithmetic_expression", this::match_arithmetic_expression);
     }
 
     private boolean speculate_logical_expression() {
-        mark();
-        try {
-            match_logical_expression();
-            return true;
-        } catch (final Exception ex) {
-            return false;
-        } finally {
-            release();
-        }
+        return speculate("logical_expression", this::match_logical_expression);
     }
 
     private boolean speculate_cmp_expression_with_paren() {
-        mark();
-        try {
-            match_cmp_expression_with_paren();
-            return true;
-        } catch (final Exception ex) {
-            return false;
-        } finally {
-            release();
-        }
+        return speculate("cmp_expression_with_paren", this::match_cmp_expression_with_paren);
     }
 
     /**
@@ -229,15 +214,7 @@ public class ExpressionParser {
     }
 
     private boolean speculate_logical_expression_with_paren() {
-        mark();
-        try {
-            match_logical_expression_with_paren();
-            return true;
-        } catch (final Exception ex) {
-            return false;
-        } finally {
-            release();
-        }
+        return speculate("logical_expression_with_paren", this::match_logical_expression_with_paren);
     }
 
     private AstNode match_cmp_expression() throws RecognitionException {
@@ -263,6 +240,40 @@ public class ExpressionParser {
         final AstNode node = match_cmp_expression();
         match(EgTokenCategory.RPAREN);
         return node;
+    }
+
+    /// Determines whether the tokens at the current position match a rule, without changing the position.
+    ///
+    /// The outcome depends only on the rule and the position, and is remembered.
+    /// Otherwise, the time to parse conditions in nested parentheses would double with every level, as each level is speculated on by several rules.
+    ///
+    private boolean speculate(final String ruleName, final IRule rule) {
+        final var speculation = new Speculation(ruleName, position);
+        final Boolean known = speculations.get(speculation);
+        if (known != null) {
+            return known;
+        }
+
+        mark();
+        boolean matched;
+        try {
+            rule.match();
+            matched = true;
+        } catch (final Exception ex) {
+            furthestPosition = Math.max(furthestPosition, position);
+            matched = false;
+        } finally {
+            release();
+        }
+        speculations.put(speculation, matched);
+        return matched;
+    }
+
+    private record Speculation(String ruleName, int position) {}
+
+    @FunctionalInterface
+    private interface IRule {
+        AstNode match() throws RecognitionException;
     }
 
     private int mark() {

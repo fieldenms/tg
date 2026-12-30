@@ -1,7 +1,11 @@
 package ua.com.fielden.platform.expression.lexer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
+import static ua.com.fielden.platform.expression.lexer.date.DateTokenAutomata.ERR_NOT_A_DATE;
+
+import java.util.List;
 
 import org.junit.Test;
 
@@ -61,6 +65,16 @@ public class DateTokenAutomataTest {
             fail("Should have failed");
         } catch (final SequenceRecognitionFailed e) {
         }
+    }
+
+    @Test
+    public void dates_that_do_not_exist_are_not_recognised() throws SequenceRecognitionFailed {
+        for (final String text : List.of("'2001-02-31'", "'2001-02-31 10:00:00'", "'2001-04-31'", "'2001-02-29'")) {
+            final var ex = assertThrows(text, SequenceRecognitionFailed.class, () -> automata.recognisePartiallyFromStart(text, 3));
+            assertEquals(ERR_NOT_A_DATE.formatted(text), ex.getMessage());
+            assertEquals(Integer.valueOf(3), ex.position());
+        }
+        assertEquals("A leap year.", "'2000-02-29'", automata.recognisePartiallyFromStart("'2000-02-29'", 0));
     }
 
 }

@@ -17,7 +17,7 @@
 
         import '/resources/polymer/@polymer/paper-button/paper-button.js';
 
-        import { resultMessages, rewriteHistoryEntryUri, isHistoryEntryNumbered, rippleFaded } from '/resources/reflection/tg-polymer-utils.js';
+        import { resultMessages, rewriteHistoryEntryUri, isHistoryEntryNumbered, rippleFaded, getScrollingParent } from '/resources/reflection/tg-polymer-utils.js';
 
         suite('polymer utils', function() {
 
@@ -216,6 +216,57 @@
 
                 assert.isAtLeast(performance.now() - start, 900, 'The ripple should have been waited for.');
                 assert.isTrue(ripple.animating, 'The ripple should still be held down.');
+            });
+
+        });
+
+        suite('getScrollingParent', function () {
+            let container;
+
+            setup(function () {
+                container = document.body.appendChild(document.createElement('div'));
+            });
+
+            teardown(function () {
+                container.remove();
+            });
+
+            // Places an element of 200px inside elements with `styles`, from the outermost one, and returns all of them.
+            const nest = (...styles) => [...styles, 'height: 200px'].reduce((elements, style) => {
+                const element = document.createElement('div');
+                element.style.cssText = style;
+                (elements[elements.length - 1] || container).appendChild(element);
+                return [...elements, element];
+            }, []);
+
+            for (const overflow of ['auto', 'scroll']) {
+                test(`getScrollingParent: is the nearest one with 'overflow: ${overflow}' and content that does not fit`, function () {
+                    const [, scrolling, , element] = nest('height: 50px; overflow: auto', `height: 100px; overflow: ${overflow}`, '');
+                    assert.strictEqual(getScrollingParent(element), scrolling);
+                });
+            }
+
+            test('getScrollingParent: can be the element itself', function () {
+                const [element] = nest('height: 100px; overflow: auto');
+                assert.strictEqual(getScrollingParent(element), element);
+            });
+
+            for (const style of ['display: inline', 'height: 10px', 'height: 150px; overflow: hidden', 'border: 10px solid', 'height: 300px; overflow: auto', 'height: 300px; overflow: auto; border: 10px solid']) {
+                test(`getScrollingParent: is not an element with '${style}', which cannot be scrolled`, function () {
+                    const [scrolling, , element] = nest('height: 100px; overflow: auto', style);
+                    assert.strictEqual(getScrollingParent(element), scrolling);
+                });
+            }
+
+            test('getScrollingParent: goes through slots and shadow roots', function () {
+                const [host, element] = nest('');
+                host.attachShadow({ mode: 'open' }).innerHTML = '<div style="height: 100px; overflow: auto"><slot></slot></div>';
+                assert.strictEqual(getScrollingParent(element), host.shadowRoot.firstElementChild);
+            });
+
+            test('getScrollingParent: is missing if everything fits', function () {
+                const [, element] = nest('overflow: auto');
+                assert.isNotOk(getScrollingParent(element));
             });
 
         });
