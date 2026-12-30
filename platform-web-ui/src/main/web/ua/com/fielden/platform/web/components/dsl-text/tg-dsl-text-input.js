@@ -192,8 +192,11 @@ export class TgDslTextInput extends PolymerElement {
                     line-height: 20px;
                 }
                 #editor .cm-content {
+                    /* The minimum height includes the padding. */
+                    box-sizing: border-box;
                     min-height: var(--min-height);
-                    padding: 0;
+                    /* The underline of a problem is drawn below its line, so the last line needs room for it. */
+                    padding: 0 0 4px;
                     caret-color: var(--paper-input-container-input-color, black);
                 }
                 #editor.with-height .cm-content {

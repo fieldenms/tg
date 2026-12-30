@@ -231,6 +231,18 @@
                 assert.strictEqual(all('.problem-place')[0].closest('.cm-line').textContent, '+ 999');
             });
 
+            test('leaves room for the underline of a problem in the last line', () => {
+                const scroller = input.shadowRoot.querySelector('.cm-scroller');
+                const room = () => {
+                    scroller.scrollTop = scroller.scrollHeight;
+                    return scroller.getBoundingClientRect().bottom - all('.problem')[1].closest('.cm-line').getBoundingClientRect().bottom;
+                };
+                input.height = '40px';
+                assert.isAtLeast(room(), 4, 'the text fills the specified height');
+                input.height = '';
+                assert.isAtLeast(room(), 4, 'the height follows the text');
+            });
+
             test('does not change the text', () => {
                 assert.strictEqual(input.value, TEXT);
                 assert.strictEqual(typed, 0);
