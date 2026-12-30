@@ -23,10 +23,11 @@ import static org.apache.commons.lang3.StringUtils.substringAfterLast;
 import static org.junit.Assert.*;
 import static ua.com.fielden.platform.dsl.DslTokenKind.*;
 import static ua.com.fielden.platform.expression.dsl.AbstractExpressionSupport.*;
+import static ua.com.fielden.platform.reflection.TitlesDescsGetter.getEntityTitle;
 
 public class AbstractExpressionSupportTest {
 
-    private static final String VEHICLE = "Tg Vehicle";
+    private static final String VEHICLE = TgVehicle.ENTITY_TITLE;
 
     private final Support support = new Support(TgVehicle.class);
 
@@ -142,7 +143,7 @@ public class AbstractExpressionSupportTest {
     public void java_fields_that_are_not_properties_are_reported_as_unknown() {
         assertEquals(List.of(problem(0, 3, ERR_UNKNOWN_PROPERTY.formatted("KEY", VEHICLE))), problems("KEY"));
         assertEquals("The same applies to synthetic entities.",
-                     List.of(problem(0, 3, ERR_UNKNOWN_PROPERTY.formatted("KEY", "Tg Re Vehicle With High Price"))),
+                     List.of(problem(0, 3, ERR_UNKNOWN_PROPERTY.formatted("KEY", getEntityTitle(TgReVehicleWithHighPrice.class)))),
                      new Support(TgReVehicleWithHighPrice.class).analyse(null, "expression", "KEY").problems());
         assertEquals("The same applies to union entities.",
                      List.of(problem(0, 27, ERR_UNKNOWN_PROPERTY.formatted("activePropertyName", "“location”"))),

@@ -17,6 +17,7 @@ import ua.com.fielden.platform.entity.validation.test_entities.EntityWithDslText
 import ua.com.fielden.platform.entity.validation.test_entities.EntityWithDslTextValidation.WordSupport;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
 import ua.com.fielden.platform.sample.domain.TgEntityWithDslText;
+import ua.com.fielden.platform.sample.domain.TgVehicle;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 
 import java.util.ArrayList;
@@ -132,7 +133,7 @@ public class DslTextValidatorTest {
         final var entity = factory.newEntity(TgEntityWithDslText.class);
 
         entity.setExpression("prise + 1").setCondition("price + 1");
-        assertRefused("1 problem in Expression.<extended/>Property “prise” does not exist in Tg Vehicle.", entity, "expression");
+        assertRefused("1 problem in Expression.<extended/>Property “prise” does not exist in " + TgVehicle.ENTITY_TITLE + ".", entity, "expression");
         assertRefused("1 problem in Condition.<extended/>" + ERR_CONDITION_EXPECTED, entity, "condition");
 
         entity.setExpression("purchasePrice + 1").setCondition("purchasePrice > 1");
