@@ -3,6 +3,7 @@ package ua.com.fielden.platform.web.resources.test;
 import org.apache.commons.lang3.StringUtils;
 import ua.com.fielden.platform.basic.config.Workflows;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.sample.domain.TgEntityWithDslText;
 import ua.com.fielden.platform.sample.domain.TgVehicleModel;
 import ua.com.fielden.platform.web.app.config.IWebUiBuilder;
 import ua.com.fielden.platform.web.resources.webui.AbstractWebUiConfig;
@@ -11,6 +12,8 @@ import ua.com.fielden.platform.web.resources.webui.test_entities.Action1;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action2;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3;
 import ua.com.fielden.platform.web.resources.webui.test_entities.Action3Producer;
+import ua.com.fielden.platform.web.resources.webui.test_entities.DslSupportForTest;
+import ua.com.fielden.platform.web.resources.webui.test_entities.DslSupportWithoutToken;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 import ua.com.fielden.platform.web.view.master.api.actions.MasterActions;
 import ua.com.fielden.platform.web.view.master.api.impl.SimpleMasterBuilder;
@@ -78,6 +81,19 @@ class WebUiConfig extends AbstractWebUiConfig {
                                     .build());
 
         builder.register(createEmptyMaster(TgVehicleModel.class));
+
+        builder.register(new EntityMaster<>(
+                TgEntityWithDslText.class,
+                new SimpleMasterBuilder<TgEntityWithDslText>().forEntity(TgEntityWithDslText.class)
+                        .addProp("key").asDslText(DslSupportWithoutToken.class).also()
+                        .addProp("desc").asMultilineText().also()
+                        .addProp("expression").asDslText(DslSupportForTest.class).also()
+                        .addProp("condition").asDslText(DslSupportForTest.class).also()
+                        .addAction(MasterActions.SAVE)
+                        .setActionBarLayoutFor(DESKTOP, Optional.empty(), mkActionLayoutForMaster())
+                        .setLayoutFor(DESKTOP, Optional.empty(), cell().toString())
+                        .done(),
+                injector()));
 
         // A standalone centre of the platform, for tests of Entity Centre configurations.
         builder.register(UserRoleWebUiConfig.register(injector(), builder).centre);

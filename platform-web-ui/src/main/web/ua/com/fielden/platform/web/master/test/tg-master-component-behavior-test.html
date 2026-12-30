@@ -323,6 +323,34 @@
                 assert.deepEqual(eventsAbove, ['tg-last-item-focused'], 'The event should not stop at the component.');
             });
         });
+
+        suite('resizing of master components', function () {
+
+            test('the height follows the resizer, even if a parent with different heights cannot be scrolled', function () {
+                const host = fixture('ComponentFixture');
+                const component = host.querySelector('tg-test-master-component');
+                component.style.display = 'block';
+                component.height = '80px';
+                host.style.height = '10px';
+                const resizer = component.shadowRoot.querySelector('.tg-component-resizer');
+                const { left, top } = resizer.getBoundingClientRect();
+                const fireMouse = (target, type, offset, buttons) => target.dispatchEvent(new MouseEvent(type, {
+                    clientX: left + 5, clientY: top + 5 + offset, buttons, bubbles: true, composed: true, cancelable: true
+                }));
+                const heights = [];
+                fireMouse(resizer, 'mousedown', 0, 1);
+                for (const offset of [10, 20, 30, 20]) {
+                    fireMouse(document.body, 'mousemove', offset, 1);
+                    heights.push(component.offsetHeight);
+                }
+                fireMouse(document.body, 'mouseup', 20, 0);
+                component._resetHeight();
+                // The first movement only starts the dragging.
+                assert.deepEqual(heights, [80, 90, 100, 90]);
+                assert.strictEqual(component.offsetHeight, 80);
+            });
+
+        });
     </script>
 </body>
 </html>

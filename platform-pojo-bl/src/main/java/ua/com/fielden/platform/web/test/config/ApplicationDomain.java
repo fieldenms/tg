@@ -51,6 +51,7 @@ public class ApplicationDomain implements IApplicationDomainProvider {
         add(TgPersistentEntityWithProperties.class);
         add(TgEntityWithRichTextProp.class);
         add(TgEntityWithRichTextRef.class);
+        add(TgEntityWithDslText.class);
         add(TgPersistentEntityWithPropertiesAttachment.class);
         add(TgExportFunctionalEntity.class);
         add(TgPersistentCompositeEntity.class);

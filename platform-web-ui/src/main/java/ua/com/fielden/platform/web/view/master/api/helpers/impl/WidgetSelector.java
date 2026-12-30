@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.view.master.api.helpers.impl;
 
 import org.apache.commons.lang3.StringUtils;
+import ua.com.fielden.platform.dsl.IDslSupport;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.DateOnly;
 import ua.com.fielden.platform.entity.annotation.TimeOnly;
@@ -18,6 +19,7 @@ import ua.com.fielden.platform.web.view.master.api.widgets.colour.impl.ColourWid
 import ua.com.fielden.platform.web.view.master.api.widgets.component.impl.ComponentWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.datetimepicker.impl.DateTimePickerWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.decimal.impl.DecimalWidget;
+import ua.com.fielden.platform.web.view.master.api.widgets.dsltext.impl.DslTextWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.hyperlink.impl.HyperlinkWidget;
 import ua.com.fielden.platform.web.view.master.api.widgets.impl.*;
 import ua.com.fielden.platform.web.view.master.api.widgets.money.impl.MoneyWidget;
@@ -44,7 +46,9 @@ public class WidgetSelector<T extends AbstractEntity<?>> implements IWidgetSelec
             Property [%s.%s] with type [%s] cannot be used for autocompletion. \
             Please use asAutocompleter(entityType), or asAutocompleter() for an entity-typed property.""",
         ERR_INVALID_DATEPICKER_CHOICE = "Invalid editor choice for property [%s.%s] due to annotation @%s.",
-        ERR_COMPONENT_FOR_MISSING_PROPERTY = "Component [%s] cannot represent property [%s.%s], which does not exist.";
+        ERR_COMPONENT_FOR_MISSING_PROPERTY = "Component [%s] cannot represent property [%s.%s], which does not exist.",
+        ERR_INVALID_PROPERTY_FOR_DSL_TEXT = "Property [%s.%s] with type [%s] cannot have a DSL text editor, which is only for properties of type String.",
+        ERR_MISSING_DSL_SUPPORT = "DSL text editor for property [%s.%s] requires a type of language support.";
 
     public final SimpleMasterBuilder<T> smBuilder;
     /// The property of the widget.
@@ -139,6 +143,20 @@ public class WidgetSelector<T extends AbstractEntity<?>> implements IWidgetSelec
     public IRichTextConfig<T> asRichText() {
         widget = new RichTextWidget(TitlesDescsGetter.getTitleAndDesc(propertyName, smBuilder.getEntityType()), smBuilder.getEntityType(), propertyName);
         return new RichTextConfig<>((RichTextWidget)widget, smBuilder);
+    }
+
+    @Override
+    public IDslTextConfig<T> asDslText(final Class<? extends IDslSupport<? super T>> supportType) {
+        final var entityType = smBuilder.getEntityType();
+        final var propertyType = PropertyTypeDeterminator.determinePropertyType(entityType, propertyName);
+        if (propertyType != String.class) {
+            throw new EntityMasterConfigurationException(ERR_INVALID_PROPERTY_FOR_DSL_TEXT.formatted(entityType.getSimpleName(), propertyName, propertyType.getTypeName()));
+        }
+        if (supportType == null) {
+            throw new EntityMasterConfigurationException(ERR_MISSING_DSL_SUPPORT.formatted(entityType.getSimpleName(), propertyName));
+        }
+        widget = new DslTextWidget(entityType, propertyName, supportType);
+        return new DslTextConfig<>((DslTextWidget) widget, smBuilder);
     }
 
     @Override

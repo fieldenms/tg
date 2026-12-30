@@ -11,7 +11,7 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `DELETE` | `Entity_CanDelete_Token` | Deletion |
 | `READ` | `Entity_CanRead_Token` | Reading data |
 | `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
+| `EXECUTE` | `Entity_CanExecute_Token` | Action execution; language support of DSL text editors (see below) |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters (see *Master-open token enforcement* below) |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
@@ -86,6 +86,15 @@ Each menu item requires its own token + annotation pair; like the compound-maste
 - Compound master open: `Open<Entity>MasterAction_CanOpen_Token` + `@Authorise` on `Open<Entity>MasterActionProducer.provideDefaultValues`.
 - For each menu item `M`: `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` + `@Authorise` on `<Entity>Master_Open<M>_MenuItemDao.save`.
 - Wire all tokens into the application's release SQL so they get associated with the appropriate roles.
+
+## Language Support of DSL Text Editors
+
+- Each implementation of `IDslSupport` that is used with `asDslText` needs a token named after its class, `<SupportClass>_CanExecute_Token`, such as `FormulaSupport_CanExecute_Token` for `FormulaSupport`.
+- The platform looks the token up by this name for every request of the editor; if it does not exist, nobody is authorised, which is logged as an error.
+- It is the only token that is checked, so grant it to all roles that can open the masters with such editors, incl. those that only view the text, as the colours depend on it too.
+- Users without the token get an editor of plain text; `DslTextValidator` applies to their changes regardless.
+
+See *Language support of DSL text editors* in `reference.md`.
 
 ## Applying a Token
 

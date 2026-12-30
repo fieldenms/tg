@@ -6,6 +6,7 @@ import ua.com.fielden.platform.basic.autocompleter.FallbackPropertyDescriptorMat
 import ua.com.fielden.platform.basic.autocompleter.FallbackValueMatcherWithContext;
 import ua.com.fielden.platform.dom.DomElement;
 import ua.com.fielden.platform.dom.InnerTextElement;
+import ua.com.fielden.platform.dsl.IDslSupport;
 import ua.com.fielden.platform.entity.*;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
@@ -107,6 +108,12 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
 
     public Class<T> getEntityType() {
         return entityType;
+    }
+
+    /// Returns the type of language support for property `propertyName`, if this master has a DSL text editor for it.
+    ///
+    public Optional<Class<? extends IDslSupport<? super T>>> dslSupportTypeFor(final String propertyName) {
+        return masterConfig.dslSupportTypeFor(propertyName);
     }
 
     /// Creates an entity producer instance.

@@ -2,7 +2,11 @@ package ua.com.fielden.platform.expression.lexer;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
+import static ua.com.fielden.platform.expression.lexer.date.DateTokenAutomata.ERR_NOT_A_DATE;
+
+import java.util.List;
 
 import org.junit.Test;
 
@@ -13,6 +17,31 @@ import ua.com.fielden.platform.expression.automata.SequenceRecognitionFailed;
 import ua.com.fielden.platform.expression.exception.RecognitionException;
 
 public class ExpressionLexerTest {
+
+    @Test
+    public void whitespace_after_the_last_token_is_ignored() throws SequenceRecognitionFailed {
+        for (final String text : List.of("prop", "1", "1.5", "2d", "\"text\"", "'2001-12-31'", "NULL", "TRUE", "FALSE", "NOW", "SELF", "END", "(", ")", "+", "=", ">", ">=", "&&")) {
+            final Token[] tokens = new ExpressionLexer(text).tokenize();
+            assertEquals(1, tokens.length);
+            for (final String whitespace : List.of(" ", "\t", "\n", "\r\n", "  \n\t")) {
+                assertArrayEquals(text, tokens, new ExpressionLexer(text + whitespace).tokenize());
+            }
+        }
+    }
+
+    @Test
+    public void only_whitespace_that_is_a_part_of_the_language_is_ignored_after_the_last_token() throws SequenceRecognitionFailed {
+        final ExpressionLexer lexer = new ExpressionLexer("prop \u2003");
+        assertEquals(new Token(EgTokenCategory.NAME, "prop"), lexer.nextToken());
+        assertEquals(Integer.valueOf(5), assertThrows(SequenceRecognitionFailed.class, lexer::nextToken).position());
+    }
+
+    @Test
+    public void date_that_does_not_exist_is_not_recognised() {
+        final var ex = assertThrows(SequenceRecognitionFailed.class, () -> new ExpressionLexer("prop > '2001-02-31'").tokenize());
+        assertEquals(ERR_NOT_A_DATE.formatted("'2001-02-31'"), ex.getMessage());
+        assertEquals(Integer.valueOf(7), ex.position());
+    }
 
     @Test
     public void test_full_set_of_lexemes() throws SequenceRecognitionFailed {

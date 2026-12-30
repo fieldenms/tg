@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.view.master.api;
 
 import ua.com.fielden.platform.basic.IValueMatcherWithContext;
+import ua.com.fielden.platform.dsl.IDslSupport;
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.api.actions.multi.IEntityMultiActionSelector;
@@ -46,6 +47,12 @@ public interface IMaster<T extends AbstractEntity<?>> {
     ///
     default Set<String> additionalAutocompleterPropertiesFor(final String propertyName) {
         return setOf(); // empty by default
+    }
+
+    /// Returns the type of language support for property `propName`, if this master has a DSL text editor for it.
+    ///
+    default Optional<Class<? extends IDslSupport<? super T>>> dslSupportTypeFor(final String propName) {
+        return Optional.empty();
     }
 
     /// Returns the map between property names and action selector for properties those have associated action.

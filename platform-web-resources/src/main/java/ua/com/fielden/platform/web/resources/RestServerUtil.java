@@ -148,7 +148,7 @@ public class RestServerUtil {
         return encodedRepresentation(new ByteArrayInputStream(bytes), MediaType.APPLICATION_JSON);
     }
 
-    /// Creates a representation of an [IWebApi] execution result.
+    /// Creates a JSON representation of `result` as is, such as an execution result of [IWebApi].
     ///
     public Representation webApiResultRepresentation(final Map<String, Object> result) {
         return encodedRepresentation(new ByteArrayInputStream(serialiser.serialise(result, JACKSON)), APPLICATION_JSON);

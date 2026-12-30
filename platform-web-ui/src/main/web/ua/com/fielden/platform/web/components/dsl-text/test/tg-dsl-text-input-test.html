@@ -1,0 +1,1226 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-dsl-text-input test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+
+    <test-fixture id="InputFixture">
+        <template>
+            <tg-dsl-text-input style="width: 600px;" height="120px"></tg-dsl-text-input>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/components/dsl-text/tg-dsl-text-input.js';
+
+        const TEXTS = {
+            'Windows line breaks': 'rate\r\n+ 2\r\n',
+            'old Mac line breaks': 'rate\r+ 2',
+            'different line breaks': 'a\r\nb\nc\rd\r\n\r\n\n',
+            'tabs and trailing spaces': '\trate\t+ 1  \n  ',
+            'leading spaces': '  rate',
+            'special characters': 'rate \u00a0\u200b\u2028\u2029\u0001 "😀"'
+        };
+
+        const PRICE = { start: 0, end: 5, text: 'price', label: 'price', kind: 'Property', colouredAs: 'NAME' };
+
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        /**
+         * Waits until `condition` holds, and returns its value.
+         */
+        const until = async condition => {
+            for (let i = 0; i < 100; i++) {
+                const value = condition();
+                if (value) {
+                    return value;
+                }
+                await sleep(20);
+            }
+            throw new Error(`Timeout for ${condition}.`);
+        };
+
+        let input, view, typed;
+
+        const all = selector => [...input.shadowRoot.querySelectorAll(selector)];
+        const texts = selector => all(selector).map(element => element.textContent);
+        const list = () => all('.cm-tooltip-autocomplete')[0];
+
+        /**
+         * Edits the text as if the user typed it, with positions in the code editor.
+         */
+        const edit = (from, to, insert) => view.dispatch({
+            changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: insert ? 'input.type' : 'delete.backward'
+        });
+
+        const press = (key, options = {}) => {
+            const keyCode = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, ArrowRight: 39, ArrowUp: 38, ArrowDown: 40 }[key] || key.toUpperCase().charCodeAt(0);
+            const event = new KeyboardEvent('keydown', { key, keyCode, bubbles: true, composed: true, cancelable: true, ...options });
+            input.content.dispatchEvent(event);
+            return event;
+        };
+
+        /**
+         * Presses a key, and determines whether the event is received by the parents of the input.
+         */
+        const reachesMaster = (key, options) => {
+            let reached = false;
+            const listener = () => reached = true;
+            document.addEventListener('keydown', listener);
+            press(key, options);
+            document.removeEventListener('keydown', listener);
+            return reached;
+        };
+
+        setup(() => {
+            input = fixture('InputFixture');
+            view = input._view;
+            typed = 0;
+            input.addEventListener('typed', () => typed++);
+        });
+
+        suite('the text', () => {
+
+            for (const [name, text] of Object.entries(TEXTS)) {
+                test(`is not changed when it is displayed: ${name}`, () => {
+                    const changes = [];
+                    input.addEventListener('value-changed', event => changes.push(event.detail.value));
+                    input.value = text;
+                    input.select();
+                    input.showAnalysis(text, { tokens: [], problems: [] });
+                    assert.strictEqual(input.value, text);
+                    assert.deepEqual(changes, [text]);
+                    assert.strictEqual(typed, 0);
+                });
+
+                test(`keeps the rest as it is when it is edited: ${name}`, () => {
+                    input.value = text;
+                    edit(0, 0, 'x\n');
+                    edit(view.state.doc.length, view.state.doc.length, '\ny');
+                    assert.strictEqual(input.value, `x\n${text}\ny`);
+                    assert.strictEqual(typed, 2);
+                });
+            }
+
+            test('keeps a line break if text is inserted right before and after it', () => {
+                input.value = 'a\r\nb';
+                edit(1, 1, 'x');
+                edit(3, 3, 'y');
+                assert.strictEqual(input.value, 'ax\r\nyb');
+            });
+
+            test('loses a line break that is replaced', () => {
+                input.value = 'a\r\nb\r\nc';
+                edit(1, 2, 'x');
+                edit(3, 5, 'y');
+                assert.strictEqual(input.value, 'axby');
+            });
+
+            test('gets the original line breaks back when their deletion is undone, and loses them again when it is redone', () => {
+                input.value = 'a\r\nb\rc\nd';
+                edit(1, 6, '');
+                assert.strictEqual(input.value, 'ad');
+                press('z', { ctrlKey: true, metaKey: false });
+                press('z', { ctrlKey: false, metaKey: true });
+                assert.strictEqual(input.value, 'a\r\nb\rc\nd');
+                press('y', { ctrlKey: true });
+                press('z', { metaKey: true, shiftKey: true });
+                assert.strictEqual(input.value, 'ad');
+            });
+
+            test('is as expected after many edits, which can all be undone', () => {
+                const original = 'a\r\nb\nc\rd\r\n\r\n\ne\r';
+                input.value = original;
+                let expected = original.split(/(\r\n|\r|\n|)/).filter(s => s);
+                let seed = 7;
+                const random = max => (seed = seed * 16807 % 2147483647) % max;
+                for (let i = 0; i < 90; i++) {
+                    const from = random(expected.length + 1);
+                    const to = Math.min(expected.length, from + random(3));
+                    const insert = ['', 'x', '\n', 'yz'][random(4)];
+                    edit(from, to, insert);
+                    expected = [...expected.slice(0, from), ...insert, ...expected.slice(to)];
+                    assert.strictEqual(input.value, expected.join(''), `edit ${i}`);
+                }
+                for (let i = 0; i < 90; i++) {
+                    press('z', { ctrlKey: true });
+                    press('z', { metaKey: true });
+                }
+                assert.strictEqual(input.value, original);
+            });
+
+            test('is empty for null, which is not changed', () => {
+                input.value = 'a';
+                input.value = null;
+                assert.strictEqual(view.state.doc.length, 0);
+                assert.strictEqual(input.value, null);
+            });
+
+            test('replaced from outside cannot be undone', () => {
+                input.value = 'a';
+                edit(1, 1, 'b');
+                input.value = 'c';
+                press('z', { ctrlKey: true });
+                press('z', { metaKey: true });
+                assert.strictEqual(input.value, 'c');
+            });
+
+            test('is replaced by offsets, which count all characters of line breaks', () => {
+                input.value = 'a\r\nb\r\nc';
+                input.replaceText('xy', 3, 4);
+                assert.strictEqual(input.value, 'a\r\nxy\r\nc');
+                assert.deepEqual([input.selectionStart, input.selectionEnd], [5, 5]);
+            });
+
+            test('is kept when the input is moved in the document', () => {
+                input.value = 'a\r\nb';
+                const parent = input.parentNode;
+                input.remove();
+                input.value = 'a\r\nc';
+                parent.append(input);
+                assert.strictEqual(input._view.state.doc.toString(), 'a\nc');
+                assert.strictEqual(input.value, 'a\r\nc');
+                assert.strictEqual(all('.cm-editor').length, 1);
+            });
+
+        });
+
+        suite('an analysis', () => {
+
+            const ANALYSIS = {
+                tokens: [{ start: 0, end: 4, kind: 'NAME' }, { start: 6, end: 7, kind: 'OPERATOR' }, { start: 8, end: 11, kind: 'NUMBER' }],
+                problems: [{ start: 0, end: 4, message: 'Unknown.', replacement: 'rate' }, { start: 8, end: 11, message: 'Too big.' }]
+            };
+            const TEXT = 'rite\r\n+ 999';
+
+            setup(() => {
+                input.value = TEXT;
+                input.showAnalysis(TEXT, ANALYSIS);
+            });
+
+            test('colours the tokens', () => {
+                assert.deepEqual([texts('.token-name'), texts('.token-operator'), texts('.token-number')], [['rite'], ['+'], ['999']]);
+                const colours = ['.token-name', '.token-operator', '.token-number'].map(selector => getComputedStyle(all(selector)[0]).color);
+                assert.strictEqual(new Set([...colours, getComputedStyle(input.content).color]).size, 4);
+            });
+
+            test('can be coloured by an application', () => {
+                input.style.setProperty('--tg-dsl-text-name-color', 'rgb(1, 2, 3)');
+                assert.strictEqual(getComputedStyle(all('.token-name')[0]).color, 'rgb(1, 2, 3)');
+            });
+
+            test('marks the problems', () => {
+                assert.deepEqual(texts('.problem'), ['rite', '999']);
+                assert.deepEqual(input.problems.map(({ message, outdated }) => [message, outdated]), [['Unknown.', false], ['Too big.', false]]);
+            });
+
+            test('marks the place where something is missing', () => {
+                input.showAnalysis(TEXT, { tokens: [], problems: [{ start: 11, end: 11, message: 'Expected.' }] });
+                assert.strictEqual(all('.problem').length, 0);
+                assert.strictEqual(all('.problem-place').length, 1);
+                assert.strictEqual(all('.problem-place')[0].closest('.cm-line').textContent, '+ 999');
+            });
+
+            test('leaves room for the underline of a problem in the last line', () => {
+                const scroller = input.shadowRoot.querySelector('.cm-scroller');
+                const room = () => {
+                    scroller.scrollTop = scroller.scrollHeight;
+                    return scroller.getBoundingClientRect().bottom - all('.problem')[1].closest('.cm-line').getBoundingClientRect().bottom;
+                };
+                input.height = '40px';
+                assert.isAtLeast(room(), 4, 'the text fills the specified height');
+                input.height = '';
+                assert.isAtLeast(room(), 4, 'the height follows the text');
+            });
+
+            test('does not change the text', () => {
+                assert.strictEqual(input.value, TEXT);
+                assert.strictEqual(typed, 0);
+            });
+
+            test('is ignored if it is for another text', () => {
+                input.showAnalysis('rite\n+ 999', { tokens: [], problems: [] });
+                assert.strictEqual(all('.problem').length, 2);
+            });
+
+            test('that is missing removes colours and problems', () => {
+                input.showAnalysis(TEXT, null);
+                assert.strictEqual(all('.token-name, .problem').length, 0);
+                assert.deepEqual(input.problems, []);
+            });
+
+            test('moves with the text, and only the edited problem becomes outdated', () => {
+                edit(6, 6, ' ');
+                assert.deepEqual(texts('.problem'), ['rite', '999']);
+                assert.deepEqual(texts('.token-number'), ['999']);
+                edit(9, 9, '0');
+                assert.deepEqual(texts('.problem'), ['rite']);
+                assert.deepEqual(input.problems.map(({ outdated }) => outdated), [false, true]);
+            });
+
+            test('beyond the text is limited to it', () => {
+                input.showAnalysis(TEXT, {
+                    tokens: [{ start: 8, end: 100, kind: 'NUMBER' }, { start: 50, end: 100, kind: 'NAME' }],
+                    problems: [{ start: 50, end: 100, message: 'Beyond.', replacement: '0' }]
+                });
+                assert.deepEqual([texts('.token-number'), texts('.token-name')], [['999'], []]);
+                input.applyReplacement();
+                assert.strictEqual(input.value, TEXT + '0');
+            });
+
+            test('of a text that is read-only has colours, but no problems', () => {
+                input.isReadonly = true;
+                assert.deepEqual([all('.token-name').length, all('.problem').length, input.problems], [1, 0, []]);
+                input.showAnalysis(TEXT, ANALYSIS);
+                assert.deepEqual([all('.token-name').length, all('.problem').length, input.problems], [1, 0, []]);
+            });
+
+        });
+
+        suite('a replacement', () => {
+
+            const TEXT = 'a + b + c + d';
+            const problems = [
+                { start: 0, end: 1, message: 'A' },
+                { start: 4, end: 5, message: 'B', replacement: 'bb' },
+                { start: 8, end: 9, message: 'C', replacement: 'cc' },
+                { start: 10, end: 13, message: 'D', replacement: '' }
+            ];
+
+            setup(() => {
+                input.value = TEXT;
+                input.showAnalysis(TEXT, { tokens: [], problems });
+            });
+
+            test('is applied for the specified problem', () => {
+                assert.strictEqual(input.applyReplacement(input.problems[2]), true);
+                assert.strictEqual(input.value, 'a + b + cc + d');
+                assert.strictEqual(input.selectionStart, 10);
+                assert.strictEqual(typed, 1);
+            });
+
+            test('that is empty removes the text', () => {
+                input.applyReplacement(input.problems[3]);
+                assert.strictEqual(input.value, 'a + b + c ');
+            });
+
+            test('is applied for the problem at the caret with Alt+Enter', () => {
+                view.dispatch({ selection: { anchor: 9 } });
+                assert.strictEqual(press('Enter', { altKey: true }).defaultPrevented, true);
+                assert.strictEqual(input.value, 'a + b + cc + d');
+            });
+
+            test('is applied for the first problem that has one, if there is none at the caret', () => {
+                press('Enter', { altKey: true });
+                assert.strictEqual(input.value, 'a + bb + c + d');
+            });
+
+            test('is not applied if the text of the problem has been edited', () => {
+                edit(5, 5, 'x');
+                assert.strictEqual(input.applyReplacement(input.problems[1]), false);
+                assert.strictEqual(input.value, 'a + bx + c + d');
+            });
+
+            test('is not applied without a replacement', () => {
+                assert.strictEqual(input.applyReplacement(input.problems[0]), false);
+                assert.strictEqual(input.value, TEXT);
+            });
+
+            test('is not applied while the text cannot be edited', () => {
+                input.disabled = true;
+                assert.strictEqual(input.applyReplacement(input.problems[1]), false);
+                assert.strictEqual(input.value, TEXT);
+            });
+
+        });
+
+        suite('completion', () => {
+
+            const option = (label, start, end) => ({ ...PRICE, text: label, label, start, end });
+
+            let calls;
+
+            setup(() => {
+                calls = [];
+                input.triggerCharacters = '([{,"\'`';
+                input.completer = async (...args) => {
+                    calls.push(args);
+                    return [PRICE];
+                };
+            });
+
+            test('is offered while a name is typed', async () => {
+                input.value = 'a\r\n';
+                edit(2, 2, 'p');
+                edit(3, 3, 'r');
+                await until(list);
+                assert.deepEqual(calls, [['a\r\npr', 5]]);
+                assert.deepEqual(texts('.cm-completionLabel'), ['price']);
+            });
+
+            for (const text of ['1', ' ', '+', 'a ', 'min()', 'min() ', '"a"', '"a" ', '("a"', '("a" ', '<']) {
+                test(`is not requested after [${text}]`, async () => {
+                    edit(0, 0, text);
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
+            }
+
+            for (const [before, char] of [['min', '('], ['1 + ', '('], ['items', '['], ['set ', '{'], ['type = ', '"'], ['type = ', "'"], ['type = ', '`'], ['"a" + ', '"'], ['min(a', ','], ['min("a"', ','], ['min(', ' '], ['min(a,', ' '], ['min(a, ', ' '], ['min(\n', ' ']]) {
+                test(`is offered if ${char} is typed after [${before}]`, async () => {
+                    input.value = before;
+                    edit(before.length, before.length, char);
+                    await until(list);
+                    assert.deepEqual(calls, [[before + char, before.length + 1]]);
+                });
+            }
+
+            for (const [triggerCharacters, text] of [['(', 'set {'], ['(', '"'], ['(', 'min(a,'], ['(', 'min(a, '], ['', 'min(']]) {
+                test(`is not requested after [${text}] if the trigger characters are [${triggerCharacters}]`, async () => {
+                    input.triggerCharacters = triggerCharacters;
+                    edit(0, 0, text);
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
+            }
+
+            test('is offered inside a bracket that is typed in the middle of the text', async () => {
+                input.value = 'min * (2)';
+                edit(3, 3, '(');
+                await until(list);
+                assert.deepEqual(calls, [['min( * (2)', 4]]);
+            });
+
+            test('is offered for the next argument once a comma and a space are typed', async () => {
+                input.completer = async (...args) => {
+                    calls.push(args);
+                    return ['price', 'qty'].map(label => option(label, args[1], args[1]));
+                };
+                input.value = 'min(qty';
+                edit(7, 7, ',');
+                await until(list);
+                edit(8, 8, ' ');
+                await until(() => calls.length === 2 && list());
+                assert.deepEqual(calls, [['min(qty,', 8], ['min(qty, ', 9]]);
+                await sleep(100); // the list ignores keys right after it opens
+                press('Enter');
+                assert.strictEqual(input.value, 'min(qty, price');
+            });
+
+            test('is offered inside a bracket instead of the list for the name before it, and again once the name inside is removed', async () => {
+                input.completer = async (text, caret) => {
+                    calls.push(text);
+                    return caret < 4 ? [option('min(', 0, caret)] : ['price', 'qty'].map(label => option(label, 4, caret));
+                };
+                edit(0, 0, 'min');
+                await until(() => texts('.cm-completionLabel').includes('min('));
+                edit(3, 3, '(');
+                await until(() => texts('.cm-completionLabel').includes('price'));
+                edit(4, 4, 'q');
+                await until(() => texts('.cm-completionLabel').length === 1);
+                edit(4, 5, '');
+                await until(() => texts('.cm-completionLabel').length === 2);
+                assert.strictEqual(input.value, 'min(');
+                assert.deepEqual([calls[0], calls[1], calls[calls.length - 1]], ['min', 'min(', 'min(']);
+            });
+
+            test('is offered everywhere with Ctrl+Space', async () => {
+                assert.strictEqual(press(' ', { ctrlKey: true, code: 'Space' }).defaultPrevented, true);
+                await until(list);
+                assert.deepEqual(calls, [['', 0]]);
+            });
+
+            test('replaces the range of the completion', async () => {
+                input.value = 'x\r\n1 + day.hol * 2';
+                input.completer = async () => [{ ...PRICE, start: 7, end: 14, text: 'day.holiday', label: 'day.holiday' }];
+                view.dispatch({ selection: { anchor: 11 } });
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(list);
+                await sleep(100); // the list ignores keys right after it opens
+                press('Enter');
+                assert.strictEqual(input.value, 'x\r\n1 + day.holiday * 2');
+                assert.strictEqual(input.selectionStart, 18);
+                assert.strictEqual(typed, 1);
+                assert.notOk(list());
+            });
+
+            test('is displayed as text, even if it looks like HTML', async () => {
+                input.completer = async () => [{ ...PRICE, label: '<b>l</b>', kind: '<b>k</b>', type: '<b>t</b>', description: '<b>d</b>', example: '<b>e</b>' }];
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(list);
+                assert.strictEqual(list().querySelectorAll('b').length, 0);
+                assert.deepEqual(
+                    ['.cm-completionLabel', '.completion-kind', '.cm-completionDetail', '.completion-description', '.completion-example'].map(selector => texts(selector)[0]),
+                    ['<b>l</b>', '<b>k</b>', '<b>t</b>', '<b>d</b>', '<b>e</b>']);
+            });
+
+            test('has a line of the description in each item, and all of it with the example in the selected one', async () => {
+                const longWord = 'long'.repeat(100);
+                const description = `A sentence that is long enough. ${longWord}\nThe last line.`;
+                input.completer = async () => ['a', 'b'].map(label => ({ ...PRICE, label, description, example: longWord }));
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(list);
+                await sleep(100); // the list ignores keys right after it opens
+                const isWhole = element => !element.offsetHeight || element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight;
+                const state = () => [...list().querySelectorAll('li')].map(item => {
+                    const [descriptionElement, exampleElement] = ['.completion-description', '.completion-example'].map(selector => item.querySelector(selector));
+                    const lines = Math.round(descriptionElement.offsetHeight / parseFloat(getComputedStyle(descriptionElement).lineHeight));
+                    assert.isAtLeast(descriptionElement.getBoundingClientRect().top, item.querySelector('.cm-completionLabel').getBoundingClientRect().bottom);
+                    assert.isAtMost(item.scrollWidth, item.clientWidth, 'nothing is cut off by the item itself');
+                    assert.strictEqual(isWhole(exampleElement), true);
+                    return [lines === 1 ? 1 : 'several', isWhole(descriptionElement), exampleElement.offsetHeight > 0];
+                });
+                assert.deepEqual(state(), [['several', true, true], [1, false, false]]);
+                press('ArrowDown');
+                assert.deepEqual(state(), [[1, false, false], ['several', true, true]]);
+                assert.approximately(list().getBoundingClientRect().width, Math.min(400, 0.95 * window.innerWidth), 1, 'the width does not depend on descriptions');
+            });
+
+            test('has only the label, the type and the kind on one line if there is nothing else, even if the label is long', async () => {
+                input.completer = async () => ['a', 'long'.repeat(100)].map(label => ({ ...PRICE, label, type: 'Money', description: undefined, example: undefined }));
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(list);
+                assert.strictEqual(all('.completion-description, .completion-example').length, 0);
+                const [short, long] = list().querySelectorAll('li');
+                assert.strictEqual(long.offsetHeight, short.offsetHeight);
+                assert.isAtMost(long.querySelector('.completion-kind').getBoundingClientRect().right, list().getBoundingClientRect().right);
+            });
+
+            test('is coloured as configured for its kind', async () => {
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(list);
+                assert.strictEqual(all('li.token-name').length, 1);
+            });
+
+            test('keeps the order of the completions', async () => {
+                input.completer = async () => ['b', 'c', 'a'].map(label => ({ ...PRICE, label }));
+                edit(0, 0, 'z');
+                await until(list);
+                assert.deepEqual(texts('.cm-completionLabel'), ['b', 'c', 'a']);
+            });
+
+            test('is closed with Escape, which reaches the master only if there is no list', async () => {
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(list);
+                assert.strictEqual(reachesMaster('Escape'), false);
+                assert.notOk(list());
+                assert.strictEqual(reachesMaster('Escape'), true);
+            });
+
+            test('is not displayed if the caret has moved in the meantime', async () => {
+                input.value = 'a b';
+                let answer;
+                input.completer = () => new Promise(resolve => answer = resolve);
+                press(' ', { ctrlKey: true, code: 'Space' });
+                await until(() => answer);
+                view.dispatch({ selection: { anchor: 3 } });
+                answer([PRICE]);
+                await sleep(100);
+                assert.notOk(list());
+            });
+
+            suite('while the user goes on typing', () => {
+
+                const labels = () => texts('.cm-completionLabel');
+
+                /**
+                 * Types `pri` before ` * 2`, and waits for the list of completions.
+                 */
+                const open = async () => {
+                    input.value = '1 +  * 2';
+                    input.completer = async (text, caret) => {
+                        calls.push([text, caret]);
+                        return ['Price', 'priceList', 'sprinkler'].map(label => option(label, 4, caret));
+                    };
+                    for (const [i, char] of [...'pri'].entries()) {
+                        edit(4 + i, 4 + i, char);
+                    }
+                    await until(list);
+                    await sleep(100); // the list ignores keys right after it opens
+                    calls = [];
+                };
+
+                test('has only the matching ones at once, and Enter applies the selected one', async () => {
+                    await open();
+                    edit(7, 7, 'c');
+                    assert.deepEqual(labels(), ['Price', 'priceList']);
+                    press('Enter');
+                    assert.strictEqual(input.value, '1 + Price * 2');
+                    assert.notOk(list());
+                    await sleep(250);
+                    assert.deepEqual(calls, []);
+                });
+
+                /**
+                 * Types `typed`, waits for the list with `completions` for the whole text, and selects the one at `index`.
+                 */
+                const openFor = async (typed, completions, index = 0) => {
+                    input.completer = async (text, caret) => completions.map(completion => ({ ...PRICE, start: 0, end: caret, label: completion.text, ...completion }));
+                    edit(0, 0, typed);
+                    await until(list);
+                    await sleep(100);
+                    for (let i = 0; i < index; i++) {
+                        press('ArrowDown');
+                    }
+                };
+
+                test('has those that are found by their aliases, so that the selected one stays selected', async () => {
+                    await openFor('fu', [{ text: 'fuelType', alias: 'Fuel Type' }, { text: 'qty', alias: 'Fuel Qty' }, { text: 'fund' }], 1);
+                    edit(2, 2, 'e');
+                    assert.deepEqual(labels(), ['fuelType', 'qty']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'qty');
+                });
+
+                test('has the only one that is found by its alias', async () => {
+                    await openFor('desc', [{ text: 'desc', alias: 'Description' }]);
+                    edit(4, 4, 'ription');
+                    assert.deepEqual(labels(), ['desc']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'desc');
+                });
+
+                for (const [typed, char, expected] of [['model.a', 'k', 'model.make'], ['MODEL.a', 'k', 'model.make'], ['model.b', 'r', 'model.make'], ['l.m', 'a', 'model.make']]) {
+                    test(`has those that match the last part of dot-notated ${typed}${char}`, async () => {
+                        await openFor(typed, [{ text: 'model.name' }, { text: 'model.make', alias: 'Brand' }]);
+                        edit(typed.length, typed.length, char);
+                        assert.deepEqual(labels(), ['model.make']);
+                        press('Enter');
+                        assert.strictEqual(input.value, expected);
+                    });
+                }
+
+                test('has those that match the last part of a name with several dots', async () => {
+                    await openFor('vehicle.model.a', [{ text: 'vehicle.model.name' }, { text: 'vehicle.model.make' }]);
+                    edit(15, 15, 'k');
+                    assert.deepEqual(labels(), ['vehicle.model.make']);
+                });
+
+                test('has those whose alias contains the whole dot-notated name', async () => {
+                    await openFor('veh.c', [{ text: 'vehicle.price', alias: 'veh.cost' }]);
+                    edit(5, 5, 'o');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'vehicle.price');
+                });
+
+                for (const path of ['', 'attachment.']) {
+                    test(`has first those that begin with ${path}lat, followed by those that contain it, and by those found by their aliases`, async () => {
+                        await openFor(`${path}la`, [{ text: `${path}lastRevision`, alias: 'Latest Rev.' }, { text: `${path}plate` }, { text: `${path}latestRev` }, { text: `${path}latency` }]);
+                        edit(path.length + 2, path.length + 2, 't');
+                        assert.deepEqual(labels(), ['latestRev', 'latency', 'plate', 'lastRevision'].map(name => path + name));
+                        press('Enter');
+                        assert.strictEqual(input.value, `${path}latestRev`);
+                    });
+                }
+
+                for (const [typed, char, longer, completion, expected] of [
+                    ['pric', 'e', 'priceList', 'price', 'price\n'],
+                    ['PRIC', 'E', 'priceList', 'price', 'price'],
+                    ['model.pric', 'e', 'model.priceList', 'model.price', 'model.price\n'],
+                    ['mi', 'n', 'minimum', 'min(', 'min('],
+                    ['MI', 'N', 'minimum', 'min(', 'min('],
+                    ['YEA', 'R', 'year', 'YEAR(', 'YEAR('],
+                    ['yea', 'r', 'YEAR(', 'year', 'year\n']
+                ]) {
+                    test(`has first ${completion}, rather than ${longer}, once ${typed}${char} is typed, and Enter does not replace the name`, async () => {
+                        await openFor(typed, [{ text: longer }, { text: completion }]);
+                        edit(typed.length, typed.length, char);
+                        assert.deepEqual(labels(), [completion, longer]);
+                        press('Enter');
+                        assert.strictEqual(input.value, expected);
+                    });
+                }
+
+                test('has only the parts of a name once a dot is typed after it, and Enter does not remove the dot', async () => {
+                    await openFor('model', [{ text: 'model' }, { text: 'model.make' }, { text: 'modelYear' }]);
+                    edit(5, 5, '.');
+                    assert.deepEqual(labels(), ['model.make']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'model.make');
+                });
+
+                test('has first the name that continues after the caret', async () => {
+                    input.value = 'List + 1';
+                    input.completer = async (text, caret) => ['price', 'priceList'].map(label => option(label, 0, caret + 4));
+                    edit(0, 0, 'pric');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, 'e');
+                    assert.deepEqual(labels(), ['priceList', 'price']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'priceList + 1');
+                });
+
+                test('has symbols that can follow a name in the order in which they were received after deleting its last character', async () => {
+                    input.completer = async (text, caret) => [option('priceList', 0, caret), option('+', caret, caret)];
+                    edit(0, 0, 'price');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 5, '');
+                    assert.deepEqual(labels(), ['priceList', '+']);
+                });
+
+                const CLOSED = { text: 'replacedBy', alias: 'Closed By' };
+
+                /**
+                 * Types `rest`, and waits until the list is updated with completions that have `updated` as the first one.
+                 * Returns the labels of the list, with the selected one marked.
+                 */
+                const typeAndUpdate = async (rest, updated) => {
+                    const { completer } = input;
+                    input.completer = async (text, caret) => [{ ...PRICE, start: 0, end: caret, text: updated, label: updated }, ...await completer(text, caret)];
+                    for (const char of rest) {
+                        const caret = input.value.length;
+                        edit(caret, caret, char);
+                    }
+                    await until(() => labels().includes(updated));
+                    return all('.cm-tooltip-autocomplete li').map(item => (item.hasAttribute('aria-selected') ? '>' : '') + item.querySelector('.cm-completionLabel').textContent);
+                };
+
+                test('keeps the chosen one selected once it is the first one, also when the list is updated', async () => {
+                    await openFor('c', [{ text: 'cost' }, CLOSED], 1);
+                    edit(1, 1, 'l');
+                    assert.deepEqual(labels(), ['replacedBy']);
+                    assert.deepEqual(await typeAndUpdate('o', 'cloth'), ['>replacedBy', 'cloth', 'cost']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'replacedBy');
+                });
+
+                test('does not have the chosen one once it no longer matches', async () => {
+                    await openFor('c', [{ text: 'cost' }, { text: 'clad' }, { text: 'claim' }], 1);
+                    edit(1, 1, 'l');
+                    assert.deepEqual(labels(), ['clad', 'claim']);
+                    edit(2, 2, 'ai');
+                    assert.deepEqual(labels(), ['claim']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'claim');
+                });
+
+                test('selects the first one of the updated list if the user has not chosen another one', async () => {
+                    await openFor('c', [CLOSED]);
+                    assert.deepEqual(await typeAndUpdate('l', 'class'), ['>class', 'replacedBy']);
+                });
+
+                test('does not keep the chosen one selected after the user has returned to the first one', async () => {
+                    await openFor('c', [{ text: 'clay' }, { text: 'clad' }], 1);
+                    edit(1, 1, 'l');
+                    press('ArrowUp');
+                    assert.deepEqual(await typeAndUpdate('ad', 'cladding'), ['>cladding', 'clay', 'clad']);
+                });
+
+                test('has none where only the path has what is typed after it', async () => {
+                    await openFor('model.m', [{ text: 'model.mode' }, { text: 'model.make' }]);
+                    edit(7, 7, 'o');
+                    assert.deepEqual(labels(), ['model.mode']);
+                });
+
+                test('has none with another path, even if its last part or alias matches', async () => {
+                    await openFor('model.m', [{ text: 'model.make' }, { text: 'type.make', alias: 'Make' }, { text: 'brand.make' }]);
+                    edit(7, 7, 'a');
+                    assert.deepEqual(labels(), ['model.make']);
+                });
+
+                test('keeps the selected one, also when the list is updated', async () => {
+                    await open();
+                    press('ArrowDown');
+                    edit(7, 7, 'c');
+                    const selected = () => texts('li[aria-selected] .cm-completionLabel');
+                    assert.deepEqual(selected(), ['priceList']);
+                    input.completer = async (text, caret) => {
+                        calls.push([text, caret]);
+                        return ['appreciation', 'priceList'].map(label => option(label, 4, caret));
+                    };
+                    await until(() => labels().includes('appreciation'));
+                    assert.deepEqual(selected(), ['priceList']);
+                    assert.deepEqual(calls, [['1 + pric * 2', 8]]);
+                    edit(8, 8, 'e');
+                    assert.deepEqual(labels(), ['priceList']);
+                    press('Enter');
+                    assert.strictEqual(input.value, '1 + priceList * 2');
+                    assert.strictEqual(input.selectionStart, 13);
+                });
+
+                test('is requested once, after a pause in typing', async () => {
+                    await open();
+                    for (const [i, char] of [...'ceLi'].entries()) {
+                        edit(7 + i, 7 + i, char);
+                        await sleep(60);
+                    }
+                    assert.deepEqual(calls, []);
+                    await sleep(300);
+                    assert.deepEqual(calls, [['1 + priceLi * 2', 11]]);
+                    assert.deepEqual(labels(), ['Price', 'priceList', 'sprinkler']);
+                });
+
+                test('replaces the same characters after the caret', async () => {
+                    input.value = 'prXX';
+                    input.completer = async () => [option('price', 0, 4)];
+                    view.dispatch({ selection: { anchor: 2 } });
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100);
+                    edit(2, 2, 'i');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price');
+                });
+
+                test('replaces the range of the selected one if they have different ranges', async () => {
+                    input.value = '1 + day.h';
+                    input.completer = async () => [option('day.holiday', 4, 9), option('holiday', 8, 9)];
+                    view.dispatch({ selection: { anchor: 9 } });
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100);
+                    edit(9, 9, 'o');
+                    assert.deepEqual(labels(), ['day.holiday', 'holiday']);
+                    press('ArrowDown');
+                    press('Enter');
+                    assert.strictEqual(input.value, '1 + day.holiday');
+                });
+
+                test('is requested if nothing matches, as a language may match completions differently', async () => {
+                    await open();
+                    edit(7, 7, 'q');
+                    await until(() => calls.length > 0 && list());
+                    await sleep(200);
+                    assert.deepEqual(calls, [['1 + priq * 2', 8]]);
+                    assert.deepEqual(labels(), ['Price', 'priceList', 'sprinkler']);
+                });
+
+                test('does not open the list that was closed in the meantime', async () => {
+                    await open();
+                    const answers = [];
+                    input.completer = () => new Promise(resolve => answers.push(resolve));
+                    edit(7, 7, 'c');
+                    await until(() => answers.length === 1);
+                    press('Escape');
+                    answers[0]([option('price', 4, 8)]);
+                    await sleep(300);
+                    assert.strictEqual(answers.length, 1);
+                    assert.notOk(list());
+                });
+
+                test('is not requested if the input is removed in the meantime', async () => {
+                    await open();
+                    const errors = [];
+                    const onError = event => errors.push(event.message);
+                    window.addEventListener('error', onError);
+                    window.addEventListener('unhandledrejection', onError);
+                    edit(7, 7, 'c');
+                    input.remove();
+                    await sleep(300);
+                    window.removeEventListener('error', onError);
+                    window.removeEventListener('unhandledrejection', onError);
+                    assert.deepEqual([calls, errors], [[], []]);
+                });
+
+                test('closes the list if the response has none, and leaves it as it is without a response', async () => {
+                    await open();
+                    const errors = [];
+                    const onError = event => errors.push(event.reason);
+                    window.addEventListener('unhandledrejection', onError);
+                    input.completer = async () => null;
+                    edit(7, 7, 'c');
+                    await sleep(300);
+                    window.removeEventListener('unhandledrejection', onError);
+                    assert.deepEqual(errors, []);
+                    assert.deepEqual(labels(), ['Price', 'priceList']);
+                    input.completer = async () => [];
+                    edit(8, 8, 'e');
+                    await until(() => !list());
+                });
+
+                test('does not apply anything once the name has ended, even if there is a completion with a space', async () => {
+                    input.completer = async (text, caret) => [option('order by', 0, caret)];
+                    edit(0, 0, 'order');
+                    await until(list);
+                    await sleep(100);
+                    edit(5, 5, ' ');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'order \n');
+                    await sleep(250);
+                    assert.notOk(list());
+                });
+
+                for (const [name, from, insert] of [['a longer one', 8, 'e'], ['one of the same length', 7, 'C'], ['one without matches', 7, 'x']]) {
+                    test(`ignores a response for an older text when there is ${name}`, async () => {
+                        await open();
+                        const answers = [];
+                        input.completer = () => new Promise(resolve => answers.push(resolve));
+                        edit(7, 7, 'c');
+                        await until(() => answers.length === 1);
+                        edit(from, 8, insert);
+                        answers[0]([option('old', 4, 8)]);
+                        await sleep(50);
+                        assert.notInclude(labels(), 'old');
+                        await until(() => answers.length === 2);
+                        answers[1]([option('new', 4, from + 1)]);
+                        await until(() => labels().includes('new'));
+                    });
+                }
+
+            });
+
+            suite('after inserting one', () => {
+
+                const labels = () => texts('.cm-completionLabel');
+
+                /**
+                 * Inserts `text` as a completion after `before`, where `price` and `qty` are offered after that.
+                 */
+                const insert = async (before, text) => {
+                    input.value = before;
+                    view.dispatch({ selection: { anchor: before.length } });
+                    input.completer = async () => [option(text, before.length, before.length)];
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100); // the list ignores keys right after it opens
+                    input.completer = async (...args) => {
+                        calls.push(args);
+                        return ['price', 'qty'].map(label => option(label, before.length + text.length, args[1]));
+                    };
+                    press('Enter');
+                    assert.strictEqual(input.value, before + text);
+                    assert.notOk(list());
+                };
+
+                for (const [before, text] of [['', 'min('], ['1 + ', 'items['], ['', 'set {'], ['', 'type = "'], ['', "type = '"], ['', 'type = `'],
+                                              ['"a" + ', 'left("b", "'], ['"it\'s" + ', "'"], ["don't\n", "'"], ['"a', '" + "'], ['min(', 'a, '], ['', 'min( ']]) {
+                    test(`is offered if ${text} is inserted after [${before}]`, async () => {
+                        await insert(before, text);
+                        await until(list);
+                        assert.deepEqual(calls, [[before + text, before.length + text.length]]);
+                        assert.deepEqual(labels(), ['price', 'qty']);
+                        await sleep(100);
+                        press('ArrowDown');
+                        press('Enter');
+                        assert.strictEqual(input.value, `${before}${text}qty`);
+                        await sleep(250);
+                        assert.strictEqual(calls.length, 1, 'nothing is offered after a completion without a bracket');
+                    });
+                }
+
+                for (const [before, text] of [['', 'price'], ['', 'now()'], ['', '"High"'], ['type = "', 'High"'], ["type = '", "High'"], ['min(', '"a"'], ['a ', '<']]) {
+                    test(`is not requested if ${text} is inserted after [${before}]`, async () => {
+                        await insert(before, text);
+                        await sleep(300);
+                        assert.deepEqual(calls, []);
+                        assert.notOk(list());
+                    });
+                }
+
+                test('is not requested if it does not end with one of the trigger characters', async () => {
+                    input.triggerCharacters = '(';
+                    await insert('', 'set {');
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
+
+                test('is narrowed down to what the user types inside', async () => {
+                    await insert('', 'min(');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, 'q');
+                    assert.deepEqual(labels(), ['qty']);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'min(qty');
+                });
+
+                test('has no list once the user types something other than a name inside', async () => {
+                    await insert('', 'min(');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, '8');
+                    await sleep(300);
+                    assert.notOk(list());
+                    assert.strictEqual(calls.length, 1);
+                    press('Enter');
+                    assert.strictEqual(input.value, 'min(8\n');
+                });
+
+                test('is not requested if the caret has moved in the meantime', async () => {
+                    await insert('', 'min(');
+                    view.dispatch({ selection: { anchor: 0 } });
+                    await sleep(300);
+                    assert.deepEqual(calls, []);
+                });
+
+            });
+
+            suite('of a name that is already there', () => {
+
+                /**
+                 * Displays `text` with the caret at the end, and opens the list of completions that replace the text from `start` to `end`.
+                 */
+                const open = async (text, completions, { start = 0, end = text.length, selection } = {}) => {
+                    input.value = text;
+                    input.completer = async (...args) => {
+                        calls.push(args);
+                        return completions.map(completion => option(completion, start, end));
+                    };
+                    view.dispatch({ selection: selection || { anchor: view.state.doc.length } });
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await until(list);
+                    await sleep(100); // the list ignores keys right after it opens
+                    calls = [];
+                };
+
+                const caret = () => [input.selectionStart, input.selectionEnd];
+
+                for (const [text, start] of [['price', 0], ['1 +\r\nprice', 5], ['min(', 0]]) {
+                    test(`is displayed, and Enter closes the list and starts a new line after ${JSON.stringify(text)}`, async () => {
+                        await open(text, [text.slice(start), 'priceList'], { start });
+                        assert.strictEqual(list().querySelectorAll('li').length, 2);
+                        assert.strictEqual(press('Enter').defaultPrevented, true);
+                        assert.strictEqual(input.value, `${text}\n`);
+                        assert.deepEqual(caret(), [text.length + 1, text.length + 1]);
+                        assert.strictEqual(typed, 1);
+                        assert.notOk(list());
+                        await sleep(300);
+                        assert.notOk(list());
+                        assert.deepEqual(calls, []);
+                    });
+                }
+
+                test('lets Enter start a new line right after its last character is typed, which can be undone at once', async () => {
+                    input.completer = async (text, caret) => ['price', 'priceList'].map(label => option(label, 0, caret));
+                    edit(0, 0, 'pric');
+                    await until(list);
+                    await sleep(100);
+                    edit(4, 4, 'e');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price\n');
+                    press('z', { ctrlKey: true, metaKey: false });
+                    press('z', { ctrlKey: false, metaKey: true });
+                    assert.strictEqual(input.value, 'price');
+                    assert.deepEqual(caret(), [5, 5]);
+                    assert.notOk(list());
+                });
+
+                for (const [text, completion] of [['min', 'min('], ['Price', 'price'], ['price', 'cost']]) {
+                    test(`is applied without a new line if it replaces ${text} with ${completion}`, async () => {
+                        await open(text, [completion]);
+                        press('Enter');
+                        assert.strictEqual(input.value, completion);
+                        assert.deepEqual(caret(), [completion.length, completion.length]);
+                    });
+                }
+
+                test('moves the caret from the inside of the name to its end without a new line, and leaves nothing to undo', async () => {
+                    await open('price + 1', ['price'], { end: 5, selection: { anchor: 2 } });
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price + 1');
+                    assert.deepEqual(caret(), [5, 5]);
+                    assert.strictEqual(typed, 0);
+                    assert.notOk(list());
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price\n+ 1');
+                });
+
+                test('does not let Enter replace the name if it is selected', async () => {
+                    await open('price', ['price'], { selection: { anchor: 0, head: 5 } });
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price');
+                    assert.deepEqual(caret(), [5, 5]);
+                });
+
+                for (const [completions, keys] of [
+                    [['priceList', 'price'], ['ArrowDown']],
+                    [['priceList', 'price'], ['ArrowUp']],
+                    [['price', 'priceList'], ['ArrowDown', 'ArrowUp']],
+                    [['priceList', 'price'], ['PageDown']],
+                    [['price', 'priceList'], ['PageDown', 'PageUp']]
+                ]) {
+                    test(`is only closed with Enter if it was chosen from ${completions} with ${keys}`, async () => {
+                        await open('price', completions);
+                        keys.forEach(key => press(key));
+                        assert.deepEqual(texts('li[aria-selected] .cm-completionLabel'), ['price']);
+                        press('Enter');
+                        assert.strictEqual(input.value, 'price');
+                        assert.strictEqual(typed, 0);
+                        assert.notOk(list());
+                        press('Enter');
+                        assert.strictEqual(input.value, 'price\n');
+                    });
+                }
+
+                test('is only closed with Enter if it was chosen before the rest of the name is typed', async () => {
+                    input.completer = async (text, caret) => ['prime', 'price'].map(label => option(label, 0, caret));
+                    edit(0, 0, 'pri');
+                    await until(list);
+                    await sleep(100);
+                    press('ArrowDown');
+                    edit(3, 3, 'ce');
+                    await sleep(300); // the list is updated
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price');
+                    assert.notOk(list());
+                });
+
+                test('lets Enter start a new line if another one was chosen before the rest of the name is typed', async () => {
+                    input.completer = async (text, caret) => ['prime', 'price'].map(label => option(label, 0, caret));
+                    edit(0, 0, 'pri');
+                    await until(list);
+                    await sleep(100);
+                    press('ArrowDown');
+                    press('ArrowUp');
+                    edit(3, 3, 'ce');
+                    press('Enter');
+                    assert.strictEqual(input.value, 'price\n');
+                });
+
+            });
+
+            for (const none of [null, []]) {
+                test(`is offered for the next name if there was ${JSON.stringify(none)} for the previous one in the meantime`, async () => {
+                    const answers = [];
+                    input.completer = () => new Promise(resolve => answers.push(resolve));
+                    edit(0, 0, 'z');
+                    await until(() => answers.length === 1);
+                    for (const [i, char] of [...' + p'].entries()) {
+                        edit(1 + i, 1 + i, char);
+                    }
+                    answers[0](none);
+                    await until(() => answers.length === 2);
+                    answers[1]([option('price', 4, 5)]);
+                    await until(list);
+                });
+
+                test(`has no list for ${JSON.stringify(none)}`, async () => {
+                    input.completer = async () => none;
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await sleep(100);
+                    assert.notOk(list());
+                });
+            }
+
+            for (const property of ['disabled', 'isReadonly']) {
+                test(`is not requested if the input is ${property}`, async () => {
+                    input[property] = true;
+                    press(' ', { ctrlKey: true, code: 'Space' });
+                    await sleep(100);
+                    assert.deepEqual(calls, []);
+                });
+            }
+
+        });
+
+        suite('keys', () => {
+
+            test('Tab is left to the master', () => {
+                input.value = 'a';
+                assert.strictEqual(press('Tab').defaultPrevented, false);
+                assert.strictEqual(input.value, 'a');
+            });
+
+            test('for choosing a completion move the caret if there is no list', () => {
+                input.value = 'a\nb\nc';
+                const caretAfter = key => {
+                    press(key);
+                    return input.selectionStart;
+                };
+                assert.deepEqual(['ArrowDown', 'ArrowDown', 'ArrowUp', 'PageUp', 'PageDown'].map(caretAfter), [2, 4, 2, 0, 5]);
+            });
+
+            test('Ctrl+X cuts the selected text, and reaches the master without a selection', () => {
+                input.value = 'abc';
+                assert.strictEqual(reachesMaster('x', { ctrlKey: true }), true);
+                assert.strictEqual(reachesMaster('x', { metaKey: true }), true);
+                input.select();
+                assert.strictEqual(reachesMaster('x', { ctrlKey: true }), false);
+                assert.strictEqual(reachesMaster('X', { metaKey: true }), false);
+                assert.strictEqual(reachesMaster('x'), true);
+            });
+
+            for (const type of ['copy', 'cut']) {
+                test(`to ${type} do nothing without a selection`, () => {
+                    const fire = () => {
+                        const event = new ClipboardEvent(type, { clipboardData: new DataTransfer(), bubbles: true, composed: true, cancelable: true });
+                        input.content.dispatchEvent(event);
+                        return { copied: event.clipboardData.getData('text/plain'), defaultPrevented: event.defaultPrevented };
+                    };
+                    input.value = 'ab\ncd';
+                    input.focus();
+                    assert.deepEqual(fire(), { copied: '', defaultPrevented: true });
+                    assert.strictEqual(input.value, 'ab\ncd');
+                    input.select();
+                    if (document.hasFocus()) {
+                        assert.deepEqual(fire(), { copied: 'ab\ncd', defaultPrevented: true });
+                    }
+                });
+            }
+
+            test('Ctrl with arrows does not open another entity', () => {
+                assert.strictEqual(press('ArrowRight', { ctrlKey: true }).skipNavigation, true);
+                assert.strictEqual(press('ArrowUp', { ctrlKey: true }).skipNavigation, true);
+                assert.strictEqual(press('ArrowRight').skipNavigation, undefined);
+            });
+
+            for (const key of ['s', 'e', 'd', 'k', 'h', 'o', 'v']) {
+                test(`Ctrl+${key.toUpperCase()} is left to the browser and the master`, () => {
+                    input.value = 'ab cd';
+                    assert.strictEqual(press(key, { ctrlKey: true }).defaultPrevented, false);
+                    assert.strictEqual(input.value, 'ab cd');
+                });
+            }
+
+        });
+
+        suite('the element with the focus', () => {
+
+            test('is disabled whenever the text cannot be edited', () => {
+                assert.strictEqual(input.content.disabled, false);
+                assert.strictEqual(input.content.contentEditable, 'true');
+                input.disabled = true;
+                assert.deepEqual([input.content.disabled, input.content.contentEditable], [true, 'false']);
+                input.disabled = false;
+                assert.deepEqual([input.content.disabled, input.content.contentEditable], [false, 'true']);
+                input.isReadonly = true;
+                assert.deepEqual([input.content.disabled, input.content.contentEditable], [true, 'false']);
+            });
+
+            test('is able to select its text', () => {
+                input.value = 'a\r\nbc';
+                input.content.select();
+                assert.deepEqual([input.selectionStart, input.selectionEnd], [0, 5]);
+            });
+
+            test('has a label', () => {
+                input.label = 'Rate';
+                assert.strictEqual(input.content.getAttribute('aria-label'), 'Rate');
+            });
+
+        });
+
+        suite('the height', () => {
+
+            test('is as specified', () => {
+                assert.strictEqual(input.getHeight(), '120px');
+                input.value = 'a\n'.repeat(20);
+                assert.strictEqual(input.getHeight(), '120px');
+            });
+
+            test('follows the text, starting with the minimum height, if it is not specified', async () => {
+                input.height = '';
+                input.minHeight = '60px';
+                assert.strictEqual(input.getHeight(), '60px');
+                input.value = 'a\n'.repeat(20);
+                assert.isAbove(parseInt(input.getHeight()), 300);
+            });
+
+        });
+
+    </script>
+</body>
+
+</html>
