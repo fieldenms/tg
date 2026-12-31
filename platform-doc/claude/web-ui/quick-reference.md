@@ -35,7 +35,10 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 ## Centre Options
 
-`.runAutomatically()`, `.hideCheckboxes()`, `.hideToolbar()`, `.setPageCapacity(n)`, `.retrieveAll()`, `.enforcePostSaveRefresh()`, `.hasEventSource(EventSourceClass.class)`, `.withMinAutoRefreshInterval(seconds)`
+`.runAutomatically()`, `.hideCheckboxes()`, `.hideToolbar()`, `.hideEgi()`, `.setPageCapacity(n)`, `.retrieveAll()`, `.enforcePostSaveRefresh()`, `.hasEventSource(EventSourceClass.class)`, `.withMinAutoRefreshInterval(seconds)`
+
+`.hideEgi()` shows the results only in insertion points or alternative views.
+The hidden EGI renders no rows, but keeps its entities for property actions, selection, navigation and refresh (see `reference.md`, Insertion Points).
 
 ## Result Property Options
 

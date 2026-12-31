@@ -670,6 +670,20 @@ Polymer({
             type: Array,
             observer: "_filteredEntitiesChanged"
         },
+        /**
+         * Prevents rendering of rows, while keeping their data.
+         * `entities`, `filteredEntities`, rendering hints and action indices are assigned as for rendered rows.
+         * Only `egiModel` stays empty, so no row is stamped.
+         * Lookups, property actions, selection, entity updates and navigation work as for rendered rows.
+         * The generated centre sets this for an EGI hidden with `hideEgi()`.
+         * Its entities are shown by insertion points or an alternative view, so its rows are never seen.
+         * Rendering of many rows is the dominant cost of a run.
+         */
+        skipRowRendering: {
+            type: Boolean,
+            value: false,
+            observer: "_skipRowRenderingChanged"
+        },
         selectedEntities: Array,
         /** The currently editing entity*/
         editingEntity: {
@@ -1047,16 +1061,21 @@ Polymer({
         const entityIndex = this._findEntity(entity, this.filteredEntities);
         if (entityIndex >= 0) {
             const egiEntity = this.egiModel[entityIndex];
-            egiEntity.entity.set(propPath, entity.get(propPath));
-            egiEntity._propertyChangedHandlers && egiEntity._propertyChangedHandlers[propPath] && egiEntity._propertyChangedHandlers[propPath]();
-            // In-place value / validation changes alter tooltip content without an egiModel rebuild — the hovered cell must not keep serving its cached tooltip.
-            this._invalidateHoveredCellTooltip();
+            if (egiEntity) {
+                egiEntity.entity.set(propPath, entity.get(propPath));
+                egiEntity._propertyChangedHandlers && egiEntity._propertyChangedHandlers[propPath] && egiEntity._propertyChangedHandlers[propPath]();
+                // In-place value / validation changes alter tooltip content without an egiModel rebuild — the hovered cell must not keep serving its cached tooltip.
+                this._invalidateHoveredCellTooltip();
+            } else {
+                // Without a rendered row, there are no cells to refresh.
+                this.filteredEntities[entityIndex].set(propPath, entity.get(propPath));
+            }
         }
     },
 
     selectEntity: function (entity, select) {
         const entityIndex = this._findEntity(entity, this.filteredEntities);
-        if (entityIndex >= 0 && this.egiModel[entityIndex].selected !== select) {
+        if (entityIndex >= 0 && this._isSelectedAt(entityIndex) !== select) {
             this._processModelSelection(entityIndex, select);
             this.fire("tg-entity-selected", {
                 shouldScrollToSelected: false,
@@ -1065,7 +1084,7 @@ Polymer({
                     select: select
                 }]
             });
-            updateSelectAll(this, this.egiModel);
+            updateSelectAll(this, this._selectionModel());
         }
     },
     
@@ -1130,9 +1149,17 @@ Polymer({
     setRenderingHints: function (entity, property, renderingHints) {
         const entityIndex = this._findEntity(entity, this.filteredEntities);
         if (entityIndex >= 0) {
-            this.egiModel[entityIndex].renderingHints[property] = renderingHints;
             const egiEntity = this.egiModel[entityIndex];
-            egiEntity._propertyRenderingHintsChangedHandlers && egiEntity._propertyRenderingHintsChangedHandlers[property] && egiEntity._propertyRenderingHintsChangedHandlers[property]();
+            if (egiEntity) {
+                egiEntity.renderingHints[property] = renderingHints;
+                egiEntity._propertyRenderingHintsChangedHandlers && egiEntity._propertyRenderingHintsChangedHandlers[property] && egiEntity._propertyRenderingHintsChangedHandlers[property]();
+            } else {
+                // Without a rendered row, the hints go to `renderingHints`, from which rows are built.
+                const index = this.findEntityIndex(this.filteredEntities[entityIndex]);
+                if (this.renderingHints && index >= 0) {
+                    this.renderingHints[index] = Object.assign(this.renderingHints[index] || {}, { [property]: renderingHints });
+                }
+            }
         }
     },    
 
@@ -1217,13 +1244,13 @@ Polymer({
         if (this.editingEntity) {
             const oldEntIndex = this._findEntity(this.editingEntity, this.filteredEntities);
             this.editingEntity = null;
-            if (oldEntIndex >= 0) {
+            if (oldEntIndex >= 0 && this.egiModel[oldEntIndex]) {
                 this.set("egiModel." + oldEntIndex + ".over", false);
             }
         }
         const entIndex = this._findEntity(entity, this.filteredEntities);
         this.editingEntity = entity;
-        if (entIndex >= 0) {
+        if (entIndex >= 0 && this.egiModel[entIndex]) {
             this.set("egiModel." + entIndex + ".over", true);
         }
     },
@@ -1234,8 +1261,9 @@ Polymer({
     selectAll: function (checked) {
         if (this.egiModel) {
             const selectionDetails = [];
-            for (let i = 0; i < this.egiModel.length; i += 1) {
-                if (this.egiModel[i].selected !== checked) {
+            // `egiModel` has a row for each of `filteredEntities`, if rows are rendered.
+            for (let i = 0; i < this.filteredEntities.length; i += 1) {
+                if (this._isSelectedAt(i) !== checked) {
                     this._processModelSelection(i, checked);
                     selectionDetails.push({
                         entity: this.filteredEntities[i],
@@ -1243,7 +1271,7 @@ Polymer({
                     });
                 }
             }
-            updateSelectAll(this, this.egiModel);
+            updateSelectAll(this, this._selectionModel());
             if (selectionDetails.length > 0) {
                 this.fire("tg-entity-selected", {
                     shouldScrollToSelected: false,
@@ -1257,6 +1285,9 @@ Polymer({
      * Returns the list entitles selected on the current page.
      */
     getSelectedEntities: function () {
+        if (this.skipRowRendering) {
+            return this.filteredEntities.filter((entity, index) => this._isSelectedAt(index));
+        }
         const currentSelectedEntities = [];
         this.egiModel.forEach(function (elem) {
             if (elem.selected) {
@@ -1275,6 +1306,9 @@ Polymer({
      * Returns the indexes of entites selected on current page.
      */
     getSelectedRows: function () {
+        if (this.skipRowRendering) {
+            return this.filteredEntities.map((entity, index) => index).filter(index => this._isSelectedAt(index));
+        }
         const selectedRows = [];
         this.egiModel.forEach(function (elem, elemIndex) {
             if (elem.selected) {
@@ -1294,7 +1328,7 @@ Polymer({
             const selectionDetails = [];
             entityIds.forEach(id => {
                 const entityIndex = this.filteredEntities.findIndex(entity => entity.get('id') === id);
-                if (entityIndex >= 0 && this.egiModel[entityIndex].selected === true) {
+                if (entityIndex >= 0 && this._isSelectedAt(entityIndex) === true) {
                     this._processModelSelection(entityIndex, false);
                     selectionDetails.push({
                         entity: this.filteredEntities[entityIndex],
@@ -1302,7 +1336,7 @@ Polymer({
                     });
                 } 
             });
-            updateSelectAll(this, this.egiModel);
+            updateSelectAll(this, this._selectionModel());
             if (selectionDetails.length > 0) {
                 this.fire("tg-entity-selected", {
                     shouldScrollToSelected: false,
@@ -1321,10 +1355,11 @@ Polymer({
         for (let i = 0; i < this.egiModel.length; i++) {
             this.set("egiModel." + i + ".selected", false);
         }
-        updateSelectAll(this, this.egiModel);
         // First clear all selection and then fire event
         const prevSelectedEntities = this.selectedEntities;
         this.selectedEntities = [];
+        // Without rendered rows, the selection state comes from `selectedEntities`, so it is updated after them.
+        updateSelectAll(this, this._selectionModel());
         if (prevSelectedEntities.length > 0) {
             this.fire("tg-entity-selected", {
                 shouldScrollToSelected: false,
@@ -1505,25 +1540,27 @@ Polymer({
                 this.editingEntity = newEntity;
             }
         });
-        newValue.forEach((newEntity, filteredEntIndex) => {
-            const isSelected = this.selectedEntities.indexOf(newEntity) > -1;
-            const index = noneFilteredOut ? filteredEntIndex : this.findEntityIndex(newEntity);
-            const newRendHints = (this.renderingHints && this.renderingHints[index]) || {};
-            const newPrimaryActionIndex = (this.primaryActionIndices && this.primaryActionIndices[index]) || 0;
-            const defaultSecondaryActionIndices = this._secondaryActions.map(action => 0);
-            const newSecondaryActionIndices = (this.secondaryActionIndices && this.secondaryActionIndices[index]) || defaultSecondaryActionIndices;
-            const egiEntity = {
-                over: this._areEqual(this.editingEntity, newEntity),
-                selected: isSelected,
-                entity: newEntity,
-                renderingHints: newRendHints,
-                primaryActionIndex: newPrimaryActionIndex,
-                secondaryActionIndices: newSecondaryActionIndices,
-                entityModification: {}
-            };
-            tempEgiModel.push(egiEntity);
-        });
-        updateSelectAll(this, tempEgiModel);
+        if (!this.skipRowRendering) {
+            newValue.forEach((newEntity, filteredEntIndex) => {
+                const isSelected = this.selectedEntities.indexOf(newEntity) > -1;
+                const index = noneFilteredOut ? filteredEntIndex : this.findEntityIndex(newEntity);
+                const newRendHints = (this.renderingHints && this.renderingHints[index]) || {};
+                const newPrimaryActionIndex = (this.primaryActionIndices && this.primaryActionIndices[index]) || 0;
+                const defaultSecondaryActionIndices = this._secondaryActions.map(action => 0);
+                const newSecondaryActionIndices = (this.secondaryActionIndices && this.secondaryActionIndices[index]) || defaultSecondaryActionIndices;
+                const egiEntity = {
+                    over: this._areEqual(this.editingEntity, newEntity),
+                    selected: isSelected,
+                    entity: newEntity,
+                    renderingHints: newRendHints,
+                    primaryActionIndex: newPrimaryActionIndex,
+                    secondaryActionIndices: newSecondaryActionIndices,
+                    entityModification: {}
+                };
+                tempEgiModel.push(egiEntity);
+            });
+        }
+        updateSelectAll(this, this.skipRowRendering ? this._selectionModel() : tempEgiModel);
         this.egiModel = tempEgiModel;
         // Tooltips computed for the previous model are dropped and recomputed on the next pointer movement; only cells that actually received a tooltip are touched.
         // The hovered cell is invalidated first — this also dismisses a displayed (frozen) or pending tooltip that would otherwise outlive its data.
@@ -1532,6 +1569,15 @@ Polymer({
         this._cellsWithTooltip.clear();
         this._updateTableSizeAsync();
         this.fire("tg-egi-entities-loaded", newValue);
+    },
+
+    /**
+     * Renders or removes the rows of the current `filteredEntities`, when `skipRowRendering` changes after initialisation.
+     */
+    _skipRowRenderingChanged: function (newValue, oldValue) {
+        if (typeof oldValue !== 'undefined' && this.filteredEntities) {
+            this._filteredEntitiesChanged(this.filteredEntities);
+        }
     },
 
     _updateColumns: function (resultantColumns) {
@@ -2197,7 +2243,7 @@ Polymer({
         let lastSelectedIndex = -1;
         newSelection.entities.forEach(entitySelection => {
             const entityIndex = this._findEntity(entitySelection.entity, this.filteredEntities);
-            if (entityIndex >= 0 && this.egiModel[entityIndex].selected !== entitySelection.select) {
+            if (entityIndex >= 0 && this._isSelectedAt(entityIndex) !== entitySelection.select) {
                 this._processModelSelection(entityIndex, entitySelection.select);
             } else {
                 const hiddenEntityIndex = this._findEntity(entitySelection.entity, this.entities);
@@ -2211,9 +2257,9 @@ Polymer({
             }
         });
         //update selectAll parameter according to entity selection.
-        updateSelectAll(this, this.egiModel);
+        updateSelectAll(this, this._selectionModel());
         //Scroll to the selected one if it is the only one and should scroll is true.
-        if (newSelection.shouldScrollToSelected && numOfSelected === 1 && lastSelectedIndex >= 0) {
+        if (newSelection.shouldScrollToSelected && numOfSelected === 1 && lastSelectedIndex >= 0 && !this.skipRowRendering) {
             const entityRows = this.$.baseContainer.querySelectorAll('.table-data-row');
             const entityRow = entityRows[lastSelectedIndex];
             if (entityRow) {
@@ -2521,13 +2567,37 @@ Polymer({
     },
 
     /**
-     * Updates selction model of egi and updates checkbox for specified entity. The selection process is based on visible entities (i.e. filteredEntities model)
-     * 
+     * Indicates whether the entity at `filteredIndex` in `filteredEntities` is selected.
+     * The row of the entity holds this state, if rows are rendered.
+     * Otherwise, the entity is selected if it is in `selectedEntities`.
+     */
+    _isSelectedAt: function (filteredIndex) {
+        const egiEntity = this.egiModel[filteredIndex];
+        return egiEntity ? egiEntity.selected : this._findEntity(this.filteredEntities[filteredIndex], this.selectedEntities) >= 0;
+    },
+
+    /**
+     * Returns the selection state of `filteredEntities` for `updateSelectAll`, as items with property `selected`.
+     * These items are the rows, if rows are rendered.
+     */
+    _selectionModel: function () {
+        return this.skipRowRendering
+            ? this.filteredEntities.map((entity, index) => ({ selected: this._isSelectedAt(index) }))
+            : this.egiModel;
+    },
+
+    /**
+     * Updates the selection of the entity at `entityIdx` in `filteredEntities`.
+     * The selection process is based on visible entities (i.e. `filteredEntities`).
+     * The checkbox of the entity's row is updated, if rows are rendered.
+     *
      * @param {Number} entityIdx entity index to process selction for
      * @param {Boolean} select determines whether entity should be selected or not
      */
     _processModelSelection: function (entityIdx, select) {
-        this.set(`egiModel.${entityIdx}.selected`, select);
+        if (this.egiModel[entityIdx]) {
+            this.set(`egiModel.${entityIdx}.selected`, select);
+        }
         this._processEntitySelection(this.filteredEntities[entityIdx], select);
     },
 

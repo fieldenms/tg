@@ -71,7 +71,7 @@ builder.register(centre);
 
 **Result property options:** `.order(n).asc()/.desc()`, `.width(px)/.minWidth(px)`, `.withSummary(alias, eqlExpr, titleAndDesc)`, `.withAction(config)`, `.withWordWrap()`
 
-**Centre options:** `.runAutomatically()`, `.hideCheckboxes()`, `.hideToolbar()`, `.setPageCapacity(n)`, `.retrieveAll()`, `.enforcePostSaveRefresh()`, `.hasEventSource(EventSourceClass.class)`, `.withMinAutoRefreshInterval(seconds)`
+**Centre options:** `.runAutomatically()`, `.hideCheckboxes()`, `.hideToolbar()`, `.hideEgi()`, `.setPageCapacity(n)`, `.retrieveAll()`, `.enforcePostSaveRefresh()`, `.hasEventSource(EventSourceClass.class)`, `.withMinAutoRefreshInterval(seconds)`
 
 ## Entity Master
 
@@ -511,6 +511,21 @@ final IMaster<OpenInsertionPointAction> masterConfig = new MasterWithCentreBuild
 ```
 
 `.forEntityWithSaveOnActivate()` auto-saves the entity when the insertion point becomes active, triggering data load.
+
+### Centres without a visible EGI
+
+With `.hideEgi()`, a centre shows its results only in insertion points or alternative views, such as a map.
+Its EGI is generated with `hidden` and `skip-row-rendering`.
+The EGI receives every run as usual: `entities`, `filteredEntities`, rendering hints and action indices.
+It renders no rows, which is the dominant cost of a run with many entities.
+Views act through this EGI as through a visible one:
+- property actions of a view (e.g., in map popups) run via `hasAction` and `_tapColumn`, with `currentEntity` and `chosenEntity`;
+- masters opened by them navigate through `filteredEntities`;
+- `centreSelection` updates the selected entities, which `getSelectedEntities()` returns for actions with selected entities in their context;
+- post-save and SSE refreshes check whether the changed entities are among the results.
+
+`skipRowRendering` is a property of `tg-entity-grid-inspector`.
+Setting it to `false` renders the rows of the current entities.
 
 ## Custom Code Injection
 

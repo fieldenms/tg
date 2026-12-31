@@ -81,14 +81,15 @@ const TgEntityCentreTemplateBehaviorImpl = {
                 // let's search for an item to update...
                 // if the current EGI model does not contain an updated entity then there is no need for a refresh...
                 // TODO such update strategy might need to be revisited in future...
-                entityToRefresh = this.$.egi.egiModel.find(entry => entry.entity.get('id') === msg.id);
+                // `filteredEntities` holds the entities of EGI rows, also for an EGI that skips row rendering.
+                entityToRefresh = this.$.egi.filteredEntities.find(entity => entity.get('id') === msg.id);
             }
 
             // Initialise entities to refresh:
             // 1. If an SSE event with id and egi has entity with the same id, then add it to the list of entities to refresh.
             // 2. Otherwise, if an SSE event is without an id or egi doesn't contain an entity with the same id, then clear a list of entities to refresh, and refresh the whole centre.
             if (entityToRefresh) {
-                this._entitiesToRefresh.push(entityToRefresh.entity);
+                this._entitiesToRefresh.push(entityToRefresh);
             } else {
                 this._entitiesToRefresh = [];
             }
