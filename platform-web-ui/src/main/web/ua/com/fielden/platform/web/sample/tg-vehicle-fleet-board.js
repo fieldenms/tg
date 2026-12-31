@@ -140,6 +140,7 @@ Polymer({
 
     /**
      * The id of the selected vehicle, which survives a refresh of the retrieved entities.
+     * A deselection in the centre resets it, e.g. when a run clears the selection.
      */
     _selectedId: null,
 
@@ -212,15 +213,24 @@ Polymer({
     },
 
     /**
-     * Follows a centre selection of a single vehicle, without promoting it back.
+     * Follows the centre selection, without promoting it back.
+     * A deselection of the selected vehicle clears the highlight and the details, so that a click selects it again.
+     * A selection of a single vehicle highlights it and shows its details.
      */
     _centreSelectionChanged: function (centreSelection) {
-        if (!centreSelection || !centreSelection.entities || centreSelection.entities.length !== 1) {
+        if (!centreSelection || !centreSelection.entities) {
             return;
         }
-        const selection = centreSelection.entities[0];
-        const vehicle = selection.select && selection.entity ? this._findById(selection.entity.get('id')) : null;
-        if (vehicle) {
+        const deselectsSelected = centreSelection.entities.some(
+            selection => !selection.select && selection.entity && selection.entity.get('id') === this._selectedId
+        );
+        if (deselectsSelected) {
+            this._markSelected(null);
+            this._showDetails(null);
+        }
+        const selections = centreSelection.entities.filter(selection => selection.select && selection.entity);
+        const vehicle = selections.length === 1 ? this._findById(selections[0].entity.get('id')) : null;
+        if (vehicle && vehicle.get('id') !== this._selectedId) {
             this._markSelected(vehicle.get('id'));
             this._showDetails(vehicle);
         }
