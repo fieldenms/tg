@@ -62,8 +62,8 @@ public class UserSessionFraudulentAuthenticationAttemptsTestCase extends Abstrac
         assertFalse(session.isPresent());
 
         // additionally, let's also check that all sessions for a compromised user have been removed, but not the sessions for other users
-        final EntityResultQueryModel<UserSession> currUserSessions = select(UserSession.class).where().prop("user").eq().val(currUser).model();
-        final EntityResultQueryModel<UserSession> otherSessions = select(UserSession.class).where().prop("user").ne().val(currUser).model();
+        final EntityResultQueryModel<UserSession> currUserSessions = select(UserSession.class).where().prop(UserSession.USER).eq().val(currUser).model();
+        final EntityResultQueryModel<UserSession> otherSessions = select(UserSession.class).where().prop(UserSession.USER).ne().val(currUser).model();
 
         assertEquals(0, coSession.count(currUserSessions));
         assertEquals(2, coSession.count(otherSessions));
@@ -97,8 +97,8 @@ public class UserSessionFraudulentAuthenticationAttemptsTestCase extends Abstrac
         assertFalse(session.isPresent());
 
         // additionally, let's also check that all sessions for a compromised user have been removed, but not the sessions for other users
-        final EntityResultQueryModel<UserSession> currUserSessions = select(UserSession.class).where().prop("user").eq().val(currUser).model();
-        final EntityResultQueryModel<UserSession> otherSessions = select(UserSession.class).where().prop("user").ne().val(currUser).model();
+        final EntityResultQueryModel<UserSession> currUserSessions = select(UserSession.class).where().prop(UserSession.USER).eq().val(currUser).model();
+        final EntityResultQueryModel<UserSession> otherSessions = select(UserSession.class).where().prop(UserSession.USER).ne().val(currUser).model();
 
         assertEquals(0, coSession.count(currUserSessions));
         assertEquals(2, coSession.count(otherSessions));

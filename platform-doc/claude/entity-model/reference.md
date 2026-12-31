@@ -197,7 +197,9 @@ Tests that try to provoke a validator on the loaded value must change the value 
 ### DB load is a separate path
 
 DB load does **not** go through `ObservableMutatorInterceptor`.
-`EntityFromContainerInstantiator.instantiateFully` calls `entity.beginInitialising()` and writes every property's value directly to the underlying field via reflection — bypassing setters, validators, and the per-call `@AfterChange` firing.
+`EntityFromContainerInstantiator.instantiateFully` calls `entity.beginInitialising()` and writes every property's value directly to the underlying field with `DynamicPropertyAccess.writeProperty` — bypassing setters, validators, and the per-call `@AfterChange` firing.
+For a union entity, only its union members are written; its other properties, such as `key` and `desc`, are derived from the active member.
+`EntityAggregates` keeps its values in a map, so they are assigned with `EntityAggregates.set`; values of collectional properties are also assigned with `set`.
 After all entities have been instantiated, `EntityFetcher` calls `DefinersExecutor.execute(...)`, which DFS-walks the loaded object graph and invokes each property's `@AfterChange` handler with the loaded value, then calls `endInitialising()` per entity.
 
 Two practical consequences:
@@ -294,6 +296,7 @@ Model polymorphic references where a property can reference different entity typ
 **Key methods:** `activeEntity()`, `setUnionProperty(entity)`, `isActivePropertyUnionMemberOf(OtherUnion.class)`
 
 **Common properties** (exist on *all* members) can be accessed transparently through dot-notation in EQL, fetch models, and UI configurations — the platform auto-expands to each member.
+A common property that any member annotates with `@Invisible` remains a common property for EQL and fetch models, but is excluded from UI configurations (entity centres) and the Web API, and is not known to clients as a common one (see `security/reference.md` § *Invisible properties*).
 
 **Interface contract pattern:** Union members implement a common interface; union entity delegates via `activeEntity()` cast.
 
@@ -350,6 +353,22 @@ final Long savedId = result.left;
 final Either<Long, WorkOrder> result = super.save(wo, Optional.of(customFetchModel));
 final WorkOrder saved = result.right;
 ```
+
+### Why the refetch after save exists
+
+The refetch refreshes the whole fetched subtree, not just the saved entity.
+Saving an entity changes the persisted state, and therefore the `version`, of *other* entities in the same transaction.
+`refCount` is incremented or decremented on every referenced activatable, and deactivating an entity recursively saves its `@DeactivatableDependencies`.
+The caller's in-memory graph is therefore stale in exactly the places the save itself touched.
+
+Returning that graph unchanged would hand back related entities carrying superseded versions, and saving any one of them next would fail with `EntityWasUpdatedOrDeletedConcurrently` — against a change the caller had just caused themselves.
+The refetch re-reads the entire subtree defined by the fetch model, so every relationship comes back at its current version and the returned graph is safe to save again.
+Its scope is self-limiting for the same reason: the reconstructed model mirrors what the caller had fetched, so an association never fetched is neither refreshed nor returned.
+
+**Consequence for `Optional.empty()` and `quickSave`.**
+Skipping the refetch is a performance choice that gives up version freshness.
+The instance passed in to `save` is *not* updated with the new version either, which is why `save` is documented as: "New or already persisted entity instances should not be reused after successful saving."
+After a save without a refetch, treat both the passed-in entity and anything reachable from it as stale — re-read before mutating any of it again.
 
 ## Transaction Isolation for Batch Operations
 

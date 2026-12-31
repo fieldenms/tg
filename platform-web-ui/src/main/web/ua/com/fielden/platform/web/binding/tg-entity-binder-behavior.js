@@ -1,6 +1,6 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 import { processResponseErrorEvent } from '/resources/reflection/tg-ajax-utils.js';
-import { _timeZoneHeader } from '/resources/reflection/tg-date-utils.js';
+import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
 import { resultMessages } from '/resources/reflection/tg-polymer-utils.js';
 import { checkLinkAndOpen, isSupportedLink } from '/resources/components/tg-link-opener.js';
 
@@ -143,6 +143,14 @@ export const TgEntityBinderBehavior = {
         },
 
         /**
+         * The modified properties holder of the entity as it was last received.
+         * It tells the properties that the user changed since then.
+         */
+        _receivedModifiedPropertiesHolder: {
+            type: Object
+        },
+
+        /**
          * Returns true in case where binding entity has modified properties, false otherwise.
          *
          * Please, note that this property recomputes and caches manually strictly when _currBindingEntity and _originalBindingEntity changes (_postEntityReceived method).
@@ -227,6 +235,10 @@ export const TgEntityBinderBehavior = {
          *
          * In case where result is successful -- 'customHandlerFor(result.instance)' is invoked.
          *
+         * In case where the response has no content (e.g. due to a timeout) or a status other than 200, the toast message is shown and
+         * 'customErrorHandlerFor(message)' is invoked, as '_processError' does for a failed request.
+         * Callers pass the same 'customErrorHandlerFor' to both; without it, '_postRetrievedDefaultError(message)' is invoked.
+         *
          * This is the function, that is designated for binding.
          */
         _processResponse: {
@@ -234,13 +246,11 @@ export const TgEntityBinderBehavior = {
         },
 
         /**
-         * This is the standard processor for 'iron-response's and is applicable for all
-         *   responses that contain java Result inside 'e.detail.response'.
+         * This is the standard processor for 'iron-error's, i.e. for requests that failed.
          *
-         * In case where result is not successful (i.e. has 'ex' inside) the toast message is shown
-         *   and 'customErrorHandlerFor(result)' is invoked.
-         *
-         * In case where result is successful -- 'customHandlerFor(result.instance)' is invoked.
+         * The toast message is shown and 'customErrorHandlerFor(error)' is invoked,
+         * where 'error' is the error Result carried by the response, if any, or a message describing the failure.
+         * An aborted request is processed without invoking 'customErrorHandlerFor'.
          *
          * This is the function, that is designated for binding.
          */
@@ -428,9 +438,9 @@ export const TgEntityBinderBehavior = {
                         const xhr = new XMLHttpRequest();
                         xhr.open("GET", url, true);
                         xhr.responseType = 'blob';
-                        const tzHeader = _timeZoneHeader();
-                        for (const headerName in tzHeader) {
-                            xhr.setRequestHeader(headerName, tzHeader[headerName]);
+                        const headers = _requestHeaders();
+                        for (const headerName in headers) {
+                            xhr.setRequestHeader(headerName, headers[headerName]);
                         }
                         xhr.onload = function (e) {
                             if (xhr.status === 200) {
@@ -505,20 +515,22 @@ export const TgEntityBinderBehavior = {
             }
         }).bind(self);
 
+        const retrievalFailed = function (errorResult) {
+            return self._postRetrievedDefaultError(errorResult);
+        };
+
         self._processRetrieverResponse = function (e) {
             self._processResponse(e, "retrieve", function (entityAndCustomObject, exceptionOccurred) {
                 self._provideExceptionOccurred(entityAndCustomObject[0], exceptionOccurred);
                 return self._postRetrievedDefault(entityAndCustomObject);
-            });
+            }, retrievalFailed);
         };
 
         self._processRetrieverError = function (e) {
-            self._processError(e, "retrieve", function (errorResult) {
-                return self._postRetrievedDefaultError(errorResult);
-            });
+            self._processError(e, "retrieve", retrievalFailed);
         };
 
-        self._processResponse = (function (e, name, customHandlerFor) {
+        self._processResponse = (function (e, name, customHandlerFor, customErrorHandlerFor) {
             console.log("PROCESS RESPONSE");
             console.log(name, ": iron-response: status = ", e.detail.xhr.status, ", e.detail.response = ", e.detail.response);
             if (e.detail.xhr.status === 200 && e.detail.response) { // successful execution of the request with written response; timeout errors can lead to status 200 and e.detail.response === null; also 504 error is possible, but this will be handled in _processError
@@ -555,9 +567,9 @@ export const TgEntityBinderBehavior = {
                 const error = 'Request could not be dispatched.';
                 console.warn(error);
                 this._openToastForError(error, 'Most likely due to networking issues the request could not be dispatched to server. Please try again later.', true);
-                // this is equivalent to server side error
-                // threfore, this._postRetrievedDefaultError should be invoked
-                this._postRetrievedDefaultError(error);
+                // This is equivalent to a failed request, so the caller's error handler is invoked, as _processError does.
+                // Without one, the request is handled as a failed retrieval.
+                (customErrorHandlerFor || this._postRetrievedDefaultError)(error);
             }
         }).bind(self);
 
@@ -725,6 +737,7 @@ export const TgEntityBinderBehavior = {
                 this._continuations = {};
             }
             const newBindingEntity = this._postEntityReceived(validatedEntity, false, customObject);
+            this._postValidatedDefaultForDescendants(validatedEntity, newBindingEntity, customObject);
             // custom external action
             if (this.postValidated) {
                 this.postValidated(validatedEntity, newBindingEntity, customObject);
@@ -902,6 +915,12 @@ export const TgEntityBinderBehavior = {
     _postRetrievedDefaultForDescendants: function (entity, newBindingEntity, customObject) { },
 
     //////////////////////////////////////// VALIDATION ////////////////////////////////////////
+    /**
+     * This callback is intended to be invoked just before the custom 'postValidated' callback.
+     * Override it in descendants to provide some custom behaviour.
+     */
+    _postValidatedDefaultForDescendants: function (entity, newBindingEntity, customObject) { },
+
     _reset: function (modifiedPropertiesHolder) {
         delete modifiedPropertiesHolder['@modified']; // remove it not to serialise this purely technical property
         return modifiedPropertiesHolder;
@@ -988,6 +1007,27 @@ export const TgEntityBinderBehavior = {
 
     //////////////////////////////////////// BINDING & UTILS ////////////////////////////////////////
     /**
+     * Returns the index of the property action to show for `key`, among `propertyActionIndices` of the received entity.
+     * `key` is a property name or the key of a component bound to the entity.
+     * It returns -1 if there is no index for `key`, in which case no property action is shown.
+     * The key is looked up as a whole.
+     * This is because a binding path would treat a dot-notated property name, such as 'location.gisInfo', as a path.
+     */
+    _propertyActionIndex: function (propertyActionIndices, key) {
+        return propertyActionIndices && typeof propertyActionIndices[key] === 'number' ? propertyActionIndices[key] : -1;
+    },
+
+    /**
+     * Returns the value of property `path` of `entity`, or null if there is no entity yet.
+     * It is used for attributes of components that are bound to properties of the entity.
+     * A dot-notated path, such as 'location.gisInfo', is followed through the entities it refers to.
+     * This is because a binding path cannot be used for a property of an entity.
+     */
+    _propertyValue: function (entity, path) {
+        return entity ? entity.get(path) : null;
+    },
+
+    /**
      * Implements the default action to (re)bind freshly received entity. Entity receival is the result of actions Refresh, Validate, Save and Run.
      *
      * @param isRefreshingProcess -- value true indicates that the call happens as part of refresh lifecycle, which requires resetting the state.
@@ -1027,7 +1067,8 @@ export const TgEntityBinderBehavior = {
         self._currBindingEntity = self._extractBindingView(self._currEntity, previousModifiedPropertiesHolder, self._currBindingEntity);
         self._originalBindingEntity = self._extractOriginalBindingView(self._currEntity, isEntityStale ? self._originalBindingEntity : null);
 
-        self._bindingEntityModified = self._hasModified(self._extractModifiedPropertiesHolder(self._currBindingEntity, self._originalBindingEntity));
+        self._receivedModifiedPropertiesHolder = self._extractModifiedPropertiesHolder(self._currBindingEntity, self._originalBindingEntity);
+        self._bindingEntityModified = self._hasModified(self._receivedModifiedPropertiesHolder);
         // console.debug('_bindingEntityModified = ', self._bindingEntityModified, ' type = ', self._currBindingEntity.type()._simpleClassName());
         self._bindingEntityNotPersistentOrNotPersistedOrModified = !self._currBindingEntity.type().isPersistent() ||
             !self._currBindingEntity.isPersisted() ||

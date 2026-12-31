@@ -114,6 +114,12 @@ public class ExpressionLexer {
         this.input = input;
     }
 
+    /// Determines whether `symbol` is whitespace that can surround tokens.
+    ///
+    public static boolean isWhitespace(final char symbol) {
+        return symbol == ' ' || symbol == '\t' || symbol == '\n' || symbol == '\r';
+    }
+
     /**
      * Produces the next in the input text token.
      * 
@@ -143,6 +149,17 @@ public class ExpressionLexer {
         return tokens.toArray(new Token[] {});
     }
 
+    /// Determines whether there are no more tokens.
+    /// Whitespace at the end needs to be recognised separately, as not every token includes the whitespace after it.
+    ///
+    private boolean isRestBlank() {
+        int position = curPosition;
+        while (position < input.length() && isWhitespace(input.charAt(position))) {
+            position++;
+        }
+        return position >= input.length();
+    }
+
     private Token predict(final String substring) throws SequenceRecognitionFailed {
         SequenceRecognitionFailed error = null;
         String lastPretendant = "";
@@ -155,13 +172,13 @@ public class ExpressionLexer {
                 final String tokenText = tokenLexer.recognisePartiallyFromStart(substring, curPosition);
                 final int prevPosition = curPosition;
                 curPosition += tokenLexer.getCharsRecognised();
-                if (curPosition >= input.length()) {
+                if (isRestBlank()) {
                     currChar = EOF;
                 }
                 return new Token(tokenLexer.lexemeCat, tokenText, prevPosition, curPosition); // prevPosition + tokenLexer.getCharsRecognised()
             } catch (final SequenceRecognitionFailed e) {
-                if (tokenLexer.getPretendantSequence().length() > lastPretendant.length()) {
-                    lastPretendant = tokenLexer.getPretendantSequence();
+                if (e.pretendant.length() > lastPretendant.length()) {
+                    lastPretendant = e.pretendant;
                     error = e;
                 }
             } finally {

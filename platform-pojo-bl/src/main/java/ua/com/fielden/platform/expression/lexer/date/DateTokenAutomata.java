@@ -16,6 +16,8 @@ import ua.com.fielden.platform.expression.lexer.BaseNonDeterministicAutomata;
  */
 public class DateTokenAutomata extends BaseNonDeterministicAutomata {
 
+    public static final String ERR_NOT_A_DATE = "%s is not a date.";
+
     public DateTokenAutomata() {
         super(EgTokenCategory.DATE, TEXT_POST_PROCESSING.TRIM, new State00_Quote(), // start
         new State01_Year(), new State02_Year(), new State03_Year(), new State04_Year(), // year
@@ -39,12 +41,14 @@ public class DateTokenAutomata extends BaseNonDeterministicAutomata {
         final String pureDateStr = StringUtils.remove(recognised, "'");
 
         // let's now check if we can covert recognised sequence to date
-        if (pureDateStr.split(" ").length == 2) { // has time portion
-            final DateTimeFormatter formatter = DateTimeFormat.forPattern("yyyy-MM-dd HH:mm:ss");
+        final boolean hasTimePortion = pureDateStr.split(" ").length == 2;
+        final DateTimeFormatter formatter = DateTimeFormat.forPattern(hasTimePortion ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd");
+        try {
             formatter.parseDateTime(pureDateStr);
-        } else { // has only the date portion
-            final DateTimeFormatter formatter = DateTimeFormat.forPattern("yyyy-MM-dd");
-            formatter.parseDateTime(pureDateStr);
+        }
+        // There may be no such day in the month, or no such time in the time-zone.
+        catch (final IllegalArgumentException ex) {
+            throw new SequenceRecognitionFailed(ERR_NOT_A_DATE.formatted(recognised), posInOriginalSequence);
         }
 
         // return the recognised sequence including single quotes

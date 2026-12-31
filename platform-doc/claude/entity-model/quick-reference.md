@@ -15,7 +15,7 @@ Entities annotated with `@MapEntityTo` are persistent.
 
 **Entity-level:** `@MapEntityTo`, `@KeyType`, `@CompanionObject`, `@EntityTitle(value, desc)`, `@DisplayDescription`, `@DescRequired`, `@DescTitle`, `@Subtitles`, `@DeactivatableDependencies`, `@DomainEntity`, `@WithMetaModel`, `@WithoutMetaModel`, `@SupportsEntityExistsValidation`, `@Audited`
 
-**Property-level:** `@IsProperty`, `@MapTo`, `@Title`, `@Observable` (required on all setters), `@Calculated`, `@Required`, `@Final`, `@Readonly`, `@UpperCase`, `@DateOnly`, `@TimeOnly`, `@Dependent`, `@CompositeKeyMember(n)`, `@SkipEntityExistsValidation`, `@LeProperty`, `@GeProperty`, `@CritOnly`, `@DisableAuditing`
+**Property-level:** `@IsProperty`, `@MapTo`, `@Title`, `@Observable` (required on all setters), `@Calculated`, `@Required`, `@Final`, `@Readonly`, `@UpperCase`, `@DateOnly`, `@TimeOnly`, `@Dependent`, `@CompositeKeyMember(n)`, `@SkipEntityExistsValidation`, `@LeProperty`, `@GeProperty`, `@CritOnly`, `@DisableAuditing`, `@Invisible`
 
 **`@IsProperty` parameters:** `(Long.class)` for collection element type, `(length = 8000)` for string length, `(assignBeforeSave = true)` for auto-assigned values.
 `MaxLengthValidator` is implicit for `String` properties — do not declare it manually.
@@ -24,6 +24,12 @@ Entities annotated with `@MapEntityTo` are persistent.
 
 **`@CritOnly` on persistent entities is an anti-pattern** — use a synthetic `Re*` wrapper.
 Exception: generative entities (implement `WithCreatedByUser<T>`).
+
+**`@Invisible` keeps the value of a property on the server**: it is never serialised, a value supplied by a client is not applied, and the property is excluded from entity centres, the Web API (GraphQL) and the Domain Explorer.
+The property is an ordinary one for the server-side logic.
+`@Invisible(centreOnly = true)` only excludes a property from entity centres, the Web API and the Domain Explorer.
+None of `key`, a composite key member and a union property of a union entity can be invisible (`EntityDefinitionException`).
+See *Values That Stay on the Server* in `security/quick-reference.md`.
 
 ## Property Declaration
 
@@ -65,6 +71,12 @@ co$(Vehicle.class).findByKeyAndFetch(VehicleCo.FETCH_MODEL, key);
 ```
 Narrower fetches are fine for read-only access but never for the write path.
 
+**After `save`, use the returned instance — never the one you passed in.**
+The refetch refreshes the entire fetched subtree so every relationship carries its current `version`; the passed-in entity is left holding the old one.
+Reusing it, or anything reachable from it, risks `EntityWasUpdatedOrDeletedConcurrently` against a change your own save caused.
+`save(entity, Optional.empty())` and `quickSave` skip the refetch and return only an ID — after either, re-read before mutating anything from that graph.
+See `entity-model/reference.md` § *Why the refetch after save exists*.
+
 ## Calculated Properties
 
 ```java
@@ -74,6 +86,10 @@ protected static final ExpressionModel totalCost_ = expr().prop(X_.hours()).mult
 ```
 
 Used in aggregations, EQL expands the expression inline (e.g., `SUM(hours * rate)`).
+
+**Calculated properties of an entity must not depend on each other cyclically**, whatever their types.
+A cycle is a domain-definition error, and `DependentCalcPropsVerifier` rejects it at application startup with a message naming the entity and the offending cycle, e.g. `[i1 -> i2 -> i1]`.
+A dependency is any reference an expression makes to another calculated property of the same entity, whether to its value or by navigating into it (`otherCalc.someProp`).
 
 For `BigDecimal` calculated properties, any literal default (`then().val(...)`) — and any consumer literal such as a test assertion — must match the declared `@IsProperty(scale = N)`.
 `BigDecimal.equals` is scale-sensitive, so `BigDecimal.ZERO` (scale 0) does not equal `0.00` (scale 2) returned from the DB.
@@ -119,6 +135,15 @@ Generated in `target/generated-sources/` by `MetaModelProcessor`.
 Pessimistic locking with `UPGRADE` lock mode for activatable entities.
 Deliberately catches only `PersistenceException` for referential integrity violations.
 `case null, default -> null` in switch expressions is conventional TG shorthand.
+
+**`@Dependent` revalidation: single-source cross-property validation; declare the dependency in the read direction.**
+When two properties must stay consistent, implement the cross-property check once — whether it produces a failure or a warning (e.g. a warning that `waType` differs from the WO type implied by `projectLine.expenditureType`) — in the validator of the property whose validator reads the sibling, and declare that property in the sibling's `@Dependent` list.
+Changing the sibling then revalidates the owning property with the new sibling value already applied, refreshing or clearing the single result; duplicating the check in both validators double-displays it.
+For failures there is also the recovery direction: while the owning property is invalid, a change of the sibling re-attempts the last attempted value (`setValue(lastAttemptedValue, true)`), so the error clears automatically once the sibling change cures it.
+This works for restored/persisted entities too: retrieval completes with `setOriginalValue` per property, which marks them `assigned`, so `MetaProperty.revalidate` genuinely re-runs the validators; web validation cycles apply touched properties via the enforced `setValue(value, true)`, running the full interceptor chain including dependent revalidation, and validation results serialise for all properties, not only touched ones.
+The dependency direction must mirror the read direction: `B`'s validator reads `A` ⟹ `A` declares `@Dependent(B)`.
+Do not add the reverse declaration for symmetry — revalidating the sibling re-fires its entry-oriented failure checks (e.g. a restricted-creation check) upon unrelated changes.
+Mutual `@Dependent` (the `@LeProperty`/`@GeProperty` date-pair pattern) is for genuinely mutual constraints where each side carries its own validator.
 
 **`@DateOnly` and `@TimeOnly` are semantic markers, not data transformations.**
 Both apply to `java.util.Date` properties and signal the UI to render only the relevant portion.

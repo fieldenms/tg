@@ -9,8 +9,7 @@ This section should be completed with reference to section [Preparing PR](https:
 
 <!-- Delete any items that are not applicable. -->
 
-- [ ] Create the pull request as a draft by tapping the dropdown arrow on the 'Create pull request' button under the pull request description (below the text box where this description is being edited) and changing the default `Create pull request` to `Draft pull request`.
-      Or, if the pull request has already been created, convert it to draft by tapping the "Convert to draft" link beneath the "Reviewers" section.
+- [ ] The pull request has been created as a draft (option `Draft pull request` of the 'Create pull request' button), or converted to a draft (link "Convert to draft" beneath the "Reviewers" section).
 
 - [ ] A self-review of all changes has been completed, and the changes are in sync with the issue requirements.
 
@@ -49,6 +48,8 @@ This section should be completed with reference to section [Preparing PR](https:
       In such cases consider adding label `Wiki like` to the issue.
 
 - [ ] Changes subject to performance considerations have been evaluated, and tested against production-size data if applicable.
+
+<!-- Keep one of the following two items, and delete the other. -->
 
 - [ ] This pull request does not contain significant changes, and at least one appropriate reviewer has been selected.
 

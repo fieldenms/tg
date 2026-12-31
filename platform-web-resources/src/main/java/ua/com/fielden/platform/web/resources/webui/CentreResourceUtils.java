@@ -35,6 +35,7 @@ import ua.com.fielden.platform.serialisation.jackson.DefaultValueContract;
 import ua.com.fielden.platform.types.either.Either;
 import ua.com.fielden.platform.types.either.Left;
 import ua.com.fielden.platform.types.either.Right;
+import ua.com.fielden.platform.types.tuples.T2;
 import ua.com.fielden.platform.ui.config.EntityCentreConfig;
 import ua.com.fielden.platform.ui.config.EntityCentreConfigCo;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
@@ -45,7 +46,6 @@ import ua.com.fielden.platform.web.centre.*;
 import ua.com.fielden.platform.web.centre.api.EntityCentreConfig.ResultSetProp;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.api.context.CentreContextConfig;
-import ua.com.fielden.platform.web.interfaces.DeviceProfile;
 import ua.com.fielden.platform.web.utils.EntityResourceUtils;
 
 import java.lang.reflect.Field;
@@ -80,9 +80,11 @@ import static ua.com.fielden.platform.web.centre.CentreConfigUtils.*;
 import static ua.com.fielden.platform.web.centre.CentreContext.CHOSENENTITY_PROPERTY_NAME;
 import static ua.com.fielden.platform.web.centre.CentreContext.INSTANCEBASEDCONTINUATION_PROPERTY_NAME;
 import static ua.com.fielden.platform.web.centre.CentreUpdaterUtils.*;
+import static ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind.FRONT;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.CHANGED;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaIndication.NONE;
 import static ua.com.fielden.platform.web.resources.webui.CriteriaResource.*;
+import static ua.com.fielden.platform.web.resources.webui.EntityResource.restoreActionConfig;
 import static ua.com.fielden.platform.web.resources.webui.EntityResource.restoreMasterFunctionalEntity;
 import static ua.com.fielden.platform.web.utils.EntityResourceUtils.*;
 
@@ -112,6 +114,51 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
 
     /// The key for customObject's value, which contains [CriteriaIndication].
     static final String CRITERIA_INDICATION = "criteriaIndication";
+
+    /// The key for customObject's value containing the PREVIOUSLY_RUN diff string, which the client keeps for its last run.
+    /// It is returned by run, navigate and refresh.
+    /// See `CentreUpdater.createPreviouslyRunDiffString` for its format.
+    static final String PREVIOUSLY_RUN_DIFF_STRING = "previouslyRunDiffString";
+
+    /// The key of the PREVIOUSLY_RUN diff string that the client sends back.
+    /// It is sent in the custom object of a centre context, and in the modifications holder of the selection criteria.
+    /// It is absent if the centre has not been run in the client.
+    static final String PREVIOUSLY_RUN_DIFF_STRING_KEY = "@@previouslyRunDiffString";
+
+    /// The key of the kind of the action, whose centre context is sent in the custom object.
+    /// Its values are the names of `FunctionalActionKind` constants.
+    ///
+    static final String ACTION_KIND_KEY = "@@actionKind";
+
+    /// Logged when an action queries the criteria of the last run, but its context has no diff string of that run.
+    /// The criteria of FRESH centre are queried instead.
+    /// The actions that query these criteria are on the results view, which the client shows only after a run.
+    /// So the diff string is missing in a client loaded before the diff string was introduced, until it is reloaded.
+    /// The message names the user, as `%X{user}` of the standard log pattern is empty.
+    ///
+    static final String WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING =
+        "The diff string of the last run should be present in the context of action [%s] of [%s] for user [%s], but it is not. "
+        + "The criteria of FRESH centre are queried instead. "
+        + "Reloading the application should resolve this.";
+
+    /// Logged when the context of a front action has criteria that the centre no longer has.
+    /// This happens if a criterion was removed or renamed after the context was stored, e.g., in a tiny hyperlink.
+    /// Such criteria are ignored, and the other criteria of the context are applied.
+    /// The message ends with the names of the ignored criteria, as the context names their values and meta-values.
+    /// It is logged for every master that restores the context, so opening a tiny hyperlink may log it several times.
+    ///
+    static final String WARN_FRONT_ACTION_CRITERIA_IGNORED =
+        "The context of a front action of [%s] for user [%s] has criteria that no longer exist. "
+        + "They are ignored: %s";
+
+    /// Logged with the exception when the value of a criterion in the context of a front action cannot be assigned to the criterion.
+    /// This happens if the type of the criterion changed after the context was stored, e.g., in a tiny hyperlink.
+    /// The criterion keeps its value of FRESH centre, and the other criteria of the context are applied.
+    /// It is logged for every master that restores the context, so opening a tiny hyperlink may log it several times.
+    ///
+    static final String WARN_FRONT_ACTION_CRITERION_NOT_APPLIED =
+        "The value of criterion [%s] in the context of a front action of [%s] for user [%s] could not be assigned. "
+        + "The criterion keeps its value of FRESH centre.";
 
     /// The key for customObject's value containing the preferred view index.
     static final String PREFERRED_VIEW = "preferredView";
@@ -229,11 +276,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         return RunActions.REFRESH.toString().equals(customObject.get("@@action"));
     }
 
-    /// Returns `true` if `Sorting` action is performed, otherwise `false`.
-    public static boolean isSorting(final Map<String, Object> customObject) {
-        return customObject.containsKey("@@sortingAction");
-    }
-
     /// Returns `true` if `autoRunning` action is performed, otherwise `false`.
     public static boolean isAutoRunning(final Map<String, Object> customObject) {
         return customObject.containsKey("@@autoRunning");
@@ -242,7 +284,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// Creates the pair of `custom object` (that contain `resultEntities` and `pageCount`) and `resultEntities` (query run is performed
     /// inside).
     ///
-    /// @param updatedPreviouslyRunCriteriaEntity criteria entity created from PREVIOUSLY_RUN surrogate centre, which was potentially updated from FRESH (in case of "running" action), but not yet actually used for running
+    /// @param updatedPreviouslyRunCriteriaEntity  criteria entity created from PREVIOUSLY_RUN centre, not yet used for running.
+    ///     For "running" action, PREVIOUSLY_RUN centre is created from FRESH centre.
     ///
     static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<Map<String, Object>, List<AbstractEntity<?>>> createCriteriaMetaValuesCustomObjectWithResult(
             final Map<String, Object> customObject,
@@ -252,10 +295,12 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         IPage<T> page = null;
         final List<T> data;
         // At this stage all the necessary validations have succeeded and actual running is about to be performed.
-        // The 'updatedPreviouslyRunCriteriaEntity' instance represents the criteria entity created from PREVIOUSLY_RUN surrogate centre.
-        // For refresh / navigate action this instance was not changed from previous run / refresh / navigate action.
-        // For run action this instance was already updated from FRESH surrogate centre and includes "fresh" pageCapacity for the purposes of running
-        //  (the only way to make FRESH pageCapacity different from PREVIOUSLY_RUN is to change it using Customise Columns and press DISCARD on selection criteria).
+        // The 'updatedPreviouslyRunCriteriaEntity' instance represents the criteria entity created from PREVIOUSLY_RUN centre.
+        // For refresh / navigate action this centre is restored from the diff string that the client keeps for its last run.
+        // For run action this centre was already updated from FRESH surrogate centre.
+        // It includes "fresh" pageCapacity for the purposes of running.
+        // FRESH pageCapacity may differ from PREVIOUSLY_RUN after DISCARD on selection criteria.
+        // It may also differ after Customise Columns in another client.
         final String action = (String) customObject.get("@@action");
         final int pageNumber = isRunning(customObject) ? 0 : (Integer) customObject.get("@@pageNumber");
         final boolean retrieveAll = isRetrieveAll(customObject);
@@ -330,7 +375,8 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
 
     /// Creates custom resultant object containing running configuration (e.g. pageCapacity, visibleRowsCount, visibleColumnsWithOrder etc.) to be sent to the client-side application.
     ///
-    /// @param updatedPreviouslyRunCriteriaEntity criteria entity created from PREVIOUSLY_RUN surrogate centre, which was potentially updated from FRESH (in case of "running" action)
+    /// @param updatedPreviouslyRunCriteriaEntity  criteria entity created from PREVIOUSLY_RUN centre.
+    ///     For "running" action, PREVIOUSLY_RUN centre is created from FRESH centre.
     ///
     private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Map<String, Object> createResultConfigObject(final M updatedPreviouslyRunCriteriaEntity) {
         final Map<String, Object> resultConfigObject = new LinkedHashMap<>();
@@ -380,14 +426,35 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final User user,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final Optional<String> saveAsName,
-        final DeviceProfile device,
         final IWebUiConfig webUiConfig,
         final ICompanionObjectFinder companionFinder
     ) {
-        final var centre = updateCentre(user, miType, surrogateName, saveAsName, device, webUiConfig, companionFinder);
+        final var centre = updateCentre(user, miType, surrogateName, saveAsName, webUiConfig, companionFinder);
         centreConsumer.accept(centre);
-        commitCentreWithoutConflicts(user, miType, surrogateName, saveAsName, device, centre, null /* newDesc */, webUiConfig, companionFinder);
+        commitCentreWithoutConflicts(user, miType, surrogateName, saveAsName, centre, null /* newDesc */, webUiConfig, companionFinder);
         return centre;
+    }
+
+    /// Restores the PREVIOUSLY_RUN centre from the diff string of `criteriaEntity`, and applies `centreConsumer` to it.
+    /// The diff string of `criteriaEntity` is then replaced with the diff string of the mutated centre.
+    /// The client receives the new diff string in the response and keeps it.
+    ///
+    /// Returns the mutated centre.
+    /// Returns an empty [Optional] if the centre has not been run in the client, which then has no diff string.
+    ///
+    private static Optional<ICentreDomainTreeManagerAndEnhancer> mutatePreviouslyRunDiffString(
+        final EnhancedCentreEntityQueryCriteria<?, ?> criteriaEntity,
+        final Consumer<ICentreDomainTreeManagerAndEnhancer> centreConsumer,
+        final Class<? extends MiWithConfigurationSupport<?>> miType,
+        final IWebUiConfig webUiConfig,
+        final ICompanionObjectFinder companionFinder
+    ) {
+        return ofNullable(criteriaEntity.previouslyRunDiffString()).map(previouslyRunDiffString -> {
+            final var previouslyRunCentre = restorePreviouslyRunCentre(previouslyRunDiffString, miType, webUiConfig, companionFinder);
+            centreConsumer.accept(previouslyRunCentre);
+            criteriaEntity.setPreviouslyRunDiffString(createPreviouslyRunDiffString(previouslyRunCentre, miType, webUiConfig));
+            return previouslyRunCentre;
+        });
     }
 
     private static Map<String, Map<String, Integer>> createColumnWidths(final IAddToResultTickManager secondTick, final Class<?> root) {
@@ -508,21 +575,24 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             final ICriteriaGenerator critGenerator,
             final Long previousVersion,
             final User user,
-            final DeviceProfile device,
             final IWebUiConfig webUiConfig,
             final ICentreConfigSharingModel sharingModel) {
         // generates validation prototype
         final M validationPrototype = (M) critGenerator.<T>generateCentreQueryCriteria(cdtmae);
 
         validationPrototype.setMiType(miType);
-        validationPrototype.setDevice(device);
 
         // Functions for companion implementations:
 
         // returns an updated version of centre
-        validationPrototype.setFreshCentreSupplier(() -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder));
-        validationPrototype.setSavedCentreSupplier(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder));
-        validationPrototype.setPreviouslyRunCentreSupplier(() -> updateCentre(user, miType, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder));
+        validationPrototype.setFreshCentreSupplier(() -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder));
+        validationPrototype.setSavedCentreSupplier(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, saveAsName, webUiConfig, companionFinder));
+        // Returns PREVIOUSLY_RUN centre restored from the diff string that the client keeps.
+        // It is used by actions on the results view, which the client shows only after a run.
+        // Fails with `ERR_PREVIOUSLY_RUN_NOT_AVAILABLE` if the client has not sent the diff string.
+        validationPrototype.setPreviouslyRunCentreSupplier(() ->
+            restorePreviouslyRunCentre(validationPrototype.previouslyRunDiffString(), miType, webUiConfig, companionFinder)
+        );
 
         // returns whether centre (defined by 'specificSaveAsName, freshCentreSupplier' arguments) is changed from previously saved (or the very original) configuration version or it is New (aka default, link or inherited)
         validationPrototype.setCentreDirtyCalculatorWithSavedSupplier(savedCentreSupplier -> specificSaveAsName -> freshCentreSupplier ->
@@ -535,22 +605,25 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         );
         validationPrototype.setCentreDirtyCalculator(specificSaveAsName -> freshCentreSupplier ->
             validationPrototype.centreDirtyCalculatorWithSavedSupplier()
-                .apply(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, specificSaveAsName, device, webUiConfig, companionFinder))
+                .apply(() -> updateCentre(user, miType, SAVED_CENTRE_NAME, specificSaveAsName, webUiConfig, companionFinder))
                 .apply(specificSaveAsName)
                 .apply(freshCentreSupplier)
         );
 
         // returns whether centre is changed from previously saved (or the very original) configuration version or it is New (aka default, link or inherited)
-        validationPrototype.setCentreDirtyGetter(() -> validationPrototype.centreDirtyCalculator().apply(saveAsName).apply(() -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder)));
+        validationPrototype.setCentreDirtyGetter(
+            () -> validationPrototype.centreDirtyCalculator().apply(saveAsName).apply(
+                () -> updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, webUiConfig, companionFinder)
+            )
+        );
         // creates criteria validation prototype for concrete saveAsName
         validationPrototype.setCriteriaValidationPrototypeCreator(validationPrototypeSaveAsName ->
             createCriteriaValidationPrototype(
                 miType,
                 validationPrototypeSaveAsName,
-                updateCentre(user, miType, FRESH_CENTRE_NAME, validationPrototypeSaveAsName, device, webUiConfig, companionFinder),
+                updateCentre(user, miType, FRESH_CENTRE_NAME, validationPrototypeSaveAsName, webUiConfig, companionFinder),
                 companionFinder, critGenerator, -1L,
                 user,
-                device,
                 webUiConfig, sharingModel
             )
         );
@@ -573,45 +646,89 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             customObject.put(APPLIED_CRITERIA_ENTITY_NAME, appliedCriteriaEntity);
             return customObject;
         });
-        // performs mutation function centreConsumer against FRESH and PREVIOUSLY_RUN centres and saves them into persistent storage; returns applied FRESH centre
+        // Performs mutation function centreConsumer against FRESH centre and saves it into persistent storage.
+        // Also performs it against PREVIOUSLY_RUN diff string, if the client keeps one.
+        // The diff string is then replaced with the result.
+        // Returns applied FRESH centre.
+        //
+        // Without a diff string, only FRESH centre is mutated.
+        // This is always so for *active only* in criteria autocompleters (`CriteriaEntityAutocompletionResource`).
+        // Their criteria entity has no diff string, and their response does not return one.
+        // *Active only* affects neither the query nor the results, so the last run in the client stays valid.
+        // It is also the case for the preferred view, corrected on loading if it no longer exists in Centre DSL.
+        // This can happen before a run.
         validationPrototype.setCentreAdjuster(centreConsumer -> {
-            final var centre = loadMutateAndCommitCentre(FRESH_CENTRE_NAME, centreConsumer, user, miType, saveAsName, device, webUiConfig, companionFinder);
-            loadMutateAndCommitCentre(PREVIOUSLY_RUN_CENTRE_NAME, centreConsumer, user, miType, saveAsName, device, webUiConfig, companionFinder);
+            final var centre = loadMutateAndCommitCentre(FRESH_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder);
+            mutatePreviouslyRunDiffString(validationPrototype, centreConsumer, miType, webUiConfig, companionFinder);
             return centre;
         });
-        // performs mutation function centreConsumer (column widths adjustments) against PREVIOUSLY_RUN centre and copies column widths / grow factors directly to FRESH centre; saves them both into persistent storage
+        // Performs mutation function centreConsumer (column widths adjustments) against PREVIOUSLY_RUN diff string.
+        // Then copies column widths / grow factors to FRESH centre, which is saved into persistent storage.
+        // Columns are resized on the results view, which the client shows only after a run.
+        // Fails with `ERR_PREVIOUSLY_RUN_NOT_AVAILABLE` if the client has not sent the diff string.
         validationPrototype.setCentreColumnWidthsAdjuster(centreConsumer -> {
-            // we have diffs that need to be applied against 'previouslyRun' centre
-            loadMutateAndCommitCentre(PREVIOUSLY_RUN_CENTRE_NAME, centreConsumer, user, miType, saveAsName, device, webUiConfig, companionFinder);
-
-            // however those diffs are not applicable to 'fresh' centre due to ability of 'fresh' centre to differ from 'previouslyRun' centre
-            // the only way to get such mismatch is to press Discard on selection criteria
-            // that's why we need to carefully override only widths and grow factors of 'fresh' centre from 'previouslyRun' centre
-            // all other unrelated to CentreColumnWidthConfigUpdater information should remain 'as is'
-            final ICentreDomainTreeManagerAndEnhancer previouslyRunCentre = updateCentre(user, miType, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
-            final ICentreDomainTreeManagerAndEnhancer freshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
-            freshCentre.getSecondTick().setWidthsAndGrowFactors(previouslyRunCentre. getSecondTick().getWidthsAndGrowFactors());
-            freshCentre.getSecondTick().setDynamicWidthsAndGrowFactors(previouslyRunCentre.getSecondTick().getDynamicWidthsAndGrowFactors());
+            final var previouslyRunCentre = mutatePreviouslyRunDiffString(
+                validationPrototype,
+                centreConsumer,
+                miType,
+                webUiConfig,
+                companionFinder
+            ).orElseThrow(() -> failure(ERR_PREVIOUSLY_RUN_NOT_AVAILABLE));
+            // The diffs are not applicable to 'fresh' centre.
+            // This is due to ability of 'fresh' centre to differ from 'previouslyRun' centre.
+            // Such mismatch appears after pressing Discard on selection criteria, or after changing columns elsewhere.
+            // That's why we need to carefully override only widths and grow factors of 'fresh' centre.
+            // They are taken from 'previouslyRun' centre.
+            // All other unrelated to CentreColumnWidthConfigUpdater information should remain 'as is'.
+            final var freshCentre = updateCentre(
+                user,
+                miType,
+                FRESH_CENTRE_NAME,
+                saveAsName,
+                webUiConfig,
+                companionFinder
+            );
+            freshCentre.getSecondTick().setWidthsAndGrowFactors(previouslyRunCentre.getSecondTick().getWidthsAndGrowFactors());
+            freshCentre.getSecondTick().setDynamicWidthsAndGrowFactors(
+                previouslyRunCentre.getSecondTick().getDynamicWidthsAndGrowFactors()
+            );
             freshCentre.getSecondTick().setDynamicLastSeenMap(previouslyRunCentre.getSecondTick().getDynamicLastSeenMap());
-            commitCentreWithoutConflicts(user, miType, FRESH_CENTRE_NAME, saveAsName, device, freshCentre, null /* newDesc */, webUiConfig, companionFinder);
+            commitCentreWithoutConflicts(
+                user,
+                miType,
+                FRESH_CENTRE_NAME,
+                saveAsName,
+                freshCentre,
+                null /* newDesc */,
+                webUiConfig,
+                companionFinder
+            );
         });
         // SAVED-half of the silent adjuster — the FRESH and PREVIOUSLY_RUN halves are covered by `centreAdjuster`.
-        // `EnhancedCentreEntityQueryCriteria.adjustCentreSilently` composes the two so all three surrogates are kept in sync.
+        // `EnhancedCentreEntityQueryCriteria.adjustCentreSilently` composes the two.
+        // So FRESH, SAVED and the PREVIOUSLY_RUN diff string are kept in sync.
         // The combined effect is invisible to dirty-state tracking — indicator stays grey and SAVE stays disabled.
         // Intended for housekeeping mutations such as the dynamic-column eviction sweep / lastSeen bumping.
         // See `CriteriaResource.refreshAndEvictDynamicEntries` for the canonical caller.
         validationPrototype.setCentreSilentAdjuster(centreConsumer ->
-            loadMutateAndCommitCentre(SAVED_CENTRE_NAME, centreConsumer, user, miType, saveAsName, device, webUiConfig, companionFinder)
+            loadMutateAndCommitCentre(SAVED_CENTRE_NAME, centreConsumer, user, miType, saveAsName, webUiConfig, companionFinder)
         );
         // performs deletion of current owned configuration
         validationPrototype.setCentreDeleter(() ->
             // removes the associated surrogate centres
-            removeCentres(user, miType, device, saveAsName, companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME, PREVIOUSLY_RUN_CENTRE_NAME)
+            removeCentres(user, miType, saveAsName, companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME)
         );
         // overrides SAVED centre configuration by FRESH one -- 'saves' centre
         validationPrototype.setFreshCentreSaver(() -> {
-            final ICentreDomainTreeManagerAndEnhancer freshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
-            commitCentreWithoutConflicts(user, miType, SAVED_CENTRE_NAME, saveAsName, device, freshCentre, null, webUiConfig, companionFinder);
+            final var freshCentre = updateCentre(
+                user,
+                miType,
+                FRESH_CENTRE_NAME,
+                saveAsName,
+                webUiConfig,
+                companionFinder
+            );
+            commitCentreWithoutConflicts(user, miType, SAVED_CENTRE_NAME, saveAsName, freshCentre, null, webUiConfig, companionFinder);
             return (customObject, criteriaIndicationName) -> {
                 if (CHANGED.name().equals(criteriaIndicationName)) {
                     customObject.put(CRITERIA_INDICATION, NONE);
@@ -621,9 +738,22 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         });
         // overrides FRESH default centre configuration by FRESH current centre configuration; makes default config as preferred -- 'duplicates' centre
         validationPrototype.setConfigDuplicateAction(() -> {
-            final ICentreDomainTreeManagerAndEnhancer freshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
-            commitCentreWithoutConflicts(user, miType, FRESH_CENTRE_NAME, empty(), device, freshCentre, null, webUiConfig, companionFinder);
-            findConfigOpt(miType, user, NAME_OF.apply(FRESH_CENTRE_NAME).apply(empty()).apply(device), companionFinder, FETCH_CONFIG_AND_INSTRUMENT.with("runAutomatically")).ifPresent(config -> {
+            final var freshCentre = updateCentre(
+                user,
+                miType,
+                FRESH_CENTRE_NAME,
+                saveAsName,
+                webUiConfig,
+                companionFinder
+            );
+            commitCentreWithoutConflicts(user, miType, FRESH_CENTRE_NAME, empty(), freshCentre, null, webUiConfig, companionFinder);
+            findConfigOpt(
+                miType,
+                user,
+                NAME_OF.apply(FRESH_CENTRE_NAME).apply(empty()),
+                companionFinder,
+                FETCH_CONFIG_AND_INSTRUMENT.with("runAutomatically")
+            ).ifPresent(config -> {
                 final EntityCentreConfigCo co$EntityCentreConfig = companionFinder.find(EntityCentreConfig.class);
                 co$EntityCentreConfig.saveWithRetry(config.setRunAutomatically(validationPrototype.centreRunAutomatically(saveAsName))); // copy runAutomatically from current configuration (saveAsName) into default configuration (empty())
             });
@@ -631,73 +761,78 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             validationPrototype.makePreferredConfig(empty()); // 'default' kind -- can be preferred; only 'link / inherited from shared' can not be preferred
         });
         // updates inherited centre with title 'saveAsNameToLoad' from upstream base user's configuration -- just before LOAD action
-        validationPrototype.setInheritedFromBaseCentreUpdater(saveAsNameToLoad -> {
-            // determine current preferred configuration
-            final Optional<String> preferredConfigName = retrievePreferredConfigName(user, miType, device, companionFinder, webUiConfig);
-            // determine whether inherited configuration is changed
-            final boolean centreChanged = isFreshCentreChanged(
-                updateCentre(user, miType, FRESH_CENTRE_NAME, of(saveAsNameToLoad), device, webUiConfig, companionFinder),
-                updateCentre(user, miType, SAVED_CENTRE_NAME, of(saveAsNameToLoad), device, webUiConfig, companionFinder)
-            );
-            if (centreChanged) { // if there are some user changes, only SAVED surrogate must be updated; if such centre will be discarded the base user changes will be loaded immediately
-                removeCentres(user, miType, device, of(saveAsNameToLoad), companionFinder, SAVED_CENTRE_NAME);
-            } else { // otherwise base user changes will be loaded immediately after centre loading
-                removeCentres(user, miType, device, of(saveAsNameToLoad), companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME);
-            }
-            updateCentre(user, miType, FRESH_CENTRE_NAME, of(saveAsNameToLoad), device, webUiConfig, companionFinder);
-            updateCentre(user, miType, SAVED_CENTRE_NAME, of(saveAsNameToLoad), device, webUiConfig, companionFinder); // do not leave only FRESH centre out of two (FRESH + SAVED) => update SAVED centre explicitly
-
-            if (equalsEx(preferredConfigName, of(saveAsNameToLoad))) { // if inherited configuration being updated was preferred
-                makePreferred(user, miType, of(saveAsNameToLoad), device, companionFinder, webUiConfig); // then must leave it preferred after deletion
-            }
-        });
+        // Unsaved changes are kept, in which case only SAVED is renewed.
+        validationPrototype.setInheritedFromBaseCentreUpdater(saveAsNameToLoad ->
+            renewInheritedFromBase(user, miType, of(saveAsNameToLoad), true, webUiConfig, companionFinder)
+        );
         // updates inherited centre with title 'saveAsNameToLoad' from upstream shared configuration -- just before LOAD action
         validationPrototype.setInheritedFromSharedCentreUpdater(saveAsNameToLoad -> configUuid -> {
-            return updateInheritedFromShared(configUuid, miType, device, of(saveAsNameToLoad), user, companionFinder, of(() -> isFreshCentreChanged(
-                updateCentre(user, miType, FRESH_CENTRE_NAME, of(saveAsNameToLoad), device, webUiConfig, companionFinder),
-                updateCentre(user, miType, SAVED_CENTRE_NAME, of(saveAsNameToLoad), device, webUiConfig, companionFinder)
+            return updateInheritedFromShared(configUuid, miType, of(saveAsNameToLoad), user, companionFinder, of(() -> isFreshCentreChanged(
+                updateCentre(user, miType, FRESH_CENTRE_NAME, of(saveAsNameToLoad), webUiConfig, companionFinder),
+                updateCentre(user, miType, SAVED_CENTRE_NAME, of(saveAsNameToLoad), webUiConfig, companionFinder)
             )))
-            .map(upstreamConfig -> of(obtainTitleFrom(upstreamConfig.getTitle(), SAVED_CENTRE_NAME, device)))
+            .map(upstreamConfig -> of(obtainTitleFrom(upstreamConfig.getTitle(), SAVED_CENTRE_NAME)))
             .orElseGet(() -> of(saveAsNameToLoad));
         });
         // clears default centre and fully prepares it for usage
         validationPrototype.setDefaultCentreClearer(() -> {
-            removeCentres(user, miType, device, empty(), companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME, PREVIOUSLY_RUN_CENTRE_NAME);
-            updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), device, webUiConfig, companionFinder);
-            updateCentre(user, miType, SAVED_CENTRE_NAME, empty(), device, webUiConfig, companionFinder); // do not leave only FRESH centre out of two (FRESH + SAVED) => update SAVED centre explicitly
+            removeCentres(user, miType, empty(), companionFinder, FRESH_CENTRE_NAME, SAVED_CENTRE_NAME);
+            updateCentre(user, miType, FRESH_CENTRE_NAME, empty(), webUiConfig, companionFinder);
+            // Do not leave only FRESH centre out of two (FRESH + SAVED) => update SAVED centre explicitly.
+            updateCentre(user, miType, SAVED_CENTRE_NAME, empty(), webUiConfig, companionFinder);
         });
         // applies new criteria from client application against FRESH centre and returns respective criteria entity
         validationPrototype.setFreshCentreApplier(modifHolder -> {
-            return createCriteriaEntityWithoutConflicts(modifHolder, companionFinder, critGenerator, miType, saveAsName, user, device, webUiConfig, sharingModel);
+            return createCriteriaEntityWithoutConflicts(
+                modifHolder,
+                companionFinder,
+                critGenerator,
+                miType,
+                saveAsName,
+                user,
+                webUiConfig,
+                sharingModel
+            );
         });
         // returns title / desc for named (inherited or owned) configuration and empty optional for unnamed (default) configuration
         validationPrototype.setCentreTitleAndDescGetter(saveAsNameForTitleAndDesc -> {
-            return saveAsNameForTitleAndDesc.map(name -> t2(name, updateCentreDesc(user, miType, of(name), device, companionFinder)));
+            return saveAsNameForTitleAndDesc.map(name -> t2(name, updateCentreDesc(user, miType, of(name), companionFinder)));
         });
         // returns runAutomatically from Centre DSL config
         validationPrototype.setDefaultRunAutomaticallySupplier(() -> defaultRunAutomatically(miType, webUiConfig));
         // returns runAutomatically for named (inherited or owned, also link) configuration and unnamed (default) configuration
         validationPrototype.setCentreRunAutomaticallyGetter(saveAsNameForRunAutomatically -> {
-            return updateCentreRunAutomatically(user, miType, saveAsNameForRunAutomatically, device, companionFinder, webUiConfig, validationPrototype);
+            return updateCentreRunAutomatically(user, miType, saveAsNameForRunAutomatically, companionFinder, webUiConfig, validationPrototype);
         });
         // returns dashboardable indicator for named (inherited or owned) configuration and false for unnamed (default) configuration
         validationPrototype.setCentreDashboardableGetter(saveAsNameForDashboardable -> {
-            return saveAsNameForDashboardable.map(name -> updateCentreDashboardable(user, miType, of(name), device, companionFinder)).orElse(false);
+            return saveAsNameForDashboardable.map(name -> updateCentreDashboardable(user, miType, of(name), companionFinder)).orElse(false);
         });
         // returns dashboard refresh frequency for named (inherited or owned) configuration and null for unnamed (default) configuration
         validationPrototype.setCentreDashboardRefreshFrequencyGetter(saveAsNameForDashboardable -> {
-            return saveAsNameForDashboardable.map(name -> updateCentreDashboardRefreshFrequency(user, miType, of(name), device, companionFinder)).orElse(null);
+            return saveAsNameForDashboardable.map(
+                name -> updateCentreDashboardRefreshFrequency(user, miType, of(name), companionFinder)
+            ).orElse(null);
         });
         // returns configUuid for named (inherited, owned or link) configuration and empty optional for unnamed (default) configuration
         validationPrototype.setCentreConfigUuidGetter(saveAsNameForConfigUuid -> {
-            return updateCentreConfigUuid(user, miType, saveAsNameForConfigUuid, device, companionFinder);
+            return updateCentreConfigUuid(user, miType, saveAsNameForConfigUuid, companionFinder);
         });
         // changes title / desc for current saveAsName'd configuration; returns custom object containing centre information
         validationPrototype.setCentreEditor(newName -> newDesc -> dashboardable -> dashboardRefreshFrequency -> {
-            editCentreTitleAndDesc(user, miType, saveAsName, device, newName, newDesc, dashboardable, dashboardRefreshFrequency, companionFinder);
+            editCentreTitleAndDesc(user, miType, saveAsName, newName, newDesc, dashboardable, dashboardRefreshFrequency, companionFinder);
             // currently loaded configuration should remain preferred -- no action is required
             return validationPrototype.centreCustomObject(
-                createCriteriaEntityWithoutConflicts(validationPrototype.centreContextHolder().getModifHolder(), companionFinder, critGenerator, miType, of(newName), user, device, webUiConfig, sharingModel),
+                createCriteriaEntityWithoutConflicts(
+                    validationPrototype.centreContextHolder().getModifHolder(),
+                    companionFinder,
+                    critGenerator,
+                    miType,
+                    of(newName),
+                    user,
+                    webUiConfig,
+                    sharingModel
+                ),
                 of(newName),
                 empty(), // no need to update already existing client-side configUuid
                 empty(), // no need to update already loaded preferredView
@@ -706,10 +841,19 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         });
         // changes runAutomatically for current saveAsName'd configuration; returns custom object containing centre information
         validationPrototype.setCentreConfigurator(runAutomatically -> {
-            configureCentre(user, miType, saveAsName, device, runAutomatically, companionFinder);
+            configureCentre(user, miType, saveAsName, runAutomatically, companionFinder);
             // currently loaded configuration should remain preferred -- no action is required
             return validationPrototype.centreCustomObject(
-                createCriteriaEntityWithoutConflicts(validationPrototype.centreContextHolder().getModifHolder(), companionFinder, critGenerator, miType, saveAsName, user, device, webUiConfig, sharingModel),
+                createCriteriaEntityWithoutConflicts(
+                    validationPrototype.centreContextHolder().getModifHolder(),
+                    companionFinder,
+                    critGenerator,
+                    miType,
+                    saveAsName,
+                    user,
+                    webUiConfig,
+                    sharingModel
+                ),
                 saveAsName,
                 empty(), // no need to update already existing client-side configUuid
                 empty(), // no need to update already loaded preferredView
@@ -719,12 +863,27 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         // performs copying of current configuration with the specified title / desc; makes it preferred; returns custom object containing centre information
         validationPrototype.setCentreSaver(newName -> newDesc -> dashboardable -> dashboardRefreshFrequency -> {
             final Optional<String> newSaveAsName = of(newName);
-            final ICentreDomainTreeManagerAndEnhancer freshCentre = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
+            final var freshCentre = updateCentre(
+                user,
+                miType,
+                FRESH_CENTRE_NAME,
+                saveAsName,
+                webUiConfig,
+                companionFinder
+            );
             // save 'freshCentre' with a new name into FRESH / SAVED -- button SAVE will be disabled
             final String newConfigUuid = randomUUID().toString();
             final Function<String, Consumer<String>> createAndOverrideUuid = newDescription -> surrogateName -> {
-                commitCentreWithoutConflicts(user, miType, surrogateName, newSaveAsName, device, freshCentre, newDescription, webUiConfig, companionFinder);
-                findConfigOpt(miType, user, NAME_OF.apply(surrogateName).apply(newSaveAsName).apply(device), companionFinder, FETCH_CONFIG_AND_INSTRUMENT.with("configUuid").with("dashboardable").with("dashboardableDate").with("dashboardRefreshFrequency").with("runAutomatically"))
+                commitCentreWithoutConflicts(user, miType, surrogateName, newSaveAsName, freshCentre, newDescription, webUiConfig, companionFinder);
+                findConfigOpt(
+                    miType,
+                    user,
+                    NAME_OF.apply(surrogateName).apply(newSaveAsName),
+                    companionFinder,
+                    FETCH_CONFIG_AND_INSTRUMENT.with("configUuid").with("dashboardable").with("dashboardableDate").with(
+                        "dashboardRefreshFrequency"
+                    ).with("runAutomatically")
+                )
                     .ifPresent(config -> {
                         if (FRESH_CENTRE_NAME.equals(surrogateName)) {
                             config.setDashboardable(dashboardable);
@@ -739,9 +898,20 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             createAndOverrideUuid.apply(null).accept(SAVED_CENTRE_NAME);
 
             // when switching to new configuration we need to make it preferred
-            makePreferred(user, miType, newSaveAsName, device, companionFinder, webUiConfig); // it is of 'own save-as' kind -- can be preferred; only 'link / inherited from shared' can not be preferred
+            // it is of 'own save-as' kind -- can be preferred; only 'link / inherited from shared' can not be preferred
+            makePreferred(user, miType, newSaveAsName, companionFinder, webUiConfig);
 
-            final EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> appliedCriteriaEntity = createCriteriaEntityWithoutConflicts(validationPrototype.centreContextHolder().getModifHolder(), companionFinder, critGenerator, miType, newSaveAsName, user, device, webUiConfig, sharingModel);
+            final EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> appliedCriteriaEntity =
+                createCriteriaEntityWithoutConflicts(
+                    validationPrototype.centreContextHolder().getModifHolder(),
+                    companionFinder,
+                    critGenerator,
+                    miType,
+                    newSaveAsName,
+                    user,
+                    webUiConfig,
+                    sharingModel
+                );
 
             return validationPrototype.centreCustomObject(
                 appliedCriteriaEntity,
@@ -752,7 +922,9 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             );
         });
         // returns ordered alphabetically list of 'loadable' configurations for current user
-        validationPrototype.setLoadableCentresSupplier(saveAsNameOpt -> () -> loadableConfigurations(user, miType, device, companionFinder, sharingModel).apply(saveAsNameOpt));
+        validationPrototype.setLoadableCentresSupplier(
+            saveAsNameOpt -> () -> loadableConfigurations(user, miType, companionFinder, sharingModel).apply(saveAsNameOpt)
+        );
         // returns currently loaded configuration's saveAsName
         validationPrototype.setSaveAsNameSupplier(() -> saveAsName);
         // makes 'saveAsNameToBecomePreferred' configuration preferred in case where it differs from currently loaded configuration; does nothing otherwise
@@ -760,7 +932,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             if (!equalsEx(saveAsNameToBecomePreferred, saveAsName)) {
                 // please note currently loaded configuration can be preferred (default, own save-as, base) or not (link, shared);
                 // for embedded centres only default configuration can be preferred, but still named configurations may exist
-                makePreferred(user, miType, saveAsNameToBecomePreferred, device, companionFinder, webUiConfig);
+                makePreferred(user, miType, saveAsNameToBecomePreferred, companionFinder, webUiConfig);
             }
         });
         /*
@@ -783,7 +955,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 return failure(CONFIG_DOES_NOT_EXIST); // all non-default configurations should have uuid; handle gracefully just in case
             }
             final String configUuid = configUuidOpt.get();
-            final Optional<EntityCentreConfig> freshConfigOpt = findConfigOptByUuid(configUuid, user, miType, device, FRESH_CENTRE_NAME, companionFinder);
+            final var freshConfigOpt = findConfigOptByUuid(configUuid, user, miType, FRESH_CENTRE_NAME, companionFinder);
             if (freshConfigOpt.isEmpty()) {
                 return failure(CONFIG_DOES_NOT_EXIST); // configuration does not exist and can not be shared
             }
@@ -793,7 +965,7 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 }
                 return failure(SAVE_OWN_COPY_MSG); // [inherited from shared; inherited from base] configuration can not be shared
             }
-            final Optional<EntityCentreConfig> savedConfigOpt = findConfigOptByUuid(configUuid, miType, device, SAVED_CENTRE_NAME, companionFinder);
+            final var savedConfigOpt = findConfigOptByUuid(configUuid, miType, SAVED_CENTRE_NAME, companionFinder);
             if (savedConfigOpt.isEmpty() // in case where there is no configuration creator then it was inherited from base / shared and original configuration was deleted; this type of configuration (inherited, no upstream) still can exist and act like own-save as, however it should not be used for sharing
              || !areEqual(savedConfigOpt.get().getOwner(), user)) { // the creator of configuration is not current user; it means that configuration was made not shared to this user by original creator, and it should not be used for sharing
                 return failure(DUPLICATE_SAVE_MSG);
@@ -926,7 +1098,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             final M criteriaEntity,
             final Optional<CentreContextConfig> contextConfig,
             final String chosenProperty,
-            final DeviceProfile device,
             final ICentreConfigSharingModel sharingModel) {
         if (contextConfig.isPresent()) {
             final CentreContext<T, AbstractEntity<?>> context = new CentreContext<>();
@@ -938,7 +1109,19 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 context.setSelectedEntities(!centreContextHolder.proxiedPropertyNames().contains("selectedEntities") ? (List<T>) centreContextHolder.getSelectedEntities() : new ArrayList<>());
             }
             if (config.withMasterEntity) {
-                context.setMasterEntity(restoreMasterFunctionalEntity(disregardOriginallyProducedEntities, webUiConfig, companionFinder, user, critGenerator, entityFactory, centreContextHolder, 0, device, sharingModel));
+                context.setMasterEntity(
+                    restoreMasterFunctionalEntity(
+                        disregardOriginallyProducedEntities,
+                        webUiConfig,
+                        companionFinder,
+                        user,
+                        critGenerator,
+                        entityFactory,
+                        centreContextHolder,
+                        0,
+                        sharingModel
+                    )
+                );
             }
             if (config.withChosenEntity) {
                 context.setChosenEntity(centreContextHolder != null && !centreContextHolder.proxiedPropertyNames().contains(CHOSENENTITY_PROPERTY_NAME) ? centreContextHolder.getChosenEntity() : null);
@@ -995,6 +1178,41 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
 
     /// Creates selection criteria entity from [CentreContextHolder] entity (which contains modifPropsHolder).
     ///
+    /// The criteria entity represents the last run in the client.
+    /// It is created from the PREVIOUSLY_RUN diff string in the custom object of `centreContextHolder`.
+    /// Actions on the results view always have the diff string, because the client shows this view only after a run.
+    ///
+    /// Front actions (`FunctionalActionKind.FRONT`) are on the selection criteria view.
+    /// Their criteria entity represents the selection criteria that the user sees, even after a run.
+    /// It is FRESH centre with the modifHolder of `centreContextHolder` applied, see `createFrontActionCriteriaEntity`.
+    /// This holds for front actions of both standalone and embedded centres.
+    /// In standard New and locator actions, selection criteria is the context part before `withComputation`.
+    /// It is chosen because every centre has selection criteria. (refs https://github.com/fieldenms/tg/issues/2025)
+    ///
+    /// Other actions have no diff string if the centre has not been run in the client.
+    /// This is also the case after moving to another configuration, until it is run.
+    /// Their criteria entity is then created from FRESH centre, see `createPreviouslyRunCriteriaEntity`.
+    /// Without a run, the client shows only the selection criteria view.
+    /// Its other actions that require selection criteria are configuration actions.
+    /// These are New, Duplicate, Load, Edit, Delete, Configure and Save.
+    /// They use the criteria entity for its functions, such as saving or loading configurations.
+    /// They apply the modifHolder of `centreContextHolder` to FRESH centre (see `CentreConfigUtils.applyCriteria`).
+    /// They do not query the criteria entity.
+    ///
+    /// A tiny hyperlink keeps the context of the user who created it, and may be opened by another user.
+    /// FRESH centre is therefore taken from the user who opens it, if that user has it.
+    /// Otherwise, the default centre is used.
+    /// Nothing is saved for that user.
+    /// Tiny hyperlinks created before the diff string was introduced have no diff string either.
+    ///
+    /// Creating a query from the criteria entity requires it to be valid, whichever centre it is created from.
+    /// Otherwise, the query fails with its validation result, see `EntityQueryCriteria.setBeforeQuerying`.
+    /// A restored last run comes from the client, and may have become invalid after the run.
+    /// FRESH centre may hold invalid criteria too, such as an entity-typed criterion whose value failed validation.
+    /// Actions that do not query the criteria work, even if they are invalid.
+    /// Without a diff string, querying the criteria of an action other than a front action also logs a warning.
+    /// See [#WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING].
+    ///
     public static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createCriteriaEntityForContext(
         final CentreContextHolder centreContextHolder,
         final ICompanionObjectFinder companionFinder,
@@ -1002,7 +1220,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final ICriteriaGenerator critGenerator,
         final IWebUiConfig webUiConfig,
         final EntityFactory entityFactory,
-        final DeviceProfile device,
         final ICentreConfigSharingModel sharingModel) {
 
         if (centreContextHolder.getCustomObject().get("@@miType") == null || isEmpty(!centreContextHolder.proxiedPropertyNames().contains("modifHolder") ? centreContextHolder.getModifHolder() : new HashMap<String, Object>())) {
@@ -1013,9 +1230,60 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final String saveAsNameString = (String) centreContextHolder.getCustomObject().get("@@saveAsName");
         final Optional<String> saveAsName = "".equals(saveAsNameString) ? empty() : of(saveAsNameString);
 
-        final M criteriaEntity = (M) createCriteriaEntityForPaginating(companionFinder, critGenerator, miType, saveAsName, user, device, webUiConfig, sharingModel).setCentreContextHolder(centreContextHolder);
-        criteriaEntity.setExportQueryRunner(customObject -> stream(webUiConfig, user, entityFactory, companionFinder, critGenerator, centreContextHolder, criteriaEntity, customObject, device, sharingModel));
+        final var frontAction = isFrontAction(centreContextHolder);
+        final var previouslyRunDiffString = (String) centreContextHolder.getCustomObject().get(PREVIOUSLY_RUN_DIFF_STRING_KEY);
+        final M criteriaEntity = frontAction
+            ? createFrontActionCriteriaEntity(
+                centreContextHolder.getModifHolder(),
+                companionFinder,
+                critGenerator,
+                miType,
+                saveAsName,
+                user,
+                webUiConfig,
+                sharingModel
+            )
+            : createPreviouslyRunCriteriaEntity(
+                previouslyRunDiffString,
+                companionFinder,
+                critGenerator,
+                miType,
+                saveAsName,
+                user,
+                webUiConfig,
+                sharingModel
+            );
+        criteriaEntity.setCentreContextHolder(centreContextHolder);
+        criteriaEntity.setBeforeQuerying(() -> {
+            if (!frontAction && previouslyRunDiffString == null) {
+                logger.warn(() -> WARN_PREVIOUSLY_RUN_DIFF_STRING_MISSING.formatted(
+                    describeAction(centreContextHolder, webUiConfig),
+                    miType.getSimpleName(),
+                    user.getKey()
+                ));
+            }
+            validateForQuerying(criteriaEntity);
+        });
+        criteriaEntity.setExportQueryRunner(
+            customObject -> stream(
+                webUiConfig,
+                user,
+                entityFactory,
+                companionFinder,
+                critGenerator,
+                centreContextHolder,
+                criteriaEntity,
+                customObject,
+                sharingModel
+            )
+        );
         return criteriaEntity;
+    }
+
+    /// Determines whether `centreContextHolder` is the context of a front action of a centre.
+    ///
+    private static boolean isFrontAction(final CentreContextHolder centreContextHolder) {
+        return FRONT.name().equals(centreContextHolder.getCustomObject().get(ACTION_KIND_KEY));
     }
 
     /// A method to stream entities based on the centre query, including various transformations such as custom properties etc.
@@ -1031,12 +1299,13 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final CentreContextHolder centreContextHolder,
         final EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>> criteriaEntity,
         final Map<String, Object> adhocParams,
-        final DeviceProfile device,
         final ICentreConfigSharingModel sharingModel) {
 
         final EntityCentre<AbstractEntity<?>> centre = (EntityCentre<AbstractEntity<?>>) webUiConfig.getCentres().get(criteriaEntity.miType());
         adhocParams.putAll(centreContextHolder.getCustomObject());
-        // at this stage (during exporting of centre data) appliedCriteriaEntity is valid, because it represents 'previouslyRun' centre criteria which is getting updated only if Run was initiated and selection criteria validation succeeded
+        // At this stage (during exporting of centre data) appliedCriteriaEntity is the criteria entity of the action context.
+        // For actions on the results view, it represents the last run in the client, see `createCriteriaEntityForContext`.
+        // These criteria may have become invalid since the run, and querying them then fails with their validation result.
         final EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>> appliedCriteriaEntity = (EnhancedCentreEntityQueryCriteria<AbstractEntity<?>, ? extends IEntityDao<AbstractEntity<?>>>) criteriaEntity;
 
         // Build dynamic properties object
@@ -1049,7 +1318,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
                 entityFactory,
                 centreContextHolder,
                 appliedCriteriaEntity,
-                device,
                 sharingModel);
 
         final Stream<AbstractEntity<?>> stream = createCriteriaMetaValuesCustomObjectWithStream(
@@ -1113,7 +1381,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             centreContextHolder,
             centre.getQueryEnhancerConfig(),
             criteriaEntity,
-            criteriaEntity.device(),
             sharingModel
         ).ifPresent(qeac -> criteriaEntity.setAdditionalQueryEnhancerAndContext(qeac.getKey(), qeac.getValue())); // query enhancer and its optional context should be set if present in Centre DSL
 
@@ -1141,19 +1408,173 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         return dynamicColumns;
     }
 
-    /// Creates selection criteria entity from [CentreContextHolder] entity, which contains `modifPropsHolder`.
+    /// Creates selection criteria entity of the last run in the client, from `previouslyRunDiffString` that the client keeps.
+    /// The criteria entity keeps `previouslyRunDiffString`, so that adjusting the centre also adjusts the diff string.
     ///
-    protected static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createCriteriaEntityForPaginating(
-            final ICompanionObjectFinder companionFinder,
-            final ICriteriaGenerator critGenerator,
-            final Class<? extends MiWithConfigurationSupport<?>> miType,
-            final Optional<String> saveAsName,
-            final User user,
-            final DeviceProfile device,
-            final IWebUiConfig webUiConfig,
-            final ICentreConfigSharingModel sharingModel) {
-        final ICentreDomainTreeManagerAndEnhancer updatedPreviouslyRunCentre = updateCentre(user, miType, PREVIOUSLY_RUN_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
-        return createCriteriaValidationPrototype(miType, saveAsName, updatedPreviouslyRunCentre, companionFinder, critGenerator, 0L, user, device, webUiConfig, sharingModel);
+    /// The diff string comes from the client, so the restored criteria entity must be valid to be queried.
+    /// This is as on refresh and navigate.
+    /// `createCriteriaEntityForContext` makes creating a query from invalid criteria fail with their validation result.
+    /// Actions that do not query them work even if they became invalid after the run.
+    /// Such actions are configuration actions and Customise Columns.
+    /// Authorisation of the criteria is performed when a query is created from them.
+    /// See `EntityQueryCriteriaUtils.createCompletedQuery`.
+    ///
+    /// If the centre has not been run in the client, `previouslyRunDiffString` is `null`.
+    /// The criteria entity is then created from FRESH centre of `user` if it exists.
+    /// Otherwise, it is created from the default centre.
+    /// Nothing is saved, see `CentreUpdater.findFreshCentreOrDefault`.
+    /// See `createCriteriaEntityForContext` for the actions without a diff string.
+    ///
+    static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createPreviouslyRunCriteriaEntity(
+        final String previouslyRunDiffString,
+        final ICompanionObjectFinder companionFinder,
+        final ICriteriaGenerator critGenerator,
+        final Class<? extends MiWithConfigurationSupport<?>> miType,
+        final Optional<String> saveAsName,
+        final User user,
+        final IWebUiConfig webUiConfig,
+        final ICentreConfigSharingModel sharingModel
+    ) {
+        final var previouslyRunCentre = previouslyRunDiffString != null
+            ? restorePreviouslyRunCentre(previouslyRunDiffString, miType, webUiConfig, companionFinder)
+            : findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder);
+        final M previouslyRunCriteriaEntity = createCriteriaValidationPrototype(
+            miType,
+            saveAsName,
+            previouslyRunCentre,
+            companionFinder,
+            critGenerator,
+            0L,
+            user,
+            webUiConfig,
+            sharingModel
+        );
+        previouslyRunCriteriaEntity.setPreviouslyRunDiffString(previouslyRunDiffString);
+        return previouslyRunCriteriaEntity;
+    }
+
+    /// Throws the validation result of `criteriaEntity`, if it is invalid.
+    /// It runs before a query is created from the criteria of an action context.
+    ///
+    private static void validateForQuerying(final EnhancedCentreEntityQueryCriteria<?, ?> criteriaEntity) {
+        final var validationResult = criteriaEntity.isValid();
+        if (!validationResult.isSuccessful()) {
+            throw validationResult;
+        }
+    }
+
+    /// Describes the action of `centreContextHolder` for a log message.
+    /// It is the short description of the action, if the action has one, and the kind of the action otherwise.
+    ///
+    private static String describeAction(final CentreContextHolder centreContextHolder, final IWebUiConfig webUiConfig) {
+        return restoreActionConfig(webUiConfig, centreContextHolder)
+            .flatMap(actionConfig -> actionConfig.shortDesc)
+            .orElse((String) centreContextHolder.getCustomObject().get(ACTION_KIND_KEY));
+    }
+
+    /// Creates selection criteria entity of a front action, which represents the selection criteria that the user sees.
+    /// It is created from FRESH centre of `user` if it exists, and from the default centre otherwise.
+    /// Then `modifiedPropertiesHolder` is applied to it, which carries the criteria edited, but not yet validated.
+    /// Nothing is saved, see `CentreUpdater.findFreshCentreOrDefault`.
+    ///
+    /// Applying `modifiedPropertiesHolder` validates the criteria.
+    /// An invalid criterion keeps its error in the criteria entity, which is still created.
+    /// The criteria on screen may be incomplete, for example with required criteria not yet filled.
+    /// Most front actions do not use them.
+    /// Creating a query from invalid criteria fails with their validation result, see `createCriteriaEntityForContext`.
+    /// A producer or companion that reads criteria values without a query should check `isValid()` first.
+    ///
+    /// A criterion in `modifiedPropertiesHolder` may have been removed or renamed after the context was stored.
+    /// This is the case for a tiny hyperlink created before the change.
+    /// Such criteria are ignored, and the other criteria of `modifiedPropertiesHolder` are applied, see `withoutRemovedCriteria`.
+    /// [#WARN_FRONT_ACTION_CRITERIA_IGNORED] is logged then.
+    /// Loading FRESH centre ignores removed criteria in the same way (see `CentreUpdater`).
+    ///
+    /// A criterion may also keep its name, but change its type, so that its stored value cannot be assigned to it.
+    /// Such a criterion keeps its value of FRESH centre, and [#WARN_FRONT_ACTION_CRITERION_NOT_APPLIED] is logged with the exception.
+    /// The other criteria are applied, as when a tiny hyperlink restores the properties of a master (see `TinyHyperlinkResource`).
+    /// Other failures are thrown as they are.
+    ///
+    static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M createFrontActionCriteriaEntity(
+        final Map<String, Object> modifiedPropertiesHolder,
+        final ICompanionObjectFinder companionFinder,
+        final ICriteriaGenerator critGenerator,
+        final Class<? extends MiWithConfigurationSupport<?>> miType,
+        final Optional<String> saveAsName,
+        final User user,
+        final IWebUiConfig webUiConfig,
+        final ICentreConfigSharingModel sharingModel
+    ) {
+        final var freshCentre = findFreshCentreOrDefault(user, miType, saveAsName, webUiConfig, companionFinder);
+        // The criteria entity is generated here only for its type, which has a property for every criterion value of the centre.
+        // Its generated class is cached, so the criteria entity created by `applyModifHolder` reuses it.
+        final var criteriaType = critGenerator.generateCentreQueryCriteria(freshCentre).getType();
+        final var existingAndRemovedCriteria = withoutRemovedCriteria(modifiedPropertiesHolder, freshCentre, getEntityType(miType), criteriaType);
+        if (!existingAndRemovedCriteria._2.isEmpty()) {
+            logger.warn(() -> WARN_FRONT_ACTION_CRITERIA_IGNORED.formatted(miType.getSimpleName(), user.getKey(), existingAndRemovedCriteria._2));
+        }
+        final PropertyAssignmentErrorHandler criterionKeepsFreshValue = (_, criterion, _, error) ->
+            logger.warn(() -> WARN_FRONT_ACTION_CRITERION_NOT_APPLIED.formatted(criterion, miType.getSimpleName(), user.getKey()), error);
+        return applyModifHolder(
+            freshCentre,
+            existingAndRemovedCriteria._1,
+            criterionKeepsFreshValue,
+            companionFinder,
+            critGenerator,
+            miType,
+            saveAsName,
+            user,
+            webUiConfig,
+            sharingModel
+        );
+    }
+
+    /// Returns `modifiedPropertiesHolder` without the criteria that `centre` no longer has, and the names under which they were ignored.
+    ///
+    /// The holder names a criterion in three places, which are filtered as follows:
+    /// - a value is kept if `criteriaType` has a property of its name, e.g., `userRole_desc`, or `…_from` and `…_to` of a range criterion;
+    /// - a meta-value is kept if its property is a criterion of `centre` for `root`, e.g., `desc`;
+    /// - a touched property is kept if `criteriaType` has it, as it names a value.
+    ///
+    /// All other entries, such as the version, are kept as they are.
+    ///
+    private static T2<Map<String, Object>, SortedSet<String>> withoutRemovedCriteria(
+        final Map<String, Object> modifiedPropertiesHolder,
+        final ICentreDomainTreeManagerAndEnhancer centre,
+        final Class<AbstractEntity<?>> root,
+        final Class<?> criteriaType
+    ) {
+        final var criteria = centre.getFirstTick().checkedProperties(root);
+        final var existingCriteria = new LinkedHashMap<String, Object>();
+        final var removedCriteria = new TreeSet<String>();
+        modifiedPropertiesHolder.forEach((name, value) -> {
+            if ("@@metaValues".equals(name) && value instanceof Map<?, ?> metaValues) {
+                final var existingMetaValues = new LinkedHashMap<Object, Object>();
+                metaValues.forEach((property, propertyMetaValues) -> {
+                    if (criteria.contains(property)) {
+                        existingMetaValues.put(property, propertyMetaValues);
+                    } else {
+                        removedCriteria.add(String.valueOf(property));
+                    }
+                });
+                existingCriteria.put(name, existingMetaValues);
+            } else if ("@@touchedProps".equals(name) && value instanceof List<?> touchedProps) {
+                final var existingTouchedProps = new ArrayList<Object>();
+                touchedProps.forEach(touchedProp -> {
+                    if (Finder.isPropertyPresent(criteriaType, String.valueOf(touchedProp))) {
+                        existingTouchedProps.add(touchedProp);
+                    } else {
+                        removedCriteria.add(String.valueOf(touchedProp));
+                    }
+                });
+                existingCriteria.put(name, existingTouchedProps);
+            } else if (name.equals(AbstractEntity.ID) || name.equals(AbstractEntity.VERSION) || name.startsWith("@") || Finder.isPropertyPresent(criteriaType, name)) {
+                existingCriteria.put(name, value);
+            } else {
+                removedCriteria.add(name);
+            }
+        });
+        return t2(existingCriteria, removedCriteria);
     }
 
     /// Creates selection criteria entity from `modifPropsHolder`.
@@ -1167,7 +1588,6 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         final Class<? extends MiWithConfigurationSupport<?>> miType,
         final Optional<String> saveAsName,
         final User user,
-        final DeviceProfile device,
         final IWebUiConfig webUiConfig,
         final ICentreConfigSharingModel sharingModel
     ) {
@@ -1176,19 +1596,67 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
         }
 
         // load / update fresh centre if it is not loaded yet / stale
-        final ICentreDomainTreeManagerAndEnhancer originalCdtmae = updateCentre(user, miType, FRESH_CENTRE_NAME, saveAsName, device, webUiConfig, companionFinder);
-        applyMetaValues(originalCdtmae, getEntityType(miType), modifiedPropertiesHolder);
-        final M validationPrototype = createCriteriaValidationPrototype(miType, saveAsName, originalCdtmae, companionFinder, critGenerator, maybeVersion(modifiedPropertiesHolder).getAsLong(), user, device, webUiConfig, sharingModel);
-        final M appliedCriteriaEntity = constructCriteriaEntityAndResetMetaValues(
-                modifiedPropertiesHolder,
-                validationPrototype,
-                getOriginalManagedType(validationPrototype.getType(), originalCdtmae),
-                companionFinder//
-        ).getKey();
+        final var originalCdtmae = updateCentre(
+            user,
+            miType,
+            FRESH_CENTRE_NAME,
+            saveAsName,
+            webUiConfig,
+            companionFinder
+        );
+        final M appliedCriteriaEntity = applyModifHolder(
+            originalCdtmae,
+            modifiedPropertiesHolder,
+            PropertyAssignmentErrorHandler.standard,
+            companionFinder,
+            critGenerator,
+            miType,
+            saveAsName,
+            user,
+            webUiConfig,
+            sharingModel
+        );
 
         // need to commit changed fresh centre after modifiedPropertiesHolder has been applied!
-        commitCentreWithoutConflicts(user, miType, FRESH_CENTRE_NAME, saveAsName, device, originalCdtmae, null /* newDesc */, webUiConfig, companionFinder);
+        commitCentreWithoutConflicts(user, miType, FRESH_CENTRE_NAME, saveAsName, originalCdtmae, null /* newDesc */, webUiConfig, companionFinder);
         return appliedCriteriaEntity;
+    }
+
+    /// Creates selection criteria entity from `centre`, and applies `modifiedPropertiesHolder` to it.
+    /// The values and meta-values of `modifiedPropertiesHolder` change `centre` in memory, and nothing is saved.
+    /// `errorHandler` handles a value of `modifiedPropertiesHolder` that cannot be assigned to its criterion.
+    ///
+    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> M applyModifHolder(
+        final ICentreDomainTreeManagerAndEnhancer centre,
+        final Map<String, Object> modifiedPropertiesHolder,
+        final PropertyAssignmentErrorHandler errorHandler,
+        final ICompanionObjectFinder companionFinder,
+        final ICriteriaGenerator critGenerator,
+        final Class<? extends MiWithConfigurationSupport<?>> miType,
+        final Optional<String> saveAsName,
+        final User user,
+        final IWebUiConfig webUiConfig,
+        final ICentreConfigSharingModel sharingModel
+    ) {
+        applyMetaValues(centre, getEntityType(miType), modifiedPropertiesHolder);
+        final M validationPrototype = createCriteriaValidationPrototype(
+            miType,
+            saveAsName,
+            centre,
+            companionFinder,
+            critGenerator,
+            maybeVersion(modifiedPropertiesHolder).getAsLong(),
+            user,
+            webUiConfig,
+            sharingModel
+        );
+        return constructCriteriaEntityAndResetMetaValues(
+            modifiedPropertiesHolder,
+            validationPrototype,
+            getOriginalManagedType(validationPrototype.getType(), centre),
+            errorHandler,
+            companionFinder
+        ).getKey();
     }
 
     /// Returns `true` in case where `modifiedPropertiesHolder` is empty and should not be used for `criteriaValidationPrototype` application, `false` otherwise.
@@ -1205,26 +1673,26 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     /// All custom properties will be disregarded, but can be used later from the returning map.
     ///
     /// All normal properties will be applied in `validationPrototype`.
+    /// `errorHandler` handles a property that cannot be assigned.
     ///
     /// @return applied `validationPrototype` and `modifiedPropertiesHolder` map
     ///
-    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<M, Map<String, Object>> constructCriteriaEntityAndResetMetaValues(final Map<String, Object> modifiedPropertiesHolder, final M validationPrototype, final Class<?> originalManagedType, final ICompanionObjectFinder companionFinder) {
+    private static <T extends AbstractEntity<?>, M extends EnhancedCentreEntityQueryCriteria<T, ? extends IEntityDao<T>>> Pair<M, Map<String, Object>> constructCriteriaEntityAndResetMetaValues(final Map<String, Object> modifiedPropertiesHolder, final M validationPrototype, final Class<?> originalManagedType, final PropertyAssignmentErrorHandler errorHandler, final ICompanionObjectFinder companionFinder) {
         return new Pair<>(
                 resetMetaStateForCriteriaValidationPrototype(
-                        EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, PropertyAssignmentErrorHandler.standard, companionFinder),
+                        EntityResourceUtils.apply(modifiedPropertiesHolder, validationPrototype, errorHandler, companionFinder),
                         originalManagedType
                 ),
                 modifiedPropertiesHolder//
         );
     }
 
-    /// Updates FRESH / SAVED / PREVIOUSLY_RUN versions of configuration for `user` from upstream configuration if it exists.
+    /// Updates FRESH / SAVED versions of configuration for `user` from upstream configuration if it exists.
     /// Returns upstream configuration.
     ///
-    /// This method safely checks whether FRESH / SAVED / PREVIOUSLY_RUN configs exist.
-    /// They should (FRESH / SAVED), if prior isInherited check was true.
+    /// This method safely checks whether FRESH / SAVED configs exist.
+    /// They should, if prior isInherited check was true.
     /// However, in highly concurrent system `user` could have performed deletion of current configuration (very unlikely).
-    /// PREVIOUSLY_RUN may not be present, and this is checked also.
     ///
     /// IMPORTANT:
     ///  - In this method `saveAsName` of inherited configuration may be changed to the one from upstream configuration.
@@ -1235,23 +1703,21 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     public static Optional<EntityCentreConfig> updateInheritedFromShared(
         final String configUuid,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
-        final DeviceProfile device,
         final Optional<String> saveAsName,
         final User user,
         final ICompanionObjectFinder companionFinder,
         final Optional<Supplier<Boolean>> checkChanges
     ) {
-        return findConfigOptByUuid(configUuid, miType, device, SAVED_CENTRE_NAME, companionFinder)
-               .map(upstreamConfig -> updateInheritedFromShared(upstreamConfig, miType, device, saveAsName, user, companionFinder, checkChanges));
+        return findConfigOptByUuid(configUuid, miType, SAVED_CENTRE_NAME, companionFinder)
+               .map(upstreamConfig -> updateInheritedFromShared(upstreamConfig, miType, saveAsName, user, companionFinder, checkChanges));
     }
 
-    /// Updates FRESH / SAVED / PREVIOUSLY_RUN versions of configuration for `user` from upstream configuration.
+    /// Updates FRESH / SAVED versions of configuration for `user` from upstream configuration.
     /// Returns upstream configuration back.
     ///
-    /// This method safely checks whether FRESH / SAVED / PREVIOUSLY_RUN configs exist.
-    /// They should (FRESH / SAVED), if prior isInherited check was true.
+    /// This method safely checks whether FRESH / SAVED configs exist.
+    /// They should, if prior isInherited check was true.
     /// However, in highly concurrent system `user` could have performed deletion of current configuration (very unlikely).
-    /// PREVIOUSLY_RUN may not be present, and this is checked also.
     ///
     /// IMPORTANT:
     /// - In this method `saveAsName` of inherited configuration may be changed to the one from upstream configuration.
@@ -1262,28 +1728,41 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
     public static EntityCentreConfig updateInheritedFromShared(
         final EntityCentreConfig upstreamConfig,
         final Class<? extends MiWithConfigurationSupport<?>> miType,
-        final DeviceProfile device,
         final Optional<String> saveAsName,
         final User user,
         final ICompanionObjectFinder companionFinder,
         final Optional<Supplier<Boolean>> checkChanges
     ) {
-        final String upstreamTitle = obtainTitleFrom(upstreamConfig.getTitle(), SAVED_CENTRE_NAME, device);
+        final var upstreamTitle = obtainTitleFrom(upstreamConfig.getTitle(), SAVED_CENTRE_NAME);
         final Optional<String> changedTitle = !equalsEx(upstreamTitle, saveAsName.get()) ? of(upstreamTitle) : empty();
         final EntityCentreConfigCo co$EntityCentreConfig = companionFinder.find(EntityCentreConfig.class);
         final Function<String, Function<Supplier<Optional<Boolean>>, Consumer<Supplier<String>>>> overrideConfigBodyFor = name -> calcRunAutomaticallyOpt -> calcDesc ->
-            findConfigOpt(miType, user, NAME_OF.apply(name).apply(saveAsName).apply(device), companionFinder, FETCH_CONFIG_AND_INSTRUMENT.with("configBody").with("runAutomatically")) // contains 'title' / 'desc' inside fetch model
+            findConfigOpt(
+                miType,
+                user,
+                NAME_OF.apply(name).apply(saveAsName),
+                companionFinder,
+                // Contains 'title' / 'desc' inside fetch model.
+                FETCH_CONFIG_AND_INSTRUMENT.with("configBody").with("runAutomatically")
+            )
             .ifPresent(config -> {
                 final String desc = calcDesc.get();
                 if (desc != null) {
                     config.setDesc(desc);
                 }
                 calcRunAutomaticallyOpt.get().ifPresent(runAutomatically -> config.setRunAutomatically(runAutomatically));
-                changedTitle.ifPresent(ct -> config.setTitle(NAME_OF.apply(name).apply(of(ct)).apply(device))); // update title of configuration from upstream if it has changed
+                // Update title of configuration from upstream if it has changed.
+                changedTitle.ifPresent(ct -> config.setTitle(NAME_OF.apply(name).apply(of(ct))));
                 co$EntityCentreConfig.saveWithRetry(config.setConfigBody(upstreamConfig.getConfigBody()));
             });
-        final Function<String, Consumer<String>> overrideConfigTitleFor = name -> ct -> findConfigOpt(miType, user, NAME_OF.apply(name).apply(saveAsName).apply(device), companionFinder, FETCH_CONFIG_AND_INSTRUMENT /*contains 'title' inside fetch model*/).ifPresent(config ->
-            co$EntityCentreConfig.saveWithRetry(config.setTitle(NAME_OF.apply(name).apply(of(ct)).apply(device)))
+        final Function<String, Consumer<String>> overrideConfigTitleFor = name -> ct -> findConfigOpt(
+            miType,
+            user,
+            NAME_OF.apply(name).apply(saveAsName),
+            companionFinder,
+            FETCH_CONFIG_AND_INSTRUMENT /*contains 'title' inside fetch model*/
+        ).ifPresent(config ->
+            co$EntityCentreConfig.saveWithRetry(config.setTitle(NAME_OF.apply(name).apply(of(ct))))
         );
         final boolean notUpdateFresh = checkChanges.map(check -> check.get()).orElse(FALSE);
         // update SAVED surrogate configuration; always
@@ -1295,14 +1774,12 @@ public class CentreResourceUtils<T extends AbstractEntity<?>> extends CentreUtil
             overrideConfigBodyFor.apply(FRESH_CENTRE_NAME)
                 // upstreamConfig exists; its FRESH counterpart too -- no need to provide webUiConfig (first 'null') for getting default runAutomatically values;
                 // also no need to provide selectionCrit (second 'null') for checking whether upstreamConfig is inherited - it can never be inherited transitively
-                .apply(() -> of(updateCentreRunAutomatically(upstreamConfig.getOwner(), miType, of(upstreamTitle), device, companionFinder, null, null)))
-                .accept(() -> updateCentreDesc(upstreamConfig.getOwner(), miType, of(upstreamTitle), device, companionFinder));
+                .apply(() -> of(updateCentreRunAutomatically(upstreamConfig.getOwner(), miType, of(upstreamTitle), companionFinder, null, null)))
+                .accept(() -> updateCentreDesc(upstreamConfig.getOwner(), miType, of(upstreamTitle), companionFinder));
         } else {
             // update FRESH surrogate configuration; only if upstream title has been changed
             changedTitle.ifPresent(ct -> overrideConfigTitleFor.apply(FRESH_CENTRE_NAME).accept(ct));
         }
-        // update PREVIOUSLY_RUN surrogate configuration; only if upstream title has been changed and if PREVIOUSLY_RUN surrogate configuration does exist
-        changedTitle.ifPresent(ct -> overrideConfigTitleFor.apply(PREVIOUSLY_RUN_CENTRE_NAME).accept(ct)); // update title of configuration from upstream if it has changed
         return upstreamConfig;
     }
 

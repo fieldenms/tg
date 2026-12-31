@@ -1,0 +1,262 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-dsl-text-requests test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+
+    <script type="module">
+
+        import { DslTextRequests } from '/resources/components/dsl-text/tg-dsl-text-requests.js';
+
+        const ANALYSIS = { problems: [], tokens: [] };
+
+        const realFetch = window.fetch;
+        const realSetTimeout = window.setTimeout;
+        const realWarn = console.warn;
+
+        const sleep = ms => new Promise(resolve => realSetTimeout(resolve, ms));
+
+        let requests, sent, analyses, warnings, text, supported;
+
+        /**
+         * Answers the request that was sent at `index`.
+         */
+        const answer = async (index, body, status = 200) => {
+            sent[index].resolve(new Response(JSON.stringify(body), { status }));
+            await sleep(20);
+        };
+
+        setup(() => {
+            sent = [];
+            analyses = [];
+            warnings = [];
+            text = 'a';
+            supported = true;
+            console.warn = (...args) => warnings.push(args);
+            window.fetch = (uri, options) => new Promise((resolve, reject) => {
+                options.signal.addEventListener('abort', () => reject(options.signal.reason));
+                sent.push({ uri, options, resolve, reject });
+            });
+            requests = new DslTextRequests({
+                uri: operation => `/dsl/Type/property/${operation}`,
+                body: (text, caret) => JSON.stringify({ text, caret }),
+                text: () => text,
+                isSupported: () => supported,
+                onAnalysis: (...args) => analyses.push(args)
+            });
+        });
+
+        teardown(() => {
+            requests.cancel();
+            window.fetch = realFetch;
+            window.setTimeout = realSetTimeout;
+            console.warn = realWarn;
+        });
+
+        suite('analysis', () => {
+
+            test('is requested right away if the user is not typing', async () => {
+                requests.analyse();
+                await sleep(20);
+                assert.deepEqual(sent.map(({ uri, options }) => [uri, options.method, options.body]), [['/dsl/Type/property/analysis', 'POST', '{"text":"a"}']]);
+                assert.strictEqual(sent[0].options.headers['Content-Type'], 'application/json');
+                await answer(0, ANALYSIS);
+                assert.deepEqual(analyses, [['a', ANALYSIS]]);
+            });
+
+            test('is requested once, after a pause in typing', async () => {
+                for (let i = 0; i < 4; i++) {
+                    requests.typed();
+                    await sleep(150);
+                }
+                assert.strictEqual(sent.length, 0);
+                requests.analyse(); // e.g., because the value has changed
+                await sleep(100);
+                assert.strictEqual(sent.length, 0);
+                await sleep(350);
+                assert.strictEqual(sent.length, 1);
+            });
+
+            test('is requested again only when the previous one is answered, for the latest text', async () => {
+                requests.analyse();
+                await sleep(20);
+                for (const next of ['b', 'c', 'd']) {
+                    text = next;
+                    requests.analyse();
+                    await sleep(20);
+                }
+                assert.strictEqual(sent.length, 1);
+                await answer(0, ANALYSIS);
+                assert.deepEqual(sent.map(({ options }) => JSON.parse(options.body).text), ['a', 'd']);
+                await answer(1, ANALYSIS);
+                assert.deepEqual(analyses.map(([text]) => text), ['d']); // the first text is not of interest anymore
+            });
+
+            test('that is not the last one requested is ignored, even if the text is the same', async () => {
+                requests.analyse();
+                await sleep(20);
+                requests.analyse(); // e.g., because another property has changed
+                await sleep(20);
+                await answer(0, { problems: ['old'], tokens: [] });
+                assert.deepEqual(analyses, []);
+                await answer(1, ANALYSIS);
+                assert.deepEqual(analyses, [['a', ANALYSIS]]);
+            });
+
+            test('that arrives while the user is typing is ignored', async () => {
+                requests.analyse();
+                await sleep(20);
+                requests.typed();
+                await answer(0, ANALYSIS);
+                assert.deepEqual(analyses, []);
+            });
+
+            test('is missing after a failure, which is only logged, and is requested again next time', async () => {
+                requests.analyse();
+                await sleep(20);
+                await answer(0, {}, 500);
+                assert.deepEqual(analyses, [['a', null]]);
+                assert.strictEqual(warnings.length, 1);
+                requests.analyse();
+                await sleep(20);
+                sent[1].reject(new TypeError('Failed to fetch'));
+                await sleep(20);
+                assert.deepEqual(analyses, [['a', null], ['a', null]]);
+                requests.analyse();
+                await sleep(20);
+                await answer(2, ANALYSIS);
+                assert.deepEqual(analyses[2], ['a', ANALYSIS]);
+            });
+
+            test('is missing if the response is not JSON', async () => {
+                requests.analyse();
+                await sleep(20);
+                sent[0].resolve(new Response('<html></html>'));
+                await sleep(20);
+                assert.deepEqual(analyses, [['a', null]]);
+            });
+
+            test('is missing after 10 seconds', async () => {
+                const delays = [];
+                window.setTimeout = (callback, delay) => {
+                    delays.push(delay);
+                    return realSetTimeout(callback, delay / 100);
+                };
+                requests.analyse();
+                await sleep(300);
+                assert.include(delays, 10000);
+                assert.deepEqual(analyses, [['a', null]]);
+                assert.strictEqual(warnings.length, 1);
+            });
+
+            test('is not requested for a text that is not supported', async () => {
+                supported = false;
+                requests.analyse();
+                await sleep(20);
+                assert.strictEqual(sent.length, 0);
+                assert.deepEqual(analyses, [['a', null]]);
+            });
+
+        });
+
+        suite('completions', () => {
+
+            const COMPLETIONS = [{ text: 'price' }];
+
+            test('are requested with the caret', async () => {
+                const completions = requests.complete('ab', 1);
+                await sleep(20);
+                assert.deepEqual(sent.map(({ uri, options }) => [uri, options.body]), [['/dsl/Type/property/completion', '{"text":"ab","caret":1}']]);
+                await answer(0, { completions: COMPLETIONS });
+                assert.deepEqual(await completions, COMPLETIONS);
+            });
+
+            test('are missing if they are superseded, and only the last ones are requested', async () => {
+                const first = requests.complete('a', 1), second = requests.complete('ab', 2), third = requests.complete('abc', 3);
+                assert.strictEqual(await second, null);
+                await answer(0, { completions: [] });
+                assert.deepEqual(await first, []);
+                await answer(1, { completions: COMPLETIONS });
+                assert.deepEqual(await third, COMPLETIONS);
+                assert.deepEqual(sent.map(({ options }) => JSON.parse(options.body).text), ['a', 'abc']);
+            });
+
+            test('do not wait for an analysis', async () => {
+                requests.analyse();
+                await sleep(20);
+                requests.complete('a', 1);
+                await sleep(20);
+                assert.strictEqual(sent.length, 2);
+            });
+
+            test('are missing after a failure', async () => {
+                const completions = requests.complete('a', 1);
+                await answer(0, {}, 500);
+                assert.strictEqual(await completions, null);
+            });
+
+        });
+
+        suite('requests', () => {
+
+            for (const status of [403, 404]) {
+                test(`that are refused with status ${status} are not repeated until another entity is edited`, async () => {
+                    requests.analyse();
+                    await sleep(20);
+                    await answer(0, {}, status);
+                    requests.analyse();
+                    assert.strictEqual(await requests.complete('a', 1), null);
+                    await sleep(20);
+                    assert.strictEqual(sent.length, 1);
+                    requests.reset();
+                    requests.analyse();
+                    await sleep(20);
+                    assert.strictEqual(sent.length, 2);
+                });
+            }
+
+            test('for the previous entity do not affect those for the next one', async () => {
+                requests.analyse();
+                const completions = requests.complete('a', 1);
+                await sleep(20);
+                requests.reset();
+                await answer(0, {}, 403);
+                await answer(1, {}, 403);
+                assert.strictEqual(await completions, null);
+                text = 'b';
+                requests.analyse();
+                await sleep(20);
+                await answer(2, ANALYSIS);
+                assert.deepEqual(analyses, [['b', ANALYSIS]]);
+            });
+
+            test('are aborted when they are cancelled, without a warning, and can be made again', async () => {
+                requests.analyse();
+                const completions = requests.complete('a', 1);
+                await sleep(20);
+                requests.analyse();
+                requests.cancel();
+                assert.strictEqual(await completions, null);
+                await sleep(20);
+                assert.deepEqual(sent.map(({ options }) => options.signal.aborted), [true, true]);
+                assert.deepEqual([analyses, warnings], [[], []]);
+                requests.analyse();
+                await sleep(20);
+                assert.strictEqual(sent.length, 3);
+            });
+
+        });
+
+    </script>
+</body>
+
+</html>

@@ -7,6 +7,8 @@ import '/resources/polymer/@polymer/app-route/app-location.js';
 import '/resources/polymer/@polymer/app-route/app-route.js';
 
 import '/resources/polymer/@polymer/paper-icon-button/paper-icon-button.js';
+// Required for the buttons of the application update message (see `_handleAppVersionAnnouncement`).
+import '/resources/polymer/@polymer/paper-button/paper-button.js';
 
 import '/resources/polymer/@polymer/neon-animation/neon-animated-pages.js';
 
@@ -16,6 +18,7 @@ import '/resources/master/tg-entity-master.js';
 import '/resources/actions/tg-ui-action.js';
 import '/resources/components/tg-message-panel.js';
 import '/resources/components/tg-global-error-handler.js';
+import { showStickyMessage, dismissStickyMessage } from '/resources/components/tg-sticky-toast.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
 
 import { Polymer } from '/resources/polymer/@polymer/polymer/lib/legacy/polymer-fn.js';
@@ -30,10 +33,10 @@ import { TgLongTapHandlerBehaviour } from '/resources/components/tg-long-tap-han
 import { TgFocusRestorationBehavior } from '/resources/actions/tg-focus-restoration-behavior.js'
 import { TgTooltipBehavior } from '/resources/components/tg-tooltip-behavior.js';
 import { InsertionPointManager } from '/resources/centre/tg-insertion-point-manager.js';
-import { tearDownEvent, deepestActiveElement, generateUUID, isMobileApp } from '/resources/reflection/tg-polymer-utils.js';
+import { tearDownEvent, deepestActiveElement, generateUUID, isHistoryEntryNumbered, rewriteHistoryEntryUri } from '/resources/reflection/tg-polymer-utils.js';
 import { isExternalURL, processURL, checkLinkAndOpen } from '/resources/components/tg-link-opener.js';
 
-import { _timeZoneHeader } from '/resources/reflection/tg-date-utils.js';
+import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
 
 import * as appActions from '/app/tg-app-actions.js';
 
@@ -223,27 +226,30 @@ Polymer({
         _invisibleMenuItems: Array,
         _saveMenuVisibilityChanges: Function,
         
-        /**
-         * The current number of active history entry.
-         * 
-         * For the very first history entry this number will be '1' due to rewriting in attached callback (if application loads from root page).
-         * For the very first history entry this number will be 'undefined' (if application loads from some specific URI, e.g. http://tgdev.com:8091/#/Work%20Activities/Work%20Activity).
-         * For all other cases we have actual number, aka 2, 3, and so on.
-         * 
-         * Please, not that history also always contains 'zero' entry which represents 'New Tab'.
-         */
+        /// The `state` object of the history entry that an application currently occupies.
+        ///
+        /// Its only member, `currIndex`, numbers the history entries that an application records.
+        /// It is `undefined` until those entries get recorded on the very first transition.
+        /// From then on it is `0` for the `/` entry and `1` for the main menu entry.
+        /// An entry for a URI that an application was loaded from gets `2`, unless that URI is the main menu one.
+        /// Every entry recorded afterwards continues the numbering, with `2` or `3`, then `4`, and so on.
+        /// Entries that a browser recorded before an application was loaded are not numbered.
+        ///
+        /// `_routeChanged` subtracts `currIndex` of `window.history.state` from this one to learn how a user moved.
+        /// A positive result means that many entries back, a negative one that many forward.
+        /// A `0` result means a transition that recorded a new entry instead of moving between existing ones.
+        ///
         currentHistoryState: {
             type: Object
         },
 
         /**
-         * Additional headers for every 'iron-ajax' client-side requests.
-         * These only contain our custom 'Time-Zone' header that indicates real time-zone for the client application.
-         * The time-zone then is to be assigned to threadlocal 'IDates.timeZone' to be able to compute 'Now' moment properly.
+         * Additional headers sent with every 'iron-ajax' client-side request of this element.
+         * Produced by '_requestHeaders', which documents each header and what the server does with it.
          */
         _headers: {
             type: String,
-            value: _timeZoneHeader
+            value: _requestHeaders
         }
     },
 
@@ -320,23 +326,16 @@ Polymer({
                     const customObject = deserialisedResult.instance[1];
                     const sharedUri = customObject['@@sharedUri'];
 
-                    // Any tiny link should be rewritten to some form that wouldn't allow user to go by to that '/tiny/...' link.
-                    // If that link represents some other link (e.g. '/master/...'), let's rewrite to that other link.
+                    // Any tiny link should be rewritten to some form that wouldn't allow user to go by to that `/tiny/...` link.
+                    // If that link represents some other link (e.g. `/master/...`), let's rewrite to that other link.
                     // It would be consistent for opening such other links directly.
                     // Otherwise, rewrite to the main menu link because Entity Master for NEW instances are opened there.
                     const rewrittenUri = sharedUri || this._urlForMainMenu();
 
-                    // First, enforce correct current history entry with the same state, but new URI.
-                    window.history.replaceState(this.currentHistoryState, '', rewrittenUri);
-                    // Then perform transition using <app-location> 'location-changed' event (see element docs).
+                    // The rewrite performs the transition too, through the `<app-location>` `location-changed` event.
                     // `window.location.replace()` is not suitable because it messes up the `window.history.state` in our case
                     // (see `_routeChanged` observer with `if (!window.history.state) {...` branch).
-                    window.dispatchEvent(new CustomEvent('location-changed', {
-                        detail: {
-                            // The state was manually rewritten above -- prevent automatic rewrite.
-                            avoidStateAdjusting: true
-                        }
-                    }));
+                    rewriteHistoryEntryUri(rewrittenUri);
 
                     if (!sharedUri) {
                         const actionIdentifier = customObject['@@actionIdentifier'];
@@ -452,14 +451,14 @@ Polymer({
         this.restoreActiveElement();
     },
     
-    _routeChanged: function (routePath) {
+    _routeChanged: function () {
         // in case where there is an open overlay we 1) close it on back 2) remain it open on forward. Still the history state will not be changed.
         if (typeof this.currentHistoryState === "undefined") {
             this._loadApplicationInfrastructureIntoHistory();
         } else {
             if (!window.history.state) {
                 // This logic might be invoked in case where someone changes hash by typing it in address bar.
-                this._replaceStateWithNumber();
+                this._renumberCurrentHistoryEntry();
             }
 
             // Determine history steps (i.e whether user pressed back or forward or multiple back or forward or changed history in some other way.
@@ -496,22 +495,68 @@ Polymer({
             this.currentHistoryState = window.history.state;
         }
     },
-    
+
+    /// Handles Back / Forward moves between two history entries that share the same URI.
+    ///
+    /// Transitions are performed by the `_routeChanged` observer, which `<app-location>` triggers via `_route.path`.
+    /// Two adjacent entries with the same URI leave `_route.path` untouched, so that observer never runs.
+    /// A move like that would be lost then, and one more Back press would be needed to close an Entity Master dialog.
+    /// Such a pair of entries is recorded whenever an entry gets rewritten to the URI of the entry below it.
+    /// The instance for that is a `/tiny/...` entry rewritten to the main menu URI, see #2422.
+    ///
+    _historyPopped: function () {
+        // The check is deferred to let `<app-location>` report a URI change and `_routeChanged` handle it first.
+        // `_routeChanged` assigns `currentHistoryState` from an entry it has just moved to.
+        // A mismatch that survives the deferral therefore means that no transition was performed for this move.
+        //
+        // A microtask checkpoint runs after each listener of an event, not only after the last one.
+        // This deferral outlasts the `<app-location>` listener only because that one is registered first.
+        // Polymer ensures that: `<app-location>` is attached with the stamped template during `super.ready()`,
+        //   while this listener is registered by the legacy `ready` that runs afterwards.
+        // Were the order reversed, `_routeChanged` would run against a `_route.path` that `<app-location>` has not updated yet.
+        this.async(
+            function () {
+                const state = window.history.state;
+                if (state && this.currentHistoryState && this.currentHistoryState.currIndex !== state.currIndex) {
+                    this._routeChanged();
+                }
+            }
+        );
+    },
+
+    /// Records the history entries that Back navigation relies on, and then performs the very first transition.
+    ///
+    /// These are the `/` entry and the main menu entry.
+    /// An entry for a loaded URI is recorded too, unless that URI is the main menu one.
+    /// The `/` entry is the one that `_changePage` moves forward from, which keeps a user inside an application.
+    ///
+    /// A reload lands on an entry that an application has already numbered, with all of that infrastructure still below it.
+    /// Nothing gets recorded then, as `pushState` would truncate the forward history and leave one more `/` entry behind.
+    ///
     _loadApplicationInfrastructureIntoHistory: function () {
         if (this._route.path) {
+            if (isHistoryEntryNumbered(window.history.state)) {
+                this.currentHistoryState = window.history.state;
+                this._routeChanged();
+                return;
+            }
             const urlForRoot = new URL("", window.location.protocol + '//' + window.location.host).href;
             const urlForMenu = this._urlForMainMenu();
             const urlToOpen = new URL(this._getUrl(), window.location.protocol + '//' + window.location.host).href;
-            window.history.replaceState({currIndex: 0}, '', urlForRoot);
-            window.history.pushState({currIndex: 1}, '', urlForMenu);
-            this.currentHistoryState = {currIndex: 2};
-            window.history.pushState(this.currentHistoryState, '', urlToOpen);
+            this._replaceHistoryEntry(0, urlForRoot);
+            this._pushHistoryEntry(1, urlForMenu);
+            // The entry for a loaded URI is recorded only if it differs from the main menu entry.
+            // Two adjacent entries with the same URI are indistinguishable to a user.
+            // They also cost an extra Back press.
+            if (urlToOpen !== urlForMenu) {
+                this._pushHistoryEntry(2, urlToOpen);
+            }
             this._routeChanged();
         }
     },
 
     /// Returns a `String` URL for main menu view of the application.
-    /// Main menu view is suitable for opening Entity Master links, both "tiny" and '/master/...' ones for persisted entities.
+    /// Main menu view is suitable for opening Entity Master links, both `/tiny/...` and `/master/...` ones for persisted entities.
     ///
     _urlForMainMenu: function () {
         return new URL('/#/menu', window.location.protocol + '//' + window.location.host).href;
@@ -670,9 +715,14 @@ Polymer({
         this.selectAfterRender = selected;
     },
     
+    /**
+     * Asks a user to confirm leaving the application.
+     * Browsers display their own wording in this dialog, so none is supplied.
+     */
     _checkWhetherCanLeave: function (e) {
-        e.returnValue = "Do you really want to close the application?";
-        return e.returnValue;
+        // Cancelling the event is how the standard asks for the dialog, and `returnValue` is what older browsers require.
+        e.preventDefault();
+        e.returnValue = true;
     },
 
      /// Animation finish event handler.
@@ -743,8 +793,6 @@ Polymer({
         this._attrs = {entityType: "ua.com.fielden.platform.menu.MenuSaveAction", currentState: "EDIT", centreUuid: this.uuid};
         this._openUserMenuVisibilityAssociatorAttrs = {entityType: "ua.com.fielden.platform.menu.UserMenuVisibilityAssociator", currentState: "EDIT", centreUuid: this.uuid};
         this.tgOpenMasterAction.requireMasterEntity = 'false';
-        //Binding to 'this' functions those are used outside the scope of this component.
-        this._checkWhetherCanLeave = this._checkWhetherCanLeave.bind(this);
 
         //Configure help action
         this._currentEntityForHelp = () => {
@@ -814,13 +862,23 @@ Polymer({
         this.addEventListener("iron-resize", this._resizeEventListener.bind(this));
         
         // Add URI (location) change event handler to set history state.
-        window.addEventListener('location-changed', this._replaceStateWithNumber.bind(this));
+        window.addEventListener('location-changed', this._renumberCurrentHistoryEntry.bind(this));
+
+        // Add history transition handler for Back / Forward moves between entries that share the same URI.
+        window.addEventListener('popstate', this._historyPopped.bind(this));
 
         //Add resize listener that checks whether screen resolution changed
         window.addEventListener('resize', this._checkResolution.bind(this));
 
         //Add click event listener to handle click on links
         window.addEventListener('click', this._checkURL.bind(this));
+
+        // Listen for the server-pushed application-version announcement, dispatched on `window` by `tg-event-source.js`.
+        // When the server reports a version different from the one this client was loaded with, the user is prompted to reload.
+        window.addEventListener('tg-application-version', event => this._handleAppVersionAnnouncement(event.detail));
+
+        // Ask the user to confirm leaving the application.
+        window.addEventListener('beforeunload', this._checkWhetherCanLeave);
     },
 
     attached: function () {
@@ -828,16 +886,16 @@ Polymer({
         //@use-empty-console.log
         this.async(function () {
             if (!this._route.path) {
-                this._replaceStateWithNumber();
-                this.set("_route.path", "/menu");
+                // An application loaded from the root URI ends up with a single history entry.
+                // Back has nothing to move to then, so an application gets unloaded instead of closing its dialogs.
+                // Rewriting that entry to the main menu URI transitions `_route` there.
+                // `_routeChanged` then records the history infrastructure, as for a deep link load.
+                rewriteHistoryEntryUri(this._urlForMainMenu());
             }
             
             self.entityId = 'new';
+            // The server builds the menu for the profile sent in the 'Device-Profile' header (see MenuProducer).
             const context = self._reflector().createContextHolder(null, null, null, null, null, null, null);
-            // Currently there is a difference in constructing app menu content.
-            // We use isMobileApp differentiator when making 'retrieve' call for 'Menu' entity.
-            context['chosenProperty'] = isMobileApp() ? 'mobile' : 'desktop';
-            
             this.retrieve(context);
             this._toastGreeting().text = "Loading menu...";
             this._toastGreeting().hasMore = false;
@@ -846,29 +904,61 @@ Polymer({
             this._toastGreeting().isCritical = false;
             this._toastGreeting().show();
         });
-        
-        window.addEventListener("beforeunload", this._checkWhetherCanLeave);
     },
-    
-    detached: function () {
-        window.removeEventListener("beforeunload", this._checkWhetherCanLeave);
-    },
-    
+
     /**
-     * Provides custom 'state' object for history entries. Updates 'currentHistoryState' property.
+     * Prompts the user to reload when the server reports a deployment different from the one this client was loaded with.
+     * Deployments are compared rather than versions, because a version can stay unchanged across a release.
+     * The version is merely what a user is shown.
+     * Guarded so that both deployments must be known and must differ, and the user is prompted once per deployment.
      */
-    _replaceStateWithNumber: function (event) {
-        if (!(event && event.detail && event.detail.avoidStateAdjusting)) {
-            // the URI for history state rewrite
-            const fullNewUrl = new URL(this._getUrl(), window.location.protocol + '//' + window.location.host).href;
-            // currentHistoryState should be updated first. If it is not yet defined then make it 0 otherwise increment it;
-            const newCurrentHistoryIndex = typeof this.currentHistoryState !== "undefined"? this.currentHistoryState.currIndex + 1 : 0;
-            this.currentHistoryState = {currIndex: newCurrentHistoryIndex}
-            // rewrite history state by providing concrete number of last history state
-            window.history.replaceState(this.currentHistoryState, '', fullNewUrl);
+    _handleAppVersionAnnouncement: function (announcement) {
+        const { version, deploymentId } = announcement || {};
+        const bootDeploymentId = window.TG_APP?.deploymentId;
+        if (deploymentId && bootDeploymentId && deploymentId !== bootDeploymentId && deploymentId !== this._notifiedDeploymentId) {
+            this._notifiedDeploymentId = deploymentId;
+            showStickyMessage({
+                // A fixed identity, so that a prompt upon a yet newer deployment replaces the one still displayed.
+                id: 'application-update',
+                text: 'A new application version is available.',
+                detail: `${version} — reload to update.`,
+                actions: '<paper-button class="action secondary" data-tap="later">Later</paper-button>'
+                    + '<paper-button raised class="action primary" data-tap="reload">Reload</paper-button>',
+                handlers: {
+                    reload: () => window.location.reload(),
+                    later: () => dismissStickyMessage()
+                }
+            });
         }
     },
-    
+
+    /// Renumbers the current history entry, keeping its URI.
+    ///
+    /// This is the `location-changed` listener, which `<app-location>` fires after it has recorded a URI change.
+    /// Events with `avoidStateAdjusting` are skipped, as they report a rewrite that recorded no entry.
+    ///
+    _renumberCurrentHistoryEntry: function (event) {
+        if (!(event && event.detail && event.detail.avoidStateAdjusting)) {
+            const nextIndex = typeof this.currentHistoryState !== "undefined" ? this.currentHistoryState.currIndex + 1 : 0;
+            const uri = new URL(this._getUrl(), window.location.protocol + '//' + window.location.host).href;
+            this._replaceHistoryEntry(nextIndex, uri);
+        }
+    },
+
+    /// Records `uri` as a new history entry, numbered with `currIndex`, and makes it `currentHistoryState`.
+    ///
+    _pushHistoryEntry: function (currIndex, uri) {
+        this.currentHistoryState = { currIndex: currIndex };
+        window.history.pushState(this.currentHistoryState, '', uri);
+    },
+
+    /// Rewrites the current history entry with `uri`, renumbers it with `currIndex` and makes it `currentHistoryState`.
+    ///
+    _replaceHistoryEntry: function (currIndex, uri) {
+        this.currentHistoryState = { currIndex: currIndex };
+        window.history.replaceState(this.currentHistoryState, '', uri);
+    },
+
     _getUrl: function() {
         let url = window.location.pathname;
         url += window.location.search;

@@ -653,7 +653,6 @@ public class Bogie extends AbstractEntity<String> {
   private BogieTechDetails techDetails;%\tikzref{tech-det-prop}{-1.0cm}{0.1cm}%
 
   @Observable
-  @EntityExists(BogieTechDetails.class)
   public Bogie setTechDetails(final BogieTechDetails techDetails) {
     this.techDetails = techDetails;
     return this;
@@ -789,7 +788,6 @@ public class WheelsetSlot extends AbstractEntity<DynamicEntityKey> {%\tikzref{ke
     private Bogie bogie;
 
     @Observable
-    @EntityExists(Bogie.class)
     public WheelsetSlot setBogie(final Bogie value) {
         this.bogie = value;
         return this;

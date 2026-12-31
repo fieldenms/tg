@@ -691,6 +691,14 @@ export class TgEditor extends GestureEventListeners(PolymerElement) {
         return this.$.decorator.classList.contains("informative");
     }
 
+    /**
+     * Determines whether the user goes on typing in this editor even though its value has been committed.
+     * In this case, the master does not move the focus to the preferred property after validation.
+     */
+    get isTypingContinued () {
+        return false;
+    }
+
     reflector () {
         return this._reflector;
     }
@@ -1000,7 +1008,11 @@ export class TgEditor extends GestureEventListeners(PolymerElement) {
                     ? this.convertToString(this.reflector().tg_getBindingValue.bind(this.reflector())(oldValue, this.propertyName)) !== newEditingValue 
                     : true;
                 
-                if (!editingValueAfterPreviousRefreshCycleChanged) {
+                if (newValue["@" + this.propertyName + "_editable"] && this._isEditingValueKept(newValue, oldValue)) {
+                    // The value being edited has to be compared with the new one to determine whether it needs to be committed.
+                    this._commValue = newEditingValue;
+                    this._refreshCycleStarted = false;
+                } else if (!editingValueAfterPreviousRefreshCycleChanged) {
                     if (!newValue["@" + this.propertyName + "_editable"]) {
                         this._editingValue = newEditingValue;
                         this._updateMessagesForEntity(newValue);
@@ -1019,6 +1031,14 @@ export class TgEditor extends GestureEventListeners(PolymerElement) {
             this.commit();
         }
         this._tryFireErrorMsg(this._error);
+    }
+
+    /**
+     * Determines whether the value being edited is kept even if `newEntity` has a different one, which then becomes the committed value.
+     * Please override this method if the user can go on editing the value while the committed one is being validated.
+     */
+    _isEditingValueKept (newEntity, oldEntity) {
+        return false;
     }
 
     _labelDownEventHandler (event) {

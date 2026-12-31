@@ -1,12 +1,14 @@
 package ua.com.fielden.platform.security.session;
 
 import com.google.common.cache.Cache;
+import com.google.common.collect.Maps;
 import com.google.inject.Inject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
 import org.joda.time.format.DateTimeFormat;
 import org.joda.time.format.DateTimeFormatter;
+import ua.com.fielden.platform.cypher.LogReference;
 import ua.com.fielden.platform.cypher.SessionIdentifierGenerator;
 import ua.com.fielden.platform.dao.CommonEntityDao;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
@@ -14,6 +16,7 @@ import ua.com.fielden.platform.entity.annotation.EntityType;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.meta.IDomainMetadata;
 import ua.com.fielden.platform.security.annotations.SessionCache;
 import ua.com.fielden.platform.security.annotations.SessionHashingKey;
 import ua.com.fielden.platform.security.annotations.TrustedDeviceSessionDuration;
@@ -25,15 +28,15 @@ import ua.com.fielden.platform.utils.IUniversalConstants;
 import java.security.SignatureException;
 import java.sql.PreparedStatement;
 import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.Map.Entry;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 
+import static java.lang.String.format;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
-import static java.util.stream.Collectors.toList;
 import static org.apache.logging.log4j.LogManager.getLogger;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 import static ua.com.fielden.platform.security.session.Authenticator.fromString;
@@ -41,11 +44,19 @@ import static ua.com.fielden.platform.security.session.Authenticator.mkToken;
 
 /// DAO implementation for companion object {@link IUserSession}.
 ///
+/// Authenticators, series IDs and SSO session identifiers are never written to logs, as each is sufficient to use or to end a session.
+/// Log messages refer to them with [Authenticator#logRef()] and [LogReference], which identify a value consistently without disclosing it.
+///
+/// Session times — the expiry time and the time of last access — are instants of the server clock, [IUniversalConstants#serverNow].
+/// [IUniversalConstants#now] is not used, as in the independent time-zone mode it shifts the instant by the offset of the request time-zone,
+/// whereas sessions are established, validated and cleared during requests from different time-zones, and outside of requests.
+///
 @EntityType(UserSession.class)
 public class UserSessionDao extends CommonEntityDao<UserSession> implements IUserSession {
-    private final Logger logger = getLogger(UserSessionDao.class);
+
     private static final DateTimeFormatter formatter = DateTimeFormat.forPattern("yyyy-MM-dd HH:mm:ss.SSS");
 
+    private final Logger logger = getLogger(UserSessionDao.class);
     /// A key to be used for hashing authenticators and series ID before storing them.
     private final String hashingKey;
     private final int trustedDurationMins;
@@ -54,6 +65,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     private final Cache<String, UserSession> cache;
     private final IUniversalConstants constants;
     private final ISsoSessionController ssoSessionController;
+    private final IDomainMetadata domainMetadata;
 
     @Inject
     public UserSessionDao(
@@ -63,7 +75,8 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             final @SessionCache Cache<String, UserSession> cache,
             final IUniversalConstants constants,
             final SessionIdentifierGenerator crypto,
-            final ISsoSessionController ssoSessionController)
+            final ISsoSessionController ssoSessionController,
+            final IDomainMetadata domainMetadata)
     {
         this.constants = constants;
         this.hashingKey = hashingKey;
@@ -72,6 +85,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         this.crypto = crypto;
         this.cache = cache;
         this.ssoSessionController = ssoSessionController;
+        this.domainMetadata = domainMetadata;
     }
 
     @Override
@@ -83,22 +97,20 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearSession(final UserSession session) {
-        cache.invalidate(findAuthenticator(session));
+        invalidateCache(Set.of(session.getId()));
         defaultDelete(session);
     }
     
     @Override
     @SessionRequired
     public int clearAll(final User user) {
-        final EntityResultQueryModel<UserSession> q = select(UserSession.class).where().prop("user").eq().val(user).model();
+        final var query = select(UserSession.class).where().prop(UserSession.USER).eq().val(user).model();
 
-        final int count = count(q);
+        final int count = count(query);
         if (count > 0) {
             logger.info(() -> "Removing [%s] sessions for user [%s].".formatted(count, user.getKey()));
-            
-            invalidateCache(q);
-            
-            defaultBatchDelete(q);
+            invalidateCache(query);
+            defaultBatchDelete(query);
         }
         return count;
     }
@@ -106,15 +118,11 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearUntrusted(final User user) {
-        final EntityResultQueryModel<UserSession> query =
-                select(UserSession.class)
-                        .where()
-                        .prop("user").eq().val(user)
-                        .and().prop("trusted").eq().val(false)
-                        .model();
-        
+        final var query = select(UserSession.class)
+                .where()
+                .prop(UserSession.USER).eq().val(user).and().prop(UserSession.TRUSTED).eq().val(false)
+                .model();
         invalidateCache(query);
-
         defaultBatchDelete(query);
     }
 
@@ -128,14 +136,8 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearUntrusted() {
-        final EntityResultQueryModel<UserSession> query =
-                select(UserSession.class)
-                        .where()
-                        .prop("trusted").eq().val(false)
-                        .model();
-
+        final var query = select(UserSession.class).where().prop(UserSession.TRUSTED).eq().val(false).model();
         invalidateCache(query);
-        
         defaultBatchDelete(query);
     }
 
@@ -143,15 +145,12 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @SessionRequired
     public void clearExpired(final User user) {
         try {
-            final EntityResultQueryModel<UserSession> query =
-                    select(UserSession.class)
-                            .where()
-                            .prop("user").eq().val(user)
-                            .and().prop("expiryTime").lt().now()
-                            .model();
-            
+            final var query = select(UserSession.class)
+                    .where()
+                    .prop(UserSession.USER).eq().val(user)
+                    .and().prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate())
+                    .model();
             invalidateCache(query);
-            
             defaultBatchDelete(query);
         } catch (final Exception ex) {
             logger.error(() -> "Could not clear expired sessions for user [%s].".formatted(user), ex);
@@ -161,14 +160,11 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     @Override
     @SessionRequired
     public void clearExpired() {
-        final EntityResultQueryModel<UserSession> query =
-                select(UserSession.class)
-                        .where()
-                        .prop("expiryTime").lt().now()
-                        .model();
-        
+        final var query = select(UserSession.class)
+                .where()
+                .prop(UserSession.EXPIRY_TIME).lt().val(constants.serverNow().toDate())
+                .model();
         invalidateCache(query);
-        
         defaultBatchDelete(query);
     }
 
@@ -179,35 +175,38 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             return 0;
         }
 
-        // Delete user sessions and SSO sessions from the database in a separate transaction.
-        final int count = deleteSessionsBySid(sid);
-        logger.info(() -> "User sessions deleted [%s] for sid [%s].".formatted(count, sid));
-
-        // Delete all matching user sessions from cache.
-        final List<String> keys = cache.asMap().entrySet().stream().filter(p -> sid.equals(p.getValue().getSid())).map(Map.Entry::getKey).collect(toList());
-        cache.invalidateAll(keys);
-
-        return count;
+        try {
+            // Delete user sessions and SSO sessions from the database in a separate transaction.
+            final int count = deleteSessionsBySid(sid);
+            logger.info(() -> "User sessions deleted [%s] for sid [%s].".formatted(count, LogReference.of(sid)));
+            return count;
+        } finally {
+            // Remove all matching user sessions from cache, even if the DB delete failed.
+            // The DB failure may follow a deletion that has been committed, (e.g., if a synchronization that Hibernate notifies after the commit fails),
+            // in which case the cached sessions are no longer valid and must be removed.
+            cache.invalidateAll(Maps.filterValues(cache.asMap(), us -> sid.equals(us.getSid())).keySet());
+        }
     }
 
     /// This method is used strictly to enforce deletion in a separate transaction.
     ///
     /// @param sid  SSO session identifier.
     /// @return  the number of deleted sessions.
+    ///
     @SessionRequired(allowNestedScope = false)
     protected int deleteSessionsBySid(final String sid) {
         // First, try invalidating SSO sessions, but do not fail in case exceptions as this is a less critical part.
         try {
             ssoSessionController.invalidate(sid);
         } catch (final Exception ex) {
-            logger.error(() -> "Could not invalidate SSO sessions for sid [%s].".formatted(sid), ex);
+            logger.error(() -> "Could not invalidate SSO sessions for sid [%s].".formatted(LogReference.of(sid)), ex);
         }
 
         // Second, but more importantly, invalidate user sessions.
         try {
-            return this.defaultBatchDelete(select(UserSession.class).where().prop("sid").eq().val(sid).model());
+            return this.defaultBatchDelete(select(UserSession.class).where().prop(UserSession.SID).eq().val(sid).model());
         } catch (final Exception ex) {
-            logger.error(() -> "Could not delete user sessions by sid [%s].".formatted(sid), ex);
+            logger.error(() -> "Could not delete user sessions by sid [%s].".formatted(LogReference.of(sid)), ex);
             return 0;
         }
     }
@@ -217,8 +216,26 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     /// @param q  a query for retrieving user session to be removed from cache.
     ///
     private void invalidateCache(final EntityResultQueryModel<UserSession> q) {
-        stream(from(q).with(fetchAll(UserSession.class)).model())
-        .forEach(session -> cache.invalidate(findAuthenticator(session)));
+        // Without cached sessions, there is nothing to remove, and the query is not needed.
+        if (cache.size() == 0) {
+            return;
+        }
+        // Lightweight instances keep the memory footprint small, as the query may match many sessions (e.g., when clearing expired sessions of all users).
+        final var qem = from(q).with(fetchIdOnly(UserSession.class)).lightweight().model();
+        final Set<Long> ids = new HashSet<>();
+        try (final var stream = stream(qem, 100)) {
+            stream.map(UserSession::getId).forEach(ids::add);
+        }
+        invalidateCache(ids);
+    }
+
+    /// Removes the sessions with `sessionIds` from cache under every authenticator they are cached for.
+    /// A session that replaces another one is cached for the authenticators of both (see [#newSessionToReplaceOld(User, boolean, Optional, String)]).
+    ///
+    private void invalidateCache(final Set<Long> sessionIds) {
+        if (!sessionIds.isEmpty()) {
+            cache.invalidateAll(Maps.filterValues(cache.asMap(), session -> sessionIds.contains(session.getId())).keySet());
+        }
     }
 
     /// Removes all sessions that are associated with users that have been associated with the provided series ID. There should at most be only one such user (but potentially
@@ -229,7 +246,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
     ///
     @SessionRequired
     protected int removeSessionsForUsersBy(final String seriesId) {
-        final var query = select(UserSession.class).where().prop("seriesId").eq().val(seriesHash(seriesId)).model();
+        final var query = select(UserSession.class).where().prop(UserSession.SERIES_ID).eq().val(seriesHash(seriesId)).model();
 
         // Count the number of sessions to be removed...
         final int count = count(query);
@@ -286,9 +303,9 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // The authenticator is not in cache, a full authentication and series id regeneration process is in order.
         // Verify authenticator's authenticity using its hash and the application hashing key.
         try {
-            if (!auth.hash.equals(crypto.calculateRFC2104HMAC(auth.token, hashingKey))) {
-                // authenticator has been tempered with
-                logger.warn(() -> "The provided authenticator %s cannot be verified. A tempered authenticator is suspected.".formatted(auth));
+            if (!crypto.verifyRFC2104HMAC(auth.token, hashingKey, auth.hash)) {
+                // Authenticator has been tampered with.
+                logger.warn(() -> "The provided authenticator [%s] cannot be verified. A tampered authenticator is suspected.".formatted(auth.logRef()));
                 // Remove user sessions that are identified with the provided series ID.
                 // Series ID is the only possibly reliable piece of the authenticator at this stage as it is hard to forge algorithmically.
                 // Therefore, in the worst case scenario that an authenticator has been stolen and the series ID is being reused,
@@ -297,7 +314,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
                 // It is also possible that the provided series ID is fraudulent and does not match any existing sessions
                 // Then, no problems -- just deny the access and request explicit re-authentication.
                 final int count = removeSessionsForUsersBy(auth.seriesId);
-                logger.debug(() -> "Removed %s session(s) for series ID %s".formatted(count, auth.seriesId));
+                logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
                 return Optional.empty();
             }
 
@@ -312,26 +329,26 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // The next logical thing to check is whether the user making the request and the user specified in the authenticator match.
         if (!user.getKey().equals(auth.username)) {
             // Authenticator has been stolen.
-            logger.warn(() -> "The provided authenticator %s does not reference the current user %s. A stolen authenticator is suspected.".formatted(auth, user.getKey()));
+            logger.warn(() -> "The provided authenticator [%s] does not reference the current user [%s]. A stolen authenticator is suspected.".formatted(auth.logRef(), user.getKey()));
             // Similarly, as described previously, we need to remove all sessions for user(s) that are associated with the series ID in the presented authenticator.
             final int count = removeSessionsForUsersBy(auth.seriesId);
-            logger.debug(() -> "Removed %s session(s) for series ID %s".formatted(count, auth.seriesId));
+            logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
             return Optional.empty();
         }
 
         // So far so good and there is a hope that the current request is authentic.
-        // However, there is still a chance that it is coming for an adversary...
+        // However, there is still a chance that it originates from an adversary...
         // Let's find a persisted session, and there should be one for an authentic request, associated with the specified user and series ID.
         final UserSession session = assignAuthenticator(findByKeyAndFetch(fetchAll(UserSession.class), user, seriesHash(auth.seriesId)), auth.seriesId);
 
-        // If the persisted session does not exist for a seemingly valid authenticator then it is most likely due to an authenticator theft, and here is why:
-        // An authenticator could have been stolen, and already successfully used by an adversary to access the system from a different device than the one authenticator was stolen from.
-        // When a legitimate user is trying to access the system by presenting the stolen authenticator, which was already used by an adversary (this leads to series ID regeneration),
-        // then there would be no session associated with it!!!
+        // If the persisted session does not exist for a seemingly valid authenticator, it is most likely due to authenticator theft, and here is why:
+        // An authenticator could have been stolen, and already successfully used by an adversary to access the system from a different device than the one it was stolen from.
+        // When a legitimate user is trying to access the system by presenting a stolen authenticator which had already been used by an adversary (this leads to series ID regeneration),
+        // there will be no session associated with it.
         // This means all sessions for this particular user should be invalidated (removed) to stop an adversary from accessing the system.
         if (session == null) {
-            // Before failing authentication need to check once again into the cache.
-            // This is to prevent false negatives from occurring during concurrent requests from the same user (e.g. loading the application in multiple tabs).
+            // Before failing authentication need to check the cache again to prevent false negatives during concurrent
+            // requests from the same user (e.g. loading the application in multiple tabs).
             try {
                 Thread.sleep(200);
             } catch (final InterruptedException ex) {
@@ -342,18 +359,18 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
                 return Optional.of(us);
             }
 
-            // Remove all user sessions if the theft scenario should be considered.
+            // Remove all user sessions in the theft scenario.
             if (shouldConsiderTheftScenario) {
                 // If the session was not found in the cache, then proceed with the theft story...
-                logger.warn(() -> "A seemingly correct authenticator [%s] did not have a corresponding session record.".formatted(auth));
+                logger.warn(() -> "A seemingly correct authenticator [%s] did not have a corresponding session record.".formatted(auth.logRef()));
                 // In this case, sessions are removed based on the username and series ID, which are required, taking into consideration that the series ID could have been already regenerated.
-                final int count = clearAllFoUserAndBySeriesId(user, auth);
-                logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, auth.seriesId));
+                final int count = clearAllForUserAndBySeriesId(user, auth);
+                logger.debug(() -> "Removed %s session(s) for series ID [%s].".formatted(count, LogReference.of(auth.seriesId)));
                 return Optional.empty();
             }
             // Otherwise, just return an empty result, indicating no user session could be found.
             else {
-                logger.warn(() -> "A seemingly correct authenticator [%s] did not have a corresponding sesssion record, access denied (skip regeneration == %s).".formatted(auth, skipRegeneration));
+                logger.warn(() -> "A seemingly correct authenticator [%s] did not have a corresponding session record, access denied (skip regeneration == %s).".formatted(auth.logRef(), skipRegeneration));
                 return Optional.empty();
             }
         }
@@ -362,22 +379,39 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         // The time from the retrieved session should be used.
         // In the case of RSO, expired sessions should be invalidated, and the request denied.
         // In the case of SSO (SID is present), expired sessions can still be re-validated by attempting to refresh the SSO session via the silent flow.
-        final boolean sessionExpired = session.getExpiryTime().before(now().toDate());
+        // A session without SID is a password (RSO) session, for which the SSO session controller is not called (see `ISsoSessionController`).
+        final boolean sessionExpired = session.getExpiryTime().before(constants.serverNow().toDate());
         final boolean sessionRso = session.getSid() == null;
         if (sessionExpired && sessionRso) {
             logger.warn(() -> "Session for user [%s] has expired at [%s], access denied (skip regeneration == %s).".formatted(user, formatter.print(session.getExpiryTime().getTime()), skipRegeneration));
             // If the authenticator has expired, then use this opportunity to clear all expired sessions for the current user.
             clearExpired(user);
-            ssoSessionController.invalidate(session.getSid());
             return empty();
         }
 
-        // If this point is reached, then the identified session is considered valid (almost, as it may still be an expired SSO session).
+        // If this point is reached, the identified session is considered valid (almost, as it may still be an expired SSO session).
         // Need to decide whether a new session should be generated.
-        // If not, then return the identified session, even if it has expired.
+        // If not, return the identified session, even if it has expired.
         // In practice, this is limited to SSE requests that never return a response, and thus would not be able to return a new security token back to the client.
         if (skipRegeneration) {
             return of(session);
+        }
+
+        // A session that has expired, which at this point can only be an SSO session, is not valid unless the OP confirms its SSO session.
+        // Hence, the SSO session is refreshed before anything is changed, and the session is regenerated only if the refresh is successful.
+        // Regenerating it first would make the presented authenticator acceptable to the requests that follow, whatever the outcome of the refresh:
+        // the new session is cached for that authenticator, and the expiry time of the expired session is moved forward.
+        if (sessionExpired) {
+            if (refreshSsoSession(session, user) != SsoRefresh.CONFIRMED) {
+                return empty();
+            }
+            // Requests made at the same time with the same authenticator all wait for the refresh, which may take a while (e.g., a round trip to the OP).
+            // The session regenerated by a request that completed in the meantime is cached for the presented authenticator (see `newSessionToReplaceOld`),
+            // and is used instead of regenerating the session once more.
+            final UserSession regeneratedMeanwhile = cache.getIfPresent(authenticator);
+            if (regeneratedMeanwhile != null) {
+                return of(regeneratedMeanwhile);
+            }
         }
 
         // Otherwise, let's generate a new session.
@@ -386,18 +420,39 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
             // In this case, we may need to implement a re-try...
             // But let's first see if that is a problem by logging warning to this effect.
             final UserSession newSession = newSessionToReplaceOld(user, session.isTrusted(), of(authenticator), session.getSid());
+            // The replaced session remains valid for the untrusted duration, so that requests with its authenticator that miss the cache (e.g., on another node or after eviction) are accepted,
+            // instead of being treated as authenticator theft.
+            boolean oldSessionRemoved = false;
             try {
-                forceUpdateExpiryTimeForSession(session.getId(), user, now().plusMinutes(untrustedDurationMins));
+                oldSessionRemoved = !forceUpdateExpiryTimeForSession(session.getId(), user, constants.serverNow().plusMinutes(untrustedDurationMins));
             } catch (final Exception ex) {
                 logger.info(() -> "Old session for user [%s] was not prolonged due to [%s].".formatted(user, ex.getMessage()));
             }
 
-            // Refresh the SSO session for `sid`, which uses a silent flow.
-            // In the case of RSO, this would be no op.
-            final Result ssoRefreshed = ssoSessionController.refresh(session.getSid());
-            if (!ssoRefreshed.isSuccessful()) {
-                clearAllWithSid(session.getSid());
+            // The old session may have been removed since it was found (e.g., by a logout, or together with all sessions of the user),
+            // most likely while the SSO session of an expired session was being refreshed, which may take a while.
+            // The new session must not outlive that removal, so it is removed, and the request is denied.
+            // A removal by user or by `sid` from this point on covers the new session, which has the same user and the same `sid` as the old one.
+            if (oldSessionRemoved) {
+                logger.warn(() -> "Session for user [%s] with sid [%s] was removed while it was being regenerated, access denied.".formatted(user, LogReference.of(session.getSid())));
+                try {
+                    clearSession(newSession);
+                } catch (final Exception ex) {
+                    logger.error(() -> "Removing the regenerated session for user [%s] with sid [%s] did not succeed. Access denied.".formatted(user, LogReference.of(session.getSid())), ex);
+                }
                 return empty();
+            }
+
+            // Refresh the SSO session for `sid`, which uses a silent flow, unless that has been done above.
+            // The session has not expired, so it is regenerated first: requests that are made at the same time find the new session in the cache.
+            // By this point the new session has been saved and the expiry time of the old one has been changed (see `ISsoSessionController.refresh`).
+            if (!sessionRso && !sessionExpired) {
+                return switch (refreshSsoSession(session, user)) {
+                    case CONFIRMED -> of(newSession);
+                    case REFUSED -> empty();
+                    // The outcome is the same as for a failure to save the new session: the request proceeds with the old session, which has not expired.
+                    case FAILED -> of(session);
+                };
             }
 
             return of(newSession);
@@ -407,24 +462,76 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         }
     }
 
+    /// The outcomes of refreshing an SSO session ([#refreshSsoSession(UserSession, User)]).
+    ///
+    private enum SsoRefresh {
+        /// The controller returned a successful result.
+        CONFIRMED,
+        /// The controller returned an unsuccessful result, and the application sessions with the session identifier have been removed.
+        REFUSED,
+        /// The controller broke its contract: it threw an exception, or returned no result.
+        FAILED
+    }
+
+    /// Refreshes the SSO session of `session`, which is a session with a session identifier.
+    /// An unsuccessful result returned by [ISsoSessionController#refresh] ends the application sessions with that identifier, and the SSO session.
+    /// An exception thrown by that method, or a missing result, ends no session, and is logged as an error.
+    /// The caller decides how the request proceeds after such a failure.
+    ///
+    private SsoRefresh refreshSsoSession(final UserSession session, final User user) {
+        final var sidRef = LogReference.of(session.getSid());
+        final Result ssoRefreshed;
+        try {
+            ssoRefreshed = ssoSessionController.refresh(session.getSid());
+        } catch (final Exception ex) {
+            logger.error(() -> "Refreshing SSO session [%s] for user [%s] failed with an exception. The request proceeds with the presented session, unless that has expired.".formatted(sidRef, user), ex);
+            return SsoRefresh.FAILED;
+        }
+        if (ssoRefreshed == null) {
+            logger.error(() -> "Refreshing SSO session [%s] for user [%s] returned no result. The request proceeds with the presented session, unless that has expired.".formatted(sidRef, user));
+            return SsoRefresh.FAILED;
+        }
+        if (!ssoRefreshed.isSuccessful()) {
+            logger.info(() -> "SSO session [%s] for user [%s] was not refreshed, access denied. Removing user sessions with this sid.".formatted(sidRef, user));
+            // The request is denied even if the removal fails, as the OP has refused the session.
+            // Cached sessions with `sid` are removed regardless (see `clearAllWithSid`).
+            try {
+                clearAllWithSid(session.getSid());
+            } catch (final Exception ex) {
+                logger.error(() -> "Removing user sessions for SSO session [%s] for user [%s] did not succeed. Access denied.".formatted(sidRef, user), ex);
+            }
+            return SsoRefresh.REFUSED;
+        }
+        return SsoRefresh.CONFIRMED;
+    }
+
     /// Forcibly updates the expiry time for a session that is now replaced with a new one.
     /// Here "forcibly" means without regard for any concurrent modification, ignoring versioning to avoid conflict detection.
     ///
+    /// @return  `false` if there is no session with `oldSessionId`, which means that it has been removed;
+    ///          `true` otherwise, including the case where the update failed, as that says nothing about the session
+    ///
     @SessionRequired(allowNestedScope = false)
-    protected void forceUpdateExpiryTimeForSession(final Long oldSessionId, final User user, final DateTime newExpiryTime) {
-        getSession().doWork(conn -> {
-            try(final PreparedStatement ps = conn.prepareStatement("UPDATE USERSESSION_ SET EXPIRYTIME_ = ? WHERE _ID = ?")) {
+    protected boolean forceUpdateExpiryTimeForSession(final Long oldSessionId, final User user, final DateTime newExpiryTime) {
+        return getSession().doReturningWork(conn -> {
+            final var metaUserSession = domainMetadata.forEntity(UserSession.class).asPersistent().orElseThrow();
+            final var sql = format("UPDATE %s SET %s = ? WHERE %s = ?",
+                                   metaUserSession.data().tableName(),
+                                   metaUserSession.property(UserSession.EXPIRY_TIME).asPersistent().orElseThrow().data().column().name,
+                                   metaUserSession.property(ID).asPersistent().orElseThrow().data().column().name);
+            try (final PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setTimestamp(1, new java.sql.Timestamp(newExpiryTime.getMillis()));
                 ps.setLong(2, oldSessionId);
-                ps.executeUpdate();
+                return ps.executeUpdate() > 0;
             } catch (final Exception ex) {
                 logger.warn(() -> "Could not update expiry time for old session for user [%s].".formatted(user), ex);
+                return true;
             }
         });
     }
 
     @SessionRequired(allowNestedScope = false)
-    protected int clearAllFoUserAndBySeriesId(User user, Authenticator auth) {
+    protected int clearAllForUserAndBySeriesId(final User user, final Authenticator auth) {
         return clearAll(user) + removeSessionsForUsersBy(auth.seriesId);
     }
 
@@ -455,7 +562,7 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         session.setTrusted(isDeviceTrusted);
         final Date expiryTime = calcExpiryTime(isDeviceTrusted);
         session.setExpiryTime(expiryTime);
-        session.setLastAccess(constants.now().toDate());
+        session.setLastAccess(constants.serverNow().toDate());
 
         // Authenticator needs to be computed and assigned after the session has been persisted.
         // Assign authenticator in the way as not to disturb the entity meta-state.
@@ -500,21 +607,10 @@ public class UserSessionDao extends CommonEntityDao<UserSession> implements IUse
         }
     }
 
-    /// A convenient method to find an authenticator key in cache by user session.
-    ///
-    private String findAuthenticator(final UserSession session) {
-        for (final Entry<String, UserSession> value : cache.asMap().entrySet()) {
-            if (value.getValue().equals(session)) {
-                return value.getKey();
-            }
-        }
-        return "";
-    }
-
     /// Calculates a session expiry time based on the notion of trusted and untrusted devices.
     ///
     private Date calcExpiryTime(final boolean isDeviceTrusted) {
-        return (isDeviceTrusted ? constants.now().plusMinutes(trustedDurationMins) : constants.now().plusMinutes(untrustedDurationMins)).toDate();
+        return constants.serverNow().plusMinutes(isDeviceTrusted ? trustedDurationMins : untrustedDurationMins).toDate();
     }
 
     public Cache<String, UserSession> getCache() {

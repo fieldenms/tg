@@ -237,17 +237,19 @@ var Html5Qrcode = (function () {
                 return;
             }
             var childElement = document.getElementById(Constants.SHADED_REGION_ELEMENT_ID);
-            if (childElement) {
+            if (childElement && _this.element
+                && childElement.parentNode === _this.element) {
                 _this.element.removeChild(childElement);
             }
         };
         var $this = this;
         return this.renderedCamera.close().then(function () {
             $this.renderedCamera = null;
-            if ($this.element) {
+            if ($this.element && $this.canvasElement
+                && $this.canvasElement.parentNode === $this.element) {
                 $this.element.removeChild($this.canvasElement);
-                $this.canvasElement = null;
             }
+            $this.canvasElement = null;
             removeQrRegion();
             if ($this.qrRegion) {
                 $this.qrRegion = null;
@@ -327,10 +329,13 @@ var Html5Qrcode = (function () {
                     reject("QR code parse error, error = ".concat(exception));
                 }
             };
-            inputImage.onerror = reject;
-            inputImage.onabort = reject;
-            inputImage.onstalled = reject;
-            inputImage.onsuspend = reject;
+            inputImage.onerror = function () {
+                reject("Error loading image file. The file may be corrupted or in"
+                    + " an unsupported format.");
+            };
+            inputImage.onabort = function () { return reject("Image loading was aborted."); };
+            inputImage.onstalled = function () { return reject("Image loading stalled."); };
+            inputImage.onsuspend = function () { return reject("Image loading was suspended."); };
             inputImage.src = URL.createObjectURL(imageFile);
         });
     };
@@ -576,9 +581,14 @@ var Html5Qrcode = (function () {
         };
         this.scanContext(qrCodeSuccessCallback, qrCodeErrorCallback)
             .then(function (isSuccessfull) {
-            if (!isSuccessfull && internalConfig.disableFlip !== true) {
+            if (!isSuccessfull
+                && internalConfig.disableFlip !== true
+                && _this.context) {
+                _this.context.save();
                 _this.context.translate(_this.context.canvas.width, 0);
                 _this.context.scale(-1, 1);
+                _this.context.drawImage(_this.context.canvas, 0, 0);
+                _this.context.restore();
                 _this.scanContext(qrCodeSuccessCallback, qrCodeErrorCallback)
                     .finally(function () {
                     triggerNextScan();

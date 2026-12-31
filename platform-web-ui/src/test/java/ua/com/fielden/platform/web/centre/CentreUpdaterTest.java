@@ -13,10 +13,12 @@ import java.util.Currency;
 import java.util.Date;
 import java.util.Map;
 
+import static java.lang.System.currentTimeMillis;
 import static java.math.RoundingMode.HALF_UP;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static ua.com.fielden.platform.entity_centre.mnemonics.DateRangePrefixEnum.NEXT;
 import static ua.com.fielden.platform.entity_centre.mnemonics.DateRangePrefixEnum.PREV;
 import static ua.com.fielden.platform.entity_centre.mnemonics.MnemonicEnum.MONTH;
@@ -755,6 +757,26 @@ public class CentreUpdaterTest extends CentreUpdaterTestMixin {
         assertEquals(of(150), centre.getSecondTick().getDynamicWidth(ROOT, "20260315_01"));
         assertEquals(of(0), centre.getSecondTick().getDynamicGrowFactor(ROOT, "20260315_01"));
         assertEquals(of(1_700_000_000_000L), centre.getSecondTick().getDynamicLastSeen(ROOT, "20260315_01"));
+    }
+
+    /// `applyDifferences` keeps `DYNAMIC_LAST_SEEN` between the epoch and the current time.
+    /// A PREVIOUSLY_RUN diff string comes from the client, so `DYNAMIC_LAST_SEEN` may be any number.
+    /// The eviction sweep of `CriteriaResource` counts whole days since it, which overflows for values far from the current time.
+    ///
+    @Test
+    public void applyDifferences_keeps_DYNAMIC_LAST_SEEN_between_the_epoch_and_the_current_time() {
+        final var diff = createEmptyDifferences();
+        propDiff("20260315_01", diff).put(DYNAMIC_LAST_SEEN.name(), Long.MAX_VALUE);
+        propDiff("20260315_02", diff).put(DYNAMIC_LAST_SEEN.name(), Long.MIN_VALUE);
+
+        final var centre = create();
+        final var millisBefore = currentTimeMillis();
+        applyDifferences(centre, diff, ROOT, null);
+        final var millisAfter = currentTimeMillis();
+
+        final long futureLastSeen = centre.getSecondTick().getDynamicLastSeen(ROOT, "20260315_01").orElseThrow();
+        assertTrue("A future value must become the current time, but was [%s].".formatted(futureLastSeen), millisBefore <= futureLastSeen && futureLastSeen <= millisAfter);
+        assertEquals(of(0L), centre.getSecondTick().getDynamicLastSeen(ROOT, "20260315_02"));
     }
 
     /// Without `DYNAMIC_LAST_SEEN`, a diff entry for a non-checked key is treated as a genuinely-disappeared / legacy static property.

@@ -15,9 +15,11 @@ import { hideTooltip } from '/resources/components/tg-tooltip-behavior.js';
 import { SCROLL_THRESHOLD, tearDownEvent, getRelativePos, FOCUSABLE_ELEMENTS_SELECTOR, localStorageKeyForCentre, isTouchEnabled } from '/resources/reflection/tg-polymer-utils.js';
 import '/resources/actions/tg-ui-action.js';
 import { TgElementSelectorBehavior, queryElements} from '/resources/components/tg-element-selector-behavior.js';
-import { _timeZoneHeader } from '/resources/reflection/tg-date-utils.js';
+import { _requestHeaders } from '/resources/reflection/tg-request-headers.js';
 import { resetCustomSettings } from '/resources/centre/tg-entity-centre-insertion-point.js';
+import { showStickyMessage, dismissStickyMessage } from '/resources/components/tg-sticky-toast.js';
 import { TgSerialiser } from '/resources/serialisation/tg-serialiser.js';
+import { isInMasterComponent } from '/resources/master/tg-master-component-behavior.js';
 
 import '/resources/polymer/@polymer/iron-pages/iron-pages.js';
 import '/resources/polymer/@polymer/iron-ajax/iron-ajax.js';
@@ -161,6 +163,12 @@ const template = html`
             max-height: 100%;
             overflow: hidden;
         }
+        /* The selection view and its card fill the height of the centre embedded by 'tg-centre-component'. */
+        /* So, the buttons of the view are at the bottom of the component. */
+        :host([is-component]) .selection-material,
+        :host([is-component]) tg-selection-view {
+            flex: 1;
+        }
         paper-spinner {
             position: absolute;
             top: 0px;
@@ -245,7 +253,7 @@ const template = html`
     <iron-pages id="views" selected="[[_selectedView]]">
         <div class="fit layout vertical">
             <div class="paper-material selection-material layout vertical" elevation="1">
-                <tg-selection-view id="selectionView" initiate-auto-run="[[initiateAutoRun]]" _reset-autocompleter-state="[[_resetAutocompleterState]]" _show-dialog="[[_showDialog]]" _long-help-tap-handler="[[_longHelpTapHandler]]" _short-help-tap-handler="[[_shortHelpTapHandler]]" save-as-name="{{saveAsName}}" _create-context-holder="[[_createContextHolder]]" uuid="[[uuid]]" _confirm="[[_confirm]]" _create-action-object="[[_createActionObject]]" _button-disabled="[[_buttonDisabled]]" embedded="[[embedded]]">
+                <tg-selection-view id="selectionView" initiate-auto-run="[[initiateAutoRun]]" _reset-autocompleter-state="[[_resetAutocompleterState]]" _show-dialog="[[_showDialog]]" _long-help-tap-handler="[[_longHelpTapHandler]]" _short-help-tap-handler="[[_shortHelpTapHandler]]" save-as-name="{{saveAsName}}" _create-context-holder="[[_createContextHolder]]" uuid="[[uuid]]" _confirm="[[_confirm]]" _create-action-object="[[_createActionObject]]" _button-disabled="[[_buttonDisabled]]" embedded="[[embedded]]" fill-height$="[[isComponent]]">
                     <slot name="custom-front-action" slot="custom-front-action"></slot>
                     <slot name="custom-share-action" slot="custom-share-action"></slot>
                     <slot id="customCriteria" name="custom-selection-criteria" slot="custom-selection-criteria"></slot>
@@ -353,6 +361,21 @@ Polymer({
         _centreDirtyOrEdited: Boolean,
         _viewerDisabled: Boolean,
         embedded: Boolean,
+        /**
+         * Indicates whether this centre is a master component, embedded by 'tg-centre-component'.
+         * It is passed by the centre element that contains it.
+         * This is described in 'isComponent' of 'TgEntityCentreBehavior'.
+         * The selection view of such a centre fills its height.
+         * The selection criteria grow to the height that is left by the toolbar and the buttons of the view.
+         * So, the buttons are at the bottom of the component.
+         * Otherwise, the selection view has the height of its content, up to the height of this centre.
+         * This is the case in the centres of the insertion points of such a centre.
+         */
+        isComponent: {
+            type: Boolean,
+            value: false,
+            reflectToAttribute: true
+        },
         discard: Function,
         run: Function,
         leftSplitterPosition: String,
@@ -390,14 +413,12 @@ Polymer({
         _resetAutocompleterState: Function,
         
         /**
-         * Additional headers for every 'iron-ajax' client-side requests. These only contain 
-         * our custom 'Time-Zone' header that indicates real time-zone for the client application.
-         * The time-zone then is to be assigned to threadlocal 'IDates.timeZone' to be able
-         * to compute 'Now' moment properly.
+         * Additional headers sent with every 'iron-ajax' client-side request of this element.
+         * Produced by '_requestHeaders', which documents each header and what the server does with it.
          */
         _headers: {
             type: String,
-            value: _timeZoneHeader
+            value: _requestHeaders
         },
         /**
          * Indicates whether some action on centre (run, save, discard, New, Load etc.) is currently in progress.
@@ -765,13 +786,19 @@ Polymer({
 
     /**
      * Configures current view binding; removes view binding for previous view; focuses first focusable element in current view.
+     * It skips focusing if this centre is in the content of a master component, as described in `isInMasterComponent`.
+     * An example is a centre embedded by 'tg-centre-component'.
+     * Such a centre focuses only the views that the user selects.
+     * This is described in `_activateView` and `_postRun` of `TgEntityCentreBehavior`.
      */
     _pageSelectionChanged: function (event) {
         if (event.target === this.$.views) {
             const prevView = this._allViews[this._previousView];
             const currentView = this._allViews[this._selectedView];
             this._configViewBindings(prevView, currentView);
-            this.focusSelectedView();
+            if (!isInMasterComponent(this)) {
+                this.focusSelectedView();
+            }
             tearDownEvent(event);
             (this._selectedView === 1 ? this.$.centreResultContainer : this._allViews[this._selectedView]).fire("tg-centre-page-was-selected");
         }
@@ -1053,6 +1080,17 @@ Polymer({
                 persistedIps.forEach(tagName => resetCustomSettings(this.miType, tagName));
                 // Remove all IP orders from each container and splitter positions too.
                 this.resetCustomSettingsForInsertionPoints();
+
+                // Let the user know that their custom layout was reset, explaining the reason in the second row.
+                showStickyMessage({
+                    text: 'Custom layout was reset.',
+                    detail: 'Due to the software update your custom layout needed to be reset to ensure its integrity. '
+                        + 'Please adjust the new layout to fit your workflow.',
+                    actions: '<paper-button class="action secondary" data-tap="close">Close</paper-button>',
+                    handlers: {
+                        close: () => dismissStickyMessage()
+                    }
+                });
             }
         }
     },

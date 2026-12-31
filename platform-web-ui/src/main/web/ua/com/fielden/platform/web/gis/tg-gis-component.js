@@ -1,9 +1,16 @@
 import '/resources/polymer/@polymer/iron-icon/iron-icon.js';
 import '/resources/polymer/@polymer/iron-icons/iron-icons.js';
 import { L, leafletStylesName } from '/resources/gis/leaflet/leaflet-lib.js';
-import { esri } from '/resources/gis/leaflet/esri/esri-leaflet-lib.js';
-import { _featureType, appendStylesTo } from '/resources/gis/tg-gis-utils.js';
-import { BaseLayers } from '/resources/gis/tg-base-layers.js';
+import {
+    _featureType,
+    _titleFor,
+    appendStylesTo,
+    pickCoordinatesOn,
+    popupValueHtml,
+    tgGisCommonStylesName,
+    tgGisEditLocateActionStyles
+} from '/resources/gis/tg-gis-utils.js';
+import { BaseLayers, OPEN_STREET_MAP } from '/resources/gis/tg-base-layers.js';
 import { EntityStyling } from '/resources/gis/tg-entity-styling.js';
 import { MarkerFactory, tgIconFactoryStylesName } from '/resources/gis/tg-marker-factory.js';
 import { MarkerCluster, leafletMarkerClusterStylesName, tgMarkerClusterStylesName } from '/resources/gis/tg-marker-cluster.js';
@@ -15,26 +22,10 @@ import { TgReflector, _isEntity } from '/app/tg-reflector.js';
 import { RunActions } from '/resources/centre/tg-selection-criteria-behavior.js';
 import { createStyleModule } from '/resources/polymer/lib/tg-style-utils.js';
 
+/// Styles of centre maps, which follow the styles common with master maps, `tgGisCommonStylesName`.
+/// These are the styles of values in popups that act as buttons, and of picking coordinates with `pickCoordinates`.
+///
 const tgGisComponentStyles = `
-    .leaflet-container {
-        /* 
-         * Was '"Helvetica Neue", Arial, Helvetica, sans-serif' in leaflet.css.js.
-         * Changed it to be exactly as in index.html.
-         */
-        font-family: 'Roboto', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    }
-    .leaflet-control-zoom-in,
-    .leaflet-control-zoom-out {
-        /* 
-         * Was 'bold 18px 'Lucida Console', Monaco, monospace' in leaflet.css.js.
-         * Changed it to use 'Roboto Mono' instead with previous fonts as a fallback. This ensures slightly more consistent L&F for +/- buttons.
-         */
-        font: bold 18px 'Roboto Mono', 'Lucida Console', Monaco, monospace;
-    }
-    .bool-true-icon {
-        --iron-icon-height: 16px;
-        --iron-icon-width: 16px;
-    }
     .popup-button {
         background: none!important;
         border: none;
@@ -43,18 +34,14 @@ const tgGisComponentStyles = `
         text-decoration: underline;
         cursor: pointer;
     }
-`;
+` + tgGisEditLocateActionStyles;
 export const tgGisRectangleSelectActionStyles = `
     .leaflet-draw-actions li:last-child a { /* make Leaflet Draw Cancel button equally rounded in all four corners */
         -webkit-border-radius: 4px;
         border-radius: 4px;
     }
 `;
-export const tgGisEditLocateActionStyles = `
-    .leaflet-container.crosshair-cursor-enabled {
-        cursor: crosshair;
-    }
-`;
+export { tgGisEditLocateActionStyles };
 const tgGisComponentStylesName = 'tg-gis-component-styles';
 createStyleModule(tgGisComponentStylesName, tgGisComponentStyles);
 
@@ -70,6 +57,7 @@ export const GisComponent = function (mapDiv, progressDiv, progressBarDiv, tgMap
     appendStylesTo(tgMap,
         leafletStylesName,
 
+        tgGisCommonStylesName,
         tgGisComponentStylesName,
         tgIconFactoryStylesName,
 
@@ -242,36 +230,6 @@ export const GisComponent = function (mapDiv, progressDiv, progressBarDiv, tgMap
         return geoJson;
     };
 
-    self._createEsriLayer = function (url, _featureType, checkedByDefault = false) {
-        const esriOverlay = esri.featureLayer({
-            url: url,
-            style: function (feature) {
-                return self._entityStyling.getStyle(feature);
-            },
-            pointToLayer: function (feature, latlng) {
-                feature.properties._featureType = _featureType;
-                return self._markerFactory.createFeatureMarker(feature, latlng);
-            },
-            onEachFeature: function (feature, layer) {
-                feature.properties._featureType = _featureType;
-                layer.on('mouseover', function () {
-                    if (!feature.properties.popupContentInitialised) { // initialise popupContent (text or even heavyweight HTMLElement) only once when mouseOver occurs
-                        layer.bindPopup(self.createPopupContent(feature));
-                        feature.properties.popupContentInitialised = true;
-                    }
-                });
-                layer.on('click', function () { // dblclick
-                    if (!feature.properties.layerId) {
-                        feature.properties.layerId = layer._leaflet_id;
-                    }
-                    self._select.select(feature.properties.layerId);
-                });
-            }
-        });
-        esriOverlay._checkedByDefault = checkedByDefault;
-        return esriOverlay;
-    };
-
     self._markerCluster = self.createMarkerCluster(self._map, self._markerFactory, progressDiv, progressBarDiv);
     const overlays = self.createOverlays(self._markerCluster.getGisMarkerClusterGroup());
     self._overlays = overlays;
@@ -340,6 +298,7 @@ GisComponent.prototype.featureType = _featureType;
  * Creates overlays of domain-specific objects to be displayed on map.
  * User can tick/untick overlays by their names in right top corner's button.
  * Override this default implementation to provide custom map of overlays.
+ * Overlays of Esri feature services can be created with `createEsriFeatureLayer` from `tg-esri-layers.js`.
  */
 GisComponent.prototype.createOverlays = function (parentGroup) {
     const geoJsonLayer = this._createLayer(true, parentGroup);
@@ -358,13 +317,14 @@ GisComponent.prototype.overlayNameFor = function (entity) {
 
 /**
  * Creates component that defines base map layers. Override this method to define custom base layers. BaseLayers component (tg-base-layers) can be used as a basis.
+ * Base layers of other tile providers can be added by passing them to the BaseLayers constructor (e.g. from `tg-esri-layers.js`, `tg-google-layers.js` or `tg-thunderforest-layers.js`).
  */
 GisComponent.prototype.createBaseLayers = function () {
     return new BaseLayers();
 };
 
 GisComponent.prototype.defaultBaseLayer = function () {
-    return 'Open Street Map';
+    return OPEN_STREET_MAP;
 };
 
 GisComponent.prototype.defaultCoordinates = function () {
@@ -645,7 +605,7 @@ GisComponent.prototype.createPopupContent = function (feature) {
         const columnPropertiesMapped = self.columnPropertiesMapper(entity);
         const extendPopupText = entry => {
             if (entry.value) { // entry.value is already converted to string; if entry.value === '' it will be considered empty and such property will not be shown in a popup
-                const value = entry.value === 'true' ? '<iron-icon class="bool-true-icon" icon="icons:check"></iron-icon>' : (entry.value === 'false' ? '' : entry.value);
+                const value = popupValueHtml(entry.value);
                 popupText = popupText + '<tr class="popup-row" dotnotation="' + entry.dotNotation + '"><td>' + entry.title + ':</td><td><div>' + value + '</div></td></tr>';
             }
         };
@@ -710,16 +670,11 @@ GisComponent.prototype.findEntityBy = function (feature) {
     }
 }
 
-/**
- * Returns title for entity property. For empty property returns title of the key.
- */
-GisComponent.prototype.titleFor = function (feature, dotNotation) {
-    const rootType = feature.constructor.prototype.type.call(feature);
-    if (dotNotation === '') { // empty property name means 'entity itself'
-        return rootType.prop('key').title();
-    }
-    return rootType.prop(dotNotation).title();
-}
+/// Returns the title of property `dotNotation` of `feature`.
+/// For the empty property name, which stands for the entity itself, it is the title of the key.
+/// Master maps have the same `titleFor`.
+///
+GisComponent.prototype.titleFor = _titleFor;
 
 GisComponent.prototype.valueToString = function (value) {
     if (value === null) {
@@ -740,20 +695,46 @@ GisComponent.prototype.valueToString = function (value) {
     return value;
 }
 
-/**
- * Utility method that initiates 'Show Labels' action button marked with 'toggle-button' CSS class.
- */
+/// Shows or hides the labels of features and marker clusters, which are their permanent tooltips.
+/// The labels are shown or hidden all at once, with the pane of tooltips.
+/// Master maps have `showLabels` with the same meaning.
+///
+GisComponent.prototype.showLabels = function (show) {
+    this._map.getPane('tooltipPane').hidden = !show;
+    // Trick map with zoom event to properly update tooltip positions.
+    // In some cases they get shifted to the right, particularly after hiding labels + zooming + showing them again.
+    this.initiateZoomEventAsync();
+};
+
+/// Makes the labels toggle of the parent insertion point show and hide the labels with `showLabels`.
+/// The toggle is the button with class `toggle-button`, such as `CentreToolbar.mapLabelsToggleButton()`.
+///
 GisComponent.prototype.initiateShowLabelsAction = function (tgMap, getParentAnd) {
-    // find parent insertion point
     const insertionPoint = getParentAnd(tgMap, parent => parent.matches('tg-entity-centre-insertion-point'));
-    // find button for show/hide labels action;
     const showLabelsButton = insertionPoint.querySelector('.toggle-button');
-    // and provide action implementation
-    showLabelsButton.addEventListener('change', event => {
-        this._map.getPane('tooltipPane').hidden = !event.target.active; // shows / hides tooltip pane; this does not require processing of any particular marker or marker cluster
-        this.initiateZoomEventAsync(); // trick map with zoom event to properly update tooltip positions; in some cases they get shifted to the right, particularly after hiding labels + zooming + showing them again
-    });
-}
+    showLabelsButton.addEventListener('change', event => this.showLabels(event.target.active));
+};
+
+/// Lets the user pick coordinates on the map, such as the new coordinates of the GIS information of an entity.
+/// Each click marks the clicked point with a preliminary marker and passes its `L.LatLng` to `onPick`.
+/// The marker is created by `createPreliminaryMarker` of the marker factory.
+/// While coordinates are picked, the cursor is a crosshair, and a click on the map does not deselect the selected marker.
+/// Master maps have `pickCoordinates` with the same meaning.
+///
+/// Returns a picker with `clear()`, which removes the preliminary marker, and `stop()`, which also stops picking.
+///
+GisComponent.prototype.pickCoordinates = function (onPick) {
+    const deselect = this._select.outsideTapDeselectionListener;
+    this._map.off('click', deselect);
+    const picker = pickCoordinatesOn(this._map, latlng => this._markerFactory.createPreliminaryMarker(latlng), onPick);
+    return {
+        clear: picker.clear,
+        stop: () => {
+            picker.stop();
+            this._map.on('click', deselect);
+        }
+    };
+};
 
 /**
  * Utility method that initiates 'Rectangle Select' action button marked with 'rectangle-button' CSS class.

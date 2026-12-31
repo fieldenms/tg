@@ -26,6 +26,7 @@
         import '/app/tg-reflector.js';
         import '/centre_ui/ua.com.fielden.platform.ui.menu.sample.MiTgPersistentEntityWithProperties';
         import '/master_ui/ua.com.fielden.platform.sample.domain.TgPersistentEntityWithProperties';
+        import { RunActions } from '/resources/centre/tg-selection-criteria-behavior.js';
 
         suite('entity centre', function () {
             let centre, reflector;
@@ -134,6 +135,393 @@
                     assert.strictEqual(centre.$.egi.entities.length, 20);
                     done();
                 });
+            });
+
+            /**
+             * Edits the key criterion to `keyValue` without running the centre.
+             * Returns a promise that resolves after the edit has been validated, which changes FRESH centre.
+             */
+            const _editKeyCriterionWithoutRunning = function (centre, keyValue) {
+                return new Promise(function (resolve, reject) {
+                    const selectionCriteria = centre.$.selection_criteria;
+                    const old_postValidated = selectionCriteria.postValidated;
+                    selectionCriteria.postValidated = function (validatedEntity, bindingEntity, customObject) {
+                        old_postValidated(validatedEntity, bindingEntity, customObject);
+                        selectionCriteria.postValidated = old_postValidated;
+                        resolve('ok');
+                    };
+                    const keyEditor = selectionCriteria.$.editor_4_tgPersistentEntityWithProperties_;
+                    keyEditor._editingValue = keyValue;
+                    keyEditor.commit();
+                });
+            };
+
+            /**
+             * Opens Customise Columns, changes the page capacity to `pageCapacity`, and applies it, as APPLY does.
+             * Returns a promise that resolves after the results have been queried again.
+             * It is rejected if APPLY fails, does not require the results to be queried again, or the query does not complete.
+             * So such a test fails with the reason, and its cleanup closes the dialog.
+             */
+            const _customiseColumnsWithPageCapacity = function (centre, pageCapacity) {
+                return new Promise(function (resolve, reject) {
+                    const customiseColumnsAction = centre.$.egi.querySelector('tg-ui-action[element-name="tg-CentreConfigUpdater-master"]');
+
+                    let queryTimer;
+                    const old_postRun = centre._postRun;
+                    centre._postRun = function (criteriaEntity, newBindingEntity, result) {
+                        old_postRun(criteriaEntity, newBindingEntity, result);
+                        centre._postRun = old_postRun;
+                        clearTimeout(queryTimer);
+                        resolve('ok');
+                    };
+
+                    const old_postActionSuccess = customiseColumnsAction.postActionSuccess;
+                    customiseColumnsAction.postActionSuccess = function (functionalEntity) {
+                        customiseColumnsAction.postActionSuccess = old_postActionSuccess;
+                        if (functionalEntity.get('triggerRerun') !== true) {
+                            reject(new Error('APPLY should require the results to be queried again.'));
+                        } else {
+                            queryTimer = setTimeout(function () {
+                                reject(new Error('The results should be queried again after APPLY.'));
+                            }, 10000);
+                        }
+                        return old_postActionSuccess.apply(this, arguments);
+                    };
+                    const old_postActionError = customiseColumnsAction.postActionError;
+                    customiseColumnsAction.postActionError = function (functionalEntity) {
+                        customiseColumnsAction.postActionError = old_postActionError;
+                        const failure = functionalEntity.exceptionOccurred() || functionalEntity.firstFailure();
+                        reject(new Error(`APPLY should succeed, but failed with [${failure && failure.message}].`));
+                        return old_postActionError && old_postActionError.apply(this, arguments);
+                    };
+
+                    // The action replaces master callbacks, such as `postRetrieved`, after setting this reference.
+                    // So the page capacity is changed once the retrieval of the master completes.
+                    customiseColumnsAction._masterReferenceForTestingChanged = function (master) {
+                        customiseColumnsAction._masterReferenceForTestingChanged = function () {};
+                        const old_retrieve = master.retrieve;
+                        master.retrieve = function (context) {
+                            master.retrieve = old_retrieve;
+                            return old_retrieve(context).then(function (ironRequest) {
+                                const pageCapacityEditor = master.$.editor_4_pageCapacity;
+                                pageCapacityEditor._editingValue = '' + pageCapacity;
+                                pageCapacityEditor.commit();
+                                master.shadowRoot.querySelector("tg-action[role='save']")._asyncRun();
+                                return ironRequest;
+                            });
+                        };
+                    };
+
+                    customiseColumnsAction._run();
+                });
+            };
+
+            /**
+             * Closes the dialog of Customise Columns, which stays open after its changes are applied.
+             * Then discards the changes of FRESH centre.
+             * Other tests rely on the page capacity of the default configuration.
+             */
+            const _closeDialogAndDiscard = function (centre) {
+                return Promise.resolve(centre.actionDialog && centre.actionDialog.closeDialog(true)).then(function () {
+                    return centre.discard();
+                });
+            };
+
+            test('refreshes the last run from the first page after the page capacity is changed in Customise Columns', function (done) {
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    // Go to the second page with the single 'DEMO20' entity.
+                    return centre.nextPage();
+                }).then(function () {
+                    // The edited criterion goes to FRESH centre, but not to the last run.
+                    return _editKeyCriterionWithoutRunning(centre, 'DEMO20');
+                }).then(function () {
+                    return _customiseColumnsWithPageCapacity(centre, 10);
+                }).then(function () {
+                    const selectionCriteria = centre.$.selection_criteria;
+                    assert.strictEqual(selectionCriteria.dataChangeReason, RunActions.refresh, 'The last run should be refreshed.');
+                    assert.strictEqual(selectionCriteria.pageNumberUpdated, 0, 'The first page should be shown.');
+                    assert.strictEqual(selectionCriteria.pageCountUpdated, 3, 'All 21 entities of the last run should be paged by 10.');
+                    assert.strictEqual(centre.$.egi.entities.length, 10);
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    return _closeDialogAndDiscard(centre);
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            /**
+             * Returns `previouslyRunDiffString` with unsafe HTML in a criterion, which makes its criteria invalid.
+             * This is as if the criteria of the last run, which the client keeps, became invalid after the run.
+             * So the server refuses to refresh it.
+             */
+            const _withInvalidCriteria = function (previouslyRunDiffString) {
+                const diff = JSON.parse(previouslyRunDiffString);
+                // The escaped `/` keeps the browser from ending the `<script>` element of this test.
+                const unsafeValue = { VALUE: '<script> alert(1) <\/script>' };
+                diff.PROPERTIES.critOnlyStringProp = Object.assign({}, diff.PROPERTIES.critOnlyStringProp, unsafeValue);
+                return JSON.stringify(diff);
+            };
+
+            test('keeps the number of the shown page if the server refuses the refresh after Customise Columns', function (done) {
+                const selectionCriteria = centre.$.selection_criteria;
+                let previouslyRunDiffString;
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    // Go to the second page with the single 'DEMO20' entity.
+                    return centre.nextPage();
+                }).then(function () {
+                    // APPLY returns the diff string in a sanitised property, so the unsafe HTML is added only after APPLY.
+                    // The server refuses the refresh that follows, as if the criteria became invalid or unauthorised meanwhile.
+                    const old_keepPreviouslyRunDiffString = centre._keepPreviouslyRunDiffString;
+                    centre._keepPreviouslyRunDiffString = function (functionalEntity) {
+                        centre._keepPreviouslyRunDiffString = old_keepPreviouslyRunDiffString;
+                        old_keepPreviouslyRunDiffString.call(this, functionalEntity);
+                        previouslyRunDiffString = selectionCriteria._previouslyRunDiffString;
+                        selectionCriteria._previouslyRunDiffString = _withInvalidCriteria(previouslyRunDiffString);
+                    };
+                    return _customiseColumnsWithPageCapacity(centre, 10);
+                }).then(function () {
+                    // The refused refresh is shown before its promise settles, which restores the page number.
+                    return new Promise(function (resolve) {
+                        setTimeout(resolve, 0);
+                    });
+                }).then(function () {
+                    assert.strictEqual(selectionCriteria.dataChangeReason, RunActions.refresh, 'The last run should be refreshed.');
+                    assert.strictEqual(centre.$.egi.entities.length, 1, 'The refused refresh should leave the second page shown.');
+                    assert.strictEqual(centre.$.egi.entities[0].get('key'), 'DEMO20');
+                    assert.strictEqual(selectionCriteria.pageNumber, 1, 'The page number should be of the shown page.');
+                    assert.strictEqual(selectionCriteria.pageNumberUpdated, 1, 'The shown page number should be of the shown page.');
+                    assert.strictEqual(selectionCriteria.pageCountUpdated, 2, 'The page count should be of the last run.');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    // Discard sends the last run, so it gets the valid one.
+                    if (previouslyRunDiffString) {
+                        selectionCriteria._previouslyRunDiffString = previouslyRunDiffString;
+                    }
+                    return _closeDialogAndDiscard(centre);
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            test('keeps the criteria edited after the run if the server refuses the refresh', function (done) {
+                const selectionCriteria = centre.$.selection_criteria;
+                const keyEditor = selectionCriteria.$.editor_4_tgPersistentEntityWithProperties_;
+                let lastRunKeyValue;
+                let editedKeyValue;
+                let previouslyRunDiffString;
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    lastRunKeyValue = keyEditor._editingValue;
+                    // The edited criterion goes to FRESH centre, but not to the last run.
+                    return _editKeyCriterionWithoutRunning(centre, 'DEMO20');
+                }).then(function () {
+                    editedKeyValue = keyEditor._editingValue;
+                    assert.notStrictEqual(editedKeyValue, lastRunKeyValue, 'The edited criterion should differ from the last run.');
+                    previouslyRunDiffString = selectionCriteria._previouslyRunDiffString;
+                    selectionCriteria._previouslyRunDiffString = _withInvalidCriteria(previouslyRunDiffString);
+                    return centre.currentPage();
+                }).then(function (request) {
+                    assert.isFalse(request.successful, 'The server should refuse the refresh.');
+                    assert.strictEqual(keyEditor._editingValue, editedKeyValue, 'The edited criterion should stay.');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    // Discard sends the last run, so it gets the valid one.
+                    if (previouslyRunDiffString) {
+                        selectionCriteria._previouslyRunDiffString = previouslyRunDiffString;
+                    }
+                    return centre.discard();
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            /**
+             * Opens Customise Columns.
+             * Returns a promise that resolves after its dialog has been opened.
+             */
+            const _openCustomiseColumns = function (centre) {
+                return new Promise(function (resolve, reject) {
+                    // The dialog is appended to the document body, and is created when it is first shown.
+                    const dialogOpened = function (event) {
+                        if (centre.actionDialog && event.target === centre.actionDialog) {
+                            document.removeEventListener('iron-overlay-opened', dialogOpened);
+                            resolve('ok');
+                        }
+                    };
+                    document.addEventListener('iron-overlay-opened', dialogOpened);
+                    centre.$.egi.querySelector('tg-ui-action[element-name="tg-CentreConfigUpdater-master"]')._run();
+                });
+            };
+
+            test('disables the button that opens the selection criteria view while Customise Columns is open', function (done) {
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    // The edited criterion makes the criteria indication STALE, which colours the button.
+                    return _editKeyCriterionWithoutRunning(centre, 'DEMO20');
+                }).then(function () {
+                    const configButton = centre.$.egi.querySelector('paper-icon-button[icon="icons:filter-list"]');
+                    assert.isFalse(configButton.hasAttribute('disabled'), 'The button is enabled before Customise Columns is opened.');
+                    assert.include(configButton.getAttribute('style'), 'color:', 'The button has the colour of the STALE indication.');
+                    assert.notInclude(configButton.getAttribute('style'), 'opacity', 'The button has full opacity.');
+                    return _openCustomiseColumns(centre).then(function () {
+                        assert.isTrue(configButton.hasAttribute('disabled'), 'The button is disabled while Customise Columns is open.');
+                        assert.include(configButton.getAttribute('style'), 'color:', 'The button keeps the colour of the indication.');
+                        assert.include(configButton.getAttribute('style'), 'opacity:0.5', 'The button has less opacity.');
+                        return centre.actionDialog.closeDialog(true);
+                    }).then(function () {
+                        assert.isFalse(configButton.hasAttribute('disabled'), 'The button is enabled after Customise Columns is closed.');
+                        assert.notInclude(configButton.getAttribute('style'), 'opacity', 'The button has full opacity again.');
+                    });
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    return centre.actionDialog && centre.actionDialog.opened && centre.actionDialog.closeDialog(true);
+                }).then(function () {
+                    return centre.discard();
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            test('disables the buttons that toggle empty criteria rows and open help while an action is in progress', function (done) {
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    const selectionView = centre._dom().$.selectionView;
+                    const filterButton = selectionView.$.filterAction;
+                    const helpButton = selectionView.$.helpAction;
+                    assert.strictEqual(filterButton.getAttribute('tooltip-text'), 'Toggle empty rows', 'The filter button has a tooltip.');
+                    [filterButton, helpButton].forEach(function (button) {
+                        assert.isFalse(button.hasAttribute('disabled'), `[${button.id}] is enabled when no action is in progress.`);
+                    });
+                    centre._actionInProgress = true;
+                    [filterButton, helpButton].forEach(function (button) {
+                        assert.isTrue(button.hasAttribute('disabled'), `[${button.id}] is disabled while an action is in progress.`);
+                    });
+                    centre._actionInProgress = false;
+                    [filterButton, helpButton].forEach(function (button) {
+                        assert.isFalse(button.hasAttribute('disabled'), `[${button.id}] is enabled after the action.`);
+                    });
+                    done();
+                }).catch(done);
+            });
+
+            test('keeps the colour of the active button that toggles empty criteria rows with less opacity while it is disabled', function (done) {
+                const selectionView = centre._dom().$.selectionView;
+                let filtering;
+                let failure;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    const filterButton = selectionView.$.filterAction;
+                    filtering = selectionView._filteringSelectionCriteria;
+                    selectionView._filteringSelectionCriteria = true;
+                    const activeColour = getComputedStyle(filterButton).color;
+                    assert.strictEqual(getComputedStyle(filterButton).opacity, '1', 'The enabled button has full opacity.');
+                    centre._actionInProgress = true;
+                    assert.strictEqual(getComputedStyle(filterButton).color, activeColour, 'The disabled button keeps the active colour.');
+                    assert.strictEqual(getComputedStyle(filterButton).opacity, '0.5', 'The disabled button has less opacity.');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    centre._actionInProgress = false;
+                    if (typeof filtering !== 'undefined') {
+                        selectionView._filteringSelectionCriteria = filtering;
+                    }
+                    done(failure);
+                });
+            });
+
+            /**
+             * Captures the context holders that the selection criteria send with run, refresh and navigation.
+             */
+            const _captureRunningContextHolders = function (centre) {
+                const selectionCriteria = centre.$.selection_criteria;
+                const contextHolders = [];
+                const old_runModifiedProperties = selectionCriteria._runModifiedProperties;
+                selectionCriteria._runModifiedProperties = function (contextHolder) {
+                    contextHolders.push(contextHolder);
+                    return old_runModifiedProperties.call(this, contextHolder);
+                };
+                return contextHolders;
+            };
+
+            test('sends the diff string with validation, so that edited criteria are indicated as not applied', function (done) {
+                let failure, validationHolder;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    const validator = centre.$.selection_criteria._validator();
+                    const old_validate = validator.validate;
+                    validator.validate = function (modifHolder) {
+                        validator.validate = old_validate;
+                        validationHolder = modifHolder;
+                        return old_validate.call(validator, modifHolder);
+                    };
+                    return _editKeyCriterionWithoutRunning(centre, 'DEMO20');
+                }).then(function () {
+                    const selectionCriteria = centre.$.selection_criteria;
+                    assert.isOk(selectionCriteria._previouslyRunDiffString, 'The centre has been run.');
+                    assert.strictEqual(validationHolder['@@previouslyRunDiffString'], selectionCriteria._previouslyRunDiffString);
+                    assert.include(selectionCriteria.criteriaIndication.message, 'not applied');
+                }).catch(function (error) {
+                    failure = error;
+                }).then(function () {
+                    return centre.discard();
+                }).then(function () {
+                    done(failure);
+                });
+            });
+
+            test('sends the diff string with run and refresh, outside of the criteria form data', function (done) {
+                const contextHolders = _captureRunningContextHolders(centre);
+                let diffStringOfFirstRun;
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    diffStringOfFirstRun = centre.$.selection_criteria._previouslyRunDiffString;
+                    assert.isOk(diffStringOfFirstRun, 'The centre has been run.');
+                    return centre.run();
+                }).then(function () {
+                    const runContextHolder = contextHolders[contextHolders.length - 1];
+                    assert.strictEqual(runContextHolder.customObject['@@previouslyRunDiffString'], diffStringOfFirstRun);
+                    assert.notProperty(runContextHolder.modifHolder, '@@previouslyRunDiffString');
+                    const diffStringOfSecondRun = centre.$.selection_criteria._previouslyRunDiffString;
+                    return centre.currentPage().then(function () {
+                        const refreshContextHolder = contextHolders[contextHolders.length - 1];
+                        assert.strictEqual(refreshContextHolder.customObject['@@previouslyRunDiffString'], diffStringOfSecondRun);
+                    });
+                }).then(function () {
+                    done();
+                }).catch(done);
+            });
+
+            test('sends the diff string only in action contexts with selection criteria, not in the form data', function (done) {
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    const diffString = centre.$.selection_criteria._previouslyRunDiffString;
+                    assert.isOk(diffString, 'The centre has been run.');
+
+                    const customiseColumns = centre.$.egi.querySelector('tg-ui-action[element-name="tg-CentreConfigUpdater-master"]');
+                    const contextWithCriteria = customiseColumns._createContextHolderForAction();
+                    assert.strictEqual(contextWithCriteria.customObject['@@previouslyRunDiffString'], diffString);
+                    assert.notProperty(contextWithCriteria.modifHolder, '@@previouslyRunDiffString');
+
+                    const deleteAction = centre.$.egi.querySelector('tg-ui-action[short-desc="Delete selected"]');
+                    assert.strictEqual(deleteAction.requireSelectionCriteria, 'false', 'Delete selected requires no selection criteria.');
+                    const contextWithoutCriteria = deleteAction._createContextHolderForAction();
+                    assert.notProperty(contextWithoutCriteria.customObject, '@@previouslyRunDiffString');
+                    done();
+                }).catch(done);
+            });
+
+            test('sends no diff string in contexts of front actions, which take the criteria on screen', function (done) {
+                _retrieveTwentyEntitiesPlusOne(centre).then(function () {
+                    assert.isOk(centre.$.selection_criteria._previouslyRunDiffString, 'The centre has been run.');
+                    const frontAction = centre.shadowRoot.querySelector('tg-ui-action[action-kind="FRONT"]');
+                    assert.strictEqual(frontAction.requireSelectionCriteria, 'true', 'The front action requires selection criteria.');
+                    const context = frontAction._createContextHolderForAction();
+                    assert.isOk(context.modifHolder, 'The context carries the selection criteria.');
+                    assert.notProperty(context.customObject, '@@previouslyRunDiffString');
+                    done();
+                }).catch(done);
             });
         });
     </script>

@@ -84,7 +84,7 @@ public class UserSessionEstablishmentTestCase extends AbstractDaoTestCase {
        coSession.newSession(currUser, false, null);
        coSession.newSession(currUser, true, null);
 
-       assertEquals(4, coSession.count(select(UserSession.class).where().prop("user").eq().val(currUser). model()));
+       assertEquals(4, coSession.count(select(UserSession.class).where().prop(UserSession.USER).eq().val(currUser). model()));
     }
 
     /**

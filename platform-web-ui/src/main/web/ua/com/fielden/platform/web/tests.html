@@ -10,6 +10,7 @@
 
 <body>
     <script>
+        'use strict';
 
         WCT._config.mochaOptions.timeout = 30000;
 
@@ -17,19 +18,25 @@
             'app/test/tg-menu-list-changes-test.html',
             'layout/test/tg-grid-layout-test.html',
             'components/test/tg-global-error-handler-test.html',
+            'components/test/tg-sticky-toast-test.html',
             'reflection/test/tg-reflector.html',
             'reflection/test/tg-numeric-utils.html',
             'reflection/test/tg-polymer-utils.html',
+            'reflection/test/tg-ajax-utils.html',
             'serialisation/test/tg-serialiser.html',
             'egi/test/tg-egi-dynamic-column-dom-test.html',
             'egi/test/tg-egi-dynamic-rendering-hints-test.html',
             'master/test/tg-entity-master.html',
             'master/test/tg-entity-master-with-rich-text.html',
+            'components/rich-text/test/tg-rich-text-input-test.html',
+            'components/dsl-text/test/tg-dsl-text-input-test.html',
+            'components/dsl-text/test/tg-dsl-text-requests-test.html',
             'master/test/tg-entity-master-with-overridden-id.html',
             'master/test/tg-entity-master-conflict-resolution.html',
             'master/test/tg-entity-master-editors-touching.html',
             'master/test/tg-entity-master-layout-binding.html',
             'master/test/tg-compound-master.html',
+            'master/test/tg-master-component-behavior-test.html',
             'centre/test/tg-entity-centre.html',
             'centre/test/tg-entity-centre-context.html',
             'centre/test/tg-entity-centre-selection.html',
@@ -52,7 +59,8 @@
             'editors/test/tg-datetime-picker-approximations-for-MMDDYYYY-slash-24hours.html',
             'editors/test/tg-datetime-picker-approximations-for-MMDDYYYY-slash-12hours.html',
             'editors/test/tg-datetime-picker-approximations-for-YYYYMMDD-dash-24hours.html',
-            'editors/test/tg-hyperlink-editor.html'
+            'editors/test/tg-hyperlink-editor.html',
+            'editors/test/tg-dsl-text-editor.html'
         ]);
         
         /*TODO mocha.setup({ui: 'tdd', slow: 1000, timeout: 5000, htmlbase: ''});*/

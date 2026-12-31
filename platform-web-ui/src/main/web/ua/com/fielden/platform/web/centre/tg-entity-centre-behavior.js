@@ -13,6 +13,7 @@ import { getParentAnd } from '/resources/reflection/tg-polymer-utils.js';
 import { openShareAction } from '/resources/reflection/tg-share-utils.js';
 import { LeaveReason } from '/resources/master/tg-entity-master-behavior.js';
 import { UnexpectedCustomError } from '/resources/components/tg-global-error-handler.js';
+import { isInMasterComponent } from '/resources/master/tg-master-component-behavior.js';
 
 /**
  * A local insertion point manager for the entity centre to manage detached or maximized insertion points.
@@ -151,6 +152,7 @@ const createColumnAction = function (entityCentre) {
     actionModel.postActionSuccess = function (functionalEntity) {
         // update disablement of save button after changing column widths
         entityCentre.$.selection_criteria._centreDirty = functionalEntity.get('centreDirty');
+        entityCentre._keepPreviouslyRunDiffString(functionalEntity);
     };
     actionModel.postActionError = function (functionalEntity) { };
     actionModel.attrs = {
@@ -179,6 +181,7 @@ const createPreferredViewUpdaterAction = function (entityCentre) {
     actionModel.postActionSuccess = function (functionalEntity) {
         // update disablement of save button after changing column widths
         entityCentre.$.selection_criteria._centreDirty = functionalEntity.get('centreDirty');
+        entityCentre._keepPreviouslyRunDiffString(functionalEntity);
         if (functionalEntity.get('preferredView') !== entityCentre.preferredView) {
             entityCentre.async(actionModel._run, 100);
         }
@@ -386,6 +389,19 @@ const TgEntityCentreBehaviorImpl = {
         },
 
         /**
+         * Indicates whether this entity centre is a master component, embedded by 'tg-centre-component'.
+         * 'tg-centre-component' sets it through the attributes of its loader.
+         * The centre passes it to its selection view and its grid.
+         * So, its selection view fills the component.
+         * Its grid fills the component if the centre declares 'fitToHeight()'.
+         * This is described in 'isComponent' of 'tg-entity-centre' and 'tg-entity-grid-inspector'.
+         */
+        isComponent: {
+            type: Boolean,
+            value: false
+        },
+
+        /**
          * Indicates whether this entity centre is runAutomatically and allows customisation.
          *
          * For standalone centre it means that no criteria clearing will be performed during auto-run for default configurations.
@@ -459,6 +475,17 @@ const TgEntityCentreBehaviorImpl = {
         actionDialog: {
             type: Object,
             value: null
+        },
+
+        /**
+         * Indicates whether the dialog of Customise Columns is open for this centre, including when it is minimised.
+         * The button that opens the selection criteria view is disabled then (see `CentreToolbar.configButton`).
+         * APPLY in Customise Columns changes the last run of this client that was captured when the dialog was opened.
+         * So a run from the selection criteria view would be replaced by that older last run on APPLY.
+         */
+        _customiseColumnsOpen: {
+            type: Boolean,
+            value: false
         },
 
         /**
@@ -601,9 +628,10 @@ const TgEntityCentreBehaviorImpl = {
         /**
          * Starts the process of centre run.
          *
-         * isAutoRunning -- returns true if this running action represents autoRun event action invocation rather than simple running, undefined or false otherwise; not to be confused with 'link' centre auto-running capability
-         * isSortingAction -- returns true if this running action represents re-sorting action invocation rather than simple running, undefined otherwise
-         * forceRegeneration -- returns true if this running action represents special 're-generation of modified data' action invocation rather than simple running, undefined otherwise
+         * `isAutoRunning` is `true` if this run is the auto-run of the centre, and `undefined` or `false` otherwise.
+         * It is not to be confused with the auto-running capability of a 'link' centre.
+         * `forceRegeneration` is `true` if this run re-generates modified data, and `undefined` otherwise.
+         * `excludeInsertionPoints` are the element names of insertion points that are not refreshed after this run.
          */
         run: {
             type: Function
@@ -765,6 +793,45 @@ const TgEntityCentreBehaviorImpl = {
 
     _computeViewerDisabled: function (_buttonDisabled, _wasRun) {
         return _buttonDisabled || _wasRun !== "yes";
+    },
+
+    /**
+     * Keeps the diff string of the PREVIOUSLY_RUN centre, which `functionalEntity` returns.
+     * It is returned by the actions that change columns, their widths or the preferred view.
+     * The diff string is absent if the centre has not been run in this client.
+     */
+    _keepPreviouslyRunDiffString: function (functionalEntity) {
+        const previouslyRunDiffString = functionalEntity.get('previouslyRunDiffString');
+        if (previouslyRunDiffString) {
+            this.$.selection_criteria._previouslyRunDiffString = previouslyRunDiffString;
+        }
+    },
+
+    /**
+     * Creates a function that creates context holders as `_createContextHolder` does.
+     * Their selected entities are taken from `getSelectedEntities`.
+     * It is for actions on entities that are selected outside of EGI, such as on a map in an alternative view.
+     * Assign it to a property of this centre, and bind the `create-context-holder` attribute of such actions to it.
+     */
+    createContextHolderWithSelectedEntities: function (getSelectedEntities) {
+        return (
+            requireSelectionCriteria,
+            requireSelectedEntities,
+            requireMasterEntity,
+            actionKind,
+            actionNumber,
+            relatedContexts,
+            parentCentreContext
+        ) => this._createContextHolder(
+            requireSelectionCriteria,
+            requireSelectedEntities,
+            requireMasterEntity,
+            actionKind,
+            actionNumber,
+            relatedContexts,
+            parentCentreContext,
+            getSelectedEntities
+        );
     },
 
     _allRetrievedEntitiesChanged: function () {
@@ -945,8 +1012,15 @@ const TgEntityCentreBehaviorImpl = {
 
                 if (this._triggerRun) {
                     if (this._selectedView === 0) {
+                        // This centre may be in the content of a master component.
+                        // Then '_pageSelectionChanged' does not focus the view that the centre selects.
+                        // So, the result view that the user selects by pressing Run is focused here.
+                        const focusesResultView = this._triggerRunByUser && isInMasterComponent(this);
                         this.async(function () {
                             this._selectedView = this.preferredView;
+                            if (focusesResultView) {
+                                this.focusView();
+                            }
                         }, 100);
                     }
                     this._triggerRun = false;
@@ -974,20 +1048,21 @@ const TgEntityCentreBehaviorImpl = {
             }
         };
 
+        const discardFailed = function (errorResult) {
+            // This function will be invoked after a server-side error or a response without content.
+            self.$.selection_criteria._postRetrievedDefaultError(errorResult);
+        };
+
         self._processDiscarderResponse = function (e) {
             self.$.selection_criteria._processResponse(e, "discard", function (entityAndCustomObject, exceptionOccurred) {
                 console.log("CENTRE DISCARDED", entityAndCustomObject);
                 self.$.selection_criteria._provideExceptionOccurred(entityAndCustomObject[0], exceptionOccurred);
                 self.$.selection_criteria._postRetrievedDefault(entityAndCustomObject);
                 self._resetAutocompleterState();
-            });
+            }, discardFailed);
         };
         self._processDiscarderError = function (e) {
-            self.$.selection_criteria._processError(e, "discard", function (errorResult) {
-                // This function will be invoked after server-side error appear.
-                console.warn("SERVER ERROR: ", errorResult);
-                self.$.selection_criteria._postRetrievedDefaultError(errorResult);
-            });
+            self.$.selection_criteria._processError(e, "discard", discardFailed);
         };
 
         self._activateInsertionPoint = (function (insertionPointId, action) {
@@ -1010,8 +1085,24 @@ const TgEntityCentreBehaviorImpl = {
             }
         }).bind(self);
 
-        self._createContextHolder = (function (requireSelectionCriteria, requireSelectedEntities, requireMasterEntity, actionKind, actionNumber, relatedContexts, parentCentreContext) {
-            const context = this.$.selection_criteria.createContextHolder(requireSelectionCriteria, requireSelectedEntities, requireMasterEntity, actionKind, actionNumber);
+        self._createContextHolder = (function (
+            requireSelectionCriteria,
+            requireSelectedEntities,
+            requireMasterEntity,
+            actionKind,
+            actionNumber,
+            relatedContexts,
+            parentCentreContext,
+            getSelectedEntities
+        ) {
+            const context = this.$.selection_criteria.createContextHolder(
+                requireSelectionCriteria,
+                requireSelectedEntities,
+                requireMasterEntity,
+                actionKind,
+                actionNumber,
+                getSelectedEntities
+            );
             this._reflector.setCustomProperty(context, "@@resultSetHidden", this.$.egi.hasAttribute("hidden"));
             
             if (relatedContexts) {
@@ -1065,7 +1156,7 @@ const TgEntityCentreBehaviorImpl = {
                     // otherwise -- discard process will simply start immediately
                     const lastValidationPromise = sc._validator().abortValidationExceptLastOne();
                     const customObject = {};
-                    customObject['@@wasRun'] = sc._wasRun;
+                    customObject['@@previouslyRunDiffString'] = sc._previouslyRunDiffString;
                     if (lastValidationPromise !== null) {
                         console.warn("Discard is chained to the last validation promise...");
                         return resolve(lastValidationPromise
@@ -1081,7 +1172,7 @@ const TgEntityCentreBehaviorImpl = {
         /**
          * A function to run the entity centre.
          */
-        self.run = (function (isAutoRunning, isSortingAction, forceRegeneration, excludeInsertionPoints) {
+        self.run = (function (isAutoRunning, forceRegeneration, excludeInsertionPoints) {
             if (this._criteriaLoaded === false) {
                 throw new Error(`Cannot run ${this.is} centre (not initialised criteria).`);
             }
@@ -1093,6 +1184,7 @@ const TgEntityCentreBehaviorImpl = {
             self._actionInProgress = true;
             self.$.egi.clearSelection();
             self._triggerRun = true;
+            self._triggerRunByUser = !isAutoRunning;
             self.dynamicColumns = {};
 
             // let's register a timer to kickoff a spinner if the run action is taking too long...
@@ -1111,7 +1203,7 @@ const TgEntityCentreBehaviorImpl = {
                 }
             }, 2000);
 
-            return self.$.selection_criteria.run(isAutoRunning, isSortingAction, forceRegeneration).then(
+            return self.$.selection_criteria.run(isAutoRunning, forceRegeneration).then(
                 function (detail) {
                     const sc = self.$.selection_criteria;
                     const deserialisedResult = sc._serialiser().deserialise(detail.response);
@@ -1135,6 +1227,9 @@ const TgEntityCentreBehaviorImpl = {
                 this.async(function () {
                     if (this.actionDialog === null) {
                         this.actionDialog = createDialog(self.uuid + '');
+                        this.actionDialog.addEventListener('opened-changed', () => {
+                            this._customiseColumnsOpen = this._isCustomiseColumnsOpen();
+                        });
                     }
                     this.actionDialog.showDialog(action, closeEventChannel, closeEventTopics);
                 }.bind(self), 1);
@@ -1388,6 +1483,12 @@ const TgEntityCentreBehaviorImpl = {
                     this.allViews[this._selectedView].leave();
                     this._previousView = this._selectedView;
                     this._selectedView = index;
+                    // This centre may be in the content of a master component.
+                    // Then '_pageSelectionChanged' does not focus the view that the centre selects.
+                    // So, the view that the user selects is focused here.
+                    if (isInMasterComponent(this)) {
+                        this.focusView();
+                    }
                     if (this._selectedView !== 0 && this.preferredView !== this._selectedView) {
                         this.preferredView = this._selectedView;
                         this._preferredViewUpdaterAction._run();
@@ -1410,6 +1511,22 @@ const TgEntityCentreBehaviorImpl = {
     },
 
     /**
+     * Determines whether the button that opens the selection criteria view is disabled.
+     */
+    _computeConfigButtonDisabled: function (isRunning, customiseColumnsOpen) {
+        return isRunning || customiseColumnsOpen;
+    },
+
+    /**
+     * Determines whether the dialog of Customise Columns is open for this centre, including when it is minimised.
+     */
+    _isCustomiseColumnsOpen: function () {
+        return this.actionDialog !== null
+            && this.actionDialog.opened
+            && this.actionDialog._lastAction?.elementName === 'tg-CentreConfigUpdater-master';
+    },
+
+    /**
      * Starts the process of criteria entity retrieval.
      */
     retrieve: function () {
@@ -1422,6 +1539,8 @@ const TgEntityCentreBehaviorImpl = {
 
     /**
      * Starts the process of refreshing the current page (only after run() has been already performed).
+     * Resolves with the request of the refresh, whose `successful` is `false` if the server refused it.
+     * Resolves with nothing if the grid is being edited, as there is no refresh then.
      */
     currentPage: function (excludeInsertionPoints) {
         const self = this;
@@ -1433,9 +1552,9 @@ const TgEntityCentreBehaviorImpl = {
                 if (!self.$.egi.isEditing()) {
                     this.cancelRefreshToast();
                     return self.$.selection_criteria.currentPage()
-                        .then(function () {
+                        .then(function (request) {
                             self.runInsertionPointActions(excludeInsertionPoints);
-                            resolve();
+                            resolve(request);
                         }).catch (e => reject(e));
                 }
                 self._saveOrCancelPromise().then(() => resolve()).catch(e => reject(e));
@@ -1572,8 +1691,14 @@ const TgEntityCentreBehaviorImpl = {
     computeConfigButtonTooltip: function (criteriaIndication) {
         return criteriaIndication ? criteriaIndication.message : '';
     },
-    computeConfigButtonStyle: function (criteriaIndication) {
-        return criteriaIndication && criteriaIndication.style ? this._convertStyle(criteriaIndication.style) : '';
+    /**
+     * Computes the style of the selection criteria button, which has the colour of the criteria indication.
+     * While Customise Columns is open, the button is disabled, but keeps that colour with less opacity.
+     * So the indication is still seen, and the button looks disabled.
+     */
+    computeConfigButtonStyle: function (criteriaIndication, customiseColumnsOpen) {
+        const indicationStyle = criteriaIndication && criteriaIndication.style ? this._convertStyle(criteriaIndication.style) : '';
+        return customiseColumnsOpen && indicationStyle ? `${indicationStyle};opacity:0.5` : indicationStyle;
     },
 
     /**

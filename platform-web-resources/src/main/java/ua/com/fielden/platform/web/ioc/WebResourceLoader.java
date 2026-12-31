@@ -43,7 +43,9 @@ import static ua.com.fielden.platform.utils.ResourceLoader.getStream;
 import static ua.com.fielden.platform.utils.ResourceLoader.getText;
 import static ua.com.fielden.platform.utils.StreamUtils.distinct;
 import static ua.com.fielden.platform.web.factories.webui.ResourceFactoryUtils.*;
+import static ua.com.fielden.platform.web.resources.webui.AppIndexResource.FILE_APP_INDEX_HTML;
 import static ua.com.fielden.platform.web.resources.webui.FileResource.generateFileName;
+import static ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.FILE_APP_LOGIN_INITIATE_RESET_HTML;
 
 /// [IWebResourceLoader] implementation.
 ///
@@ -88,11 +90,11 @@ public class WebResourceLoader implements IWebResourceLoader {
 
         if ("/app/application-startup-resources.js".equalsIgnoreCase(resourceUri)) {
             return getApplicationStartupResourcesSource(webUiConfig);
-        } else if ("/app/tg-app-index.html".equalsIgnoreCase(resourceUri)) {
+        } else if (FILE_APP_INDEX_HTML.equalsIgnoreCase(resourceUri)) {
             return injectServiceWorkerScriptInto(webUiConfig.genAppIndex());
         } else if ("/app/logout.html".equalsIgnoreCase(resourceUri)) {
             return getFileSource("/resources/logout.html", webUiConfig.resourcePaths()).map(src -> StringUtils.replace(src, "@title", "Logout"));
-        } else if ("/app/login-initiate-reset.html".equalsIgnoreCase(resourceUri)) {
+        } else if (FILE_APP_LOGIN_INITIATE_RESET_HTML.equalsIgnoreCase(resourceUri)) {
             return getFileSource("/resources/login-initiate-reset.html", webUiConfig.resourcePaths()).map(src -> StringUtils.replace(src, "@title", "Login Reset Request"));
         } else if ("/app/tg-app-config.js".equalsIgnoreCase(resourceUri)) {
             return ofNullable(webUiConfig.genWebUiPreferences());
@@ -124,6 +126,11 @@ public class WebResourceLoader implements IWebResourceLoader {
         }
 
         return webUiConfig.checksum(resourceUri);
+    }
+
+    @Override
+    public SequencedSet<String> deploymentResourcePaths() {
+        return webUiConfig.deploymentResourcePaths();
     }
 
     /// Generates 'tg-reflector' resource with type table containing master configurations.
@@ -242,10 +249,9 @@ public class WebResourceLoader implements IWebResourceLoader {
     }
 
     private static String getCentreSource(final String mitypeString, final IWebUiConfig webUiConfig) {
-        // At this stage (#231) we only support single EntityCentre instance for both MOBILE / DESKTOP applications.
-        // This means that starting the MOBILE or DESKTOP app for the first time will show us the same initial full-blown (aka-desktop)
-        // configuration; the user however could change the number of columns, resize their widths etc. for MOBILE and DESKTOP apps separately
-        // (see CentreUpdater.deviceSpecific method for more details).
+        // A single EntityCentre instance serves both MOBILE and DESKTOP applications.
+        // Both therefore start from the same initial configuration.
+        // Centre configurations are shared by both applications too, and only preferredness is kept per device profile.
 
         // In future potentially we would need to define distinct initial configurations for MOBILE and DESKTOP apps.
         // Here we would need to take device specific instance.

@@ -1,16 +1,18 @@
 package ua.com.fielden.platform.serialisation.jackson;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.Nullable;
 import ua.com.fielden.platform.entity.*;
 import ua.com.fielden.platform.entity.annotation.*;
+import ua.com.fielden.platform.entity.exceptions.EntityDefinitionException;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.proxy.IIdOnlyProxiedEntityTypeCache;
 import ua.com.fielden.platform.reflection.AnnotationReflector;
-import ua.com.fielden.platform.reflection.Finder;
 import ua.com.fielden.platform.reflection.Reflector;
 import ua.com.fielden.platform.reflection.TitlesDescsGetter;
 import ua.com.fielden.platform.serialisation.api.ISerialisationTypeEncoder;
+import ua.com.fielden.platform.serialisation.api.impl.TgJackson;
 import ua.com.fielden.platform.serialisation.jackson.deserialisers.EntityJsonDeserialiser;
 import ua.com.fielden.platform.serialisation.jackson.serialisers.EntityJsonSerialiser;
 import ua.com.fielden.platform.utils.EntityUtils;
@@ -21,11 +23,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static java.lang.Boolean.TRUE;
 import static java.lang.reflect.Modifier.isAbstract;
 import static java.lang.reflect.Modifier.isInterface;
-import static java.util.Collections.unmodifiableList;
 import static java.util.stream.Collectors.toList;
 import static ua.com.fielden.platform.audit.AuditUtils.isAudited;
 import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresentation.isShortCollection;
@@ -33,60 +35,98 @@ import static ua.com.fielden.platform.domaintree.impl.AbstractDomainTreeRepresen
 import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.commonProperties;
 import static ua.com.fielden.platform.entity.AbstractUnionEntity.unionProperties;
+import static ua.com.fielden.platform.entity.exceptions.EntityDefinitionException.INVISIBLE_IDENTIFYING_PROPERTY_MSG;
 import static ua.com.fielden.platform.entity.factory.EntityFactory.newPlainEntity;
-import static ua.com.fielden.platform.reflection.AnnotationReflector.getKeyType;
-import static ua.com.fielden.platform.reflection.AnnotationReflector.isPropertyAnnotationPresent;
-import static ua.com.fielden.platform.reflection.Finder.getFieldByName;
-import static ua.com.fielden.platform.reflection.Finder.streamRealProperties;
+import static ua.com.fielden.platform.reflection.AnnotationReflector.*;
+import static ua.com.fielden.platform.reflection.Finder.*;
 import static ua.com.fielden.platform.reflection.PropertyTypeDeterminator.stripIfNeeded;
 import static ua.com.fielden.platform.reflection.TitlesDescsGetter.getTitleAndDesc;
 import static ua.com.fielden.platform.serialisation.jackson.DefaultValueContract.*;
+import static ua.com.fielden.platform.utils.CollectionUtil.concatList;
 import static ua.com.fielden.platform.utils.EntityUtils.*;
 
-/**
- * Serialises / deserialises descendants of {@link AbstractEntity}.
- *
- * @author TG Team
- *
- */
+/// Serialises / deserialises entities.
+///
 public class EntitySerialiser<T extends AbstractEntity<?>> {
+
     public static final String ENTITY_JACKSON_REFERENCES = "entity-references";
     public static final String ID_ONLY_PROXY_PREFIX = "_______id_only_proxy_______";
-    private final List<CachedProperty> properties;
+
     private final EntityType entityTypeInfo;
 
-    public EntitySerialiser(final Class<T> type, final TgJacksonModule module, final ObjectMapper mapper, final EntityFactory factory, final EntityTypeInfoGetter entityTypeInfoGetter, final ISerialisationTypeEncoder serialisationTypeEncoder, final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache) {
+    /// @param type  entity type
+    ///
+    public EntitySerialiser(
+            final Class<T> type,
+            final TgJacksonModule module,
+            final ObjectMapper mapper,
+            final EntityFactory factory,
+            final EntityTypeInfoGetter entityTypeInfoGetter,
+            final ISerialisationTypeEncoder serialisationTypeEncoder,
+            final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache)
+    {
         this(type, module, mapper, factory, entityTypeInfoGetter, false, serialisationTypeEncoder, idOnlyProxiedEntityTypeCache, false);
     }
 
-    /**
-     * Creates {@link EntitySerialiser} instance based on the specified <code>type</code>.
-     *
-     * @param type
-     * @param module
-     * @param mapper
-     * @param factory
-     * @param entityTypeInfoGetter
-     * @param excludeNulls
-     *            -- the special switch that indicate whether <code>null</code> properties should be fully disregarded during serialisation into JSON
-     * @param serialisationTypeEncoder
-     * @param propertyDescriptorType
-     *            -- <code>true</code> to create {@link EntitySerialiser} for {@link PropertyDescriptor} entity type, <code>false</code> otherwise
-     */
-    public EntitySerialiser(final Class<T> type, final TgJacksonModule module, final ObjectMapper mapper, final EntityFactory factory, final EntityTypeInfoGetter entityTypeInfoGetter, final boolean excludeNulls, final ISerialisationTypeEncoder serialisationTypeEncoder, final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache, final boolean propertyDescriptorType) {
-        // cache all properties annotated with @IsProperty
-        properties = createCachedProperties(type);
-        this.entityTypeInfo = createEntityTypeInfo(type, properties, entityTypeInfoGetter, serialisationTypeEncoder);
-
-        final EntityJsonSerialiser<T> serialiser = new EntityJsonSerialiser<>(type, properties, this.entityTypeInfo, excludeNulls, propertyDescriptorType);
-        final EntityJsonDeserialiser<T> deserialiser = new EntityJsonDeserialiser<>(mapper, factory, type, properties, serialisationTypeEncoder, idOnlyProxiedEntityTypeCache, propertyDescriptorType);
-
-        // register serialiser and deserialiser
+    /// @param type  entity type
+    /// @param excludeNulls  indicates whether `null` property values should be fully disregarded during serialisation into JSON
+    /// @param propertyDescriptorType  `true` to create [EntitySerialiser] for the [PropertyDescriptor] type
+    ///
+    public EntitySerialiser(
+            final Class<T> type,
+            final TgJacksonModule module,
+            final ObjectMapper mapper,
+            final EntityFactory factory,
+            final EntityTypeInfoGetter entityTypeInfoGetter,
+            final boolean excludeNulls,
+            final ISerialisationTypeEncoder serialisationTypeEncoder,
+            final IIdOnlyProxiedEntityTypeCache idOnlyProxiedEntityTypeCache,
+            final boolean propertyDescriptorType)
+    {
+        assertIdentifyingPropertiesAreNotInvisible(type);
+        final var properties = createCachedProperties(type);
+        this.entityTypeInfo = createEntityTypeInfo(type, properties, entityTypeInfoGetter);
+        final var serialiser = new EntityJsonSerialiser<T>(type, properties, this.entityTypeInfo, excludeNulls, propertyDescriptorType);
+        final var deserialiser = new EntityJsonDeserialiser<T>(mapper, factory, type, properties, serialisationTypeEncoder, idOnlyProxiedEntityTypeCache, propertyDescriptorType);
         module.addSerializer(type, serialiser);
         module.addDeserializer(type, deserialiser);
     }
 
-    private static <T extends AbstractEntity<?>> EntityType createEntityTypeInfo(final Class<T> type, final List<CachedProperty> properties, final EntityTypeInfoGetter entityTypeInfoGetter, final ISerialisationTypeEncoder serialisationTypeEncoder) {
+    /// Ensures that none of the properties that identify an entity of `type` is invisible: property `key`, the composite key members, and the union properties of a union entity.
+    ///
+    /// An entity is identified to clients by these properties, and an entity that returns from a client is recognised by them on the server.
+    /// So a type whose instances are serialised without a part of what identifies them is rejected here, when a serialiser is created:
+    /// for the entity types of an application when it starts, and for a type generated at runtime when it is registered ([TgJackson#registerNewEntityType]).
+    /// This happens once per entity type, hence it does not depend on the mode of model verification ([AbstractEntity#isStrictModelVerification]),
+    /// which relaxes the verification of every instantiated entity.
+    ///
+    private static void assertIdentifyingPropertiesAreNotInvisible(final Class<? extends AbstractEntity<?>> type) {
+        Stream.concat(streamRealProperties(type), Stream.of(getFieldByName(type, KEY)))
+                .filter(AnnotationReflector::isInvisibleIdentifyingProperty)
+                .findFirst()
+                .ifPresent(field -> {
+                    throw new EntityDefinitionException(INVISIBLE_IDENTIFYING_PROPERTY_MSG.formatted(field.getName(), type.getName()));
+                });
+    }
+
+    /// Returns the common properties of `unionType` that clients know: those that are not invisible in any of the union members.
+    ///
+    /// A client reads a common property of a union entity from its active entity.
+    /// An entity has no such property for a client if its type declares the property as invisible, so the property is common to the union members for the server-side logic only.
+    /// Entity centres and the Web API exclude such a property likewise (`AbstractDomainTreeRepresentation.isExcluded`).
+    ///
+    private static List<String> commonPropertiesForClients(final Class<? extends AbstractUnionEntity> unionType) {
+        return commonProperties(unionType)
+                .stream()
+                .filter(commonProp -> streamUnionCommonPropertyFields(unionType, commonProp).noneMatch(AnnotationReflector::isInvisible))
+                .toList();
+    }
+
+    private static <T extends AbstractEntity<?>> EntityType createEntityTypeInfo(
+            final Class<T> type,
+            final List<CachedProperty> properties,
+            final EntityTypeInfoGetter entityTypeInfoGetter)
+    {
         final EntityType entityTypeInfo = newPlainEntity(EntityType.class, 1L); // use id to have not dirty properties (reduce the amount of serialised JSON)
         entityTypeInfo.setKey(type.getName());
 
@@ -120,13 +160,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         }
 
         if (isCompositeEntity(type)) {
-            final List<String> compositeKeyNames = new ArrayList<>();
-            final List<Field> keyMembers = Finder.getKeyMembers(type);
-            for (final Field keyMember : keyMembers) {
-                compositeKeyNames.add(keyMember.getName());
-            }
-            entityTypeInfo.set_compositeKeyNames(compositeKeyNames);
-
+            entityTypeInfo.set_compositeKeyNames(getKeyMembers(type).stream().map(Field::getName).toList());
             final String compositeKeySeparator = Reflector.getKeyMemberSeparator((Class<? extends AbstractEntity<DynamicEntityKey>>) type);
             if (!isCompositeKeySeparatorDefault(compositeKeySeparator)) {
                 entityTypeInfo.set_compositeKeySeparator(compositeKeySeparator);
@@ -135,8 +169,11 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
             entityTypeInfo.set_keyTitle(titleAndDesc.getKey());
             entityTypeInfo.set_keyDesc(titleAndDesc.getValue());
         }
+
+        final List<String> commonPropsForClients = isUnionEntityType(type) ? commonPropertiesForClients((Class<? extends AbstractUnionEntity>) type) : List.of();
+
         if (isUnionEntityType(type)) {
-            entityTypeInfo.set_unionCommonProps(new ArrayList<>(commonProperties((Class<AbstractUnionEntity>) type)));
+            entityTypeInfo.set_unionCommonProps(new ArrayList<>(commonPropsForClients));
             entityTypeInfo.set_unionProps(unionProperties((Class<AbstractUnionEntity>) type).stream().map(filed -> filed.getName()).collect(toList()));
             final var titleAndDesc = getTitleAndDesc(KEY, type);
             entityTypeInfo.set_keyTitle(titleAndDesc.getKey());
@@ -160,15 +197,9 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         }
 
         // Extend type information with common union properties to facilitate client-side common props meta-information recognition (e.g. property type, @DateOnly, @UpperCase etc.)
-        final List<CachedProperty> propertiesWithCommonUnionProps = new ArrayList<>();
-        propertiesWithCommonUnionProps.addAll(properties);
-        if (isUnionEntityType(type)) {
-            propertiesWithCommonUnionProps.addAll(
-                commonProperties((Class<? extends AbstractUnionEntity>) type).stream() // composite 'key' property is never included in common props set
-                .map(commonProp -> new CachedProperty(getFieldByName(type, commonProp), type))
-                .collect(toList())
-            );
-        }
+        final List<CachedProperty> propertiesWithCommonUnionProps =
+                concatList(properties,
+                           commonPropsForClients.stream().map(commonProp -> new CachedProperty(getFieldByName(type, commonProp), type)).toList());
         if (!propertiesWithCommonUnionProps.isEmpty()) {
             final Map<String, EntityTypeProp> props = new LinkedHashMap<>();
             for (final CachedProperty prop : propertiesWithCommonUnionProps) {
@@ -249,14 +280,10 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         return entityTypeInfoGetter.register(entityTypeInfo);
     }
 
-    /**
-     * Returns {@link String} representation of the type of the specified <code>prop</code> in case if it is supported by means of {@link #isFieldTypeSupported(Class)}.
-     * For entity-typed properties (non-collectional) it returns full class name prepended with ":", for other types it returns simple class name.
-     *
-     * @param prop
-     * @return
-     */
-    private static String typeNameOf(final CachedProperty prop) {
+    /// Returns a [String] representation of the specified property's type if it is not null.
+    /// For entity-typed properties (non-collectional), returns the full class name prefixed with `:`, and a simple class name otherwise.
+    ///
+    private static @Nullable String typeNameOf(final CachedProperty prop) {
         return prop.getPropertyType() == null ? null : (prop.isEntityTyped() ? ":" + prop.getPropertyType().getName() : prop.getPropertyType().getSimpleName());
     }
 
@@ -273,41 +300,32 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         return newId.toString();
     }
 
-    private static ThreadLocal<JacksonContext> contextThreadLocal = ThreadLocal.withInitial(JacksonContext::new);
+    private static final ThreadLocal<JacksonContext> contextThreadLocal = ThreadLocal.withInitial(JacksonContext::new);
 
-    /**
-     * Returns <code>true</code> if the specified <code>fieldType</code> is supported for {@link CachedProperty}, otherwise <code>false</code>.
-     * <p>
-     * Only non-abstract and non-interface types are supported. The only exception is boolean.class which is supported but has 'abstract' modifier.
-     *
-     * @param fieldType
-     * @return
-     */
+    /// This predicate is true if `fieldType` is supported for [CachedProperty].
+    ///
+    /// Only non-abstract and non-interface types are supported.
+    /// The only exception is the primitive boolean type, which is supported but has the 'abstract' modifier.
+    ///
     private static boolean isFieldTypeSupported(final Class<?> fieldType) {
         final int modifiers = fieldType.getModifiers();
         return boolean.class == fieldType || !isAbstract(modifiers) && !isInterface(modifiers);
     }
 
-    /**
-     * Creates list of {@link CachedProperty} instances for the specified <code>type</code> based on its property definitions.
-     *
-     * @param type
-     * @return
-     */
+    /// Creates a list of [CachedProperty] instances for `type` based on its property definitions.
+    /// These are the properties that are serialised and deserialised, and that the type information for clients describes.
+    ///
+    /// Invisible properties ([Invisible]) are not included.
+    /// Hence, their values are never serialised, values supplied for them are ignored upon deserialisation, and clients do not know of them.
+    ///
     public static <T extends AbstractEntity<?>> List<CachedProperty> createCachedProperties(final Class<T> type) {
-        return unmodifiableList(
-            streamRealProperties(type) // composite 'key' field is not included in real props set
-            .map(field -> new CachedProperty(field, type))
-            .collect(toList())
-        );
+        // Real properties do not include composite `key`.
+        return streamRealProperties(type)
+                .filter(field -> !isInvisible(field))
+                .map(field -> new CachedProperty(field, type))
+                .toList();
     }
 
-    /**
-     * A convenient class to store property related information.
-     *
-     * @author TG Team
-     *
-     */
     public static final class CachedProperty {
         private final Field field;
         private Class<?> propertyType;
@@ -322,7 +340,7 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
             }
         }
 
-        public Class<?> getPropertyType() {
+        public @Nullable Class<?> getPropertyType() {
             return propertyType;
         }
 
@@ -340,9 +358,8 @@ public class EntitySerialiser<T extends AbstractEntity<?>> {
         }
     }
 
-    /**
-     * Returns the thread local context for serialization and deserialization.
-     */
+    /// Returns the thread local context for serialisation and deserialisation.
+    ///
     public static JacksonContext getContext() {
         return contextThreadLocal.get();
     }

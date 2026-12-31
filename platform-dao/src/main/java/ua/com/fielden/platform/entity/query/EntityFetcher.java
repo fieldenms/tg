@@ -1,11 +1,13 @@
 package ua.com.fielden.platform.entity.query;
 
 import com.google.inject.Inject;
+import jakarta.annotation.Nullable;
 import jakarta.inject.Singleton;
 import org.apache.logging.log4j.Logger;
 import org.hibernate.Session;
 import ua.com.fielden.platform.dao.QueryExecutionModel;
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.entity.DynamicPropertyAccess;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.query.exceptions.EntityFetcherException;
 import ua.com.fielden.platform.entity.query.fluent.fetch;
@@ -35,17 +37,20 @@ final class EntityFetcher implements IEntityFetcher {
     private final IDomainMetadata domainMetadata;
     private final QuerySourceInfoProvider qsip;
     private final EntityFactory entityFactory;
+    private final DynamicPropertyAccess dynamicPropertyAccess;
 
     @Inject
     EntityFetcher(final IEntityContainerFetcher entityContainerFetcher,
                   final IDomainMetadata domainMetadata,
                   final QuerySourceInfoProvider qsip,
-                  final EntityFactory entityFactory)
+                  final EntityFactory entityFactory,
+                  final DynamicPropertyAccess dynamicPropertyAccess)
     {
         this.entityContainerFetcher = entityContainerFetcher;
         this.domainMetadata = domainMetadata;
         this.qsip = qsip;
         this.entityFactory = entityFactory;
+        this.dynamicPropertyAccess = dynamicPropertyAccess;
     }
 
     @Override
@@ -81,7 +86,7 @@ final class EntityFetcher implements IEntityFetcher {
     }
 
     private <E extends AbstractEntity<?>> IRetrievalModel<E> produceRetrievalModel(
-            final fetch<E> fetchModel,
+            final @Nullable fetch<E> fetchModel,
             final Class<E> resultType,
             final IDomainMetadata domainMetadata,
             final QuerySourceInfoProvider qsip)
@@ -125,7 +130,7 @@ final class EntityFetcher implements IEntityFetcher {
             final IFillModel<E> fillModel)
     {
         final var result = new ArrayList<E>();
-        final var instantiator = new EntityFromContainerInstantiator(entityFactory);
+        final var instantiator = new EntityFromContainerInstantiator(entityFactory, dynamicPropertyAccess);
         for (final EntityContainer<E> entityContainer : containers) {
             result.add(fillModel.fill(instantiator.instantiate(entityContainer)));
         }

@@ -514,7 +514,6 @@ class Mark {
         if (!type)
             throw new RangeError(`There is no mark type ${json.type} in this schema`);
         let mark = type.create(json.attrs);
-        type.checkAttrs(mark.attrs);
         return mark;
     }
     /**
@@ -1494,11 +1493,11 @@ class Node {
     */
     check() {
         this.type.checkContent(this.content);
-        this.type.checkAttrs(this.attrs);
+        checkAttrs(this.type.attrs, this.attrs, "node", this.type.name);
         let copy = Mark.none;
         for (let i = 0; i < this.marks.length; i++) {
             let mark = this.marks[i];
-            mark.type.checkAttrs(mark.attrs);
+            checkAttrs(mark.type.attrs, mark.attrs, "mark", mark.type.name);
             copy = mark.addToSet(copy);
         }
         if (!Mark.sameSet(copy, this.marks))
@@ -1539,11 +1538,22 @@ class Node {
         }
         let content = Fragment.fromJSON(schema, json.content);
         let node = schema.nodeType(json.type).create(json.attrs, content, marks);
-        node.type.checkAttrs(node.attrs);
         return node;
     }
 }
 Node.prototype.text = undefined;
+// V8 can leak big strings if you take a slice from them and hang on
+// to the slice (https://issues.chromium.org/issues/41480525). If it
+// looks like we're on V8 (by stack trace pattern), use such strings
+// as index to an object first to intern them to avoid leaking memory
+// in, for example, inverted steps stored in history. (#1609)
+const v8InternHack = (() => {
+    let { stack } = new Error("/");
+    if (!stack || !/\n\s*at\s/.test(stack))
+        return s => s;
+    let obj = Object.create(null);
+    return s => { obj[s]; return s; };
+})();
 class TextNode extends Node {
     /**
     @internal
@@ -1560,7 +1570,7 @@ class TextNode extends Node {
         return wrapMarks(this.marks, JSON.stringify(this.text));
     }
     get textContent() { return this.text; }
-    textBetween(from, to) { return this.text.slice(from, to); }
+    textBetween(from, to) { return v8InternHack(this.text.slice(from, to)); }
     get nodeSize() { return this.text.length; }
     mark(marks) {
         return marks == this.marks ? this : new TextNode(this.type, this.attrs, this.text, marks);
@@ -1573,7 +1583,7 @@ class TextNode extends Node {
     cut(from = 0, to = this.text.length) {
         if (from == 0 && to == this.text.length)
             return this;
-        return this.withText(this.text.slice(from, to));
+        return this.withText(v8InternHack(this.text.slice(from, to)));
     }
     eq(other) {
         return this.sameMarkup(other) && this.text == other.text;
@@ -1588,6 +1598,15 @@ function wrapMarks(marks, str) {
     for (let i = marks.length - 1; i >= 0; i--)
         str = marks[i].type.name + "(" + str + ")";
     return str;
+}
+function checkAttrs(attrs, values, type, name) {
+    for (let attr in values)
+        if (!(attr in attrs))
+            throw new RangeError(`Unsupported attribute ${attr} for ${type} of type ${name}`);
+    for (let attr in attrs) {
+        if (attrs[attr].validate)
+            attrs[attr].validate(values[attr]);
+    }
 }
 
 /**
@@ -2043,26 +2062,20 @@ function defaultAttrs(attrs) {
 function computeAttrs(attrs, value) {
     let built = Object.create(null);
     for (let name in attrs) {
+        let attr = attrs[name];
         let given = value && value[name];
         if (given === undefined) {
-            let attr = attrs[name];
             if (attr.hasDefault)
                 given = attr.default;
             else
                 throw new RangeError("No value supplied for attribute " + name);
         }
+        else if (attr.validate) {
+            attr.validate(given);
+        }
         built[name] = given;
     }
     return built;
-}
-function checkAttrs(attrs, values, type, name) {
-    for (let attr in values)
-        if (!(attr in attrs))
-            throw new RangeError(`Unsupported attribute ${attr} for ${type} of type ${name}`);
-    for (let attr in attrs) {
-        if (attrs[attr].validate)
-            attrs[attr].validate(values[attr]);
-    }
 }
 function initAttrs(typeName, attrs) {
     let result = Object.create(null);
@@ -2235,11 +2248,9 @@ class NodeType {
             throw new RangeError(`Invalid content for node ${this.name}: ${content.toString().slice(0, 50)}`);
     }
     /**
-    @internal
+    @internal no longer useful, but called by old prosemirror-view versions
     */
-    checkAttrs(attrs) {
-        checkAttrs(this.attrs, attrs, "node", this.name);
-    }
+    checkAttrs(attrs) { }
     /**
     Check whether the given mark type is allowed in this node.
     */
@@ -2384,12 +2395,6 @@ class MarkType {
         for (let i = 0; i < set.length; i++)
             if (set[i].type == this)
                 return set[i];
-    }
-    /**
-    @internal
-    */
-    checkAttrs(attrs) {
-        checkAttrs(this.attrs, attrs, "mark", this.name);
     }
     /**
     Queries whether a given mark type is
@@ -2681,7 +2686,7 @@ class DOMParser {
     }
 }
 const blockTags = {
-    address: true, article: true, aside: true, blockquote: true, canvas: true,
+    address: true, article: true, aside: true, blockquote: true, body: true, canvas: true,
     dd: true, div: true, dl: true, fieldset: true, figcaption: true, figure: true,
     footer: true, form: true, h1: true, h2: true, h3: true, h4: true, h5: true,
     h6: true, header: true, hgroup: true, hr: true, li: true, noscript: true, ol: true,

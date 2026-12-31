@@ -1,4 +1,4 @@
-import { Slice, ReplaceError, Fragment, Mark, MarkType } from '../../prosemirror-model/dist/index.js';
+import { Slice, ReplaceError, Mark, Fragment, MarkType } from '../../prosemirror-model/dist/index.js';
 
 // Recovery values encode a range index and an offset. They are
 // represented as numbers, because tons of them will be created when
@@ -115,9 +115,12 @@ class StepMap {
                 if (simple)
                     return result;
                 let recover = pos == (assoc < 0 ? start : end) ? null : makeRecover(i / 3, pos - start);
-                let del = pos == start ? DEL_AFTER : pos == end ? DEL_BEFORE : DEL_ACROSS;
-                if (assoc < 0 ? pos != start : pos != end)
-                    del |= DEL_SIDE;
+                let del = 0;
+                if (oldSize) {
+                    del |= pos == start ? DEL_AFTER : pos == end ? DEL_BEFORE : DEL_ACROSS;
+                    if (assoc < 0 ? pos != start : pos != end)
+                        del |= DEL_SIDE;
+                }
                 return new MapResult(result, del, recover);
             }
             diff += newSize - oldSize;
@@ -242,9 +245,11 @@ class Mapping {
     mirroring information).
     */
     appendMapping(mapping) {
-        for (let i = 0, startSize = this._maps.length; i < mapping._maps.length; i++) {
+        for (let i = mapping.from, startSize = this._maps.length; i < mapping.to; i++) {
             let mirr = mapping.getMirror(i);
-            this.appendMap(mapping._maps[i], mirr != null && mirr < i ? startSize + mirr : undefined);
+            if (mirr != null)
+                mirr = mirr < i && mirr >= mapping.from ? startSize + (mirr - mapping.from) : undefined;
+            this.appendMap(mapping._maps[i], mirr);
         }
     }
     /**
@@ -270,9 +275,11 @@ class Mapping {
     Append the inverse of the given mapping to this one.
     */
     appendMappingInverted(mapping) {
-        for (let i = mapping.maps.length - 1, totalSize = this._maps.length + mapping._maps.length; i >= 0; i--) {
+        for (let i = mapping.to - 1, totalSize = this._maps.length + (mapping.to - mapping.from); i >= mapping.from; i--) {
             let mirr = mapping.getMirror(i);
-            this.appendMap(mapping._maps[i].invert(), mirr != null && mirr > i ? totalSize - mirr - 1 : undefined);
+            if (mirr != null)
+                mirr = mirr > i && mirr < mapping.to ? totalSize - (mirr - mapping.from) - 1 : undefined;
+            this.appendMap(mapping._maps[i].invert(), mirr);
         }
     }
     /**
@@ -463,14 +470,27 @@ class AddMarkStep extends Step {
         }, parent), oldSlice.openStart, oldSlice.openEnd);
         return StepResult.fromReplace(doc, this.from, this.to, slice);
     }
-    invert() {
-        return new RemoveMarkStep(this.from, this.to, this.mark);
+    invert(doc) {
+        let steps = [];
+        doc.nodesBetween(this.from, this.to, (node, pos) => {
+            if (node.isInline && node.isAtom) {
+                let added = this.mark.addToSet(node.marks);
+                if (!Mark.sameSet(added, node.marks)) {
+                    let from = Math.max(this.from, pos), to = Math.min(this.to, pos + node.nodeSize);
+                    pushMarkStep(RemoveMarkStep, from, to, this.mark, steps);
+                    for (let mark of node.marks)
+                        if (!mark.isInSet(added))
+                            pushMarkStep(AddMarkStep, from, to, mark, steps);
+                }
+            }
+        });
+        return steps.length == 1 ? steps[0] : new MarkSetStep(steps);
     }
     map(mapping) {
-        let from = mapping.mapResult(this.from, 1), to = mapping.mapResult(this.to, -1);
-        if (from.deleted && to.deleted || from.pos >= to.pos)
+        let from = mapping.map(this.from, 1), to = mapping.map(this.to, -1);
+        if (from >= to)
             return null;
-        return new AddMarkStep(from.pos, to.pos, this.mark);
+        return new AddMarkStep(from, to, this.mark);
     }
     merge(other) {
         if (other instanceof AddMarkStep &&
@@ -525,14 +545,19 @@ class RemoveMarkStep extends Step {
         }, doc), oldSlice.openStart, oldSlice.openEnd);
         return StepResult.fromReplace(doc, this.from, this.to, slice);
     }
-    invert() {
-        return new AddMarkStep(this.from, this.to, this.mark);
+    invert(doc) {
+        let steps = [];
+        doc.nodesBetween(this.from, this.to, (node, pos) => {
+            if (node.isInline && node.isAtom && this.mark.isInSet(node.marks))
+                pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node.nodeSize), this.mark, steps);
+        });
+        return steps.length == 1 ? steps[0] : new MarkSetStep(steps);
     }
     map(mapping) {
-        let from = mapping.mapResult(this.from, 1), to = mapping.mapResult(this.to, -1);
-        if (from.deleted && to.deleted || from.pos >= to.pos)
+        let from = mapping.map(this.from, 1), to = mapping.map(this.to, -1);
+        if (from >= to)
             return null;
-        return new RemoveMarkStep(from.pos, to.pos, this.mark);
+        return new RemoveMarkStep(from, to, this.mark);
     }
     merge(other) {
         if (other instanceof RemoveMarkStep &&
@@ -555,6 +580,59 @@ class RemoveMarkStep extends Step {
     }
 }
 Step.jsonID("removeMark", RemoveMarkStep);
+function pushMarkStep(cls, from, to, mark, target) {
+    let last = target.length ? target[target.length - 1] : null;
+    if (last && last instanceof cls && last.to == from && last.mark.eq(mark)) {
+        target[target.length - 1] = new cls(last.from, to, mark);
+    }
+    else {
+        target.push(new cls(from, to, mark));
+    }
+}
+class MarkSetStep extends Step {
+    constructor(steps) {
+        super();
+        this.steps = steps;
+    }
+    apply(doc) {
+        for (let step of this.steps) {
+            let result = step.apply(doc);
+            if (!result.doc)
+                return result;
+            doc = result.doc;
+        }
+        return new StepResult(doc, null);
+    }
+    invert(doc) {
+        let steps = [];
+        for (let step of this.steps) {
+            let inv = step.invert(doc);
+            if (inv instanceof MarkSetStep)
+                inv.steps.forEach(s => steps.push(s));
+            else
+                steps.push(inv);
+        }
+        return new MarkSetStep(steps);
+    }
+    map(mapping) {
+        let result = [];
+        for (let step of this.steps) {
+            let mapped = step.map(mapping);
+            if (mapped)
+                result.push(mapped);
+        }
+        return result.length ? new MarkSetStep(result) : null;
+    }
+    toJSON() {
+        return { stepType: "markSet", steps: this.steps.map(s => s.toJSON()) };
+    }
+    static fromJSON(schema, json) {
+        if (!Array.isArray(json.steps) || !json.steps.every((s) => s.stepType == "addMark" || s.stepType == "removeMark"))
+            throw new RangeError("Invalid JSON for MarkSetStep");
+        return new MarkSetStep(json.steps.map((s) => Step.fromJSON(schema, s)));
+    }
+}
+Step.jsonID("markSet", MarkSetStep);
 /**
 Add a mark to a specific node.
 */
@@ -836,7 +914,7 @@ class ReplaceAroundStep extends Step {
         let from = mapping.mapResult(this.from, 1), to = mapping.mapResult(this.to, -1);
         let gapFrom = this.from == this.gapFrom ? from.pos : mapping.map(this.gapFrom, -1);
         let gapTo = this.to == this.gapTo ? to.pos : mapping.map(this.gapTo, 1);
-        if ((from.deletedAcross && to.deletedAcross) || gapFrom < from.pos || gapTo > to.pos)
+        if ((from.deletedAcross && to.deletedAcross) || gapFrom < from.pos || gapTo > to.pos || gapFrom > gapTo)
             return null;
         return new ReplaceAroundStep(from.pos, to.pos, gapFrom, gapTo, this.slice, this.insert, this.structure);
     }
@@ -879,36 +957,22 @@ function contentBetween(doc, from, to) {
 }
 
 function addMark(tr, from, to, mark) {
-    let removed = [], added = [];
-    let removing, adding;
+    let added = [];
     tr.doc.nodesBetween(from, to, (node, pos, parent) => {
         if (!node.isInline)
             return;
         let marks = node.marks;
         if (!mark.isInSet(marks) && parent.type.allowsMarkType(mark.type)) {
             let start = Math.max(pos, from), end = Math.min(pos + node.nodeSize, to);
-            let newSet = mark.addToSet(marks);
-            for (let i = 0; i < marks.length; i++) {
-                if (!marks[i].isInSet(newSet)) {
-                    if (removing && removing.to == start && removing.mark.eq(marks[i]))
-                        removing.to = end;
-                    else
-                        removed.push(removing = new RemoveMarkStep(start, end, marks[i]));
-                }
-            }
-            if (adding && adding.to == start)
-                adding.to = end;
-            else
-                added.push(adding = new AddMarkStep(start, end, mark));
+            pushMarkStep(AddMarkStep, start, end, mark, added);
         }
     });
-    removed.forEach(s => tr.step(s));
     added.forEach(s => tr.step(s));
 }
 function removeMark(tr, from, to, mark) {
     let matched = [], step = 0;
     tr.doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isInline)
+        if (!node.isInline || !node.isAtom)
             return;
         step++;
         let toRemove = null;
@@ -1287,17 +1351,24 @@ function dropPoint(doc, pos, slice) {
     for (let pass = 1; pass <= (slice.openStart == 0 && slice.size ? 2 : 1); pass++) {
         for (let d = $pos.depth; d >= 0; d--) {
             let bias = d == $pos.depth ? 0 : $pos.pos <= ($pos.start(d + 1) + $pos.end(d + 1)) / 2 ? -1 : 1;
-            let insertPos = $pos.index(d) + (bias > 0 ? 1 : 0);
-            let parent = $pos.node(d), fits = false;
-            if (pass == 1) {
-                fits = parent.canReplace(insertPos, insertPos, content);
+            for (let attempt = 0; attempt < 2; attempt++) {
+                if (attempt) {
+                    if (!bias)
+                        break;
+                    bias = -bias;
+                }
+                let insertPos = $pos.index(d) + (bias > 0 ? 1 : 0);
+                let parent = $pos.node(d), fits = false;
+                if (pass == 1) {
+                    fits = parent.canReplace(insertPos, insertPos, content);
+                }
+                else {
+                    let wrapping = parent.contentMatchAt(insertPos).findWrapping(content.firstChild.type);
+                    fits = wrapping && parent.canReplaceWith(insertPos, insertPos, wrapping[0]);
+                }
+                if (fits)
+                    return bias == 0 ? $pos.pos : bias < 0 ? $pos.before(d + 1) : $pos.after(d + 1);
             }
-            else {
-                let wrapping = parent.contentMatchAt(insertPos).findWrapping(content.firstChild.type);
-                fits = wrapping && parent.canReplaceWith(insertPos, insertPos, wrapping[0]);
-            }
-            if (fits)
-                return bias == 0 ? $pos.pos : bias < 0 ? $pos.before(d + 1) : $pos.after(d + 1);
         }
     }
     return null;
@@ -1444,10 +1515,11 @@ class Fitter {
     }
     openMore() {
         let { content, openStart, openEnd } = this.unplaced;
-        let inner = contentAt(content, openStart);
-        if (!inner.childCount || inner.firstChild.isLeaf)
+        if (maxOpen(content, -1) <= openStart)
             return false;
-        this.unplaced = new Slice(content, openStart + 1, Math.max(openEnd, inner.size + openStart >= content.size - openEnd ? openStart + 1 : 0));
+        if (this.unplaced.size > 1 && maxOpen(content, 1) > openEnd)
+            openEnd++;
+        this.unplaced = new Slice(content, openStart + 1, openEnd);
         return true;
     }
     dropNode() {
@@ -1505,15 +1577,14 @@ class Fitter {
         if (toEnd && openEndCount < 0 && parent && parent.type == this.frontier[this.depth].type && this.frontier.length > 1)
             this.closeFrontierNode();
         // Add new frontier nodes for any open nodes at the end.
-        for (let i = 0, cur = fragment; i < openEndCount; i++) {
-            let node = cur.lastChild;
-            this.frontier.push({ type: node.type, match: node.contentMatchAt(node.childCount) });
-            cur = node.content;
+        for (let i = 0, cur = add[add.length - 1]; cur && i < openEndCount; i++) {
+            this.frontier.push({ type: cur.type, match: cur.contentMatchAt(cur.childCount) });
+            cur = cur.lastChild;
         }
         // Update `this.unplaced`. Drop the entire node from which we
         // placed it we got to its end, otherwise just drop the placed
         // nodes.
-        this.unplaced = !toEnd ? new Slice(dropFromFragment(slice.content, sliceDepth, taken), slice.openStart, slice.openEnd)
+        this.unplaced = !toEnd ? new Slice(dropFromFragment(slice.content, sliceDepth, taken), sliceDepth, slice.openEnd)
             : sliceDepth == 0 ? Slice.empty
                 : new Slice(dropFromFragment(slice.content, sliceDepth - 1, 1), sliceDepth - 1, openEndCount < 0 ? slice.openEnd : sliceDepth - 1);
     }
@@ -1616,6 +1687,14 @@ function invalidMarks(type, fragment, start) {
 }
 function definesContent(type) {
     return type.spec.defining || type.spec.definingForContent;
+}
+function maxOpen(frag, side) {
+    for (let count = 0;; count++) {
+        let ch = side < 0 ? frag.firstChild : frag.lastChild;
+        if (!ch || ch.isAtom)
+            return count;
+        frag = ch.content;
+    }
 }
 function replaceRange(tr, from, to, slice) {
     if (!slice.size)

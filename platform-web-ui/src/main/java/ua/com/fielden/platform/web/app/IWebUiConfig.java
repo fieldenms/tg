@@ -9,6 +9,7 @@ import ua.com.fielden.platform.web.app.config.IWebUiBuilder;
 import ua.com.fielden.platform.web.centre.EntityCentre;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
+import ua.com.fielden.platform.web.interfaces.DeviceProfile;
 import ua.com.fielden.platform.web.menu.IMainMenuBuilder;
 import ua.com.fielden.platform.web.sse.IEventSource;
 import ua.com.fielden.platform.web.sse.IEventSourceEmitterRegister;
@@ -124,6 +125,14 @@ public interface IWebUiConfig extends IMenuRetriever {
         return isEmbeddedCentre(miType) && getEmbeddedCentres().get(miType)._1.isRunAutomaticallyAndNotAllowCustomised();
     }
 
+    /// Returns the device profile of the request being served.
+    ///
+    /// Entity Centre configurations are shared by all device profiles.
+    /// However, each profile keeps its own preferred configuration.
+    /// This is the one place where Entity Centre logic learns the device profile, so that it need not be passed around.
+    ///
+    DeviceProfile currentDeviceProfile();
+
     /// Clears all centre, master, and menu configurations that were previously initialised.
     ///
     void clearConfiguration();
@@ -146,6 +155,11 @@ public interface IWebUiConfig extends IMenuRetriever {
     /// Otherwise, the cached version is used.
     ///
     Optional<String> checksum(final String resourceURI);
+
+    /// Returns a set of resource paths for deployment mode of an application.
+    /// All these resources are cached through a Service Worker on a client.
+    ///
+    SequencedSet<String> deploymentResourcePaths();
 
     /// Returns the set of actions used for centre configuration sharing.
     ///
@@ -225,6 +239,27 @@ public interface IWebUiConfig extends IMenuRetriever {
     /// Returns the application title displayed in the browser tab.
     ///
     String title();
+
+    /// Returns the application version, which a user is shown when a newer deployment is announced.
+    /// The client compares the deployment it was loaded with against the one announced upon SSE (re)connection (see [#deploymentId()]).
+    /// Then the client prompts the user to reload, naming this version, when they differ.
+    ///
+    /// The version identifies the deployed application, and so stays the same for the lifetime of the server process.
+    /// It is read when a client loads its configuration and when a client establishes an SSE connection.
+    /// It must not contain a line break, as it is announced on a line of its own.
+    ///
+    default String appVersion() {
+        // By default this is the application `title()`, which by convention encodes the application version.
+        return title();
+    }
+
+    /// Returns the identity of this deployment, which a client compares to detect that a new version was deployed.
+    /// Unlike [#appVersion()], this is never displayed, and so may carry information that is not user-facing.
+    /// It must not contain a line break, as it is announced on a line of its own.
+    ///
+    default String deploymentId() {
+        return appVersion();
+    }
 
     /// Returns the URI of the “idea” action.
     ///

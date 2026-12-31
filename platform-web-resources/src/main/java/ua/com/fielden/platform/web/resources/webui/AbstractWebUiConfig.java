@@ -36,6 +36,7 @@ import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.exceptions.EntityCentreConfigurationException;
 import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.interfaces.DeviceProfile;
+import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 import ua.com.fielden.platform.web.ioc.exceptions.MissingWebResourceException;
 import ua.com.fielden.platform.web.menu.IMainMenuBuilder;
 import ua.com.fielden.platform.web.menu.impl.MainMenuBuilder;
@@ -55,13 +56,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 import static java.lang.String.format;
+import static java.lang.String.join;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static java.util.Arrays.stream;
 import static java.util.Optional.of;
 import static java.util.Optional.ofNullable;
+import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toSet;
+import static org.apache.commons.lang3.StringUtils.containsAny;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.validator.routines.UrlValidator.ALLOW_LOCAL_URLS;
+import static ua.com.fielden.platform.cypher.Checksum.sha256;
 import static ua.com.fielden.platform.error.Result.failuref;
 import static ua.com.fielden.platform.error.Result.successful;
 import static ua.com.fielden.platform.types.Hyperlink.SupportedProtocols.HTTPS;
@@ -71,9 +77,12 @@ import static ua.com.fielden.platform.utils.ResourceLoader.getText;
 import static ua.com.fielden.platform.web.centre.CentreUpdater.getDefaultCentre;
 import static ua.com.fielden.platform.web.centre.api.actions.impl.EntityActionBuilder.action;
 import static ua.com.fielden.platform.web.centre.api.context.impl.EntityCentreContextSelector.context;
+import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
 import static ua.com.fielden.platform.web.minijs.JsCode.jsCode;
+import static ua.com.fielden.platform.web.resources.webui.AppIndexResource.FILE_APP_INDEX_HTML;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.SAVE_OWN_COPY_MSG;
 import static ua.com.fielden.platform.web.resources.webui.FileResource.generateFileName;
+import static ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource.FILE_APP_LOGIN_INITIATE_RESET_HTML;
 import static ua.com.fielden.platform.web.view.master.api.actions.impl.MasterActionOptions.ALL_OFF;
 
 /**
@@ -88,8 +97,16 @@ import static ua.com.fielden.platform.web.view.master.api.actions.impl.MasterAct
 public abstract class AbstractWebUiConfig implements IWebUiConfig {
     private final Logger logger = LogManager.getLogger(getClass());
     private static final String ERR_IN_COMPOUND_EMITTER = "Event source compound emitter should have cought this error. Something went wrong in WebUiConfig.";
+    public static final String ERR_APP_VERSION_LINE_BREAK = "Neither the application version [%s] nor the deployment id [%s] may contain a line break, as they are announced to clients on separate lines.";
     private static final String CREATE_DEFAULT_CONFIG_INFO = "Creating default configurations for [%s]-typed centres (caching)...";
     private static final int DEFAULT_EXTERNAL_SITE_EXPIRY_DAYS = 183;
+
+    /// Alternative names of the file with all client-side application resources, as substituted for `@startupResources` in `index.html` (see [#genAppIndex()]).
+    /// A development workflow references the unvulcanised one, all others -- the vulcanised one, produced by `VulcanizingUtility`.
+    ///
+    public static final String
+        STARTUP_RESOURCES_ORIGIN = "startup-resources-origin",
+        STARTUP_RESOURCES_VULCANIZED = "startup-resources-vulcanized";
 
     private final String title;
     private final Optional<String> ideaUri;
@@ -118,7 +135,13 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
      */
     private final List<String> resourcePaths;
     private final Workflows workflow;
-    private final Map<String, String> checksums;
+    private final SequencedMap<String, String> checksums;
+
+    /// Identifies the client build, derived from [#checksums].
+    /// Those change whenever vulcanised resources are rebuilt and changed, and so upon every release with client app modifications.
+    ///
+    private final String buildId;
+
     private final boolean independentTimeZone;
     private final String masterActionOptions;
 
@@ -150,7 +173,7 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         this.independentTimeZone = independentTimeZone;
         this.masterActionOptions = masterActionOptions.orElse(ALL_OFF).name();
         this.webUiBuilder = new WebUiBuilder(this);
-        this.dispatchingEmitter = new EventSourceDispatchingEmitter();
+        this.dispatchingEmitter = new EventSourceDispatchingEmitter(this::appVersionAnnouncement);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 logger.info("Closing Event Source Dispatching Emitter with all registered emitters...");
@@ -176,6 +199,7 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         } catch (final Exception ex) {
             throw new MissingWebResourceException("Could not read checksums from file.", ex);
         }
+        buildId = sha256(join("", checksums.values()).getBytes(UTF_8)).substring(0, 7);
     }
 
     /**
@@ -316,9 +340,9 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     public final String genAppIndex() {
         final String indexSource = getText("ua/com/fielden/platform/web/index.html");
         if (isDevelopmentWorkflow(this.workflow)) {
-            return indexSource.replace("@startupResources", "startup-resources-origin");
+            return indexSource.replace("@startupResources", STARTUP_RESOURCES_ORIGIN);
         } else {
-            return indexSource.replace("@startupResources", "startup-resources-vulcanized");
+            return indexSource.replace("@startupResources", STARTUP_RESOURCES_VULCANIZED);
         }
 
     }
@@ -411,14 +435,35 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
         logger.error("Clearing configurations...done");
     }
 
+    /// Takes the device profile from [IDeviceProvider], which every web resource sets for the request it serves.
+    ///
+    @Override
+    public DeviceProfile currentDeviceProfile() {
+        return injector().getInstance(IDeviceProvider.class).getDeviceProfile();
+    }
+
+    /// Returns the mobile menu for [DeviceProfile#MOBILE], and the desktop menu for any other value, including `null`.
+    /// This is the same rule as in `IDeviceProvider.isMobile()`.
+    ///
     @Override
     public Menu getMenuEntity(final DeviceProfile deviceProfile) {
-        return DeviceProfile.DESKTOP.equals(deviceProfile) ? desktopMainMenuConfig.getMenu() : mobileMainMenuConfig.getMenu();
+        return deviceProfile == MOBILE ? mobileMainMenuConfig.getMenu() : desktopMainMenuConfig.getMenu();
     }
 
     @Override
     public Optional<String> checksum(final String resourceURI) {
         return ofNullable(checksums.get(resourceURI));
+    }
+
+    @Override
+    public SequencedSet<String> deploymentResourcePaths() {
+        return checksums.keySet().stream()
+            .map(path -> switch (path) {
+                case FILE_APP_INDEX_HTML -> AppIndexResource.BINDING_PATH;
+                case FILE_APP_LOGIN_INITIATE_RESET_HTML -> LoginInitiateResetResource.BINDING_PATH;
+                default -> path;
+            })
+            .collect(toCollection(LinkedHashSet::new));
     }
 
     @Override
@@ -619,6 +664,36 @@ public abstract class AbstractWebUiConfig implements IWebUiConfig {
     @Override
     public String title() {
         return title;
+    }
+
+    /// Overridden to combine [#appVersion()] with [#buildId].
+    /// A release that rebuilds resources without changing the version is then still announced to clients.
+    ///
+    /// An application that overrides this should add to `super.deploymentId()`, e.g. a build number, rather than replace it.
+    /// Otherwise a release that rebuilds resources without changing the version would no longer be announced.
+    ///
+    @Override
+    public String deploymentId() {
+        return "%s|%s".formatted(appVersion(), buildId);
+    }
+
+    /// The payload announced to a client upon establishing an SSE connection.
+    /// Its first line is displayed to a user, and its second identifies the deployment for comparison.
+    ///
+    private String appVersionAnnouncement() {
+        return appVersionAnnouncement(appVersion(), deploymentId());
+    }
+
+    /// Composes the announcement from `appVersion` and `deploymentId`, one per line.
+    ///
+    /// A line break in either would shift the lines that a client reads, so that it would compare and display the wrong text.
+    /// Such values are therefore rejected, and the failure gets logged by `EventSourceDispatchingEmitter`, which then makes no announcement.
+    ///
+    static String appVersionAnnouncement(final String appVersion, final String deploymentId) {
+        if (containsAny(appVersion, '\r', '\n') || containsAny(deploymentId, '\r', '\n')) {
+            throw new InvalidUiConfigException(ERR_APP_VERSION_LINE_BREAK.formatted(appVersion, deploymentId));
+        }
+        return "%s\n%s".formatted(appVersion, deploymentId);
     }
 
     @Override

@@ -23,6 +23,14 @@ mvn clean test -Dmaven.javadoc.skip=true -Dfork.count=4 -DdatabaseUri.prefix=//l
 mvn test -Dmaven.javadoc.skip=true -Dfork.count=4 -DdatabaseUri.prefix=//localhost:1433;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=false;databaseName=ci_  # SQL Server
 ```
 
+**Mutation-check every test you add or change.**
+A passing test proves nothing until it has been seen to fail: break the code it covers (drop an argument, invert a condition, return a constant), confirm that the intended test — and only that test — fails, then revert.
+Assertions that hold whether or not the code under test did anything are common, especially negative ones (`assertFalse`, `isEmpty`) whose fixture yields the same answer either way, and mutation of a loaded entity whose setter might not have assigned.
+
+**Mutating an upstream module requires `-am`.**
+`mvn test -pl platform-dao` resolves `platform-pojo-bl` from `~/.m2`, so an uncommitted edit there is invisible to the run and *every* mutation of it looks uncaught — a false all-clear.
+Use `mvn test -pl platform-dao -am -Dtest=SomeTest -DfailIfNoTests=false …`, or install the upstream module first.
+
 ### Version Management
 ```bash
 ./tg-update-version.sh 2.1.0-SNAPSHOT          # Update version (recommended)
@@ -33,6 +41,7 @@ mvn test -Dmaven.javadoc.skip=true -Dfork.count=4 -DdatabaseUri.prefix=//localho
 ./tg-release.sh 2.1.0 2.1.1-SNAPSHOT '//localhost:5432/ci_' 4 develop
 # Args: release-version, next-snapshot, db-uri-prefix, fork-count, base-branch
 ```
+Before any change, the script verifies that the release version consists of dot-separated numbers, and that the next development version is a newer such version followed by `-SNAPSHOT`.
 Release follows Git Flow: create release branch → set version → merge to master → tag → build & deploy → merge back → set next SNAPSHOT → push.
 Includes automatic rollback on failure.
 Requires Maven deploy credentials and Git push privileges.
@@ -53,6 +62,7 @@ The platform targets **Java 25**:
 | `platform-db-evolution` | Database migration and evolution tools |
 | `platform-eql-grammar` | ANTLR-based EQL parser and compiler |
 | `platform-benchmark` | Performance benchmarking tools |
+| `platform-bom` | Bill of materials pinning the versions of all published platform artifacts, for end projects to import |
 
 LaTeX documentation in `platform-doc/`.
 
@@ -83,8 +93,13 @@ Topic-specific gotchas live in each directory's `quick-reference.md`.
    The enum-on-String idiom relies on this: a public `setKind(Kind)` calling `this.setKind(kind.name())` against a protected `@Observable` String setter is fully observed (e.g. `AbstractFunctionalEntityForCompoundMenuItemWithCustomCanLeave.setLeaveReason`).
 8. **`isDirty()` before side effects**: In DAO `save()`, check property dirtiness before cascading updates.
 9. **`try-with-resources` with `stream()`**: Entity streams hold database resources that must be closed.
+   Reserve `co.stream(qem)` for large or unbounded results; for small, bounded ones (e.g. a selection by IDs) use `co.getAllEntities(qem)` — nothing to close, no `try` block.
 10. **Fetch model instrumentation precedence**: If a fetch model is instrumented, entities *are* instrumented even if `QueryExecutionModel` is lightweight.
-11. **GraphQL API**: Read-only queries only.
+11. **`IDates.now()` is business time, not a reliable instant.**
+    In the independent time-zone mode, it returns the wall time of the request time-zone — taken from the client's `Time-Zone` header — with the server time-zone, which shifts the instant by their offset; `IUniversalConstants.now()` delegates to it.
+    Compare with stored instants (e.g., expiry times encoded as epoch milliseconds) using `serverNow()` of `IDates` or `IUniversalConstants` — the current time in the server time-zone on any thread, which tests control as they do `now()` — and measure durations (e.g., for throttling) with a monotonic clock (a Guava `Ticker`, `System.nanoTime()`), as a client can otherwise shift the time.
+    Code that reads a clock directly (e.g., a `Ticker`) takes the time, or the clock, as a parameter where tests need to control it (see `testing/quick-reference.md`).
+12. **GraphQL API**: Read-only queries only.
     Fields are uncapitalized entity names.
     Token: `GraphiQL_CanExecute_Token`.
 
@@ -101,7 +116,7 @@ Validators chain in declaration order.
 **Title strings — no backticks, no straight quotes.**
 The platform serialises `@Title` / `@EntityTitle` / `@KeyTitle` values (`value` and `desc`) into generated JavaScript as string literals; embedded `` ` `` or `"` characters break that JS at parse time.
 If you need quotation marks or an apostrophe, use the Unicode equivalents — U+2019 `’` for apostrophe, U+201C `“` and U+201D `”` for double quotes — they survive serialisation cleanly.
-This rule covers only `@Title`/`@EntityTitle`/`@KeyTitle` annotation values; surrounding Javadoc is unrestricted (Markdown backticks remain the right tool there).
+This rule covers only `@Title`/`@EntityTitle`/`@KeyTitle` annotation values; surrounding Javadoc is unrestricted.
 
 **Title constants — opt in when a title is referenced elsewhere.**
 The dominant style in the codebase is inline string titles (`@Title(value = "Bowser ID", desc = "...")`); ~97% of `@Title` annotations follow it.
@@ -114,11 +129,25 @@ Example: `MeterReading.TOTAL_READING_TITLE` is declared on the entity because it
 - Each sentence on its own line (better diffs)
 - End sentences with a full stop
 - Use Markdown for Javadoc (not HTML tags)
-- Use Markdown backticks (`` ` ``) for inline code, identifiers, and literals; in new code do **not** use the `{@code …}` Javadoc tag (predates Markdown support, is now noise — more characters, breaks Markdown rendering of the surrounding text). Same for paths and shell snippets. Legacy `{@code}` is still widespread; touch it opportunistically rather than mass-rewriting.
+- In Javadoc, reference types and their members with Markdown links, not backticks: `[Invisible]`, `[Invisible#centreOnly()]`, `[#centreOnly()]`, or `[invisible properties][Invisible]` for custom text — the Markdown forms of `{@link …}` and `{@linkplain …}`.
+  `javadoc` verifies links, IDEs follow them, and refactorings update them.
+  Prefer importing the type and linking by its simple name to a fully qualified name, even if the import serves only the Javadoc.
+  If the type is not visible from the source file, e.g., it belongs to a module that this one does not depend on, the link cannot resolve, so prefer backticks with a simple name over a fully qualified name.
+  Links render only in Javadoc, so backticks suit references in other comments (`//`, `/* */`).
+- Use Markdown backticks (`` ` ``) for inline code, other identifiers (e.g., parameter names), and literals; in new code do **not** use the `{@code …}` Javadoc tag (predates Markdown support, is now noise — more characters, breaks Markdown rendering of the surrounding text). Same for paths and shell snippets. Legacy `{@code}` is still widespread; touch it opportunistically rather than mass-rewriting.
 
 **String formatting:** in new code, prefer the `String#formatted` instance method over `String.format(…)`.
 Reads as the format string operating on its arguments (`"foo [%s]".formatted(x)`) and avoids the `java.lang.String.format` import.
 Legacy `String.format` calls are still common; touch them opportunistically but don't churn unrelated code.
+
+**`Result` factories in validators:** compose formatted results with `Result.failuref(TEMPLATE, args)` / `Result.warningf(TEMPLATE, args)` declared against `ERR_`/`WARN_` template constants — not `failure/warning(value, TEMPLATE.formatted(args))`.
+The instance argument is unnecessary for property-validation results, and the `String.format` semantics keep message-equality assertions in tests working unchanged.
+When a validator statically imports three or more `Result` members, collapse to `import static ua.com.fielden.platform.error.Result.*;`.
+
+**Companion fetch models are the contract for validators and definers.**
+When a validator or definer traverses properties of a related entity (e.g. `WorkOrder.projectLine.expenditureType.woType`), include those paths in the companion-level `FETCH_PROVIDER` — masters, producers and helpers all fetch through it — and have the handler read the getter chain directly.
+Do not guard with `Reflector.isPropertyProxied` and skip the check (warnings would be silently missed), and do not fall back to refetching inside the handler (several requests instead of one fetch) — a `StrictProxyException` in some flow marks a fetch-model gap to be fixed at that flow's source.
+Null checks are equally out of place: `@Required` properties of fetched persisted entities are invariants; null-check only genuinely optional properties and incoming mutation values.
 
 **Lazy logging:** when a log call requires string formatting, pass a `Supplier` lambda so the formatting cost is paid only when the level is enabled:
 ```java
@@ -133,6 +162,13 @@ Settings holders (e.g. `WebApiSettings`), stateless services, and IoC-bound util
 Without `@Singleton`, Guice creates a fresh instance per injection point — wasteful, and conceptually wrong for "global app config" or shared infrastructure.
 Do **not** apply `@Singleton` to classes that hold per-request / per-thread state, or that are explicitly intended to be re-instantiated.
 
+**Persistent data structures — [vavr](https://vavr.io) is available platform-wide.**
+`io.vavr:vavr` is declared in `platform-pojo-bl`, so it reaches TG-based applications transitively and may be used in application code without adding a dependency.
+The version is managed centrally in the root `pom.xml`.
+Reach for it when a structure is *updated repeatedly along a computation* and each intermediate version must remain intact: vavr path-copies one branch per update, whereas rebuilding a Guava `ImmutableMap` per step is O(n) each time and O(n²) overall.
+`PropPathResolver` is the reference example — folding resolution state through `LinkedHashMap`/`HashMap` cut both allocation and time by roughly a third against immutable-collection rebuilding.
+It is **not** a general replacement for Guava immutable collections or `java.util`: for a collection built once and then only read, those remain the right choice.
+
 **Grouped constants:** when several `static final` fields of the same type form a logical *set of alternatives* — alternative error messages produced by the same validator, alternative warnings from the same definer, parallel format-string templates — declare them under a single `public static final <Type>` line, separated by commas:
 ```java
 public static final String
@@ -142,6 +178,9 @@ public static final String
 Common cases: validator error messages, named query aliases, related token strings.
 
 **Use `StandardActions` and `Compound` helpers** for common centre/master actions.
+
+**Client-side imports:** a `.js` module must import every asset it uses, including side-effectful ones such as components, styles and behaviours, even when another module already imports them transitively.
+Remove such an import only when the module has genuinely stopped using the asset, never because the graph happens to provide it elsewhere.
 
 **SQL migration scripts** for new persistent entities (in TG-based applications):
 - Use `GenDdl` to generate DDL.
@@ -160,7 +199,43 @@ Cross-links from a quick-reference should prefer another quick-reference; from a
 |---|---|---|
 | `entity-model/` | Hierarchy, annotations, property patterns, companions, calculated/synthetic, metamodel | `reference.md` — composite keys, activatable, validators/definers, union entities, producers, ISaveWithFetch, MetaProperty, declarative filters, generative entities |
 | `eql/` | Query construction, operators, functions, fetch models | `reference.md` — JOIN patterns, pivot, CASE WHEN, critCondition, QEM. `design.md` — EQL internals, adding new functions |
-| `web-ui/` | Standard actions, criterion/editor types, centre/master options | `reference.md` — full builder APIs, action config, query enhancers, insertion points, rendering customisers |
-| `testing/` | Fetch patterns, indirect testing, test data caching | `reference.md` — DynamicQueryBuilder testing, test clock, web resource testing |
-| `security/` | Token templates, `@Authorise` usage | `reference.md` — `@Authorise` + AOP infrastructure, authorization scopes (DAO/Producer/Property/Action), runtime-generated audit tokens |
+| `web-ui/` | Standard actions, criterion/editor types, DSL text editor, centre/master options | `reference.md` — full builder APIs, DSL text editor (language support, validation), action config, query enhancers, insertion points, rendering customisers, SSE (incl. the application update notification), sticky toast |
+| `testing/` | Fetch patterns, indirect testing, current time in tests, test data caching | `reference.md` — DynamicQueryBuilder testing, test configurations (e.g., SSO mode), test clock (fixed and ticking time), web resource testing |
+| `security/` | Token templates, language support of DSL text editors, `@Authorise` usage, CSRF protection, login lockout and password reset cooldown, values that stay on the server (`@Invisible`, log references), SSO session contract | `reference.md` — `@Authorise` + AOP infrastructure, authorization scopes (DAO/Producer/Property/Action), CSRF protection (cookie attributes, reverse proxy requirements, wiring), login attempt counting, lockout and reset link rules, invisible properties (serialisation, deserialisation, common properties of union entities, keys and union properties, meta-properties), sensitive values in logs, SSO session contract (session identifiers, when the controller is called, results of `refresh`, SSO sessions without application sessions), runtime-generated audit tokens |
 | `auditing/` | @Audited basics, generated types, test config | `reference.md` — full type hierarchy, versioning, runtime plumbing, GenAudit, Web UI |
+
+## Development Guidelines
+
+### Keep Documentation up-to-date
+
+Every change should be followed by corresponding changes to the documentation.
+This includes comments and documentation within the code, and external documentation, such as design documents, wiki pages, `platform-doc/claude/`, etc.
+This rule should be followed when reviewing changes.
+Perform documentation lookup efficiently: external documentation is more likely to cover high-level architectural decisions and conventions rather than low-level implementation details.
+
+### Check End-App Copies of Client Code
+
+When changing platform client code, including JS generated from Java, search end-apps for copies of the changed functions by their unchanged lines, not only by changed or removed names, because a copy that lacks a newly added line breaks silently.
+
+### Document What Exists
+
+Documentation states what the code does and why it is as it is.
+It does not record why something else is absent.
+Do not write that a field, type, parameter or method "is not needed", "would be redundant", or "was considered and rejected".
+What does not exist is unbounded, so such a statement could be made about anything, which is why it conveys nothing.
+It is also unfalsifiable, so nothing ever prompts its removal and it accumulates.
+
+State the fact positively, on the thing that does exist.
+Not "a separate `elementType` is not needed, because `type` already reports the element type", but "for a collectional property, `type` reports the type of its elements".
+The same applies to a `TODO` describing a feature nobody has asked for, and to a comment explaining why a simpler implementation was not chosen.
+
+Three things this does not prohibit, because in each the absent thing has a claim on the reader.
+
+1. Choosing between real alternatives.
+   Where a reader would otherwise reach for a named, existing mechanism — a platform facility, a library, a standard — say why the implemented design was preferred to it.
+2. The boundary of a contract.
+   What an API deliberately does not expose is part of what it does expose, and belongs in its documentation, particularly where a developer would otherwise reintroduce it.
+3. An annotation that must not be applied.
+   Where adding an annotation would be a natural mistake, it stays in view as a comment followed by `-- not here to` and the reason, so that nobody adds it by accident.
+   E.g., `UserDao.lockoutUser` performs two steps in separate transactions: `// @SessionRequired(allowNestedScope = false) -- not here to keep user deactivation and deletion of user secrets in separate transactions.`
+   Do not flag or remove such comments.

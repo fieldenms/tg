@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.resources.test;
 
 import com.google.inject.Injector;
+import com.google.inject.Module;
 import com.google.inject.binder.AnnotatedBindingBuilder;
 import ua.com.fielden.platform.audit.AuditingMode;
 import ua.com.fielden.platform.ioc.AbstractPlatformIocModule;
@@ -21,12 +22,19 @@ public final class WebResourcesTestCaseConfiguration implements IDomainDrivenTes
     private final Injector injector;
 
     public WebResourcesTestCaseConfiguration(final Properties properties) {
+        this(properties, new Module[0]);
+    }
+
+    /// Creates the configuration with `additionalModules` added to the injector, such as a module that binds a data filter.
+    ///
+    WebResourcesTestCaseConfiguration(final Properties properties, final Module... additionalModules) {
         final var appDomainProvider = new WebResourcesTestDomainTypes();
         final var appProperties = getProperties(properties);
         injector = new ApplicationInjectorFactory()
                 .add(new WebResourcesTestIocModule(appDomainProvider, appDomainProvider.entityTypes(), appProperties))
                 .add(new WebIocModule(appProperties))
                 .add(new NewUserEmailNotifierTestIocModule())
+                .add(additionalModules)
                 .getInjector();
     }
 
@@ -63,10 +71,6 @@ public final class WebResourcesTestCaseConfiguration implements IDomainDrivenTes
         props.setProperty("hibernate.format_sql", "true");
         // Cache configuration for the dynamic property access
         props.setProperty("dynamicPropertyAccess.caching", "enabled");
-        props.setProperty("dynamicPropertyAccess.typeCache.concurrencyLevel", "100");
-        props.setProperty("dynamicPropertyAccess.typeCache.expireAfterAccess", "12h");
-        props.setProperty("dynamicPropertyAccess.tempTypeCache.maxSize", "2048");
-        props.setProperty("dynamicPropertyAccess.tempTypeCache.expireAfterWrite", "10m");
         return props;
     }
 

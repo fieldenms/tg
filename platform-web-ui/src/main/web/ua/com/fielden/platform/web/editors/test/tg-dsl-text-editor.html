@@ -1,0 +1,697 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-dsl-text-editor test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/filesaver/FileSaver.min.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="MasterFixture">
+        <template>
+            <tg-TgEntityWithDslText-master
+                id="master"
+                entity-type="ua.com.fielden.platform.sample.domain.TgEntityWithDslText"
+                entity-id="new"
+                current-state="EDIT">
+            </tg-TgEntityWithDslText-master>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/app/tg-reflector.js';
+        import '/master_ui/ua.com.fielden.platform.sample.domain.TgEntityWithDslText';
+
+        // Identifiers of the entities that 'PopulateDb' creates.
+        const VEHICLE = '159', FUEL = '160', SPACE = '163', LOCKED = '164';
+
+        const TYPE = 'ua.com.fielden.platform.sample.domain.TgEntityWithDslText';
+
+        const realFetch = window.fetch;
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        /**
+         * Waits until `condition` holds, and returns its value.
+         */
+        const until = async condition => {
+            for (let i = 0; i < 150; i++) {
+                const value = condition();
+                if (value) {
+                    return value;
+                }
+                await sleep(20);
+            }
+            throw new Error(`Timeout for ${condition}.`);
+        };
+
+        /**
+         * Finds problems for every occurrence of `foo`.
+         */
+        const analyse = text => ({
+            tokens: text.startsWith('foo') ? [{ start: 0, end: 3, kind: 'NAME' }] : [],
+            problems: [...text.matchAll(/foo/g)].map(({ index }) => ({ start: index, end: index + 3, message: '<b>foo</b> is not known.', replacement: 'price' })),
+            triggerCharacters: '('
+        });
+
+        let master, editor, requests, respond;
+
+        /**
+         * Opens the entity with `id`, and waits until its text is analysed.
+         */
+        const open = async id => {
+            master.entityId = id;
+            await new Promise(resolve => {
+                master.postRetrieved = resolve;
+                master.retrieve();
+            });
+            await until(() => requests.filter(({ uri }) => uri.endsWith('/expression/analysis')).length > 0);
+            await sleep(100);
+            requests = [];
+        };
+
+        /**
+         * Performs `action`, and waits until the entity is validated.
+         */
+        const validated = async action => {
+            let isValidated = false;
+            master.postValidated = () => isValidated = true;
+            action();
+            await until(() => isValidated);
+        };
+
+        const all = selector => [...editor.shadowRoot.querySelectorAll(selector)];
+        const view = () => editor.decoratedInput()._view;
+
+        /**
+         * Replaces the text as if the user typed it.
+         */
+        const type = text => view().dispatch({ changes: { from: 0, to: view().state.doc.length, insert: text }, selection: { anchor: text.length }, userEvent: 'input.type' });
+
+        const press = (key, options = {}) => editor.decoratedInput().content.dispatchEvent(new KeyboardEvent('keydown', {
+            key, keyCode: { Enter: 13, ' ': 32 }[key], bubbles: true, composed: true, cancelable: true, ...options
+        }));
+
+        const mousedown = (element, options = {}) => {
+            const event = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0, ...options });
+            element.dispatchEvent(event);
+            return event;
+        };
+
+        const requestsOf = operation => requests.filter(({ uri }) => uri === `/dsl/${TYPE}/expression/${operation}`);
+
+        const isModified = () => master._currBindingEntity.get('expression') !== master._originalBindingEntity.get('expression');
+
+        setup(() => {
+            requests = [];
+            respond = (operation, body) => new Response(JSON.stringify(operation === 'analysis' ? analyse(body['@@text'] || body.customObject['@@text']) : { completions: [] }));
+            window.fetch = async (uri, options) => {
+                if (!String(uri).startsWith('/dsl/')) {
+                    return realFetch(uri, options);
+                }
+                const body = JSON.parse(options.body);
+                requests.push({ uri, body });
+                return respond(uri.split('/').pop(), body);
+            };
+            master = fixture('MasterFixture');
+            editor = master.$.editor_4_expression;
+        });
+
+        teardown(() => {
+            window.fetch = realFetch;
+        });
+
+        suite('the text', () => {
+
+            test('is not changed by opening and leaving it', async () => {
+                await open(SPACE);
+                const text = '\tprice \r\n+ purchasePrice  \r\n';
+                assert.strictEqual(editor._editingValue, text);
+                editor.commitIfChanged();
+                await sleep(200);
+                assert.strictEqual(master._currBindingEntity.get('expression'), text);
+                assert.strictEqual(isModified(), false);
+            });
+
+            test('is committed with Ctrl+Enter, and is the original one again when it is reverted', async () => {
+                await open(VEHICLE);
+                type('price + 1');
+                assert.strictEqual(isModified(), false);
+                await validated(() => press('Enter', { ctrlKey: true }));
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+                assert.strictEqual(editor._editingValue, 'price + 1');
+                type('price.amount * 2');
+                await validated(() => press('Enter', { metaKey: true }));
+                assert.strictEqual(isModified(), false);
+            });
+
+            test('is committed even if it has problems, and remains there when the validator refuses it', async () => {
+                await open(VEHICLE);
+                type('foo + 1');
+                await until(() => all('.problem').length === 1);
+                await validated(() => editor.commitIfChanged());
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'foo + 1');
+                assert.strictEqual(editor._editingValue, 'foo + 1');
+                assert.strictEqual(editor._error, '1 problem in Expression.');
+                assert.strictEqual(editor._extendedError, 'Property “foo” does not exist in Tg Vehicle.');
+            });
+
+            const refused = async () => {
+                await open(VEHICLE);
+                type('foo + 1');
+                await validated(() => editor.commitIfChanged());
+                assert.strictEqual(editor._error, '1 problem in Expression.');
+                requests = [];
+            };
+
+            const fullEntity = () => editor.reflector().tg_getFullEntity(editor.entity);
+
+            const isAnalysed = async () => {
+                await until(() => requestsOf('analysis').length > 0);
+                await sleep(200);
+            };
+
+            test('that was refused is validated again once it is corrected', async () => {
+                await refused();
+                type('price + 1');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+                assert.strictEqual(editor._editingValue, 'price + 1');
+            });
+
+            test('that was refused is not validated again while it has problems', async () => {
+                await refused();
+                type('foo + 2');
+                await isAnalysed();
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'foo + 1');
+            });
+
+            test('that was refused is not validated again if it cannot be analysed', async () => {
+                await refused();
+                respond = async () => new Response('', { status: 500 });
+                type('price + 1');
+                await isAnalysed();
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'foo + 1');
+            });
+
+            test('without an error is not committed while it is typed', async () => {
+                await open(VEHICLE);
+                type('price + 1');
+                await isAnalysed();
+                assert.strictEqual(isModified(), false);
+            });
+
+            for (const kind of ['warning', 'informative']) {
+                test(`with ${kind === 'warning' ? 'a warning' : 'an informative message'} is not committed while it is typed`, async () => {
+                    await open(VEHICLE);
+                    editor.entity[`@expression_${kind}`] = { message: 'Check it.' };
+                    editor._updateMessagesForEntity(editor.entity);
+                    assert.strictEqual(editor._error, 'Check it.');
+                    type('price + 1');
+                    await isAnalysed();
+                    assert.strictEqual(isModified(), false);
+                });
+            }
+
+            /**
+             * Corrects a refused text, and types `rest` while the corrected one is being validated.
+             * The validated entity is returned with `changes`.
+             */
+            const typeDuringValidation = async (rest, changes = { expression: 'price + 1' }) => {
+                await refused();
+                editor.decoratedInput().focus();
+                const postValidated = master._postValidatedDefault;
+                master._postValidatedDefault = entityAndCustomObject => {
+                    master._postValidatedDefault = postValidated;
+                    Object.assign(entityAndCustomObject[0], changes);
+                    postValidated(entityAndCustomObject);
+                };
+                type('price + 1 ');
+                await until(() => master._currBindingEntity.get('expression') === 'price + 1 ');
+                const { validationCallback } = editor;
+                let validations = 0;
+                editor.validationCallback = () => {
+                    validations++;
+                    validationCallback();
+                };
+                await validated(() => {
+                    if (rest) {
+                        type(`price + 1 ${rest}`);
+                    }
+                });
+                assert.strictEqual(validations, 0, 'there is nothing to validate yet');
+            };
+
+            test('that was typed during validation is kept even if the server changes the one being validated', async () => {
+                await typeDuringValidation('+ 2');
+                assert.strictEqual(editor._editingValue, 'price + 1 + 2');
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 + 2');
+                assert.strictEqual(editor._editingValue, 'price + 1 + 2');
+            });
+
+            test('that was typed during validation is committed even if it is the same as the one the server has changed', async () => {
+                await typeDuringValidation('+ 2');
+                type('price + 1 ');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 ');
+            });
+
+            test('that was typed during validation can be validated later if the server did not change the one being validated', async () => {
+                await typeDuringValidation('+ foo', {});
+                assert.strictEqual(editor._editingValue, 'price + 1 + foo');
+                type('price + 1 + foo2');
+                await validated(() => editor.commitIfChanged());
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1 + foo2');
+                assert.strictEqual(editor._error, '1 problem in Expression.');
+            });
+
+            test('that the server changes is replaced if nothing was typed in the meantime', async () => {
+                await typeDuringValidation();
+                assert.strictEqual(editor._editingValue, 'price + 1');
+                assert.strictEqual(editor._error, null);
+            });
+
+            test('that was typed during validation does not get to another entity', async () => {
+                await typeDuringValidation('+ 2', { id: Number(FUEL), expression: 'qty * 1.5' });
+                assert.strictEqual(editor._editingValue, 'qty * 1.5');
+                assert.strictEqual(editor.isTypingContinued, false);
+            });
+
+            for (const [name, next] of [['typing continues', 'price + 12'], ['another change is reverted', 'price + 1']]) {
+                test(`is kept and has no error in the end if ${name} during validation`, async () => {
+                    await refused();
+                    type('price + 1');
+                    await until(() => master._currBindingEntity.get('expression') === 'price + 1');
+                    const result = validated(() => type('price + 12'));
+                    await result;
+                    assert.strictEqual(editor._editingValue, 'price + 12');
+                    type(next);
+                    await until(() => editor._error === null);
+                    await until(() => master._currBindingEntity.get('expression') === next);
+                    assert.strictEqual(editor._editingValue, next);
+                });
+            }
+
+            test('that was refused and then removed is validated again', async () => {
+                await refused();
+                type('');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), null);
+            });
+
+            test('that was refused and then removed is not validated again if it is required, until another one is typed', async () => {
+                await refused();
+                fullEntity().prop('expression')._required = true;
+                type('');
+                await isAnalysed();
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'foo + 1');
+                type('price + 1');
+                await until(() => editor._error === null);
+                assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+            });
+
+            test('is validated again when a property that it depends on changes', async () => {
+                await open(VEHICLE);
+                assert.strictEqual(editor._error, null);
+                const changeForFuelUsage = value => validated(() => {
+                    master.$.editor_4_forFuelUsage._editingValue = value;
+                    master.$.editor_4_forFuelUsage.commitIfChanged();
+                });
+                await changeForFuelUsage('true');
+                assert.strictEqual(editor._error, '1 problem in Expression.');
+                assert.strictEqual(editor._editingValue, 'price.amount * 2');
+                await changeForFuelUsage('false');
+                assert.strictEqual(editor._error, null);
+            });
+
+            test('is empty for null', async () => {
+                await open('new');
+                assert.strictEqual(master._currBindingEntity.get('expression'), null);
+                assert.strictEqual(editor._editingValue, '');
+            });
+
+            test('that is empty is committed as null', async () => {
+                await open(VEHICLE);
+                type('');
+                await validated(() => editor.commitIfChanged());
+                assert.strictEqual(master._currBindingEntity.get('expression'), null);
+                assert.strictEqual(editor._editingValue, '');
+            });
+
+            test('of another entity cannot be replaced by undoing changes', async () => {
+                await open(VEHICLE);
+                type('qty * 1.5'); // the text of the other entity
+                await open(FUEL);
+                press('z', { ctrlKey: true, keyCode: 90 });
+                press('z', { metaKey: true, keyCode: 90 });
+                assert.strictEqual(editor._editingValue, 'qty * 1.5');
+            });
+
+        });
+
+        suite('the support', () => {
+
+            test('gets the uncommitted text and the caret, separately from the entity', async () => {
+                await open(VEHICLE);
+                type('foo');
+                await until(() => requestsOf('analysis').length > 0);
+                const custom = body => body['@@text'] ? body : body.customObject;
+                assert.strictEqual(custom(requestsOf('analysis')[0].body)['@@text'], 'foo');
+                assert.strictEqual(custom(requestsOf('analysis')[0].body)['@@caret'], undefined);
+                await until(() => requestsOf('completion').length > 0);
+                assert.strictEqual(custom(requestsOf('completion')[0].body)['@@text'], 'foo');
+                assert.strictEqual(custom(requestsOf('completion')[0].body)['@@caret'], 3);
+                assert.notInclude(JSON.stringify(requestsOf('analysis')[0].body.modifHolder), 'foo');
+            });
+
+            test('gets the identifier of a persisted entity, but not the entity itself', async () => {
+                await open(VEHICLE);
+                type('foo');
+                await until(() => requestsOf('analysis').length > 0);
+                const { modifHolder, originallyProducedEntity } = requestsOf('analysis')[0].body;
+                assert.strictEqual(modifHolder.id, Number(VEHICLE));
+                assert.notOk(originallyProducedEntity);
+            });
+
+            test('gets the originally produced entity if it is new', async () => {
+                await open('new');
+                type('foo');
+                await until(() => requestsOf('analysis').length > 0);
+                const { modifHolder, originallyProducedEntity } = requestsOf('analysis')[0].body;
+                assert.strictEqual(modifHolder.id, null);
+                assert.isObject(originallyProducedEntity);
+            });
+
+            test('is requested again when another property changes, with the unsaved change', async () => {
+                await open(VEHICLE);
+                await validated(() => {
+                    master.$.editor_4_forFuelUsage._editingValue = 'true';
+                    master.$.editor_4_forFuelUsage.commitIfChanged();
+                });
+                await until(() => requestsOf('analysis').length > 0);
+                assert.strictEqual(requestsOf('analysis').pop().body.modifHolder.forFuelUsage.val, true);
+            });
+
+            test('is requested if the text is changed programmatically', async () => {
+                await open(VEHICLE);
+                editor._editingValue = 'foo';
+                await until(() => all('.problem').length === 1);
+            });
+
+            test('offers completions after a trigger character of the language, but not after another one', async () => {
+                await open(VEHICLE);
+                type('price * {');
+                await sleep(300);
+                assert.strictEqual(requestsOf('completion').length, 0);
+                type('price * (');
+                await until(() => requestsOf('completion').length === 1);
+            });
+
+            test('offers completions after a trigger character even if the last analysis has failed', async () => {
+                await open(VEHICLE);
+                respond = operation => operation === 'analysis' ? new Response('', { status: 500 }) : new Response(JSON.stringify({ completions: [] }));
+                editor._requests.analyse();
+                await until(() => requestsOf('analysis').length === 1);
+                await sleep(50);
+                type('price * (');
+                await until(() => requestsOf('completion').length === 1);
+            });
+
+            test('that is refused is requested again only for another entity', async () => {
+                await open(VEHICLE);
+                respond = async () => new Response('', { status: 403 });
+                type('foo');
+                await until(() => requestsOf('completion').length === 1);
+                await validated(() => editor.commitIfChanged()); // refreshes the same entity
+                await sleep(700);
+                assert.strictEqual(requestsOf('analysis').length, 0);
+                await open(FUEL);
+            });
+
+            test('is not requested while the editor is not in the document, but once it is there again', async () => {
+                await open(VEHICLE);
+                const parent = editor.parentNode;
+                type('foo');
+                editor.remove();
+                await sleep(700);
+                assert.deepEqual([...requestsOf('analysis'), ...requestsOf('completion')], []);
+                parent.append(editor);
+                await until(() => editor.decoratedInput().shadowRoot.querySelectorAll('.problem').length === 1);
+            });
+
+            test('is not requested for a text that is too long', async () => {
+                await open(VEHICLE);
+                assert.strictEqual(editor.maxSupportedLength, 255);
+                type('foo'.repeat(85));
+                await until(() => requestsOf('analysis').length === 1);
+                await until(() => all('.problem').length === 85);
+                type('foo'.repeat(85) + ' ');
+                await until(() => all('.problem').length === 0);
+                assert.strictEqual(requestsOf('analysis').length, 1);
+            });
+
+            for (const [name, failure] of [['fails', async () => new Response('', { status: 500 })], ['cannot be reached', async () => { throw new TypeError('Failed to fetch'); }]]) {
+                test(`that ${name} is not reported to the user, who continues with plain text`, async () => {
+                    const toasts = [];
+                    await open(VEHICLE);
+                    editor._showToast = editor.showCheckIcon = (...args) => toasts.push(args);
+                    document.addEventListener('tg-error-happened', event => toasts.push(event));
+                    type('foo');
+                    await until(() => all('.problem').length === 1);
+                    respond = failure;
+                    type('foo + foo');
+                    await until(() => all('.problem').length === 0);
+                    assert.deepEqual(toasts, []);
+                    await validated(() => editor.commitIfChanged());
+                    assert.strictEqual(master._currBindingEntity.get('expression'), 'foo + foo');
+                });
+            }
+
+        });
+
+        suite('problems', () => {
+
+            test('are listed below the text, as text', async () => {
+                await open(VEHICLE);
+                type('foo + foo');
+                const problems = await until(() => all('.problem').length === 2 && all('.problem'));
+                assert.deepEqual(problems.map(problem => problem.firstElementChild.textContent), ['<b>foo</b> is not known.', '<b>foo</b> is not known.']);
+                assert.strictEqual(editor.$.problems.querySelectorAll('b').length, 0);
+                assert.isAtLeast(editor.$.problems.getBoundingClientRect().top, editor.decoratedInput().getBoundingClientRect().bottom);
+            });
+
+            test('are replaced with one press, and are then hidden until the next analysis', async () => {
+                await open(VEHICLE);
+                type('foo + foo');
+                await until(() => all('.replacement').length === 2);
+                const { height } = editor.$.problems.getBoundingClientRect();
+                assert.strictEqual(mousedown(all('.replacement')[0]).defaultPrevented, true);
+                assert.strictEqual(editor._editingValue, 'price + foo');
+                await until(() => getComputedStyle(all('.problem')[0]).visibility === 'hidden');
+                assert.strictEqual(getComputedStyle(all('.problem')[1]).visibility, 'visible');
+                assert.strictEqual(editor.$.problems.getBoundingClientRect().height, height);
+                await until(() => all('.problem').length === 1);
+            });
+
+            test('are not replaced with another button of the mouse', async () => {
+                await open(VEHICLE);
+                type('foo');
+                await until(() => all('.replacement').length === 1);
+                mousedown(all('.replacement')[0], { button: 2 });
+                assert.strictEqual(editor._editingValue, 'foo');
+            });
+
+            test('without a replacement do not offer one, and an empty one removes the text', async () => {
+                await open(VEHICLE);
+                respond = () => new Response(JSON.stringify({ tokens: [], problems: [{ start: 0, end: 1, message: 'A' }, { start: 2, end: 3, message: 'B', replacement: '' }] }));
+                type('a b');
+                const [first, second] = await until(() => all('.replacement').length === 2 && all('.replacement'));
+                assert.deepEqual([getComputedStyle(first).display, getComputedStyle(second).display], ['none', 'inline']);
+                assert.strictEqual(second.textContent, 'remove');
+                mousedown(second);
+                assert.strictEqual(editor._editingValue, 'a ');
+            });
+
+            for (const [replacement, title, label] of [
+                ['< ', '<␣', '< space'],
+                ['  and ', '␣␣and␣', 'space  space and space'],
+                [' ', '␣', 'space'],
+                ['a  b', 'a  b', 'a  b'],
+                ['a \n b', 'a \n b', 'a \n b'],
+                ['a,\n', 'a,\n', 'a,'],
+                ['', 'remove', 'remove']
+            ]) {
+                test(`have replacement ${JSON.stringify(replacement)} displayed as ${JSON.stringify(title)}, and inserted as it is`, async () => {
+                    await open(VEHICLE);
+                    respond = () => new Response(JSON.stringify({ tokens: [], problems: [{ start: 1, end: 2, message: 'A', replacement }] }));
+                    type('1<2');
+                    const [element] = await until(() => all('.replacement').length === 1 && all('.replacement'));
+                    assert.strictEqual(element.textContent, title);
+                    assert.strictEqual(element.getAttribute('aria-label'), label);
+                    mousedown(element);
+                    assert.strictEqual(editor._editingValue, `1${replacement}2`);
+                });
+            }
+
+            test('lead to their places in the text', async () => {
+                await open(VEHICLE);
+                type('1 + foo');
+                await until(() => all('.problem').length === 1);
+                assert.strictEqual(mousedown(all('.problem')[0]).defaultPrevented, true);
+                assert.strictEqual(editor.decoratedInput().selectionStart, 4);
+            });
+
+        });
+
+        suite('a text that is read-only', () => {
+
+            test('has colours, but neither problems nor completion', async () => {
+                await open(LOCKED);
+                assert.strictEqual(editor.isReadonly, true);
+                respond = () => new Response(JSON.stringify(analyse('foo')));
+                editor._requests.analyse();
+                const input = editor.decoratedInput();
+                await until(() => input.shadowRoot.querySelectorAll('.token-name').length === 1);
+                assert.strictEqual(input.shadowRoot.querySelectorAll('.problem').length, 0);
+                assert.strictEqual(all('.problem').length, 0);
+                press(' ', { ctrlKey: true });
+                await sleep(200);
+                assert.strictEqual(requestsOf('completion').length, 0);
+            });
+
+        });
+
+        suite('the height', () => {
+
+            test('follows the dragged icon, even if a parent with different heights cannot be scrolled', async () => {
+                await open(VEHICLE);
+                master.style.display = 'block';
+                master.style.height = '10px';
+                const { resizer, input } = editor.$;
+                input.height = '80px';
+                const { left, top } = resizer.getBoundingClientRect();
+                const fireMouse = (target, type, offset, buttons) => target.dispatchEvent(new MouseEvent(type, {
+                    clientX: left + 5, clientY: top + 5 + offset, buttons, bubbles: true, composed: true, cancelable: true
+                }));
+                const heights = [];
+                fireMouse(resizer, 'mousedown', 0, 1);
+                for (const offset of [10, 20, 30, 20]) {
+                    fireMouse(document.body, 'mousemove', offset, 1);
+                    heights.push(input.getHeight());
+                }
+                fireMouse(document.body, 'mouseup', 20, 0);
+                const saved = editor._readHeight();
+                localStorage.removeItem(editor._generateKey());
+                // The first movement only starts the dragging.
+                assert.deepEqual(heights, ['80px', '90px', '100px', '90px']);
+                assert.strictEqual(saved, '90px');
+            });
+
+        });
+
+        suite('the focus', () => {
+
+            /**
+             * Returns the identifier of the focused editor.
+             * Elements should not be compared by assertions, as describing them in a message takes too long.
+             */
+            const focused = () => master.shadowRoot.activeElement && master.shadowRoot.activeElement.id;
+
+            /**
+             * Commits a text that is refused, and corrects it, for an entity whose preferred property is `preferred`.
+             */
+            const correct = async preferred => {
+                await open(VEHICLE);
+                const extractBindingView = master._extractBindingView;
+                master._extractBindingView = (entity, ...args) => {
+                    entity.preferredProperty = () => preferred;
+                    return extractBindingView.call(master, entity, ...args);
+                };
+                editor.decoratedInput().focus();
+                type('foo + 1');
+                await validated(() => editor.commitIfChanged());
+                await sleep(200);
+                editor.decoratedInput().focus();
+                type('price + 1');
+            };
+
+            for (const preferred of ['expression', 'key']) {
+                test(`stays at the caret while the user is typing, though the corrected text is validated and property ${preferred} is preferred`, async () => {
+                    await correct(preferred);
+                    await until(() => editor._error === null);
+                    await sleep(200);
+                    const input = editor.decoratedInput();
+                    assert.strictEqual(master._currBindingEntity.get('expression'), 'price + 1');
+                    assert.strictEqual(focused(), 'editor_4_expression');
+                    assert.deepEqual([input.selectionStart, input.selectionEnd], [9, 9]);
+                });
+
+                test(`is given to preferred property ${preferred} when the user commits the text`, async () => {
+                    await correct(preferred);
+                    await validated(() => editor.commitIfChanged());
+                    await sleep(200);
+                    assert.strictEqual(focused(), `editor_4_${preferred}`);
+                    if (preferred === 'expression') {
+                        const input = editor.decoratedInput();
+                        assert.deepEqual([input.selectionStart, input.selectionEnd], [0, 9]);
+                    }
+                });
+            }
+
+            test('is given to the preferred property when the user commits the text after the corrected one was validated', async () => {
+                await correct('key');
+                await until(() => editor._error === null);
+                await sleep(200);
+                assert.strictEqual(focused(), 'editor_4_expression');
+                type('price + 12');
+                await validated(() => editor.commitIfChanged());
+                await sleep(200);
+                assert.strictEqual(focused(), 'editor_4_key');
+            });
+
+            test('is given to the text with the keys for moving between required properties, and with Tab', async () => {
+                await open(VEHICLE);
+                const { content } = editor.decoratedInput();
+                assert.strictEqual(master._getCurrentFocusableElements().includes(content), true);
+                editor.setAttribute('required', '');
+                const { editor_4_key } = master.$;
+                for (const keyCode of [190, 188]) { // `.` and `,`
+                    editor_4_key.decoratedInput().focus();
+                    assert.strictEqual(focused(), 'editor_4_key');
+                    editor_4_key.decoratedInput().dispatchEvent(new KeyboardEvent('keydown', { keyCode, ctrlKey: true, bubbles: true, composed: true, cancelable: true }));
+                    assert.strictEqual(focused(), 'editor_4_expression');
+                }
+            });
+
+            test('is given to the text by the master, which also selects it, if the property is the preferred one', async () => {
+                await open(VEHICLE);
+                master._currBindingEntity['@@origin'].preferredProperty = () => 'expression';
+                master.manuallyFocusedInput = master.$.editor_4_key.decoratedInput();
+                master._focusFirstInput();
+                const input = editor.decoratedInput();
+                assert.deepEqual([input.selectionStart, input.selectionEnd], [0, editor._editingValue.length]);
+                assert.strictEqual(master.manuallyFocusedInput, input.content);
+                if (document.hasFocus()) {
+                    assert.strictEqual(input.shadowRoot.activeElement, input.content);
+                    input.content.blur();
+                    master.manuallyFocusedInput = null;
+                    input.focus();
+                    assert.strictEqual(master.manuallyFocusedInput, input.content);
+                }
+            });
+
+        });
+
+    </script>
+</body>
+
+</html>

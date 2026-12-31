@@ -1,4 +1,4 @@
-// Generation timestamp: 2026-03-05 12:46:16 EET
+// Generation timestamp: 2026-11-19 00:00:21 AEDT
 package ua.com.fielden.platform.sample.domain;
 
 import java.lang.String;
@@ -17,6 +17,7 @@ import ua.com.fielden.platform.entity.annotation.CompositeKeyMember;
 import ua.com.fielden.platform.entity.annotation.CritOnly;
 import ua.com.fielden.platform.entity.annotation.DenyIntrospection;
 import ua.com.fielden.platform.entity.annotation.EntityTitle;
+import ua.com.fielden.platform.entity.annotation.Invisible;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.annotation.KeyType;
 import ua.com.fielden.platform.entity.annotation.Observable;
@@ -25,6 +26,8 @@ import ua.com.fielden.platform.entity.annotation.Title;
 import ua.com.fielden.platform.entity.meta.PropertyDescriptor;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.processors.verify.annotation.SkipVerification;
+import ua.com.fielden.platform.types.Colour;
+import ua.com.fielden.platform.types.Hyperlink;
 import ua.com.fielden.platform.types.RichText;
 import ua.com.fielden.platform.types.markers.IUtcDateTimeType;
 
@@ -71,8 +74,18 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   private boolean a3t_bool1;
 
   @Title(
+      value = "Colour",
+      desc = "[Colour] at the time of the audited event."
+  )
+  @IsProperty
+  private Colour a3t_colour;
+
+  @Title(
       value = "Date 1",
       desc = "[Date 1] at the time of the audited event."
+  )
+  @Invisible(
+      centreOnly = true
   )
   @IsProperty
   private Date a3t_date1;
@@ -86,6 +99,13 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   )
   @IsProperty
   private Date a3t_date2;
+
+  @Title(
+      value = "Hyperlink",
+      desc = "[Hyperlink] at the time of the audited event."
+  )
+  @IsProperty
+  private Hyperlink a3t_hyperlink;
 
   @Title(
       value = "Invalidate",
@@ -102,11 +122,28 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   private String a3t_key;
 
   @Title(
+      value = "Note [removed]",
+      desc = "[Note] at the time of the audited event."
+  )
+  @InactiveAuditProperty
+  @Invisible
+  @IsProperty
+  private String a3t_note;
+
+  @Title(
       value = "Rich Text",
       desc = "[Rich Text] at the time of the audited event."
   )
   @IsProperty
   private RichText a3t_richText;
+
+  @Title(
+      value = "Secret",
+      desc = "[Secret] at the time of the audited event."
+  )
+  @Invisible
+  @IsProperty
+  private String a3t_secret;
 
   @Title(
       value = "Str 1 [removed]",
@@ -122,6 +159,15 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   )
   @IsProperty
   private String a3t_str2;
+
+  @Title(
+      value = "Token [removed]",
+      desc = "[Token] at the time of the audited event."
+  )
+  @InactiveAuditProperty
+  @Invisible
+  @IsProperty
+  private String a3t_token;
 
   @Title(
       value = "Union Entity",
@@ -172,6 +218,16 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
     return this;
   }
 
+  public Colour getA3t_colour() {
+    return this.a3t_colour;
+  }
+
+  @Observable
+  public ReAuditedEntity_a3t setA3t_colour(final Colour a3t_colour) {
+    this.a3t_colour = a3t_colour;
+    return this;
+  }
+
   public Date getA3t_date1() {
     return this.a3t_date1;
   }
@@ -189,6 +245,16 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   @Observable
   public ReAuditedEntity_a3t setA3t_date2(final Date a3t_date2) {
     this.a3t_date2 = a3t_date2;
+    return this;
+  }
+
+  public Hyperlink getA3t_hyperlink() {
+    return this.a3t_hyperlink;
+  }
+
+  @Observable
+  public ReAuditedEntity_a3t setA3t_hyperlink(final Hyperlink a3t_hyperlink) {
+    this.a3t_hyperlink = a3t_hyperlink;
     return this;
   }
 
@@ -212,6 +278,16 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
     return this;
   }
 
+  public String getA3t_note() {
+    return this.a3t_note;
+  }
+
+  @Observable
+  public ReAuditedEntity_a3t setA3t_note(final String a3t_note) {
+    this.a3t_note = a3t_note;
+    return this;
+  }
+
   public RichText getA3t_richText() {
     return this.a3t_richText;
   }
@@ -219,6 +295,16 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   @Observable
   public ReAuditedEntity_a3t setA3t_richText(final RichText a3t_richText) {
     this.a3t_richText = a3t_richText;
+    return this;
+  }
+
+  public String getA3t_secret() {
+    return this.a3t_secret;
+  }
+
+  @Observable
+  public ReAuditedEntity_a3t setA3t_secret(final String a3t_secret) {
+    this.a3t_secret = a3t_secret;
     return this;
   }
 
@@ -239,6 +325,16 @@ public class ReAuditedEntity_a3t extends AbstractSynAuditEntity<AuditedEntity> {
   @Observable
   public ReAuditedEntity_a3t setA3t_str2(final String a3t_str2) {
     this.a3t_str2 = a3t_str2;
+    return this;
+  }
+
+  public String getA3t_token() {
+    return this.a3t_token;
+  }
+
+  @Observable
+  public ReAuditedEntity_a3t setA3t_token(final String a3t_token) {
+    this.a3t_token = a3t_token;
     return this;
   }
 

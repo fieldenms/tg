@@ -118,6 +118,17 @@ public class ClassesRetriever {
         return getClassesInPackage(path, packageName, testClass -> isClassDerivedFrom(testClass, superClass) && !Modifier.isAbstract(testClass.getModifiers()) && !testClass.getName().contains("$"));
     }
 
+    /// Loads the class with the specified binary name using the specified class loader.
+    /// If the class was not found, returns an empty optional.
+    ///
+    public static <T> Optional<Class<T>> maybeLoadClassWith(final String name, final ClassLoader loader) {
+        try {
+            return Optional.of((Class<T>) loader.loadClass(name));
+        } catch (final ClassNotFoundException _) {
+            return Optional.empty();
+        }
+    }
+
     /// Finds a class with the specified binary name.
     /// Throws an exception if it cannot be found.
     ///

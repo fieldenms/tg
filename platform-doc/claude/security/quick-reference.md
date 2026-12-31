@@ -11,7 +11,7 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `DELETE` | `Entity_CanDelete_Token` | Deletion |
 | `READ` | `Entity_CanRead_Token` | Reading data |
 | `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution |
+| `EXECUTE` | `Entity_CanExecute_Token` | Action execution; language support of DSL text editors (see below) |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
 | `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters (see *Master-open token enforcement* below) |
 | `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
@@ -87,6 +87,15 @@ Each menu item requires its own token + annotation pair; like the compound-maste
 - For each menu item `M`: `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` + `@Authorise` on `<Entity>Master_Open<M>_MenuItemDao.save`.
 - Wire all tokens into the application's release SQL so they get associated with the appropriate roles.
 
+## Language Support of DSL Text Editors
+
+- Each implementation of `IDslSupport` that is used with `asDslText` needs a token named after its class, `<SupportClass>_CanExecute_Token`, such as `FormulaSupport_CanExecute_Token` for `FormulaSupport`.
+- The platform looks the token up by this name for every request of the editor; if it does not exist, nobody is authorised, which is logged as an error.
+- It is the only token that is checked, so grant it to all roles that can open the masters with such editors, incl. those that only view the text, as the colours depend on it too.
+- Users without the token get an editor of plain text; `DslTextValidator` applies to their changes regardless.
+
+See *Language support of DSL text editors* in `reference.md`.
+
 ## Applying a Token
 
 ```java
@@ -96,6 +105,71 @@ public int batchDelete(final Collection<Long> entitiesIds) { ... }
 
 Apply to DAO methods and producers.
 Combine with `@SessionRequired` for transactional methods.
+
+## CSRF Protection
+
+Web UI requests are authenticated by the `authenticator` cookie, which is `Secure`, `HttpOnly` and `SameSite=Lax` (`AbstractWebResourceGuard.mkAuthenticationCookie`).
+`platform-web-resources/web.filters.CsrfProtectionFilter` detects CSRF and rejects such requests.
+Web API resources authenticated by headers (e.g. API keys) and attached to the `Component` default host are not affected.
+
+Resources that an application attaches elsewhere — e.g. to the `Component` default host, as with the login, logout and password reset resources — are outside this filter.
+The factories of the login and password reset resources (`LoginResourceFactory`, `LoginInitiateResetResourceFactory`, `LoginCompleteResetResourceFactory`) apply the same check with `CsrfProtectionFilter.rejectIfForged`.
+`LogoutResourceFactory` does not apply the check: `LogoutResource` handles `GET` only, as identity providers call it cross-site for front-channel logout.
+
+See *CSRF Protection* in `reference.md` for the cookie attributes, reverse proxy requirements and wiring.
+
+## Login Lockout and Password Reset Cooldown
+
+`LoginAttemptTracker` briefly blocks a username after repeated failed login attempts.
+An account that can sign in with a password is locked out (deactivated, its secret removed) after `LOCKOUT_THRESHOLD` (6) failed attempts within 24 hours; `AccountLockout` performs the lockout asynchronously.
+`PasswordResetCooldown` limits password reset to once per user within 5 minutes.
+Responses do not disclose whether a username identifies an account.
+The state is held in memory per application server, and time is measured with a Guava `Ticker`, which tests replace with a manual one (see `testing/quick-reference.md`).
+
+See *Login Lockout and Password Reset Cooldown* in `reference.md` for the exact attempt counting, lockout and reset link rules.
+
+## Values That Stay on the Server
+
+**`@Invisible` properties** — the value of a property annotated with `@Invisible` is not available to clients:
+- it is never serialised (`EntitySerialiser.createCachedProperties`), whether or not the property is fetched, and clients do not know of the property (it is absent from the type information);
+- a value that a client supplies for it is not applied (`EntityResourceUtils.apply`), and is ignored upon deserialisation;
+- it is excluded from entity centres, the Web API and the Domain Explorer (`AbstractDomainTreeRepresentation.isExcluded`);
+- a common property of a union entity is available to clients only if no union member annotates it with `@Invisible`; EQL and fetch models use it as a common property regardless;
+- its audited values are invisible too: the generated audit-property carries the same annotation, so audit centres do not show them.
+  After a change in `@Invisible` of a property that is, or was, audited, rerun `GenAudit`: the application does not start until the audit types agree with the audited type.
+
+Use it for values that only the server should know, e.g. tokens and identifiers that grant access.
+Such a property has no place on an entity master, as clients do not know of it; assign it in the server-side logic.
+An entity that the server does not retrieve again, such as a selected entity of a centre action, has no values for its invisible properties: retrieve it again to read them, by ID if it has one, otherwise by the values that identify it (see *Invisible properties* in `reference.md`).
+`@Invisible(centreOnly = true)` is a different thing: it only excludes a property from entity centres, the Web API and the Domain Explorer, and the property is serialised.
+`AnnotationReflector.isInvisible` tells the two apart.
+
+None of `key`, a composite key member and a union property of a union entity can be invisible: such an entity type is rejected with `EntityDefinitionException` upon instantiation (with strict model verification, i.e., in development and tests), and when the application starts (the serialiser is created, in any mode).
+The key identifies an entity to clients, and its string representation appears in messages.
+Keep a secret that identifies an entity in an invisible `@Unique` property outside of the key.
+`@Invisible(centreOnly = true)` is accepted on all three; on a union property it excludes the paths through that property from entity centres and the Web API, while the entities of that union member remain values of the union entity (e.g., in autocompleters) and the property remains listed in the Domain Explorer.
+
+**Logs** — values that are sufficient to use or to end a session (authenticators, series IDs, SSO session identifiers, tokens) are not written to logs.
+Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of the SHA-256 digest) and `Authenticator.logRef()`, which identify a value across log messages without disclosing it.
+
+**Hash codes** — verify a hash code that was received from outside (e.g., the signature of an authenticator) with `SessionIdentifierGenerator.verifyRFC2104HMAC`, whose comparison takes the same time wherever the values differ, not with `String.equals`.
+
+See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
+
+## SSO Session Contract
+
+`ISsoSessionController` integrates SSO with an OpenID Connect Provider (OP) into the life cycle of application sessions; its Javadoc states the contract.
+
+- **Session identifier** (`UserSession.sid`): unique to a session and unguessable — claim `sid`, or a random value where the OP provides none; never claim `sub`.
+  A session without it is a password session, for which the controller is not called.
+- **`refresh(sid)`** is called when an application session with `sid` is regenerated.
+  Unsuccessful means refused: all application sessions with `sid` are removed.
+  A failure to reach the OP is for the implementation to judge; report outcomes by the result, do not throw.
+- **`invalidate(sid)`** is called only when sessions are removed by `sid` (`clearAllWithSid`: logout, front-channel logout, an unsuccessful refresh).
+  Removing SSO sessions that are left without application sessions by other operations is the responsibility of the implementation.
+- **`tokens(sid)`**: only the ID token is used, as `id_token_hint` upon logout.
+
+See *SSO Session Contract* in `reference.md`.
 
 ## Topic-Specific Gotcha
 

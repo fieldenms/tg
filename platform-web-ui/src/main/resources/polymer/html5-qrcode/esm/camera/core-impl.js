@@ -262,7 +262,10 @@ var RenderedCameraImpl = (function () {
                 ++tracksClosed;
                 if (tracksClosed >= tracksToClose) {
                     $this.isClosed = true;
-                    $this.parentElement.removeChild($this.surface);
+                    if ($this.parentElement && $this.surface
+                        && $this.surface.parentNode === $this.parentElement) {
+                        $this.parentElement.removeChild($this.surface);
+                    }
                     resolve();
                 }
             });

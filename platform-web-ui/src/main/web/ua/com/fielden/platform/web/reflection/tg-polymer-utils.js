@@ -155,12 +155,57 @@ export function isInHierarchy (parent, descendant) {
     return !!current;
 };
 
+/**
+ * Returns true if the descendant has the parent as an ancestor in the flattened tree, otherwise returns false.
+ * In the flattened tree, a slotted element is within the slot that it is assigned to.
+ * Unlike 'isInHierarchy', it holds for an element that is slotted into the parent.
+ * An example is a property action of a master component in the toolbar of the component.
+ */
+export function isInFlattenedHierarchy (parent, descendant) {
+    return !!getFlattenedParentAnd(descendant, current => current === parent);
+};
+
 export function getParentAnd(element, predicate) {
     let current = element;
     while (current && !predicate(current)) {
         current = current.parentElement || current.getRootNode().host;
     }
     return current;
+}
+
+/**
+ * Returns 'element' or its nearest ancestor in the flattened tree for which 'predicate' holds.
+ * It returns a falsy value if there is none.
+ * In the flattened tree, a slotted element is within the slot that it is assigned to.
+ * In 'getParentAnd', it is within its parent element instead.
+ */
+export function getFlattenedParentAnd(element, predicate) {
+    let current = element;
+    while (current && !predicate(current)) {
+        current = current.assignedSlot || current.parentElement || current.getRootNode().host;
+    }
+    return current;
+}
+
+/**
+ * Returns 'element' or its nearest ancestor in the flattened tree whose content can be scrolled vertically.
+ * It returns a falsy value if there is none.
+ * An element can have different heights without being able to scroll, such as an inline element in Safari, where its 'scrollHeight' is 0.
+ */
+export function getScrollingParent(element) {
+    return getFlattenedParentAnd(element, current => current.scrollHeight > current.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(current).overflowY));
+}
+
+/**
+ * Determines whether 'element' of 'container' is inert, as are the elements of a blocked master component.
+ * These elements cannot be focused.
+ * It checks whether 'element' or any of its ancestors up to 'container' in the flattened tree is inert.
+ * These ancestors include the hosts of shadow roots and the slots of slotted elements.
+ * This is because the browser makes inert the elements within an inert element in the flattened tree.
+ */
+export function isInert(element, container) {
+    const inertOrContainer = getFlattenedParentAnd(element, current => current === container || current.inert);
+    return !!inertOrContainer && inertOrContainer.inert === true;
 }
 
 export function getActiveParentAnd(predicate) {
@@ -319,18 +364,87 @@ export const containsRestrictedTags = function (htmlText) {
     return offensiveTag.exec(htmlText) !== null;
 }
 
+/// Device profiles supported by the application.
+///
+/// The values must stay equal to the names of `ua.com.fielden.platform.web.interfaces.DeviceProfile` constants.
+/// The server resolves a request's profile by comparing the `Device-Profile` header against them.
+/// Renaming a value here therefore makes every request resolve to `DESKTOP`, with a warning logged by the server.
+///
+const DeviceProfile = Object.freeze({
+    MOBILE: 'MOBILE',
+    DESKTOP: 'DESKTOP'
+});
+
+/// Name of the request header that carries the resolved device profile to the server.
+/// Server-side counterpart is `AbstractWebResource.DEVICE_PROFILE_HEADER`.
+///
+export const DEVICE_PROFILE_HEADER = 'Device-Profile';
+
+/// Short screen edge, in CSS pixels, below which a touch-operated device is classified as a phone.
+///
+/// Matches Android's `sw600dp` boundary, which Chrome also uses to tell a phone from a tablet.
+/// Phones sit below it (up to about 430) and iPads above it (from 744), but many 7–8″ Android tablets sit on it, at about 600.
+/// On Android, the OS Display size setting moves the short edge, so such a tablet can resolve to `MOBILE` from the next page load.
+/// Applications commonly set `minTabletWidth` to the same value, so that in portrait the mobile layout applies exactly to `MOBILE` devices.
+///
+const MOBILE_MAX_SHORT_EDGE = 600;
+
+/// Device profile of this client application, resolved on first access.
+///
+let _deviceProfile;
+
+/// Returns the device profile of this client application -- one of the `DeviceProfile` values.
+/// It is resolved from hardware capabilities on first access and cached for the lifetime of the page.
+///
+/// Caching is what makes the value usable as an identity: it is sent to the server with every request issued through
+/// `_requestHeaders` and, on the server, selects the main menu and namespaces Entity Centre configurations.
+/// Were it recomputed, moving the window to a display of a different size could change it mid-session.
+///
+/// The two conditions below do one job each.
+/// A coarse pointer means the device has a touch screen, which excludes desktops and laptops without one.
+/// The short screen edge then separates a phone from a tablet, which is touch-operated as well but large enough for the full application.
+/// Touchscreen laptops and 2-in-1s also have a coarse pointer, so only the short edge classifies them;
+/// at high display scaling it falls below 600 (e.g. 540 for a 1080p panel at 200%), and they resolve to `MOBILE`.
+///
+/// `screen` is used rather than `window.innerWidth`, because the viewport changes with resizing, split-screen and browser chrome.
+/// Taking the smaller of the two screen dimensions makes the result orientation-invariant.
+///
+export const deviceProfile = function () {
+    if (_deviceProfile === undefined) {
+        const coarsePointer = window.matchMedia('(any-pointer: coarse)').matches;
+        const shortEdge = Math.min(window.screen.width, window.screen.height);
+        _deviceProfile = coarsePointer && shortEdge < MOBILE_MAX_SHORT_EDGE ? DeviceProfile.MOBILE : DeviceProfile.DESKTOP;
+    }
+    return _deviceProfile;
+};
+
 /**
- * Returns 'true' if client application was loaded on mobile device, 'false' otherwise (see AbstractWebResource and DeviceProfile for more details).
- * 
- * It is recommended to use word "Mobi" for mobile device detection, see https://developer.mozilla.org/en-US/docs/Web/HTTP/Browser_detection_using_the_user_agent for more info.
- * 
- * It is very important not to confuse this function with MOBILE / TABLET / DESKTOP layouts (tg-tile-layout, tg-flex-layout).
- * These three layout modes can be used in 'desktop' application when resizing application window.
- * Two of these modes can be used for 'mobile' application: MOBILE / TABLET.
- * TABLET is activated commonly when landscape orientation is used for mobile device.
+ * Assigns `htmlText` to `element`, as markup, or as plain text if it contains restricted tags.
+ * Such markup then becomes visible instead of being rendered, which makes an attempted injection evident.
+ * This is the way to assign caller-supplied or server-supplied markup, rather than assigning `innerHTML` directly.
  */
+export const setHtmlOrText = function (element, htmlText) {
+    if (containsRestrictedTags(htmlText)) {
+        element.textContent = htmlText;
+    } else {
+        element.innerHTML = htmlText;
+    }
+};
+
+/// Returns `true` if client application was loaded on a phone, `false` otherwise (see `AbstractWebResource` and `DeviceProfile` for more details).
+///
+/// The same profile is sent to the server in the `Device-Profile` header with every request issued through
+/// `_requestHeaders`, so the server resolves the profile the client assumes.
+/// There are two device profiles, which makes this a phone-or-not question rather than a device-type one:
+/// tablets are large enough for the full application and are not mobile apps.
+///
+/// It is very important not to confuse this function with MOBILE / TABLET / DESKTOP layouts (`tg-tile-layout`, `tg-flex-layout`).
+/// These three layout modes can be used in the desktop application when resizing application window.
+/// Two of these modes can be used for the mobile application: MOBILE / TABLET.
+/// TABLET is activated commonly when landscape orientation is used for mobile device.
+///
 export const isMobileApp = function () {
-    return window.navigator.userAgent.includes('Mobi'); // consistent with AbstractWebResource.calculateDeviceProfile method
+    return deviceProfile() === DeviceProfile.MOBILE;
 };
 
 /**
@@ -483,4 +597,32 @@ export const createStubBindingEntity = function (typeName, customPropObject, pro
     bindingViewType.prop = propDefinition;
     bindingView._type = bindingViewType;
     return bindingView;
+};
+
+/// Tells whether `state` belongs to a history entry that an application has numbered, and has therefore already recorded its history infrastructure for.
+///
+/// A fresh navigation lands on an entry that carries no state of an application, so that infrastructure has to be recorded.
+/// A reload lands on an entry that carries `currIndex`, with all of that infrastructure still below it.
+///
+/// `currIndex` of the `/` entry is `0`, which is why a number is tested for rather than truthiness.
+/// `<iron-location>` records an entry with `pushState({})` before `tg-app-template` numbers it, which is why a `state` without `currIndex` counts as not numbered.
+///
+/// @param {Object} state - the `state` object of a history entry, `null` for an entry that carries none
+///
+export const isHistoryEntryNumbered = function (state) {
+    return !!state && typeof state.currIndex === 'number';
+};
+
+/// Rewrites the URI of the current history entry, keeping its state, and makes `<app-location>` re-read it.
+///
+/// No new history entry is recorded, so `tg-app-template` must not renumber the current one.
+/// `avoidStateAdjusting` conveys that to its `location-changed` listener.
+/// The event itself is still required, as it is the only way to inform `<app-location>` of a manual rewrite.
+/// It also keeps the rewritten URI editable in an address bar, so that editing it back triggers a page change.
+///
+/// @param {String} uri - the URI to become the one of the current history entry
+///
+export const rewriteHistoryEntryUri = function (uri) {
+    window.history.replaceState(window.history.state, '', uri);
+    window.dispatchEvent(new CustomEvent('location-changed', { detail: { avoidStateAdjusting: true } }));
 };
