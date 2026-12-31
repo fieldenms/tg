@@ -319,6 +319,11 @@ public class PopulateDb extends DomainDrivenDataPopulation {
                 alg.search(securityNode, predicate);
             }
 
+            // The fleet comes last, so that the ids of the data above stay the same.
+            // Web tests open some of that data by id.
+            LOGGER.info("\tPopulating the vehicle fleet for the Vehicle Fleet Board...");
+            populateFleet();
+
             LOGGER.info("Completed database creation and population.");
         } catch (final Exception e) {
             throw new IllegalStateException(e);
@@ -344,6 +349,77 @@ public class PopulateDb extends DomainDrivenDataPopulation {
         save(new_(TgBogie.class, "BOGIE3", "Bogie at a workshop with description").setLocation(co$(TgBogieLocation.class).new_().setWorkshop(workshop1)));
         save(new_(TgBogie.class, "BOGIE4", "Bogie at a workshop without description").setLocation(co$(TgBogieLocation.class).new_().setWorkshop(workshop2)));
         save(new_(TgBogie.class, "BOGIE5", "Bogie without location"));
+    }
+
+    /// The number of vehicles in the fleet of the Vehicle Fleet Board.
+    /// They fit one page of that centre, as a map view shows all its entities at once.
+    ///
+    public static final int FLEET_SIZE = 60;
+
+    /// Populates a vehicle fleet for the Vehicle Fleet Board, a centre that hides its EGI with `hideEgi()`.
+    /// The fleet has [#FLEET_SIZE] vehicles at 12 stations, which belong to depots, districts and regions.
+    /// Every station has vehicles, every fourth vehicle is leased, and every twelfth vehicle is inactive.
+    /// Each run of 12 vehicles covers all stations, shifted by one station.
+    /// So the inactive vehicles are at different stations.
+    /// Each inactive vehicle is replaced by the active vehicle registered before it.
+    /// The remaining values are generated with a fixed seed, so every population produces the same fleet.
+    ///
+    private void populateFleet() {
+        final Random random = new Random(2942L);
+
+        final TgFuelType diesel = save(new_(TgFuelType.class, "D", "Diesel"));
+        final TgFuelType electric = save(new_(TgFuelType.class, "E", "Electric"));
+
+        final TgOrgUnit1 fleet = save(new_(TgOrgUnit1.class, "FLEET", "Fleet operations"));
+        final List<TgOrgUnit5> stations = new ArrayList<>();
+        final String[] regions = {"North", "South"};
+        final String[] stationNames = {"Harbour", "Airport", "Hospital", "Market", "Bridge", "Park"};
+        for (final String regionName : regions) {
+            final TgOrgUnit2 region = save(new_composite(TgOrgUnit2.class, fleet, regionName));
+            for (int districtNo = 1; districtNo <= 2; districtNo++) {
+                final TgOrgUnit3 district = save(new_composite(TgOrgUnit3.class, region, regionName + " District " + districtNo));
+                final TgOrgUnit4 depot = save(new_composite(TgOrgUnit4.class, district, regionName + " Depot " + districtNo));
+                for (int stationNo = 0; stationNo < 3; stationNo++) {
+                    final String name = regionName + " " + stationNames[(districtNo - 1) * 3 + stationNo];
+                    final TgFuelType fuelType = stations.size() % 4 == 3 ? electric : diesel;
+                    stations.add(save(new_composite(TgOrgUnit5.class, depot, name).setFuelType(fuelType)));
+                }
+            }
+        }
+
+        final Map<String, String[]> modelsByMake = new LinkedHashMap<>();
+        modelsByMake.put("TOYOTA:Toyota", new String[] {"HILUX", "HIACE", "COROLLA"});
+        modelsByMake.put("FORD:Ford", new String[] {"RANGER", "TRANSIT"});
+        modelsByMake.put("ISUZU:Isuzu", new String[] {"DMAX", "NPR"});
+        final List<TgVehicleModel> models = new ArrayList<>();
+        modelsByMake.forEach((make, modelKeys) -> {
+            final String[] makeKeyAndDesc = make.split(":");
+            final TgVehicleMake vehicleMake = save(new_(TgVehicleMake.class, makeKeyAndDesc[0], makeKeyAndDesc[1]));
+            for (final String modelKey : modelKeys) {
+                models.add(save(new_(TgVehicleModel.class, modelKey, makeKeyAndDesc[1] + " " + modelKey).setMake(vehicleMake)));
+            }
+        });
+
+        TgVehicle lastActive = null;
+        for (int vehicleNo = 1; vehicleNo <= FLEET_SIZE; vehicleNo++) {
+            final TgVehicleModel model = models.get(random.nextInt(models.size()));
+            final int year = 2010 + random.nextInt(16);
+            final int price = 30_000 + random.nextInt(90_000);
+            final boolean active = vehicleNo % 12 != 0;
+            final TgVehicle vehicle = save(new_(TgVehicle.class, "FLT%04d".formatted(vehicleNo), model.getDesc() + " " + year)
+                .setModel(model)
+                .setStation(stations.get((vehicleNo + vehicleNo / 12) % stations.size()))
+                .setInitDate(date("%d-%02d-%02d 00:00:00".formatted(year, 1 + random.nextInt(12), 1 + random.nextInt(28))))
+                .setPrice(new Money(String.valueOf(price)))
+                .setPurchasePrice(new Money(String.valueOf(price * (80 + random.nextInt(16)) / 100)))
+                .setLastMeterReading(new BigDecimal(1_000 + random.nextInt(400_000)).add(BigDecimal.valueOf(random.nextInt(10), 1)))
+                .setActive(active)
+                .setLeased(vehicleNo % 4 == 0)
+                .setReplacedBy(active ? null : lastActive));
+            if (active) {
+                lastActive = vehicle;
+            }
+        }
     }
 
     private void populateGraphQlData() {

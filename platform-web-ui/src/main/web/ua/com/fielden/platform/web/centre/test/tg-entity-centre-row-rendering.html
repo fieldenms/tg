@@ -1,0 +1,199 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>entity centre that renders EGI rows</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/filesaver/FileSaver.min.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="CentreFixture">
+        <template>
+            <tg-MiTgPersistentEntityWithProperties-centre id="centre"></tg-MiTgPersistentEntityWithProperties-centre>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/centre_ui/ua.com.fielden.platform.ui.menu.sample.MiTgPersistentEntityWithProperties';
+        import '/master_ui/ua.com.fielden.platform.sample.domain.TgPersistentEntityWithProperties';
+
+        // Most centres render the rows of their EGI.
+        // These tests cover the paths that are shared with centres that hide their EGI, for a centre that renders it.
+        suite('entity centre that renders EGI rows', function () {
+            this.timeout(30000);
+
+            let centre, egi, events;
+
+            const sleep = millis => new Promise(resolve => setTimeout(resolve, millis));
+
+            const ids = entities => entities.map(entity => entity.get('id'));
+
+            /**
+             * Replaces `_run` of each sub-action in the first property action group of `column`, so that no master is opened.
+             * Returns, for each sub-action, the list of entities it ran for.
+             */
+            const spySubActions = column => column.customActions[0].actions.map(action => {
+                const runs = [];
+                action._run = function () {
+                    runs.push(this.currentEntity());
+                };
+                return runs;
+            });
+
+            /**
+             * Returns the entities on the page whose first property action group of `column` has the sub-action `subActionIndex` selected.
+             * The selection comes from the server, as computed by the action selector of the column.
+             */
+            const entitiesWithSubAction = (column, subActionIndex) => egi.entities.filter((entity, index) => {
+                const groupIndices = egi.propertyActionIndices[index] && egi.propertyActionIndices[index][column.getActualProperty()];
+                return groupIndices && groupIndices[0] === subActionIndex;
+            });
+
+            setup(async function () {
+                centre = fixture('CentreFixture');
+                egi = centre.$.egi;
+                events = [];
+                egi.addEventListener('tg-entity-selected', e => {
+                    events.push(e.detail.entities.map(detail => [detail.entity.get('id'), detail.select]));
+                });
+                await centre.retrieve();
+                await centre.run();
+                // After a run, the centre switches to its results view asynchronously.
+                await sleep(300);
+            });
+
+            teardown(function () {
+                centre._pendingRefresh = false;
+                centre._entitiesToRefresh = [];
+            });
+
+            test('generated EGI of a regular centre renders rows for all entities on the page', async function () {
+                assert.isFalse(egi.hidden);
+                assert.isFalse(egi.hasAttribute('skip-row-rendering'));
+                assert.isFalse(egi.skipRowRendering);
+                assert.isAbove(egi.entities.length, 0);
+                assert.strictEqual(egi.filteredEntities.length, egi.entities.length);
+                assert.strictEqual(egi.egiModel.length, egi.entities.length);
+                assert.deepEqual(egi.egiModel.map(row => row.entity), egi.filteredEntities, 'Each row should hold its entity.');
+                await sleep(300);
+                assert.isAbove(egi.shadowRoot.querySelectorAll('tg-egi-cell').length, 0);
+            });
+
+            test('property action group runs the sub-action that the server selected for each entity', function () {
+                const column = egi.allColumns.find(each => each.customActions.length > 0 && each.customActions[0].actions.length === 2);
+                assert.ok(column, 'The centre should have a column with a property action group of two sub-actions.');
+                const [first, second] = spySubActions(column);
+                const withFirst = entitiesWithSubAction(column, 0)[0];
+                const withSecond = entitiesWithSubAction(column, 1)[0];
+                assert.ok(withFirst && withSecond, 'The page should have entities for both sub-actions.');
+                assert.ok(egi.hasAction(withFirst, column));
+                assert.ok(egi.hasAction(withSecond, column));
+
+                egi._tapColumn(withFirst, column);
+                egi._tapColumn(withSecond, column);
+
+                assert.deepEqual(first, [withFirst]);
+                assert.deepEqual(second, [withSecond]);
+            });
+
+            test('custom property action of entityProp runs for the tapped entity', function () {
+                const column = egi.allColumns.find(each => each.property === 'entityProp');
+                const [edit] = spySubActions(column);
+                const entity = egi.entities.find(each => each.get('entityProp'));
+                assert.ok(egi.hasAction(entity, column));
+
+                egi._tapColumn(entity, column);
+
+                assert.deepEqual(edit, [entity]);
+            });
+
+            test('default property action runs for an entity-typed value', function () {
+                const column = egi.allColumns.find(each => each.property && !each.property.includes('.') && !each.collectionalProperty
+                    && each.customActions.length === 0
+                    && egi.entities.some(entity => entity.get(each.property) && egi.hasDefaultAction(entity, each)));
+                assert.ok(column, 'The centre should have an entity-typed column with a default action.');
+                const entity = egi.entities.find(each => each.get(column.property) && egi.hasDefaultAction(each, column));
+                const runs = [];
+                egi._defaultPropertyAction._runDynamicAction = function (currentEntity, chosenProperty, chosenEntity) {
+                    runs.push({ entity: currentEntity.bind(this)(), chosenProperty: chosenProperty, chosen: chosenEntity.bind(this)() });
+                };
+
+                egi._tapColumn(entity, column);
+
+                assert.strictEqual(runs.length, 1);
+                assert.strictEqual(runs[0].entity, entity);
+                assert.strictEqual(runs[0].chosenProperty, column.property);
+                assert.strictEqual(runs[0].chosen.get('id'), entity.get(column.property).get('id'));
+            });
+
+            test('selection getters and clearing read the rendered rows', function () {
+                const entity = egi.entities[1];
+                egi.selectEntity(entity, true);
+                assert.isTrue(egi.egiModel[1].selected);
+                assert.deepEqual(ids(egi.getSelectedEntities()), [entity.get('id')]);
+                assert.deepEqual(egi.getSelectedRows(), [1]);
+                assert.deepEqual(ids(centre._getSelectedEntities()), [entity.get('id')]);
+                assert.isTrue(egi.selectedAll);
+                assert.isTrue(egi.semiSelectedAll);
+
+                egi.clearSelection();
+                assert.isFalse(egi.egiModel[1].selected);
+                assert.deepEqual(egi.getSelectedEntities(), []);
+                assert.deepEqual(egi.getSelectedRows(), []);
+                assert.isFalse(egi.selectedAll);
+                assert.isFalse(egi.semiSelectedAll);
+                assert.deepEqual(events, [[[entity.get('id'), true]], [[entity.get('id'), false]]]);
+            });
+
+            test('centre selection selects the row of the entity', function () {
+                const entity = egi.entities[2];
+                centre.centreSelection = { shouldScrollToSelected: false, entities: [{ entity: entity, select: true }] };
+                assert.isTrue(egi.egiModel[2].selected);
+                assert.deepEqual(ids(egi.getSelectedEntities()), [entity.get('id')]);
+                assert.deepEqual(egi.getSelectedRows(), [2]);
+            });
+
+            test('post-save refresh happens only for entities among the results', function () {
+                assert.notStrictEqual(centre._selectedView, 0, 'The centre should show its results.');
+                let refreshes = 0;
+                centre.currentPage = () => {
+                    refreshes += 1;
+                    return Promise.resolve();
+                };
+                const foreign = { get: property => property === 'id' ? -1 : null };
+
+                centre.refreshEntities([egi.entities[0]]);
+                assert.strictEqual(refreshes, 1, 'A saved entity among the results refreshes the page.');
+                centre.refreshEntities([foreign]);
+                assert.strictEqual(refreshes, 1, 'An entity outside the results does not refresh the page.');
+                centre.refreshEntities([]);
+                assert.strictEqual(refreshes, 2);
+                centre.refreshEntities(null);
+                assert.strictEqual(refreshes, 3);
+            });
+
+            test('SSE event refreshes only the entity it names', function () {
+                centre._promptOrDeferPendingRefresh = () => {};
+                const entity = egi.entities[1];
+
+                centre._pendingRefresh = false;
+                centre.dataHandler({ id: entity.get('id') });
+                assert.deepEqual(centre._entitiesToRefresh, [entity]);
+
+                centre._pendingRefresh = false;
+                centre.dataHandler({ id: -1 });
+                assert.deepEqual(centre._entitiesToRefresh, [], 'An event for an entity outside the results refreshes the whole page.');
+            });
+        });
+    </script>
+</body>
+
+</html>

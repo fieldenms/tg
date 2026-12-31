@@ -1,0 +1,210 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>entity centre with hidden EGI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/filesaver/FileSaver.min.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <!-- The Vehicle Fleet Board hides its EGI with `hideEgi()`, and holds the fleet of `PopulateDb` (60 vehicles) on one page. -->
+    <test-fixture id="CentreFixture">
+        <template>
+            <tg-MiTgVehicleFleetBoard-centre id="centre"></tg-MiTgVehicleFleetBoard-centre>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/centre_ui/fielden.test_app.main.menu.fleet_board.MiTgVehicleFleetBoard';
+
+        suite('entity centre with hidden EGI', function () {
+            this.timeout(30000);
+
+            let centre, egi;
+
+            const sleep = millis => new Promise(resolve => setTimeout(resolve, millis));
+
+            const ids = entities => entities.map(entity => entity.get('id'));
+
+            const columnOf = property => egi.allColumns.find(column => column.property === property);
+
+            /**
+             * Replaces `_run` of each sub-action in the first property action group of `column`, so that no master is opened.
+             * Returns, for each sub-action, the list of its runs with the entity it ran for and its `chosenEntity` function.
+             */
+            const spySubActions = column => column.customActions[0].actions.map(action => {
+                const runs = [];
+                action._run = function () {
+                    runs.push({ entity: this.currentEntity(), chosenEntity: this.chosenEntity.bind(this) });
+                };
+                return runs;
+            });
+
+            /**
+             * Replaces `_runDynamicAction` of the default property action of the EGI, so that no master is opened.
+             * Returns the list of its runs with the entity, the chosen property and the chosen entity.
+             */
+            const spyDefaultAction = () => {
+                const runs = [];
+                egi._defaultPropertyAction._runDynamicAction = function (currentEntity, chosenProperty, chosenEntity) {
+                    runs.push({ entity: currentEntity.bind(this)(), chosenProperty: chosenProperty, chosen: chosenEntity.bind(this)() });
+                };
+                return runs;
+            };
+
+            /**
+             * Promotes a selection from the alternative view to the centre, as a map or the fleet board does.
+             */
+            const selectInView = details => centre.dispatchEvent(new CustomEvent('tg-entity-selected', {
+                detail: { shouldScrollToSelected: true, entities: details },
+                bubbles: true,
+                composed: true,
+                cancelable: true
+            }));
+
+            setup(async function () {
+                centre = fixture('CentreFixture');
+                egi = centre.$.egi;
+                await centre.retrieve();
+                await centre.run();
+                // After a run, the centre switches to its results view asynchronously.
+                await sleep(300);
+            });
+
+            teardown(function () {
+                centre._pendingRefresh = false;
+                centre._entitiesToRefresh = [];
+            });
+
+            test('generated EGI of a hideEgi() centre is hidden and skips row rendering', function () {
+                assert.isTrue(egi.hidden);
+                assert.isTrue(egi.hasAttribute('skip-row-rendering'));
+                assert.isTrue(egi.skipRowRendering);
+            });
+
+            test('run assigns all vehicles to the hidden EGI without building rows', async function () {
+                assert.isAtLeast(egi.entities.length, 60, 'PopulateDb creates a fleet of 60 vehicles.');
+                assert.strictEqual(egi.entities.length, centre.retrievedEntities.length);
+                assert.strictEqual(egi.filteredEntities.length, egi.entities.length);
+                assert.strictEqual(egi.egiModel.length, 0);
+                await sleep(200);
+                assert.strictEqual(egi.shadowRoot.querySelectorAll('tg-egi-cell').length, 0);
+            });
+
+            test('station link runs the sub-action that the server selected for the vehicle', function () {
+                const station = columnOf('station');
+                const [editStation, editVehicle] = spySubActions(station);
+                const active = egi.entities.find(vehicle => vehicle.get('active') && vehicle.get('station'));
+                const inactive = egi.entities.find(vehicle => !vehicle.get('active') && vehicle.get('station'));
+                assert.ok(egi.hasAction(active, station));
+                assert.ok(egi.hasAction(inactive, station));
+
+                egi._tapColumn(active, station);
+                egi._tapColumn(inactive, station);
+
+                assert.strictEqual(editStation.length, 1, 'An active vehicle opens its station.');
+                assert.strictEqual(editStation[0].entity, active);
+                assert.strictEqual(editStation[0].chosenEntity().get('id'), active.get('station').get('id'));
+                assert.strictEqual(editVehicle.length, 1, 'An inactive vehicle opens itself.');
+                assert.strictEqual(editVehicle[0].entity, inactive);
+            });
+
+            test('description link runs its custom action', function () {
+                const desc = columnOf('desc');
+                const [edit] = spySubActions(desc);
+                const vehicle = egi.entities[egi.entities.length - 1];
+                assert.ok(egi.hasAction(vehicle, desc));
+
+                egi._tapColumn(vehicle, desc);
+
+                assert.strictEqual(edit.length, 1);
+                assert.strictEqual(edit[0].entity, vehicle);
+            });
+
+            test('model link runs the default action for the model of the vehicle', function () {
+                const model = columnOf('model');
+                const runs = spyDefaultAction();
+                const vehicle = egi.entities.find(each => each.get('model'));
+                assert.ok(egi.hasAction(vehicle, model));
+
+                egi._tapColumn(vehicle, model);
+
+                assert.strictEqual(runs.length, 1);
+                assert.strictEqual(runs[0].entity, vehicle);
+                assert.strictEqual(runs[0].chosenProperty, 'model');
+                assert.strictEqual(runs[0].chosen.get('id'), vehicle.get('model').get('id'));
+            });
+
+            test('selection in the view selects the vehicles of the hidden EGI', function () {
+                const [first, second] = egi.entities;
+
+                selectInView([{ entity: first, select: true }]);
+                assert.deepEqual(ids(egi.getSelectedEntities()), [first.get('id')]);
+                assert.deepEqual(ids(centre._getSelectedEntities()), [first.get('id')], 'Actions with selected entities get the vehicle selected in the view.');
+                assert.isTrue(egi.selectedAll);
+                assert.isTrue(egi.semiSelectedAll);
+
+                selectInView([{ entity: second, select: true }, { entity: first, select: false }]);
+                assert.deepEqual(ids(egi.getSelectedEntities()), [second.get('id')]);
+                assert.deepEqual(ids(centre._getSelectedEntities()), [second.get('id')]);
+            });
+
+            test('post-save refresh happens only for vehicles among the results', function () {
+                assert.notStrictEqual(centre._selectedView, 0, 'The centre should show its results.');
+                assert.isNotOk(centre.enforcePostSaveRefresh);
+                assert.isNotOk(centre.retrieveAll);
+                let refreshes = 0;
+                centre.currentPage = () => {
+                    refreshes += 1;
+                    return Promise.resolve();
+                };
+                const foreign = { get: property => property === 'id' ? -1 : null };
+
+                centre.refreshEntities([egi.entities[5]]);
+                assert.strictEqual(refreshes, 1, 'A saved vehicle among the results refreshes the page.');
+                centre.refreshEntities([foreign]);
+                assert.strictEqual(refreshes, 1, 'An entity outside the results does not refresh the page.');
+                centre.refreshEntities([]);
+                assert.strictEqual(refreshes, 2);
+                centre.refreshEntities(null);
+                assert.strictEqual(refreshes, 3);
+            });
+
+            test('SSE event refreshes only the vehicle it names', function () {
+                centre._promptOrDeferPendingRefresh = () => {};
+                const vehicle = egi.entities[7];
+
+                centre._pendingRefresh = false;
+                centre.dataHandler({ id: vehicle.get('id') });
+                assert.deepEqual(centre._entitiesToRefresh, [vehicle]);
+
+                centre._pendingRefresh = false;
+                centre.dataHandler({ id: -1 });
+                assert.deepEqual(centre._entitiesToRefresh, [], 'An event for an entity outside the results refreshes the whole page.');
+            });
+
+            test('switching off row rendering renders the rows of all vehicles with the current selection', async function () {
+                const vehicle = egi.entities[3];
+                selectInView([{ entity: vehicle, select: true }]);
+
+                egi.skipRowRendering = false;
+
+                assert.strictEqual(egi.egiModel.length, egi.entities.length);
+                assert.isTrue(egi.egiModel[3].selected);
+                assert.deepEqual(ids(egi.getSelectedEntities()), [vehicle.get('id')]);
+                await sleep(500);
+                assert.isAbove(egi.shadowRoot.querySelectorAll('tg-egi-cell').length, 0);
+            });
+        });
+    </script>
+</body>
+
+</html>
