@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.test.config;
 
 import fielden.test_app.close_leave.*;
+import fielden.test_app.fleet_board.TgVehicleFleetBoard;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.domain.PlatformDomainTypes;
 import ua.com.fielden.platform.entity.AbstractEntity;
@@ -130,6 +131,7 @@ public class ApplicationDomain implements IApplicationDomainProvider {
         add(TgCloseLeaveExampleDetail.class);
         add(TgCloseLeaveExampleDetailUnpersisted.class);
         add(TgCloseLeaveExampleMaster_OpenDetailUnpersisted_MenuItem.class);
+        add(TgVehicleFleetBoard.class);
         add(TgCompoundEntity.class);
         add(TgCompoundEntityLocator.class);
         add(TgCompoundEntityDetail.class);

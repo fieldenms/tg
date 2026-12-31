@@ -3,7 +3,9 @@ package ua.com.fielden.platform.web.test.server;
 import com.google.inject.Inject;
 import fielden.test_app.config.close_leave.TgCloseLeaveExampleWebUiConfig;
 import fielden.test_app.config.compound.TgCompoundEntityWebUiConfig;
+import fielden.test_app.config.fleet_board.TgVehicleFleetBoardWebUiConfig;
 import fielden.test_app.main.menu.close_leave.MiTgCloseLeaveExample;
+import fielden.test_app.main.menu.fleet_board.MiTgVehicleFleetBoard;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.attachment.AttachmentsUploadAction;
@@ -253,6 +255,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
         TgGeneratedEntityWebUiConfig.register(injector(), configApp());
         final TgGeneratedEntityForTrippleDecAnalysisWebUiConfig trippleDecConfig = TgGeneratedEntityForTrippleDecAnalysisWebUiConfig.register(injector(), configApp());
         TgCloseLeaveExampleWebUiConfig.register(injector(), configApp());
+        TgVehicleFleetBoardWebUiConfig.register(injector(), configApp());
 
         final EntityCentre<TgFetchProviderTestEntity> fetchProviderTestCentre = new EntityCentre<>(MiTgFetchProviderTestEntity.class, "TgFetchProviderTestEntity",
                 EntityCentreBuilder.centreFor(TgFetchProviderTestEntity.class)
@@ -943,6 +946,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .captionBgColor("#78909C")
                 .menu()
                 /*  */.addMenuItem("Close Leave Example").description("Close Leave Example").icon("icons:close").centre(configApp().getCentre(MiTgCloseLeaveExample.class).get()).done()
+                /*  */.addMenuItem("Vehicle Fleet Board").description("Vehicles grouped by station, in a centre with hidden EGI").icon("maps:directions-car").centre(configApp().getCentre(MiTgVehicleFleetBoard.class).get()).done()
                 /*  */.addMenuItem("Custom group").description("Custom group").icon("icons:group-work")
                 /*    */.addMenuItem("Entity Centre").description("Entity centre description").centre(entityCentre).done()
                 /*    */.addMenuItem("Not Generated Centre").description("Entity centre without calculated / custom properties, which type is strictly TgPersistentEntityWithProperties.class").centre(entityCentreNotGenerated).done()
@@ -1068,6 +1072,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .captionBgColor("#78909C")
                 .menu()
                 /*  */.addMenuItem("Close Leave Example").description("Close Leave Example").icon("icons:close").centre(configApp().getCentre(MiTgCloseLeaveExample.class).get()).done()
+                /*  */.addMenuItem("Vehicle Fleet Board").description("Vehicles grouped by station, in a centre with hidden EGI").icon("maps:directions-car").centre(configApp().getCentre(MiTgVehicleFleetBoard.class).get()).done()
                 /*  */.addMenuItem("Custom group").description("Custom group").icon("icons:group-work")
                 /*    */.addMenuItem("Entity Centre").description("Entity centre description").centre(entityCentre).done()
                 /*    */.addMenuItem("Not Generated Centre").description("Entity centre without calculated / custom properties, which type is strictly TgPersistentEntityWithProperties.class").centre(entityCentreNotGenerated).done()

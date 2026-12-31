@@ -136,6 +136,7 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
     private static final String EGI_VIEW_ICON_STYLE = "@egiViewStyle";
     private static final String EGI_TOOLBAR_VISIBLE = "@toolbarVisible";
     private static final String EGI_HIDDEN = "@hidden";
+    private static final String EGI_SKIP_ROW_RENDERING = "@skipRowRendering";
     private static final String EGI_DRAGGABLE = "@canDragFrom";
     private static final String EGI_DRAG_ANCHOR_FIXED = "@dragAnchorFixed";
     private static final String EGI_CHECKBOX_VISIBILITY = "@checkboxVisible";
@@ -1149,6 +1150,9 @@ public class EntityCentre<T extends AbstractEntity<?>> implements ICentre<T> {
                 replace(EGI_VIEW_ICON, dslDefaultConfig.getGridViewIcon()).
                 replace(EGI_VIEW_ICON_STYLE, dslDefaultConfig.getGridViewIconStyle()).
                 replace(EGI_HIDDEN, HIDDEN.eval(dslDefaultConfig.isEgiHidden())).
+                // The rows of a hidden EGI are never seen.
+                // So it keeps only their data, which actions, selection and navigation use.
+                replace(EGI_SKIP_ROW_RENDERING, SKIP_ROW_RENDERING.eval(dslDefaultConfig.isEgiHidden())).
                 replace(EGI_DRAGGABLE, DRAGGABLE.eval(dslDefaultConfig.isDraggable())).
                 replace(EGI_TOOLBAR_VISIBLE, TOOLBAR_VISIBLE.eval(!dslDefaultConfig.shouldHideToolbar())).
                 replace(EGI_CHECKBOX_VISIBILITY, CHECKBOX_VISIBLE.eval(!dslDefaultConfig.shouldHideCheckboxes())).

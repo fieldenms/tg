@@ -1,0 +1,425 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>entity grid inspector with and without row rendering</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/filesaver/FileSaver.min.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="RenderingEgiFixture">
+        <template>
+            <tg-entity-grid-inspector>
+                <tg-property-column slot='property-column' property="test" width="60" min-width="60" grow-factor="0" type="String" column-title="Test" column-desc="Test"></tg-property-column>
+                <tg-property-column slot='property-column' property="other" width="60" min-width="60" grow-factor="0" type="String" column-title="Other" column-desc="Other"></tg-property-column>
+            </tg-entity-grid-inspector>
+        </template>
+    </test-fixture>
+
+    <!-- The same grid with the attribute that a generated centre puts on an EGI hidden with `hideEgi()`. -->
+    <test-fixture id="SkippingEgiFixture">
+        <template>
+            <tg-entity-grid-inspector skip-row-rendering>
+                <tg-property-column slot='property-column' property="test" width="60" min-width="60" grow-factor="0" type="String" column-title="Test" column-desc="Test"></tg-property-column>
+                <tg-property-column slot='property-column' property="other" width="60" min-width="60" grow-factor="0" type="String" column-title="Other" column-desc="Other"></tg-property-column>
+            </tg-entity-grid-inspector>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/egi/tg-entity-grid-inspector.js';
+        import '/resources/egi/tg-property-column.js';
+
+        const StubEntity = class {
+
+            constructor(id, testPropVal, otherPropVal) {
+                this['id'] = id;
+                this.test = testPropVal;
+                this.other = otherPropVal;
+            }
+
+            get(prop) {
+                return this[prop];
+            }
+
+            set(prop, value) {
+                this[prop] = value;
+            }
+
+            prop(propName) {
+                return {
+                    validationResult: () => null
+                }
+            }
+
+            type () {
+                return {
+                    prop: function (name) {
+                        return {
+                            type: function () { return null; } // string prop does not require type for its conversion
+                        };
+                    },
+                    notEnhancedFullClassName: function () {
+                        return 'ua.com.fielden.platform.stub_entities.StubEntity'; // aka not ua.com.fielden.platform.attachment.Attachment that requires special handling in EGI.getAttachmentIfPossible
+                    },
+                    isCompositeEntity: function () {
+                        return false;
+                    }
+                };
+            }
+
+        };
+
+        const sleep = millis => new Promise(resolve => setTimeout(resolve, millis));
+
+        const ids = entities => entities.map(entity => entity.get('id'));
+
+        /**
+         * Creates new instances of the same three entities, so that each grid works with its own instances.
+         */
+        const newEntities = () => [new StubEntity(1, 'first', 'a'), new StubEntity(2, 'second', 'b'), new StubEntity(3, 'third', 'c')];
+
+        /**
+         * Assigns run data in the same order as `tg-entity-centre-behavior`: row-level data first, then entities.
+         * By default, the property action group of the `test` column has its first sub-action selected for every entity.
+         */
+        const assignRunData = (egi, entities, propertyActionIndices) => {
+            egi.primeGridData({
+                renderingHints: entities.map(entity => ({})),
+                primaryActionIndices: entities.map(entity => 0),
+                secondaryActionIndices: entities.map(entity => []),
+                propertyActionIndices: propertyActionIndices || entities.map(entity => ({ test: [0] }))
+            });
+            egi.entities = entities;
+        };
+
+        const columnsOf = egi => [...egi.querySelectorAll('tg-property-column')];
+
+        const cellsOf = egi => egi.shadowRoot.querySelectorAll('tg-egi-cell').length;
+
+        const selectionState = egi => ({
+            selected: ids(egi.selectedEntities),
+            page: ids(egi.getSelectedEntities()),
+            rows: egi.getSelectedRows(),
+            all: egi.selectedAll,
+            semi: egi.semiSelectedAll
+        });
+
+        suite('entity grid inspector with and without row rendering', function () {
+            let rendering, skipping, taps, events;
+
+            /**
+             * Gives the `test` column a property action group with two sub-actions, which record their runs.
+             * Records `tg-entity-selected` events of the grid.
+             */
+            const prepare = (egi, label) => {
+                columnsOf(egi)[0].customActions = [{
+                    actions: [0, 1].map(subActionIndex => ({
+                        _run: function () {
+                            taps[label].push({
+                                subActionIndex: subActionIndex,
+                                entityId: this.currentEntity().get('id'),
+                                hasChosenEntity: typeof this.chosenEntity === 'function'
+                            });
+                        }
+                    }))
+                }];
+                egi.addEventListener('tg-entity-selected', e => {
+                    events[label].push(e.detail.entities.map(detail => [detail.entity.get('id'), detail.select]));
+                });
+            };
+
+            /**
+             * Runs `scenario` on the grid that renders rows and on the grid that skips them, and requires the same observations.
+             * Returns the observations, so that a test also asserts the expected behaviour, which both grids share.
+             */
+            const inBothGrids = scenario => {
+                const renderingObservations = scenario(rendering, 'rendering');
+                const skippingObservations = scenario(skipping, 'skipping');
+                assert.deepEqual(skippingObservations, renderingObservations, 'A grid that skips rows should behave as a grid that renders them.');
+                return renderingObservations;
+            };
+
+            setup(function () {
+                rendering = fixture('RenderingEgiFixture');
+                skipping = fixture('SkippingEgiFixture');
+                taps = { rendering: [], skipping: [] };
+                events = { rendering: [], skipping: [] };
+                prepare(rendering, 'rendering');
+                prepare(skipping, 'skipping');
+            });
+
+            test('attribute skip-row-rendering sets skipRowRendering', function () {
+                assert.isFalse(rendering.skipRowRendering);
+                assert.isTrue(skipping.skipRowRendering);
+            });
+
+            test('entities and filtered entities are assigned, while only the rendering grid builds rows', async function () {
+                const observed = inBothGrids(egi => {
+                    assignRunData(egi, newEntities());
+                    return { entities: ids(egi.entities), filtered: ids(egi.filteredEntities) };
+                });
+                assert.deepEqual(observed, { entities: [1, 2, 3], filtered: [1, 2, 3] });
+                assert.strictEqual(rendering.egiModel.length, 3);
+                assert.strictEqual(skipping.egiModel.length, 0);
+                await sleep(200);
+                assert.isAbove(cellsOf(rendering), 0, 'The rendering grid should stamp cells.');
+                assert.strictEqual(cellsOf(skipping), 0, 'The skipping grid should stamp no cells.');
+            });
+
+            test('tg-egi-entities-loaded is fired with the filtered entities', function () {
+                const observed = inBothGrids(egi => {
+                    let loaded = null;
+                    egi.addEventListener('tg-egi-entities-loaded', e => loaded = ids(e.detail));
+                    assignRunData(egi, newEntities());
+                    return loaded;
+                });
+                assert.deepEqual(observed, [1, 2, 3]);
+            });
+
+            test('lookups find entities by reference and by id', function () {
+                const observed = inBothGrids(egi => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    const sameId = new StubEntity(2, 'other instance', 'x');
+                    const foreign = new StubEntity(99, 'foreign', 'x');
+                    return {
+                        byReference: egi.findEntityIndex(entities[2]),
+                        byId: egi.findEntityIndex(sameId),
+                        foreign: egi.findEntityIndex(foreign),
+                        filteredByReference: egi.findFilteredEntityIndex(entities[1]),
+                        filteredById: egi.findFilteredEntityIndex(sameId),
+                        containsSameId: egi.containsAnyEntity([foreign, sameId]),
+                        containsForeign: egi.containsAnyEntity([foreign])
+                    };
+                });
+                assert.deepEqual(observed, {
+                    byReference: 2, byId: 1, foreign: -1, filteredByReference: 1, filteredById: 1, containsSameId: true, containsForeign: false
+                });
+            });
+
+            test('property actions run the sub-action selected for each entity', function () {
+                const observed = inBothGrids((egi, label) => {
+                    const entities = newEntities();
+                    // The third entity has no selected sub-action, as for an entity whose value has no action.
+                    assignRunData(egi, entities, [{ test: [0] }, { test: [1] }, {}]);
+                    const [testColumn, otherColumn] = columnsOf(egi);
+                    const result = {
+                        hasAction: entities.map(entity => !!egi.hasAction(entity, testColumn)),
+                        otherHasAction: !!egi.hasAction(entities[0], otherColumn)
+                    };
+                    entities.forEach(entity => egi._tapColumn(entity, testColumn));
+                    egi._tapColumn(entities[0], otherColumn);
+                    result.taps = taps[label];
+                    return result;
+                });
+                assert.deepEqual(observed.hasAction, [true, true, false]);
+                assert.isFalse(observed.otherHasAction);
+                assert.deepEqual(observed.taps, [
+                    { subActionIndex: 0, entityId: 1, hasChosenEntity: true },
+                    { subActionIndex: 1, entityId: 2, hasChosenEntity: true }
+                ]);
+            });
+
+            test('selecting an entity updates selected entities, the select-all state and events', function () {
+                const observed = inBothGrids((egi, label) => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    egi.selectEntity(entities[1], true);
+                    const afterSelect = selectionState(egi);
+                    // Selecting an already selected entity changes nothing.
+                    egi.selectEntity(new StubEntity(2, 'other instance', 'x'), true);
+                    egi.selectEntity(entities[1], false);
+                    return { afterSelect: afterSelect, afterUnselect: selectionState(egi), events: events[label] };
+                });
+                assert.deepEqual(observed, {
+                    afterSelect: { selected: [2], page: [2], rows: [1], all: true, semi: true },
+                    afterUnselect: { selected: [], page: [], rows: [], all: false, semi: false },
+                    events: [[[2, true]], [[2, false]]]
+                });
+            });
+
+            test('selecting all entities and clearing the page selection', function () {
+                const observed = inBothGrids((egi, label) => {
+                    assignRunData(egi, newEntities());
+                    egi.selectAll(true);
+                    const afterSelectAll = selectionState(egi);
+                    egi.clearPageSelection([1]);
+                    const afterClearingOne = selectionState(egi);
+                    egi.clearPageSelection();
+                    return { afterSelectAll: afterSelectAll, afterClearingOne: afterClearingOne, afterClearingAll: selectionState(egi), events: events[label] };
+                });
+                assert.deepEqual(observed, {
+                    afterSelectAll: { selected: [1, 2, 3], page: [1, 2, 3], rows: [0, 1, 2], all: true, semi: false },
+                    afterClearingOne: { selected: [2, 3], page: [2, 3], rows: [1, 2], all: true, semi: true },
+                    afterClearingAll: { selected: [], page: [], rows: [], all: false, semi: false },
+                    events: [[[1, true], [2, true], [3, true]], [[1, false]], [[2, false], [3, false]]]
+                });
+            });
+
+            test('clearing the selection unselects all selected entities', function () {
+                const observed = inBothGrids((egi, label) => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    egi.selectEntity(entities[0], true);
+                    egi.selectEntity(entities[2], true);
+                    egi.clearSelection();
+                    return { state: selectionState(egi), lastEvent: events[label][events[label].length - 1] };
+                });
+                assert.deepEqual(observed, {
+                    state: { selected: [], page: [], rows: [], all: false, semi: false },
+                    lastEvent: [[1, false], [3, false]]
+                });
+            });
+
+            test('centre selection selects the grid instance of an entity with the same id', function () {
+                const observed = inBothGrids((egi, label) => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    egi.centreSelection = { shouldScrollToSelected: true, entities: [{ entity: new StubEntity(3, 'from a view', 'x'), select: true }] };
+                    const afterSelect = selectionState(egi);
+                    const gridInstance = egi.selectedEntities[0] === entities[2];
+                    egi.centreSelection = { shouldScrollToSelected: false, entities: [{ entity: entities[2], select: false }] };
+                    return { afterSelect: afterSelect, gridInstance: gridInstance, afterUnselect: selectionState(egi), events: events[label] };
+                });
+                assert.deepEqual(observed, {
+                    afterSelect: { selected: [3], page: [3], rows: [2], all: true, semi: true },
+                    gridInstance: true,
+                    afterUnselect: { selected: [], page: [], rows: [], all: false, semi: false },
+                    // A centre selection comes from the centre, so the grid does not fire it back.
+                    events: []
+                });
+            });
+
+            test('selection survives a run that brings new instances of the selected entities', function () {
+                const observed = inBothGrids(egi => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    egi.selectEntity(entities[0], true);
+                    const next = newEntities();
+                    assignRunData(egi, next);
+                    return { state: selectionState(egi), newInstance: egi.selectedEntities[0] === next[0] };
+                });
+                assert.deepEqual(observed, { state: { selected: [1], page: [1], rows: [0], all: true, semi: true }, newInstance: true });
+                assert.isTrue(rendering.egiModel[0].selected, 'The row of the selected entity should be selected.');
+            });
+
+            test('entities filtered out by isVisible are selected without belonging to the page', function () {
+                const observed = inBothGrids(egi => {
+                    egi.isVisible = entity => entity.get('id') !== 2;
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    const lookups = { filtered: ids(egi.filteredEntities), index: egi.findEntityIndex(entities[1]), filteredIndex: egi.findFilteredEntityIndex(entities[1]) };
+                    egi.centreSelection = { shouldScrollToSelected: false, entities: [{ entity: entities[1], select: true }] };
+                    return { lookups: lookups, state: selectionState(egi) };
+                });
+                assert.deepEqual(observed, {
+                    lookups: { filtered: [1, 3], index: 1, filteredIndex: -1 },
+                    state: { selected: [2], page: [], rows: [], all: false, semi: false }
+                });
+                assert.strictEqual(rendering.egiModel.length, 2);
+            });
+
+            test('updating an entity and its rendering hints', function () {
+                const observed = inBothGrids(egi => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    egi.updateEntity(new StubEntity(1, 'changed', 'a'), 'test');
+                    egi.setRenderingHints(entities[2], 'test', { 'background-color': 'red' });
+                    return { test: entities[0].get('test'), hints: egi.renderingHints[2].test };
+                });
+                assert.deepEqual(observed, { test: 'changed', hints: { 'background-color': 'red' } });
+                assert.deepEqual(rendering.egiModel[2].renderingHints.test, { 'background-color': 'red' }, 'The row should show the rendering hints.');
+            });
+
+            test('editing an entity marks it as the editing entity', function () {
+                const observed = inBothGrids(egi => {
+                    const entities = newEntities();
+                    assignRunData(egi, entities);
+                    egi.editEntity(entities[1]);
+                    const first = egi.editingEntity.get('id');
+                    egi.editEntity(entities[2]);
+                    return [first, egi.editingEntity.get('id')];
+                });
+                assert.deepEqual(observed, [2, 3]);
+                assert.isFalse(rendering.egiModel[1].over, 'The row of the previous editing entity should be released.');
+                assert.isTrue(rendering.egiModel[2].over, 'The row of the editing entity should be marked.');
+            });
+
+            test('enabling row rendering renders rows with the current selection and rendering hints', async function () {
+                const entities = newEntities();
+                assignRunData(skipping, entities);
+                skipping.selectEntity(entities[1], true);
+                skipping.setRenderingHints(entities[0], 'test', { 'font-weight': 'bold' });
+
+                skipping.skipRowRendering = false;
+                assert.strictEqual(skipping.egiModel.length, 3);
+                assert.isTrue(skipping.egiModel[1].selected);
+                assert.deepEqual(skipping.egiModel[0].renderingHints.test, { 'font-weight': 'bold' });
+                assert.deepEqual(selectionState(skipping), { selected: [2], page: [2], rows: [1], all: true, semi: true });
+                await sleep(200);
+                assert.isAbove(cellsOf(skipping), 0);
+
+                skipping.skipRowRendering = true;
+                assert.strictEqual(skipping.egiModel.length, 0);
+                assert.deepEqual(selectionState(skipping), { selected: [2], page: [2], rows: [1], all: true, semi: true });
+            });
+        });
+
+        // Most centres render their rows: these interactions start from a rendered row.
+        suite('rows of an entity grid inspector that renders them', function () {
+            let egi, entities, events;
+
+            setup(function () {
+                egi = fixture('RenderingEgiFixture');
+                events = [];
+                egi.addEventListener('tg-entity-selected', e => {
+                    events.push(e.detail.entities.map(detail => [detail.entity.get('id'), detail.select]));
+                });
+                entities = newEntities();
+                assignRunData(egi, entities);
+            });
+
+            test('the checkbox of a row selects its entity', function () {
+                egi._selectionChanged({ model: { entityIndex: 1 }, target: { checked: true } });
+                assert.deepEqual(selectionState(egi), { selected: [2], page: [2], rows: [1], all: true, semi: true });
+                assert.isTrue(egi.egiModel[1].selected);
+                assert.deepEqual(events, [[[2, true]]]);
+
+                egi._selectionChanged({ model: { entityIndex: 1 }, target: { checked: false } });
+                assert.deepEqual(selectionState(egi), { selected: [], page: [], rows: [], all: false, semi: false });
+                assert.deepEqual(events, [[[2, true]], [[2, false]]]);
+            });
+
+            test('shift-clicking the checkbox of a row selects the range from the last selected row', function () {
+                egi._selectionChanged({ model: { entityIndex: 0 }, target: { checked: true } });
+                egi._rangeSelection = true;
+                egi._selectionChanged({ model: { entityIndex: 2 }, target: { checked: true } });
+                assert.deepEqual(selectionState(egi), { selected: [1, 2, 3], page: [1, 2, 3], rows: [0, 1, 2], all: true, semi: false });
+                assert.deepEqual(egi.egiModel.map(row => row.selected), [true, true, true]);
+                assert.deepEqual(events, [[[1, true]], [[2, true], [3, true]]]);
+            });
+
+            test('the select-all checkbox selects and unselects all rows', function () {
+                egi._allSelectionChanged({ target: { checked: true } });
+                assert.deepEqual(selectionState(egi), { selected: [1, 2, 3], page: [1, 2, 3], rows: [0, 1, 2], all: true, semi: false });
+                assert.deepEqual(egi.egiModel.map(row => row.selected), [true, true, true]);
+
+                egi._allSelectionChanged({ target: { checked: false } });
+                assert.deepEqual(selectionState(egi), { selected: [], page: [], rows: [], all: false, semi: false });
+                assert.deepEqual(egi.egiModel.map(row => row.selected), [false, false, false]);
+                assert.deepEqual(events, [[[1, true], [2, true], [3, true]], [[1, false], [2, false], [3, false]]]);
+            });
+        });
+    </script>
+</body>
+
+</html>

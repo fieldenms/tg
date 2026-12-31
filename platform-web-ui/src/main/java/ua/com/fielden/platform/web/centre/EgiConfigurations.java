@@ -9,6 +9,7 @@ package ua.com.fielden.platform.web.centre;
 public enum EgiConfigurations {
 
     HIDDEN("hidden"),
+    SKIP_ROW_RENDERING("skip-row-rendering"),
     DRAGGABLE("can-drag-from"),
     TOOLBAR_VISIBLE("toolbar-visible"),
     CHECKBOX_VISIBLE("checkbox-visible"),
