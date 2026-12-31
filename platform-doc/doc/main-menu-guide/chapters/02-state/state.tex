@@ -1,0 +1,126 @@
+{\let\clearpage\relax\chapter{State\label{ch:state}}}
+
+The main menu keeps state in five places: the memory of the server, the database, the local storage of the browser of a device, the memory of a browser tab, and the address and history of a tab.
+The table lists every piece of it, where it lives, to whom it applies, how long it lasts, and what keeps it consistent with the rest.
+The steps refer to the workflow of \autoref{ch:how}.
+
+\begin{center}
+\scriptsize
+\begin{longtable}{L{0.16\textwidth}L{0.20\textwidth}L{0.10\textwidth}L{0.14\textwidth}L{0.27\textwidth}}
+\toprule
+State & Where & Applies to & Lifetime & Kept consistent by \\
+\midrule
+\endhead
+\multicolumn{5}{l}{\emph{Memory of the server}} \\*
+The desktop and the mobile menus & \code{IWebUiConfig} & all users & the process & Built from the configuration of the application at startup (step~\ref{wf:init}). \\
+The tokens of menu items, and the tree of all tokens & \code{SecurityTokenProvider} & all users & the process & Generated after the menus (steps~\ref{wf:specs}--\ref{wf:generate}); their names follow from the types of the items, so a restart produces the same names. \\
+The types included into recent records & \code{IWebUiConfig} & all users & the process & Served with \code{/app/configuration} (step~\ref{wf:configreply}). \\
+\midrule
+\multicolumn{5}{l}{\emph{Database}} \\*
+Grants of menu-item tokens to roles & \texttt{SECURITYROLE\allowbreak ASSOCIATION\_} & a role & until changed in the Security Matrix & Kept by the name of the token class.
+    Associations with tokens that the server does not know are read as a placeholder token.
+    \code{SecurityRoleAssociationCo.findAllAssociations}, which runs whenever the Security Matrix is opened, deletes them, and logs the name of each token with the keys of its roles. \\
+The choice of navigation & \code{USERMENUSETTINGS_} & a user, all devices & until changed; deleted with the user & No record for a user who has not chosen; the new navigation is the default. \\
+The order of a section, and whether a group is collapsed & \code{USERMENUSECTION_} & a user, all devices & until changed or reset; deleted with the user & Keys of modules and groups are titles, and keys of items are their types.
+    \code{MenuProducer} disregards keys that are no longer in the menu, and puts entries missing from the order last (step~\ref{wf:settings}).
+    A new order of a section is saved as the whole order of its accessible entries, which drops keys of inaccessible ones (step~\ref{wf:savedb}).
+    A section whose order has been reset, and that is not collapsed, has no record. \\
+Favourites, with their order & \texttt{USERFAVOURITE\allowbreak MENUITEM\_} & a user, all devices & until removed; deleted with the user & Keyed by the type of the item.
+    \code{MenuProducer} serves only those in the served menu (step~\ref{wf:settings}); the others remain stored, and return when the item is accessible again. \\
+Preferred centre configurations & \code{ENTITY_CENTRE_CONFIG} & a user, a device profile & as before \#2915 & Read by Home cards without being changed (step~\ref{wf:preferred}). \\
+\midrule
+\multicolumn{5}{l}{\emph{Local storage of the device}} \\*
+Recent items: types of the last 10 & \code{<user>_recentMenuItems} & a user, a device & until the storage is cleared & Read anew before each change, as other tabs change it too, and shown by other tabs at once upon a \texttt{storage} event; items that are not in the menu are dropped at the next change (step~\ref{wf:recentitem}). \\
+Recent records: type, id, the time of opening, and the mark of refusal, of the last 10 & \code{<user>_recentRecords} & a user, a device & until the storage is cleared & Read anew before each change, and shown by other tabs at once upon a \texttt{storage} event; records that the server does not provide are removed (step~\ref{wf:recorddropped}); keys and descriptions are never stored. \\
+The state of the panel: pinned or not, and what it shows & \code{<user>_navigationPanel} & a user, a device & until the storage is cleared & A module that is not in the menu is replaced by Favourites (step~\ref{wf:panelread}). \\
+The notice that a setting has been saved & \code{<user>_menuSettingSaved} & a user, a device & removed at once & Written by a tab once it has saved a setting other than the choice of navigation; the \texttt{storage} event makes the other tabs load the menu again. \\
+The configuration of the application & \code{app_configuration} & a device & until replaced & Used only if \code{/app/configuration} cannot be loaded (step~\ref{wf:config}). \\
+\midrule
+\multicolumn{5}{l}{\emph{Memory of a tab}} \\*
+The navigation model & \code{tg-app-template.navigation} & a tab & until the application is loaded again & Created from the menu when the application is loaded (step~\ref{wf:recentread}), and from the menu loaded again after another tab has saved a setting, after a change has been refused, or when the tab is shown after being hidden for a minute or more, except for the choice of navigation; changed by the user's own changes, which are shown before they are saved. \\
+The model as the server has it, and the changes being saved & \code{_savedNavigation}, \code{_unsavedChanges} & a tab & until the application is loaded again & A refused change is undone by applying the remaining changes to the saved model (step~\ref{wf:saved}). \\
+The paths of a selected item & \texttt{\_pendingMenu\allowbreak SearchPath},\newline \code{_pendingRunPath} & a tab & until the next change of the route of a module page & Taken and cleared by \code{_updatePage}, whether they match or not (step~\ref{wf:uuid}). \\
+The configuration loaded last for each page & \code{centreConfigInfo} of \code{tg-view-with-menu} & a tab & until the application is loaded again & Updated by the events of centres when a configuration is loaded. \\
+The last run of a centre & the diff string of \code{tg-selection-criteria} & a tab & until the next run & Sent with refreshing, paging and actions, and authorised again by the server (step~\ref{wf:refresh}). \\
+Values of Home cards & \code{HomeSummaries} & a tab & a minute, unless outdated, or the item is opened & Requested again when Home is shown after a minute, or on SSE events (step~\ref{wf:sse}). \\
+Keys and descriptions of recent records & \code{RecentRecords} & a tab & while the record is among the recent ones & Requested when Recent is shown, again once they are a minute old or the record has been opened or saved (step~\ref{wf:recentrecords}); removed with the records that are no longer recent, or that the server no longer provides. \\
+\midrule
+\multicolumn{5}{l}{\emph{Address and history of a tab}} \\*
+The route, e.g.\ \code{#/Module/Group/Item/<uuid>?...} & the address & a tab & an entry of the history & \code{tg-app-template} numbers the entries it records (\code{history.state.currIndex}) to tell Back and Forward from new transitions (step~\ref{wf:route}). \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Where pieces of state meet}
+
+\paragraph*{A token is revoked while a tab shows the item.}
+The tab keeps its model, so the item remains in its panels, on Home and in the palette until the tab loads the menu again: once it is shown after being hidden for a minute or more, once another tab of the device has saved a setting, once a change of a setting has been refused, or when the application is loaded again.
+The server decides anew at each request:
+running, refreshing and paging the centre are denied (steps~\ref{wf:run} and~\ref{wf:refresh}), and so are queries of actions that use the criteria of the last run (step~\ref{wf:context});
+the card of the item shows \emph{You have no access to the summaries}, with the message of the denial, which names the security token, as the tooltip (reason \texttt{ACCESS\_DENIED});
+a custom view that this tab has not loaded yet is refused with status 403 when its page is shown, while one that it has loaded stays as it is;
+the item cannot be added to favourites, and an order of its section that includes it is refused with a message that names it by its title; either refusal makes the tab load the menu again, after which the section can be reordered.
+Once the menu is loaded again, the item is gone from it, and with it from favourites and recent items that are shown.
+
+\paragraph*{A favourite or a recent item becomes inaccessible.}
+The favourite remains stored, and is left out of the served menu; it returns where it was when access is granted again.
+A favourite can be removed whether or not it is accessible.
+A recent item is not shown, and is dropped from the local storage at the next change of recent items.
+
+\paragraph*{A link leads to an item that is not in the menu.}
+The served menu has neither the items that the user has no access to, nor, on a phone, those that only the desktop menu has, so a tab cannot tell them from items that were renamed or removed.
+Once the transition is finished, \code{TgNavigationBehavior} compares the route with the model of the tab, and reports \emph{Menu item is not available}, with the possible reasons under \emph{More}.
+The page is empty if the module is served without items; otherwise, the menu of the module is shown, or the main menu if there is no such module.
+The route is reported each time it is opened, but not when Back closes a dialog over it.
+
+\paragraph*{A recent record becomes inaccessible.}
+A record that is deleted, hidden by the data filter, or of a type whose master the user may no longer open, or that is no longer included, is not provided by the server, and is removed from the local storage when Recent is next shown (step~\ref{wf:recorddropped}).
+A record whose producer refuses to open it remains, marked as \emph{not accessible}, until it is opened successfully or replaced (step~\ref{wf:recordrefused}).
+Neither change reaches other devices, which keep their own recent records.
+
+\paragraph*{A setting is changed on another device or in another tab.}
+Another tab of the user on the device loads the menu again once a setting has been saved, at once if it is shown, and once it is shown otherwise; a tab on another device does so whenever it is shown after being hidden for a minute or more.
+The menu loaded again brings the items, favourites, order and collapsed groups, and the changes that the tab is still saving are applied to it again.
+It can remove items but adds none, as a tab has pages only for the items that it was loaded with; an item that has become accessible since appears once the application is loaded again.
+The choice of navigation is not taken from it: a tab keeps the navigation that it was loaded with until the application is loaded again, so that the two navigations can be compared side by side.
+The drawers of modules in the classic navigation are created when the application is loaded, and keep their items until it is loaded again.
+An order is saved by rearranging the stored order around the entries that the tab shows (\texttt{MenuOrder.rearrange}), so entries that only another menu has keep their places, while of the orders of a section that are saved from tabs showing the same entries, the last one remains.
+Favourites are added and removed one at a time, and reordered without affecting those that are not listed.
+The choice of navigation is last-write-wins.
+Tabs on the same device share recent items and records through the local storage, which each tab reads anew before it changes them, and show the changes of other tabs at once, as the browser reports them with \texttt{storage} events.
+A tab changes recent items only when it opens an item (step~\ref{wf:recentitem}), and not in response to such an event, so tabs with different items do not keep reordering them.
+The state of the panel is kept in the local storage too, but a tab reads it only when the application is loaded: it does not show the changes of other tabs, and the tab that changes it last decides what a tab that is loaded afterwards shows.
+
+\paragraph*{The desktop and the mobile menus.}
+A user has one set of settings for both menus.
+The mobile menu usually has fewer items: favourites are limited to those of the served menu, and reordering on a phone keeps the entries that only the desktop has in their places.
+The order of a module is shared for as long as the module has the same title in both menus.
+Recent items and records are per device, whatever its profile.
+
+\paragraph*{The server is restarted.}
+The tokens are generated again with the same names, so grants, favourites and orders remain valid.
+Tabs keep their models and their routes.
+
+\paragraph*{The application is upgraded.}
+\begin{itemize}
+    \item \emph{An item is added or granted:} it appears at the end of its group, module or strip for users who have reordered it.
+    \item \emph{An item is removed:} its token is no longer generated, so its grants are deleted when the Security Matrix is next opened, and the log names each token with the keys of its roles.
+          Its favourites remain stored, and its key leaves the saved order of its section when the user next reorders that section.
+          Recent items drop it at their next change, and links to it open its module.
+    \item \emph{The type that identifies an item is renamed, or the item gets a view of another kind:} the item has a new token, which no role holds, so the item is hidden from everyone, and it is no longer a favourite of anyone, and goes last in saved orders.
+          A release script that runs before the new version serves requests prevents this by renaming the old identity to the new one in three places:
+          \begin{enumerate}
+              \item grants: \texttt{SECURITYTOKEN\_} of \texttt{SECURITYROLE\allowbreak ASSOCIATION\_}, the full name of the token class, \texttt{<tokens.package>.main\_menu.<ItemType>\_MainMenuCanAccess\_Token};
+              \item favourites: \texttt{MENUITEM\_} of \texttt{USERFAVOURITE\allowbreak MENUITEM\_}, the simple name of the type;
+              \item orders: \texttt{ENTRYORDER\_} of \texttt{USERMENUSECTION\_}, which has a key per line, where only a line that is the simple name of the type is renamed.
+          \end{enumerate}
+          If the Security Matrix is opened before the grants are renamed, it deletes them, and they can then be restored from the names that the log has.
+    \item \emph{A module or a group is renamed:} it is a new section, which goes last in a saved order, with its contents in the default order; the panel of a module that no longer exists shows Favourites.
+    \item \emph{The vulcanised resources:} in the deployment workflow, the generated client code of entity types, centres and masters, such as \texttt{/app/tg-reflector.js}, is served only from the vulcanised resources.
+          They carry the client types of \texttt{Menu}, \texttt{ModuleMenuItem} and the actions that save the settings, and are therefore regenerated with any release that changes them.
+          Clients that are open when a new deployment starts are told to reload by the announcement of the application version.
+\end{itemize}
+
+\paragraph*{A user is deleted, signs out, or another user signs in on the device.}
+Deleting a user deletes the menu settings of the user (\texttt{UserDao.batchDelete}).
+Signing out leaves the local storage as it is, and its keys are prefixed with the name of the user, so another user on the same device has recent items, records and a panel of their own.

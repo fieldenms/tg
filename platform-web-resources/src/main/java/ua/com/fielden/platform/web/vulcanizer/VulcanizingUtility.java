@@ -197,6 +197,10 @@ public class VulcanizingUtility {
                 "/resources/gis/leaflet/easybutton/fontawesome/fonts/fontawesome-webfont.woff2"
             );
             allExternalResources.addAll(listOf(externalResources));
+            // A service worker responds with 412 for resources without checksums.
+            if (!webUiConfig.homeBackgroundImage().isEmpty()) {
+                allExternalResources.add(webUiConfig.homeBackgroundImage());
+            }
             final Map<String, String> checksums = generateChecksums(allExternalResources.toArray(new String[0]));
             try {
                 final ObjectMapper objectMapper = new ObjectMapper();

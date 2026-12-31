@@ -10,20 +10,56 @@ At runtime, an AOP interceptor checks the current user's role-token bindings aga
 
 ## Security Token Templates
 
-| Template | Token Name Pattern | Purpose |
-|----------|-------------------|---------|
-| `SAVE` | `Entity_CanSave_Token` | Standard save (most common) |
-| `SAVE_NEW` | `Entity_CanSaveNew_Token` | Save new only (specific cases) |
-| `SAVE_MODIFIED` | `Entity_CanSaveModified_Token` | Save existing only (specific cases) |
-| `DELETE` | `Entity_CanDelete_Token` | Deletion |
-| `READ` | `Entity_CanRead_Token` | Reading data |
-| `READ_MODEL` | `Entity_CanReadModel_Token` | Reading data model |
-| `EXECUTE` | `Entity_CanExecute_Token` | Action execution; language support of DSL text editors |
-| `MODIFY` | `Entity_CanModify_Property_Token` | Property-level modification |
-| `MASTER_OPEN` | `Entity_CanOpen_Token` | Opening entity masters |
-| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Compound master menu items |
+| Template | Token Name Pattern | Label | Purpose |
+|----------|-------------------|-------|---------|
+| `MAIN_MENU_ITEM_ACCESS` | `MiEntity_MainMenuCanAccess_Token` | Can Access · main menu | Main menu items (generated) |
+| `MASTER_MENU_ITEM_ACCESS` | `Entity_CanAccess_Token` | Can Access · master menu | Compound master menu items |
+| `MASTER_OPEN` | `Entity_CanOpen_Token` | Can Open | Opening entity masters |
+| `READ` | `Entity_CanRead_Token` | Can Read | Reading data |
+| `READ_MODEL` | `Entity_CanReadModel_Token` | Can Read Model | Reading data model |
+| `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
+| `SAVE_NEW` | `Entity_CanSaveNew_Token` | Can Save New | Save new only (specific cases) |
+| `SAVE_MODIFIED` | `Entity_CanSaveModified_Token` | Can Save Modified | Save existing only (specific cases) |
+| `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution; language support of DSL text editors |
+| `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading in centres and with the Web API |
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for specific cases needing separate create vs update permissions.
+
+A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
+It guards the totals (`withSummary`) of the column with the property too, in the centre and on its Home card: the server does not compute them for a user without the token.
+A total is guarded by the property of its column, whatever properties its expression refers to.
+So a total that refers to a guarded property belongs under the column with that property, e.g., `SUM(price)` under `price`, as under another column it is provided to everyone who can run the centre.
+In a centre, the token is checked for columns and for criteria.
+It is not checked for properties that are retrieved in addition to them, so do not use a guarded property in any of the following, as they provide its values to everyone who can use the centre or the autocompleter:
+- the tooltip of another column (`withTooltip`);
+- a custom fetch provider of a centre (`setFetchProvider`);
+- an additional property of an autocompleter, in a centre or in a master (`withProps`).
+
+Entity Masters do not check it either, so whoever may open a master sees all values in it, see *Values with restricted access* below.
+
+`Template.of(tokenType)` returns the template of a token, which is identified by the simple name of the token class, whether the class is hand-written or generated.
+The name may have nothing in place of the entity, as in the default tokens `_CanRead_Token` and `_CanReadModel_Token`.
+A token whose name matches no pattern, such as a module token or a token for a specific purpose, has no template.
+
+A new template needs a class-name format that does not overlap with the others, which `TemplateTest` checks, and a label (`Template.label()`), which names the template in the Security Matrix.
+The matrix lists templates in the order of their declaration.
+
+### Values with restricted access
+
+If only some of the users who may open a master may see certain values in it, such as costs, move these values to a separate entity.
+This way, access to them is granted separately from access to the rest of the record.
+
+1. Define a persistent entity with a one-to-one relationship, i.e. with the main entity as its key, e.g., `@KeyType(WorkOrder.class)` for `WorkOrderCost`.
+2. Embed its master into the compound master of the main entity as a menu item of its own.
+3. Guard it with its own tokens:
+   - `<Entity>Master_Open<M>_MenuItem_CanAccess_Token` for the menu item, see *Compound master menu item access* below;
+   - `CanSave` for changing the values;
+   - `CanRead` and `CanReadModel` for centres and the Web API.
+
+Do not include the restricted values in the fetch model of the main entity, as they would be provided together with it.
+Where a centre for the main entity shows such values, guard each of them with a `READ_PROP` token on the property that the column refers to.
 
 ## Declarative Authorization
 
@@ -153,6 +189,141 @@ For compound masters specifically, the application owes the platform two layers 
 
 All declared tokens must also be wired into release SQL with the appropriate role associations.
 
+### Recent records
+
+`RecentRecordsResource` provides the keys and descriptions of the records that a user opened last, for any ids that a client sends of the types that the application includes into recent records (see *Recent records* in `web-ui/reference.md`).
+It leaves a record out, without an error, unless the user could open its master, which is the one that link `#/master/<type>/<id>` opens:
+
+| What | How opening the master checks it | How the resource does |
+|---|---|---|
+| Token of a simple master | `TokenUtils.authoriseOpening` in the producer of `EntityEditAction` | The same, once per entity type |
+| Token of a compound master | `@Authorise` on `provideDefaultValues` of the producer of the opener | The token of that annotation, once per entity type; without the annotation, records are provided to everyone, as the master opens for everyone |
+| Data filter (`IFilter`) | `EntityRestorationUtils.findByIdWithFiltering` | The query for the keys and descriptions is filterable |
+| Further restrictions in the producers of the opener and of the entity | While the master is being opened | Not checked |
+
+Hence, the key and the description of a record can be provided to a user whom only the code of a producer does not let open it.
+Restrict access to such entities with `IFilter` if their keys and descriptions are confidential.
+
+`CanRead` of the entity type does not matter here, as it does not for masters.
+
+A request may have at most 50 records (`RecentRecordsResource.MAX_RECORDS`), while clients keep 10.
+Each identifier is a parameter of a query, and SQL Server allows about 2,100 of them, so a request with more is refused with status 400 before any query is executed.
+
+## Main Menu Item Access
+
+Access to the items of the main menu is granted per role, by a security token per menu item.
+These tokens have template `MAIN_MENU_ITEM_ACCESS` with class-name format `%s_MainMenuCanAccess_Token`, which tells them apart from the tokens of compound-master menu items (`%s_CanAccess_Token`).
+
+### Generation
+
+The tokens are generated once the Web UI is configured:
+
+1. `IBasicWebApplicationServerModule.initWebAppWithoutCaching` calls `IWebUiConfig.registerMainMenuItemTokens()` right after `initConfiguration()`.
+   During development, `AppIndexResource` does the same after it reloads the configuration.
+2. The menu builders provide a `MainMenuItemTokenSpec` per menu item: the type that identifies the item, its title and the parent token.
+3. `ISecurityTokenProvider.registerMainMenuItemTokens(...)` generates the tokens with `ISecurityTokenGenerator.generateMainMenuItemToken(...)` and adds them to the tokens it serves.
+   `SecurityTokenProvider` keeps its tokens by name, by simple name and as a tree in one immutable record, which a registration replaces with one write, so a request served meanwhile sees all tokens of either the previous registration or the new one.
+
+| | |
+|---|---|
+| Name | `${tokens.package}.main_menu.<ItemType>_MainMenuCanAccess_Token` |
+| `<ItemType>` | the menu item type of an entity centre (`Mi…`), the entity type of an entity master, or the class of a custom view |
+| Title | `Main Menu: Group › Item Can Access`; the group is left out for an item outside a group, and for an item whose group declares the parent token |
+| Parent | the token declared by the group of the item, otherwise by its module; without either, the token is at the top level of the Security Matrix |
+
+- Items identified by the same type share a token: an item in both the desktop and the mobile menus, or one listed in several modules.
+  Its title and parent come from the first such item, in the order of the desktop menu followed by the mobile menu.
+- Application startup fails if two items are identified by different types with the same simple name.
+- If an application declares a token class with the name of an item's token, that class is used, and no token is generated for the item.
+- An item without a view has no token, and so is never shown.
+- Renaming the type that identifies an item renames its token, so the grants need to be renamed in `SECURITYROLEASSOCIATION_` by a release script, before the new version is started.
+  Favourites and saved orders refer to the type too, and need to be renamed by the same script, see *Menu settings of a user* in `web-ui/reference.md`.
+- Removing an item, or renaming its type without such a script, leaves grants of a token that does not exist.
+  `SecurityRoleAssociationCo.findAllAssociations()`, which runs whenever the Security Matrix is opened, deletes such grants, and logs the name of each token followed by the keys of its roles (`MSG_DELETED_SECURITY_ROLE_ASSOCIATIONS_WITH_NON_EXISTING_TOKENS`), from which they can be restored.
+
+Processes without the Web UI, such as DAO tests, do not have these tokens.
+They should not call `SecurityRoleAssociationCo.findAllAssociations()` on a database with menu-item grants, as it deletes the associations with tokens that are not registered.
+
+### Authorisation
+
+| What | Rule |
+|---|---|
+| Main menu (`AccessibleMenuProvider`, `MenuProducer`) | An item is served if its token is granted to at least one active role of the user. Groups without accessible items are left out. Modules without accessible items are kept with no items. Tile actions are not filtered. |
+| Centre in the main menu | Its menu-item token alone authorises running, paging, refreshing, exporting and actions on all matching entities (`TokenUtils.authoriseCentreReading`). `CanRead` of its entity type is neither needed nor sufficient. Hence, once the token is revoked, the centre can no longer be run in a browser tab that was opened earlier. Criteria for properties guarded by `@Authorise` are authorised in addition. |
+| Any other centre, e.g., embedded | `CanRead` of its entity type; for a centre embedded in a compound master, besides the access token of the compound-master menu item. If a centre in the main menu is also embedded under the same menu item type, the rule above applies to both. |
+| Custom view in the main menu | `CustomViewResource` responds with status 403, unless its menu-item token is granted. |
+| Master in the main menu | Authorised by its own tokens. |
+| Web API | `CanRead` of the entity type to query its data (`RootEntityFetcher`), and `CanReadModel` for the fields of the type, of which only `id` is available without it, as well as the `READ_PROP` tokens of guarded properties (`FieldVisibility`). Menu-item tokens have no effect on it. |
+| Home card of a menu item (`MenuItemSummaryResource`) | The menu-item token, whatever the item opens. For a centre, the same checks as for running it (`CriteriaResource.authoriseCriteriaEntity`), including criteria for properties guarded by `@Authorise`. Summaries of columns that the user may not read are left out. A denial is not an error, but reason `ACCESS_DENIED` for the card to have no values. |
+| Menu settings of a user (`MenuOrderSaveAction`, `MenuGroupCollapseAction`, `MenuFavouriteAction`, `MenuFavouritesOrderAction`, `MenuNavigationAction`) | Every user may change their own settings, so the actions have no tokens of their own, and take the user from the session. Entries can be ordered, groups collapsed and items added to favourites only if they are accessible to the user. Favourites can be removed regardless. The persistent entities with the settings have no masters, and are not available through the Web API (`@DenyIntrospection`). |
+
+`TokenUtils.authoriseCentreReading` is applied in two places: `CriteriaResource.authoriseCriteriaEntity` reports a denial together with the criteria entity, which the client needs to update the centre, and `EntityQueryCriteriaUtils.createCompletedQuery` guards every query of a centre, whichever way it is executed.
+
+`AccessibleMenuProvider` obtains the granted tokens of all menu items at once with `IAuthorisationModel.authorised(tokens)`.
+An authorisation model that accesses external information should override this method, so that it does not do so per token.
+
+### Adopting it in an application
+
+1. Declare module tokens with `.securityToken(...)` on the modules, and on those groups that have a module token of their own.
+2. Grant the menu-item tokens to roles in a release script, e.g. from the menu items that were visible to the users of each role.
+   A menu-item token lets a role run the centre, so grant it only where the role may read the entity.
+   Without grants, the menus of all users are empty, including the Security Matrix.
+3. Create the tables for the menu settings of users with script `20261213-#2915-mssql.sql` or `20261213-#2915-postgre.sql` of `platform-db-evolution`.
+4. Regenerate the vulcanised web resources, as they contain the type information of the menu and of the actions that save its settings.
+   With outdated resources, the main menu does not load in the `deployment` workflow.
+5. Once the release is accepted and the grants of step 2 no longer need it, drop table `WEBMENUITEMINVISIBILITY_`, which held menu item invisibility per user in the earlier versions of TG, with script `20261221-#2915-stage2-mssql.sql` or `20261221-#2915-stage2-postgre.sql` of `platform-db-evolution`.
+   The script refuses to drop the table while no role has an active grant of a menu-item token.
+
+## Security Matrix
+
+`SecurityMatrixInsertionPointDao` provides the matrix with the tree of tokens, the roles, and the active associations between them.
+An application may rearrange the tree with `ISecurityTokenNodeTransformation`.
+
+| What the matrix receives | Where |
+|---|---|
+| Template of a token | `SecurityTokenNode.getTemplate()`, sent as the name of the template in `SecurityTokenTreeNodeEntity.template`, which is empty for a token without one. It follows from the token class, so a transformation does not affect it. |
+| Labels and descriptions of templates | `SecurityMatrixInsertionPoint.tokenTemplates`, from `Template.label()` and `Template.forDesc()`, in the order of their declaration |
+
+### What is shown
+
+The toolbar has a token filter, a role filter and toggles for templates: *All*, one for each template that the application has tokens of, and *Special* for tokens for a specific purpose, whose class names match no template.
+A toggle shows the number of its tokens.
+Module tokens have no template and only group other tokens, so no toggle counts them, and they are shown only as context.
+A module token without tokens under it is the exception: it counts as *Special*.
+Several templates can be selected together, and *All* clears the selection.
+
+- A token is shown if its template is selected, and either its title or the title of a token above it matches the token filter.
+- The tokens above a shown token are shown as context.
+  Hence, a module token is shown only if there are tokens of the selected templates under it, even if its title matches the token filter.
+- While a template is selected or the token filter has a text, the title of a token that has others under it is followed by the number of those shown, at all levels, which are the ones that ticking it affects.
+- Typing in the token filter expands the tree, while selecting templates leaves it as it is.
+- *Reload* clears the filters and the selection of templates.
+
+### Filter syntax
+
+Both filters match titles, ignoring case:
+
+- Commas separate alternatives, with spaces around them ignored, and a title matches when any alternative does.
+- `*` and `%` stand for any characters.
+- An alternative with a wildcard matches the whole title, e.g. `*Can Access`, `Main Menu: Work Orders*`, `Work Order*Can Save`; one without matches anywhere in the title.
+- Every other character matches itself.
+
+`filterRegExp` in `tg-highlighter.js` converts the text of a filter to a regular expression, which both selects the tokens and highlights the matched parts of their titles.
+The matched parts have the background of matches in other searches, `SEARCH_MATCH_BACKGROUND` of the same file, assigned to each part, as the titles are in the shadow root of the tree table.
+Other searches have a syntax of their own: the palette, see *Navigation* in `web-ui/reference.md`, and the editors and tree lists, where only `%` stands for any characters, see `searchRegExp` in the same file.
+
+### Ticking
+
+A check box affects only what is shown: the tokens under a parent token that satisfy the filters, and the roles that satisfy the role filter.
+Its state reflects the same tokens and roles, so it changes with the filters.
+With *Can Access · main menu* selected, ticking a module token for a role grants that role all menu items of the module and nothing else.
+
+- The association of a token that has other tokens under it is not displayed in the matrix and cannot be changed there: its check boxes stand for the tokens under it, and are disabled while none of them is shown.
+- Changes remain pending when the filters change.
+  *Save* saves and *Cancel* discards all of them, including those for tokens that are no longer shown.
+
+Client tests: `components/test/tg-security-matrix-test.html` and `editors/test/tg-highlighter.html`.
+
 ## CSRF Protection
 
 Web UI requests are authenticated by the `authenticator` cookie, which is `Secure`, `HttpOnly` and `SameSite=Lax` (`AbstractWebResourceGuard.mkAuthenticationCookie`).
@@ -168,6 +339,58 @@ Web API resources authenticated by headers (e.g. API keys) and attached to the `
 Resources that an application attaches elsewhere — e.g. to the `Component` default host, as with the login, logout and password reset resources — are outside this filter.
 The factories of the login and password reset resources (`LoginResourceFactory`, `LoginInitiateResetResourceFactory`, `LoginCompleteResetResourceFactory`) apply the same check with `CsrfProtectionFilter.rejectIfForged`, which protects against login CSRF, where another site signs the victim in to the account of an attacker.
 `LogoutResourceFactory` does not apply the check: `LogoutResource` handles `GET` only, as identity providers call it cross-site for front-channel logout.
+
+## Password Hashing
+
+`UserSecret` holds the hash of a password (`password`) and its salt (`salt`), which is random and unique to each user.
+`PasswordHasher` (`@Singleton`, package `cypher` of `platform-pojo-bl`) computes hashes with Argon2id as implemented by Bouncy Castle, using 64 MiB of memory, 3 passes and 4 lanes.
+
+**Use** — `UserSecretCo.hashPasswd(passwd, salt)` hashes a password, and `UserSecretCo.verifyPasswd(passwd, secret)` verifies one.
+A hash includes the parameters that it was computed with, `$argon2id$v=19$m=65536,t=3,p=4$<hash in Base64>`, and passwords are verified with the parameters of their hashes.
+Therefore the parameters for new hashes can be changed without invalidating the existing ones, and passwords should be verified with `verifyPasswd` rather than by comparing hashes.
+A hash whose parameters exceed `MAX_MEMORY_IN_KIB` (256 MiB) or `MAX_PASSES` (12) is not verified, like those of earlier versions, so that a hash that was altered in the database cannot take up the resources of the server.
+The parameters for new hashes must be within these limits.
+
+**Hashes of earlier versions**, which were computed with PBKDF2, are not verified.
+Their users need to reset their passwords ("Forgot password?" on the login page); an attempt to log in with such a password fails, and is recorded in the log as a warning.
+It counts as a failed attempt, so a user who keeps trying is locked out (see *Login Lockout and Password Reset Cooldown*), and can reset the password only after an administrator has activated the account again.
+Therefore, users should be told about the reset before an upgrade from such a version.
+
+**Response times** — `verifyPasswd` computes a hash also for a user without a password or with a hash of an earlier version, and `DefaultAuthenticationModel` does so for an unknown username, so that response times do not disclose which usernames identify accounts.
+
+**Limits** — at most `MAX_CONCURRENT` (4) hashes are computed at the same time, which takes up to 256 MiB with the parameters for new hashes, and at most `MAX_WAITING` (40) more requests wait for their turn.
+Others are refused with `PasswordHasherBusyException`, so that numerous login attempts can exhaust neither the memory of the server nor the threads that process requests.
+`LoginResource` responds to a refused attempt with status `503`.
+As the credentials were not checked, such an attempt is not counted as a failed one, and does not affect whether the next one is blocked.
+An application-specific `IAuthenticationModel` that catches exceptions should let this one through.
+A refused password reset changes nothing, and can be repeated with the same link.
+
+**Rate of requests** — a flood of login attempts takes up all hashes that can be computed, so that legitimate attempts are refused too, although users who are logged in, or log in with SSO, can continue.
+Requests to reset a password are not hashed, but each takes up a thread for `LoginInitiateResetResource.RESPONSE_TIME`.
+The application does not know from which addresses requests come if there is a reverse proxy in front of it, so the reverse proxy should limit their rate by address, e.g., with HAProxy, in the section `frontend`:
+
+```
+stick-table type ipv6 size 100k expire 1m store http_req_rate(10s)
+
+# Compare the beginning of the path, as a trailing slash is accepted too, e.g., /login/
+acl password_form path_beg /login /forgotten
+
+# Track POST requests by address, and refuse those exceeding 20 per 10s
+http-request track-sc0 src if METH_POST password_form
+http-request deny deny_status 429 if METH_POST password_form { sc_http_req_rate(0) gt 20 }
+```
+
+- The login and password reset resources are reached only by their paths, with an optional trailing slash, which is ensured by `ResourceFactoryUtils.rejectIfPathIsLonger`.
+  Other paths with the same beginning, e.g., `/loginx` or `/login/x`, are answered with 404, although the `Component` default host routes them to these resources.
+- Only `POST` requests are limited, as the login page itself is requested much more often, e.g., by redirects.
+- The table has the type `ipv6`, which holds IPv4 addresses too.
+- `src` is the address that connects to HAProxy.
+  If there is another proxy in front of it, e.g., that of a content delivery network, the address of the client should be used instead.
+- The limit, 20 requests in 10 seconds, applies to all users behind the same address, e.g., in an office.
+  Refused requests count too, so an address is refused for as long as the flood from it continues.
+
+A flood from numerous addresses, each within the limit, needs the protection of the network or hosting provider.
+The login pages offer to try again after any refused request, whether or not its response is JSON.
 
 ## Login Lockout and Password Reset Cooldown
 
@@ -191,11 +414,23 @@ Until a lockout is performed, typically within milliseconds, further attempts wi
 The secret is removed in a separate transaction, so that the account can no longer sign in with a password even if its deactivation fails.
 A locked-out user regains access when an administrator activates the account again, which starts the password reset procedure.
 
-**Password reset** — `LoginInitiateResetResource` initiates a reset at most once per user within `PasswordResetCooldown.COOLDOWN_IN_MINUTES` (5), keyed by user ID, so the cooldown applies whether the user is identified by username or email.
+**Password reset** — `PasswordResetInitiator` initiates a reset at most once per user within `PasswordResetCooldown.COOLDOWN_IN_MINUTES` (5), keyed by user ID, so the cooldown applies whether the user is identified by username or email.
+Several base users may have the same email address (`UserAlmostUniqueEmailValidator`): a request with it initiates a reset for each of them, and each is sent a link of their own, in an email that states the username.
 A reset link remains valid for `UserSecretCo.RESET_UUID_EXPIRATION_IN_MINUTES` (15).
-A link that remains valid for at least `LoginInitiateResetResource.MIN_REUSED_LINK_VALIDITY_IN_MINUTES` (5), and no longer than a new link would be, is sent again instead of being replaced, so that repeated requests do not invalidate a link the user has received; its expiry is not extended.
-A link with a longer validity, such as the 24-hour activation link for a new user, is replaced with a new reset link, rather than sent again in reply to a reset request.
-Requests for a user in cooldown and for an unknown user receive the same response and the same response-time adjustment, so that the response does not disclose whether an account exists.
+Each reset sends a new link, which replaces the one sent before, including the 24-hour activation link for a new user.
+The cooldown thus also ensures that another request does not replace a link for at least 5 minutes.
+Only the SHA-256 hash of the reset UUID in a link is stored (`UserSecret.resetUuid`), so that whoever can read the database, or its backup, cannot use it to set a password.
+The UUID has the form `<username>-<random identifier>-<expiration time>`, where characters of the username other than Latin letters, digits, `.` and `_` are replaced with `_`, so that it needs no escaping in links and pages.
+The user is identified by the hash of the whole UUID, never by the username in it.
+The UUID itself is available only when it is assigned: `IUser.assignPasswordResetUuid` returns `PasswordResetUuid`, which has the UUID to send (`value`) and the saved secret with its hash (`secret`).
+`INewUserNotifier.notify` receives it too, so an application-specific notifier makes the link from `value`, not from `secret.getResetUuid()`.
+Tests obtain the UUID sent to a new user from their notifier, as `NewUserNotifierForTesting` of `platform-dao` does.
+`UserDao.save` calls the notifier within its transaction, so that a notifier can save data together with the user.
+`NewUserNotifierByEmail` sends the email asynchronously once the outermost transaction has been committed: saving a user does not wait for the mail server, a failure to send the email is logged, and nothing is sent if the transaction is rolled back.
+The request (`LoginInitiateResetResource`) only looks up the users (`IUser.findUsersForPasswordReset`); assigning a link and emailing it, which only an existing user has, are performed asynchronously, each reset on a virtual thread of its own with `SU` as the current user.
+All requests receive the same response after the same time, `LoginInitiateResetResource.RESPONSE_TIME` (300 ms), so that neither a slow or unavailable mail server nor the lookup discloses whether an account exists.
+Only a failure of the lookup itself, e.g., if the database is not available, has another response (`500`), after the same time.
+If a reset fails, e.g., because the email cannot be sent, the failure is logged and the cooldown of the user ends, so that they can request another reset at once.
 Expiry of reset links and user sessions is computed with `serverNow()`, not `now()` (see gotcha 11 in `CLAUDE.md`).
 
 ## Values That Stay on the Server
@@ -304,6 +539,190 @@ A missing hash code (`null`) is not verified, and a `data` or `key` that is `nul
 The time that its comparison takes does not depend on the position at which the presented hash code differs from the expected one.
 A comparison that returns at the first difference (`String.equals`) could be used to work out the expected hash code from response times, one character at a time.
 
+## Types of Attachments
+
+`AttachmentUploaderDao.save` checks an uploaded file before it is stored: first its type and extension, then those of the files in it if it is an archive, and then the file as a whole with `IMalwareScanner`.
+A refused file leaves nothing in the attachments location.
+
+The type is determined by Tika from the beginning of the file and its name.
+The name is taken as the file gets it when it is saved: without dots and spaces at the end, which Windows ignores, and without anything after a zero character.
+It is accepted if application property `attachments.allowlist` (a comma-separated list of MIME types) has it, or, if the property is blank, unless `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` has it.
+The denylist includes archives, so an application that accepts them needs an allowlist.
+
+### Extensions
+
+It is the extension of a file that determines which program opens it, whereas its type is determined mainly from its content.
+Therefore, files with the extensions in `AttachmentUploaderCo.ATTACHMENTS_EXTENSIONS_DENYLIST` are refused whatever their content is (`ERR_RESTRICTED_EXTENSION`, and `ERR_RESTRICTED_EXTENSION_IN_ARCHIVE` for a file in an archive).
+These are the extensions of:
+
+- programs, their libraries and installers (e.g., `.exe`);
+- scripts (e.g., `.ps1`);
+- shortcuts, settings, help and data files that can run programs, or change the settings of a computer (e.g., `.lnk`);
+- disk images (e.g., `.iso`), and archives whose files are not inspected (e.g., `.rar`).
+
+An application that needs one of them adds it to `attachments.allowlist`, with the dot and in lower case, along with the type of such files (e.g., `application/x-rar-compressed,.rar`).
+Without an allowlist, all these extensions are refused.
+
+The case of an extension does not matter, and characters that are not visible are disregarded, so that they cannot disguise it.
+Only the last extension counts, so `script.ps1.txt` is accepted as a text.
+
+### Archives
+
+ZIP, TAR and GZIP archives, including TAR in GZIP, are inspected.
+A file with the name of a ZIP archive is inspected as such even if it begins with other content (e.g., of a PDF document), because programs extract files from it nevertheless.
+Archives of other types (e.g., RAR) are accepted without an inspection if the allowlist has their types and extensions.
+
+- A file in an archive is accepted if it would be accepted by itself.
+  Only its type is determined, so neither its size nor a damage to it affects the inspection.
+- A file may have several names in an archive, and it depends on the program which of them the extracted file gets, so the type and the extension need to be permitted with each of them:
+  - in a ZIP archive, the names in the central directory and in the local header, each of which may have a Unicode version;
+  - in a TAR archive, the names in the header of the file and in the extended headers that precede it;
+  - in a GZIP archive, the name of the archive without its extension, and the name that the file had when it was compressed.
+- Folders and empty files have no content, and are skipped.
+- Links have the content of other files, and are checked only by their extensions, and the types that their names state, if any.
+- The files that macOS adds to archives are permitted, as people are not aware of them.
+  They are recognised by both name and content: `.DS_Store`, and `._*` in the AppleDouble format.
+  The latter accompany other files (`._report.pdf` accompanies `report.pdf`), so the extension, and the type that the rest of the name states, if any, need to be permitted.
+- An archive inside of an archive is refused, even if its type is permitted, as its files are not inspected (`ERR_ARCHIVE_IN_ARCHIVE`).
+  This includes a ZIP archive with the name of a document whose type is based on ZIP (e.g., `report.docx`).
+- An archive that cannot be read is refused (`ERR_UNREADABLE_ARCHIVE`), and so is a ZIP archive with an encrypted file (`ERR_ENCRYPTED_ZIP`).
+- An archive with data that only some programs take for files is refused (`ERR_INCONSISTENT_ARCHIVE`):
+  - A ZIP archive describes its files in the central directory at its end, and in the local header of each file.
+    Some programs extract files by the former, and others (e.g., `ditto` of macOS) by the latter, so both have to describe the same files, with the same sizes and compression methods.
+    `ZipLocalHeaders` compares them.
+    Other data before, between and after the files is permitted.
+  - In a TAR archive, entries that cannot have content, such as links, have to state no size.
+    Most programs ignore the size, and take the content for the files that follow.
+- An archive that would take too much time or memory to inspect is refused, as a small archive can have a very large content:
+  - It can have at most 10,000 files and folders (`ERR_TOO_MANY_FILES_IN_ARCHIVE`).
+  - The inspection of an archive can take at most 30 seconds (`ERR_INSPECTION_TIME_IS_OVER`), which `InspectionTime` ensures.
+    The inspection of 10,000 files takes a few seconds.
+    What can take much longer are files that look like documents of a type that is based on ZIP, as Tika extracts them to recognise their type.
+  - In a TAR archive, `TarHeadersInputStream` limits what is kept in memory (`ERR_UNREADABLE_ARCHIVE`).
+    The headers of a file can take at most 1 MB together, there can be one extended header of each kind for a file, and one global header for the whole archive.
+    Sparse files, which `tar -S` creates, are not supported if their headers are continued, i.e., if they have many regions with data; those in the PAX format are.
+
+`AttachmentArchiveInspectionTest`, `InspectionTimeTest` and `ZipLocalHeadersTest` cover these rules, with archives that they create.
+
+## Replacement of Sessions
+
+A request whose authenticator is not in the session cache makes `UserSessionDao.currentSession` save a new session (`UserSession`) that replaces the presented one, and the response carries the new authenticator in the authenticating cookie.
+This applies to password sessions and SSO sessions alike, and to all requests that `AbstractWebResourceGuard` authenticates, whatever their addresses are.
+Requests for server-sent events are not among them: `SseServlet` serves them on a port of its own.
+
+The browser receives the new authenticator only with the response, which may take many minutes for a long-running request, or be lost.
+Until then, all its tabs make requests with the previous authenticator.
+Therefore, a replaced session goes through these stages:
+
+1. **Replaced**: it remains valid until it expires, as any other session.
+   If it is about to expire, it is prolonged, so that it is valid for at least the duration of sessions of untrusted devices (`prolongSession`).
+2. **Retired**: a request with the authenticator of its successor tells that the browser has received that authenticator (`retireSession`).
+   If the successor is still in the session cache, the request counts only once the successor is a minute old (`MIN_AGE_OF_USED_SESSION_SECS`).
+   Browsers save cookies to disk with a delay, which is up to 30 seconds for those based on Chromium, so one that crashes soon after it has received a new authenticator returns with the previous one.
+   From then on, the replaced session is valid for no longer than the duration of sessions of untrusted devices, which is for requests that were made earlier, and nothing prolongs it.
+   Such requests are processed, but their session is not replaced again, so they receive no new authenticator, and an SSO session is not refreshed for them.
+3. **Expired after it was retired**: its authenticator is treated as stolen (see *Stolen authenticators* below).
+
+Hence, while a user continues to work, only the last two authenticators and those retired within the last few minutes are accepted.
+If the user stops, the last two are accepted for as long as their sessions last.
+
+A session knows what it replaced from its authenticator: the series ID of a session that replaced another one ends with the ID of that session (`Authenticator.replacedSessionId`), which is covered by the hash code of the authenticator.
+
+**Generations.**
+Requests that are made with the same authenticator may each save a session to replace the same one, e.g., if they are processed at the same time or by different nodes.
+These sessions form a *generation*.
+The browser keeps only one authenticator at a time, but may use several sessions of a generation one after another, as each response with a new authenticator replaces the one that the browser has.
+Once it has used a session of the next generation, it does not return to this one.
+Therefore, a generation is retired as a whole:
+
+- The first session of a generation to be used represents it: the version of the replaced session becomes the ID of its representative (`retireSession`), and is 0 until then.
+- Whichever session of the generation is presented, the one that replaces it carries the ID of the representative.
+- Hence, the first use of any session of the next generation retires the representative, and `currentSession` checks the representative of the presented session (`representativeOf`) rather than that session alone.
+
+`IUserSession.clearSession`, which logout uses, also removes the session that was replaced with the one being cleared, and its representative.
+An SSO session is ended by its identifier (`clearAllWithSid`), which removes all generations.
+
+### Stolen authenticators
+
+A browser that has used an authenticator of a later generation does not return to an earlier one.
+Therefore, if an authenticator is presented after its generation was retired and has expired, two parties have had that authenticator, or the one that it replaced.
+The server cannot tell which of them makes the request:
+
+- the adversary, if the user has continued to work since the authenticator was stolen;
+- the user, if the adversary has moved on first.
+
+If both work at the same time, each has a session of the same generation at first, and both continue only for as long as each receives the next authenticator before the other has used it.
+Whoever misses this falls behind by a generation: their requests are processed for a few more minutes, but receive no new authenticator, and theft is recognised at the first request after that.
+This usually takes less than an hour.
+It may take longer if both make requests all the time, but a break of either of them for some 10 minutes, while the other continues, is sufficient.
+
+Hence, `UserSessionDao.currentSession` rejects the request, removes all sessions of the user on all devices, and logs a warning, "A stolen authenticator is suspected", with a log reference to the authenticator.
+The warning of `AbstractWebResourceGuard` that follows has the address and the URI of the request.
+The user can log in again, whereas the adversary cannot.
+Any later use of the authenticators that were issued before is only rejected.
+
+The database may abort the removal, e.g., to resolve a deadlock with another request of the same user.
+Therefore, the removal is attempted up to five times, with short delays, each time in a transaction of its own.
+This applies to all removals upon a suspected theft, including those for authenticators that were tampered with, or belong to another user.
+If all attempts fail, the request is rejected all the same, and an error is logged, "Could not remove sessions upon a suspected theft of an authenticator".
+The sessions may still be in use then, so an administrator should end them by deactivating the user.
+
+This is the approach of refresh token rotation in OAuth 2.0 ([RFC 9700, section 4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2)).
+
+**Records of retired sessions.**
+Theft can be recognised only while the record of the retired session exists.
+Therefore, `clearExpired`, which every login and logout calls, retains such records until the sessions that replaced them have expired too, i.e., for the duration of a session since their own expiry.
+
+**Server clock.**
+The order of sessions is known from their IDs, and the session cache measures time with a monotonic clock, which is the default of Guava, so neither depends on the clock of the server.
+The expiry times of sessions do, so correcting the clock affects them:
+
+- If it is moved forward, sessions expire earlier by as much, once they are no longer cached.
+  This is noticeable for untrusted devices, whose sessions last for a few minutes: the user of a password session may have to log in again, whereas an SSO session is refreshed.
+- If it is moved back, sessions expire later by as much, including the retired ones, so theft may be recognised later.
+
+If an application runs on several servers, their clocks must be synchronised, so that they differ by much less than the duration of a session of an untrusted device.
+Otherwise, a late request that is processed by a server whose clock is ahead looks like one with a stolen authenticator, and ends all sessions of the user.
+
+**A missing session record** is a weak sign of theft, as sessions are also ended from other devices, e.g., by resetting the password.
+It ends other sessions of the user only if argument `shouldConsiderTheftScenario` of `currentSession` is `true`.
+The guard (`enforceUserSessionEvictionWhenDbSessionIsMissing`), `LoginResource` and `LogoutResource` do not request this.
+
+**What is not recognised.**
+Theft is recognised only if both parties continue.
+If the user does not return with the stolen authenticator or a later one, e.g., because they have logged in again after their session had expired, the adversary keeps their access for as long as they use it regularly.
+For an SSO session, this ends once the OP refuses to refresh it, or the user logs out.
+Logging out of a password session ends only the sessions of that browser, whereas resetting the password ends all sessions of the user.
+
+**What is mistaken for theft.**
+The user has to log in again on all devices, once, if a browser presents an authenticator that it had long ago:
+
+- its data was restored to an earlier state, e.g., from a backup;
+- its cookies were copied, and both copies are in use: Safari on macOS copies them when a web application is added to the Dock.
+
+The same happens if a request takes more than a few minutes to arrive while the user continues to work.
+A reverse proxy must therefore pass requests on as they arrive, rather than receive long uploads in full first (nginx does the latter unless `proxy_request_buffering` is `off`).
+
+### The authenticating cookie
+
+`AbstractWebResourceGuard` adds the cookie to a response only if the request presented an authenticator that was replaced.
+Once the request has been processed, the guard removes the cookie if its authenticator is no longer current (`IUserSession.isCurrent`): the browser has used a later one, has logged out, or the session has expired.
+Otherwise, a late response would take the browser back to a session that is about to end or has ended.
+`LoginResource`, which redirects a browser with a valid cookie to the application, follows the same rule.
+Any other code that sends the cookie for an existing session must do so too, or the user is mistaken for an adversary a few minutes later.
+Not sending a cookie is always safe, as the browser continues with the authenticator that it has.
+All guarded responses carry `Cache-Control: private`, so that shared caches, which tend to store responses without cookies, do not store them.
+
+**Untrusted devices.**
+The cookie expires in the browser together with its session.
+As sessions of untrusted devices are short, a request that is processed for longer than what remains of the session leaves the browser without a cookie, unless a response to another request has brought a new one.
+
+### Tests
+
+`UserSessionReplacementTestCase` and `WebResourceGuardOverlappingRequestsTestCase` test the replacement of sessions, stolen authenticators and false alarms, including for browsers on two devices, with requests that overlap at random and arrive late, and responses that are lost.
+`UserSessionRemovalUponSuspectedTheftTestCase` tests that the removal of sessions is repeated if it is aborted.
+`LoginResourceExistingSessionTest` tests the login page for browsers that already have a cookie.
+
 ## SSO Session Contract
 
 `ISsoSessionController` is the contract by which an application, or a library for it, integrates Single Sign-On (SSO) with an OpenID Connect Provider (OP) into the life cycle of application sessions (`UserSession`).
@@ -315,7 +734,7 @@ The Javadoc of the interface is the full statement of the contract; this section
 
 An application session that was started by SSO has a session identifier (`UserSession.sid`), which the implementation supplies to `IUserSession.newSession(user, isDeviceTrusted, sid)`.
 A session without one (`sid` is `null`) is a password session: the platform does not call the controller for it, and rejects it once it has expired.
-An SSO session that has expired is still regenerated, but only after its refresh has been successful.
+An SSO session that has expired is still regenerated, but only after its refresh has been successful, and only if it was not retired (see *Stolen authenticators*).
 
 The identifier marks a session as started by SSO, is the key by which an implementation keeps the SSO session, and identifies the sessions to end in a front-channel logout request of the OP, `/logout?sid=...`, which is not authenticated.
 Hence, it must be unique to a session and unguessable.
@@ -330,7 +749,7 @@ The application then finds out at the next refresh, and only if the OP refuses i
 
 | Method | When | Notes |
 |---|---|---|
-| `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`) | `sid` is never `null` |
+| `refresh(sid)` | An application session with `sid` is regenerated: a request whose authenticator is not in the session cache (`UserSessionDao.currentSession`), unless the session was retired | `sid` is never `null` |
 | `invalidate(sid)` | Application sessions are removed by `sid` (`IUserSession.clearAllWithSid`): logout, a front-channel logout request, an unsuccessful refresh | Called before the sessions are deleted, within the same transaction; an exception is logged and does not prevent the deletion. If it fails after joining that transaction (e.g., with `@SessionRequired`), the transaction is rolled back with its changes, and the sessions are deleted in a new transaction. `sid` may be any value, as a front-channel request is not authenticated, and the call may be repeated |
 | `tokens(sid)` | Logout of an application session with `sid`, before it is removed | Only the ID token is used, as `id_token_hint` in the redirect to the sign-out URI of the OP; the refresh and access tokens are for an implementation's own use, and may be placeholders |
 
@@ -347,12 +766,14 @@ The application then finds out at the next refresh, and only if the OP refuses i
   An exception, or a `null` result, is logged as an error, and ends no session: the request proceeds with the previous session, unless that has expired, in which case the request is denied.
   An unsuccessful result is logged (with a log reference to `sid`, see *Sensitive values in logs*) before the sessions are removed.
 - The order of the refresh and the regeneration depends on whether the application session has expired.
-  One that has not expired is regenerated first, so that requests made at the same time find the regenerated session in the cache: by the time of the refresh the regenerated session has been saved, and the expiry time of the previous one has been changed.
+  One that has not expired is regenerated first, so that requests made at the same time find the regenerated session in the cache: by the time of the refresh the regenerated session has been saved, and the previous one has been prolonged if it was about to expire.
   One that has expired is not valid unless the OP confirms the SSO session, so it is refreshed first, and regenerated only if the result is successful.
   Requests made at the same time with the same authenticator each wait for their own refresh; a request that finds the session regenerated by another one in the meantime (in the cache) proceeds with it, instead of regenerating the session once more.
   After an exception or a `null` result, nothing is changed (no session is saved or cached, and the session remains expired), and the requests that follow are denied as well, until a refresh is successful.
 - A session that is removed while it is being regenerated (e.g., by a logout, or together with all sessions of its user) does not come back.
   The refresh of an expired session may take a while, and its regeneration follows the refresh, so the removal is detected after the regeneration (the session presented no longer exists): the regenerated session is removed, and the request is denied.
+  If the session is removed within the milliseconds that the regeneration itself takes, the record of the regenerated session may remain until it expires.
+  The browser does not receive its authenticator, as it is not current without the session that it replaced (`IUserSession.isCurrent`).
   A session that has not expired is regenerated before the refresh, so a removal by user or by `sid` during the refresh covers the regenerated session, which has the same user and `sid`.
 
 ### SSO sessions without application sessions

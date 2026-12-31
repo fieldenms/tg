@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.menu.impl;
 
 import ua.com.fielden.platform.menu.Menu;
+import ua.com.fielden.platform.security.tokens.MainMenuItemTokenSpec;
 import ua.com.fielden.platform.web.app.IWebUiConfig;
 import ua.com.fielden.platform.web.centre.api.actions.EntityActionConfig;
 import ua.com.fielden.platform.web.centre.api.resultset.impl.FunctionalActionKind;
@@ -40,6 +41,11 @@ public class MainMenuBuilder implements IMainMenuBuilderWithLayout {
     @Override
     public Stream<EntityActionConfig> streamActionConfigs() {
         return mainMenu.streamActionConfigs();
+    }
+
+    @Override
+    public Stream<MainMenuItemTokenSpec> streamMenuItemTokenSpecs() {
+        return mainMenu.streamMenuItemTokenSpecs();
     }
 
     @Override

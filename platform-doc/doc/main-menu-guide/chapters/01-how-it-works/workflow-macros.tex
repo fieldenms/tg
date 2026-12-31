@@ -1,0 +1,130 @@
+% Macros and styles of the workflow diagrams (workflow-*.tex).
+% Requires TikZ with libraries arrows.meta, calc and backgrounds (see main-menu-guide.tex).
+%
+% A diagram is a sequence diagram: participants are columns, and time runs downwards.
+% Each message is drawn by \wfmsg at the current vertical position, which \wfmsg advances first.
+% A step that a participant takes by itself is drawn by \wfstep.
+% Steps are numbered by counter wfstep across the diagrams; \wfsteplabel{name} before a \wfmsg or a \wfstep makes its number available to \ref{name}.
+
+% Horizontal positions of the participants, and of the left and right edges of the frames.
+\newcommand{\wfxS}{0}      % local storage of the device
+\newcommand{\wfxE}{4.0}    % page elements
+\newcommand{\wfxT}{8.2}    % tg-app-template
+\newcommand{\wfxA}{12.6}   % server
+\newcommand{\wfxD}{16.8}   % database
+\newcommand{\wfxL}{-1.5}
+\newcommand{\wfxR}{18.3}
+
+% The current vertical position, and the positions where the current phase, the current part of a phase, and the lifelines end.
+\newcommand{\wfy}{0}
+\newcommand{\wfphasetop}{0}
+\newcommand{\wfparttop}{0}
+\newcommand{\wflifeend}{0}
+\newcommand{\wfadv}[1]{\pgfmathparse{\wfy-#1}\xdef\wfy{\pgfmathresult}}
+
+\newcounter{wfstep}
+\newcommand{\wfpendinglabel}{}
+\newcommand{\wfsteplabel}[1]{\gdef\wfpendinglabel{\label{#1}}}
+
+% \wfmsg[advance]{style}{from}{to}{text above}{text below}
+\newcommand{\wfmsg}[6][1.0]{%
+    \wfadv{#1}%
+    \pgfmathsetmacro{\wfmid}{(#3+#4)/2}%
+    \pgfmathsetmacro{\wfwidth}{abs(#4-#3)-0.5}%
+    \node[wf label, above=1pt, text width=\wfwidth cm] at (\wfmid,\wfy) {#5};
+    \node[wf sublabel, below=1pt, text width=\wfwidth cm] at (\wfmid,\wfy) {#6};
+    \draw[#2] (#3,\wfy) -- (#4,\wfy);
+    \node[wf step] at (#3,\wfy) {\refstepcounter{wfstep}\thewfstep\wfpendinglabel};
+    \gdef\wfpendinglabel{}%
+}
+
+% \wfstep[advance]{participant}{width}{text}: a numbered step that a participant takes by itself, written to the right of its lifeline.
+\newcommand{\wfstep}[4][0.8]{%
+    \wfadv{#1}%
+    \node[wf own step, text width=#3 cm] at (#2+0.3,\wfy) {#4};
+    \node[wf step] at (#2,\wfy) {\refstepcounter{wfstep}\thewfstep\wfpendinglabel};
+    \gdef\wfpendinglabel{}%
+}
+
+% \wfnote[advance]{participant}{width}{text}: what a participant does, written to the right of its lifeline.
+\newcommand{\wfnote}[4][0.8]{%
+    \wfadv{#1}%
+    \node[wf note, text width=#3 cm] at (#2+0.25,\wfy) {#4};
+    \fill[black!70] (#2-0.07,\wfy-0.07) rectangle (#2+0.07,\wfy+0.07);
+}
+
+% The participants, at the top of a diagram.
+\newcommand{\wfparticipants}{%
+    \xdef\wfy{0}%
+    \node[wf participant] (storage) at (\wfxS,0) {Device\\[-1pt]{\scriptsize\mdseries local storage}};
+    \node[wf participant] (elements) at (\wfxE,0) {Page elements\\[-1pt]{\scriptsize\mdseries strip, panels, Home, palette, centres, dialogs}};
+    \node[wf participant] (template) at (\wfxT,0) {tg-app-template\\[-1pt]{\scriptsize\mdseries TgNavigationBehavior, module pages}};
+    \node[wf participant] (server) at (\wfxA,0) {Server\\[-1pt]{\scriptsize\mdseries resources, producers, companions}};
+    \node[wf participant] (db) at (\wfxD,0) {Database\\[-1pt]{\scriptsize\mdseries of the application}};
+    \wfadv{0.4}%
+}
+
+% A phase of the workflow: a frame with a title.
+\newcommand{\wfphasestart}[1]{%
+    \wfadv{0.6}\xdef\wfphasetop{\wfy}%
+    \node[wf phase title] at (\wfxL,\wfy) {#1};
+    \wfadv{0.3}%
+}
+\newcommand{\wfphaseend}{%
+    \wfadv{0.6}%
+    \draw[wf phase] (\wfxL,\wfphasetop) rectangle (\wfxR,\wfy);
+    \xdef\wflifeend{\wfy}%
+}
+
+% A part of a phase: a dashed frame with a title.
+\newcommand{\wfpartstart}[1]{%
+    \wfadv{0.6}\xdef\wfparttop{\wfy}%
+    \node[wf part title] at (\wfxL+0.22,\wfy) {#1};
+    \wfadv{0.25}%
+}
+\newcommand{\wfpartend}{%
+    \wfadv{0.55}%
+    \draw[wf part] (\wfxL+0.22,\wfparttop) rectangle (\wfxR-0.22,\wfy);
+}
+
+% The legend and the lifelines, at the bottom of a diagram.
+\newcommand{\wffinish}{%
+    \wfadv{0.55}%
+    \draw[wf front] (\wfxL+0.1,\wfy) -- ++(0.9,0) node[right, inner sep=2pt] {within the browser};
+    \draw[wf back] (\wfxL+4.0,\wfy) -- ++(0.9,0) node[right, inner sep=2pt, text=black] {request to the server};
+    \draw[wf db] (\wfxL+8.3,\wfy) -- ++(0.9,0) node[right, inner sep=2pt, text=black] {database};
+    \draw[wf storage] (\wfxL+11.2,\wfy) -- ++(0.9,0) node[right, inner sep=2pt, text=black] {local storage};
+    \draw[wf front, wf reply] (\wfxL+14.6,\wfy) -- ++(0.9,0) node[right, inner sep=2pt] {response};
+    \begin{pgfonlayer}{background}
+        \foreach \participant in {storage, elements, template, server, db} {
+            \draw[wf lifeline] (\participant.south) -- (\participant.south |- 0,\wflifeend);
+        }
+    \end{pgfonlayer}
+}
+
+\tikzset{
+    wf diagram/.style={
+        x=1cm, y=1cm,
+        >={Stealth[length=1.9mm, width=1.5mm]},
+        every node/.style={font=\linespread{0.92}\sffamily\scriptsize},
+        execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax},
+    },
+    wf participant/.style={draw=black!70, rounded corners=1.5pt, fill=black!7, minimum width=3.3cm, text width=3.2cm, minimum height=1cm, align=center,
+                           font=\linespread{0.92}\sffamily\footnotesize\bfseries},
+    wf lifeline/.style={black!40, line width=0.4pt},
+    wf front/.style={->, line width=0.6pt, black},
+    wf back/.style={->, line width=1.1pt, hyperlink},
+    wf db/.style={->, line width=0.6pt, dbcolor},
+    wf storage/.style={->, line width=0.6pt, storagecolor},
+    wf reply/.style={dashed},
+    wf refused/.style={->, line width=1.1pt, dashed, refusedcolor},
+    wf label/.style={align=center, inner sep=1.5pt, fill=white},
+    wf sublabel/.style={align=center, inner sep=1.5pt, fill=white, text=black!62, font=\linespread{0.92}\sffamily\tiny},
+    wf step/.style={circle, fill=black!82, text=white, inner sep=0.5pt, minimum size=3.7mm, font=\sffamily\tiny\bfseries},
+    wf note/.style={align=left, anchor=west, inner sep=1.5pt, fill=white, text=black!72, font=\linespread{0.92}\sffamily\scriptsize\itshape},
+    wf own step/.style={align=left, anchor=west, inner sep=1.5pt, fill=white, text=black, font=\linespread{0.92}\sffamily\scriptsize},
+    wf phase/.style={draw=black!60, rounded corners=3pt, line width=0.5pt},
+    wf phase title/.style={fill=black!78, text=white, anchor=north west, inner sep=3pt, rounded corners=1.5pt, font=\sffamily\scriptsize\bfseries},
+    wf part/.style={draw=black!45, rounded corners=2pt, line width=0.4pt, dashed},
+    wf part title/.style={fill=black!12, anchor=north west, inner sep=2.5pt, rounded corners=1pt, font=\sffamily\scriptsize\bfseries},
+}

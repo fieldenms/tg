@@ -81,6 +81,7 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
 
     private static final String ERR_SPLITTER_OVERLAPPING = "The left and right splitters are overlapping (i.e., left splitter position + right splitter position > 100).";
     private static final String ERR_SPLITTER_POSITION_OUT_OF_BOUNDS = "The splitter position should be greater than 0 and less than 100.";
+    static final String ERR_NO_SUMMARY_TO_SHOW_ON_HOME = "Property [%s] has no summary to show on Home: the mark should follow the declaration of a summary.";
     private static final String ERR_EDITABLE_SUB_PROP_DISALLOWED = "Dot-notated property [%s] cannot be added as editable. Only first-level properties are supported.";
 
     protected final EntityCentreBuilder<T> builder;
@@ -274,6 +275,17 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
         return this;
     }
 
+    @Override
+    public IWithSummary<T> showOnHome() {
+        // The summary being marked is the last one declared for the current property.
+        final List<SummaryPropDef> summaries = propName.map(this.builder.summaryExpressions::get).orElseGet(List::of);
+        if (summaries.isEmpty()) {
+            throw new EntityCentreConfigurationException(ERR_NO_SUMMARY_TO_SHOW_ON_HOME.formatted(propName.or(() -> propDef.map(def -> def.title)).orElse("")));
+        }
+        summaries.set(summaries.size() - 1, summaries.getLast().withHomeMark());
+        return this;
+    }
+
     private SummaryPropDef mkSummaryPropDef(final String alias, final String expression, final String titleAndDesc, final int precision, final int scale) {
         if (!propName.isPresent()) {
             throw new IllegalStateException("There is no property to associated the summary expression with. This indicated an out of secuquence call, which is most likely due to a programming mistake.");
@@ -281,7 +293,7 @@ class ResultSetBuilder<T extends AbstractEntity<?>> implements IResultSetBuilder
         final String[] td = titleAndDesc.split(":");
         final String title = td[0];
         final String desc = td.length > 1 ? td[1] : null;
-        return new SummaryPropDef(alias, expression, title, desc, precision, scale);
+        return new SummaryPropDef(alias, expression, title, desc, precision, scale, false);
     }
 
     @Override

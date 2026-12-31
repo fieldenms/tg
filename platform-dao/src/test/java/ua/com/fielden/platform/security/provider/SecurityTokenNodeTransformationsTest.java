@@ -3,11 +3,13 @@ package ua.com.fielden.platform.security.provider;
 import org.junit.Test;
 import ua.com.fielden.platform.entity.exceptions.InvalidStateException;
 import ua.com.fielden.platform.security.ISecurityToken;
+import ua.com.fielden.platform.security.tokens.Template;
 
 import java.util.Set;
 import java.util.SortedSet;
 
 import static java.util.stream.Collectors.toSet;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertTrue;
 import static ua.com.fielden.platform.security.provider.SecurityTokenNodeTransformations.ERR_TOKEN_NOT_IN_TREE;
@@ -90,6 +92,24 @@ public class SecurityTokenNodeTransformationsTest {
         assertThatThrownBy(() -> SecurityTokenNodeTransformations.setParentOf(In.A2_2.class, AuxToken.class).transform(tree))
                 .isInstanceOf(InvalidStateException.class)
                 .hasMessage(ERR_TOKEN_NOT_IN_TREE.formatted(AuxToken.class.getTypeName()));
+    }
+
+    @Test
+    public void rebuilt_nodes_have_the_templates_of_their_tokens() {
+        interface Tokens {
+            class ModuleToken implements ISecurityToken { public static final String TITLE = "Module", DESC = "Module"; }
+            class Entity_CanSave_Token implements ISecurityToken { public static final String TITLE = "Entity Can Save", DESC = "Entity Can Save"; }
+            class Entity_CanRead_Token extends Entity_CanSave_Token { public static final String TITLE = "Entity Can Read", DESC = "Entity Can Read"; }
+        }
+
+        final var transformed = SecurityTokenNodeTransformations.setParentOf(Tokens.Entity_CanSave_Token.class, Tokens.ModuleToken.class).transform(mkTokenTree(Tokens.class));
+
+        assertThat(transformed).extracting(SecurityTokenNode::getToken).containsExactly(Tokens.ModuleToken.class);
+        final var moduleNode = transformed.first();
+        assertThat(moduleNode.getTemplate()).isEmpty();
+        final var saveNode = moduleNode.getSubTokenNode(Tokens.Entity_CanSave_Token.class);
+        assertThat(saveNode.getTemplate()).contains(Template.SAVE);
+        assertThat(saveNode.getSubTokenNode(Tokens.Entity_CanRead_Token.class).getTemplate()).contains(Template.READ);
     }
 
     private static SortedSet<SecurityTokenNode> mkTokenTree(final Class<?> testClass) {

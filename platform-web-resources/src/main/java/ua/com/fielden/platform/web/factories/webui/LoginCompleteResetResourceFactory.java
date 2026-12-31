@@ -14,6 +14,8 @@ import ua.com.fielden.platform.web.filters.CsrfProtectionFilter;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 import ua.com.fielden.platform.web.resources.webui.LoginCompleteResetResource;
 
+import static ua.com.fielden.platform.web.factories.webui.ResourceFactoryUtils.rejectIfPathIsLonger;
+
 /**
  * A factory for a web resource to complete the user password recovery procedure.
  *
@@ -36,6 +38,10 @@ public class LoginCompleteResetResourceFactory extends Restlet {
 
         // Like the other login resources, this resource is attached outside of CsrfProtectionFilter, and applies the same check.
         if (CsrfProtectionFilter.rejectIfForged(request, response)) {
+            return;
+        }
+
+        if (rejectIfPathIsLonger(request, response)) {
             return;
         }
 

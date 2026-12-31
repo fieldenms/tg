@@ -110,6 +110,12 @@ public class EntityMaster<T extends AbstractEntity<?>> implements IRenderable {
         return entityType;
     }
 
+    /// Returns the type of the entity producer, which is empty if the master uses the default one.
+    ///
+    public Optional<Class<? extends IEntityProducer<T>>> maybeEntityProducerType() {
+        return Optional.ofNullable(entityProducerType);
+    }
+
     /// Returns the type of language support for property `propertyName`, if this master has a DSL text editor for it.
     ///
     public Optional<Class<? extends IDslSupport<? super T>>> dslSupportTypeFor(final String propertyName) {

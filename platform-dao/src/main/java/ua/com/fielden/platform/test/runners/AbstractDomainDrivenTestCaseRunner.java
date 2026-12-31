@@ -1,5 +1,7 @@
 package ua.com.fielden.platform.test.runners;
 
+import com.google.inject.Injector;
+import com.google.inject.spi.StaticInjectionRequest;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.Logger;
 import org.junit.runner.Description;
@@ -38,6 +40,7 @@ import static ua.com.fielden.platform.test.DbCreator.ddlScriptFileName;
 ///   Configurations are created once per JVM for each runner type, so a runner that adjusts the properties (e.g., to set the SSO authentication mode)
 ///   gives its test cases a configuration of their own, while the test cases of each other runner share theirs.
 ///   All configurations in a JVM share the test database and its schema, which is created once.
+///   Static dependencies, which an injector assigns when it is created, are assigned again when a runner with another configuration takes over.
 ///
 public abstract class AbstractDomainDrivenTestCaseRunner extends BlockJUnit4ClassRunner  {
 
@@ -60,6 +63,10 @@ public abstract class AbstractDomainDrivenTestCaseRunner extends BlockJUnit4Clas
     /// A test configuration together with the DB connectivity properties it was created with.
     ///
     private record TestConfig(Properties dbProps, IDomainDrivenTestCaseConfiguration config, IDbVersionProvider dbVersionProvider) {}
+
+    /// The configuration that the last runner to take over has assigned static dependencies from, see [#useTestConfig].
+    ///
+    private static TestConfig testConfigInUse;
 
     /// A single DDL script is needed for all instances of all test cases.
     /// The intent is to create and cache it as a static variable upon instantiation of the first runner instance.
@@ -300,14 +307,26 @@ public abstract class AbstractDomainDrivenTestCaseRunner extends BlockJUnit4Clas
         }
     }
 
-    /// Assigns the static state of [AbstractDomainDrivenTestCase], through which test cases access `testConfig`.
+    /// Assigns the static state of [AbstractDomainDrivenTestCase], through which test cases access `testConfig`, and the static dependencies of other classes, if they belong to another configuration.
     ///
     private static void useTestConfig(final TestConfig testConfig) throws ReflectiveOperationException {
         final IDomainDrivenTestCaseConfiguration config = testConfig.config();
+        if (testConfigInUse != testConfig) {
+            injectStaticDependencies(config.getInstance(Injector.class));
+            testConfigInUse = testConfig;
+        }
         final Function<Class<?>, Object> instFun = config::getInstance;
         assignStatic(AbstractDomainDrivenTestCase.class.getDeclaredField("instantiator"), instFun);
         assignStatic(AbstractDomainDrivenTestCase.class.getDeclaredField("coFinder"), config.getInstance(ICompanionObjectFinder.class));
         assignStatic(AbstractDomainDrivenTestCase.class.getDeclaredField("factory"), config.getInstance(EntityFactory.class));
+    }
+
+    /// Assigns the static dependencies that the modules of `injector` request with `requestStaticInjection`, as it happens when an injector is created.
+    /// For example, security tokens are read from the database with a token provider that is injected statically.
+    ///
+    private static void injectStaticDependencies(final Injector injector) {
+        final var requests = injector.getElements().stream().filter(StaticInjectionRequest.class::isInstance).toList();
+        injector.createChildInjector(binder -> requests.forEach(request -> request.applyTo(binder)));
     }
 
 }

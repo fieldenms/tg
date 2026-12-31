@@ -1,0 +1,238 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-custom-action-dialog tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/web-animations-js/web-animations-next-lite.min.js"></script>
+    <script src="/resources/filesaver/FileSaver.min.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <script type="module">
+
+        import '/resources/egi/tg-custom-action-dialog.js';
+
+        /** Stands for the type information of the client. `opened` is the type that a compound master is for. */
+        const type = (name, { persistent = false, opened = null, menuItem = false } = {}) => ({
+            fullClassName: () => `fielden.${name}`,
+            _simpleClassName: () => name,
+            isPersistent: () => persistent,
+            compoundOpenerType: () => opened,
+            isCompoundMenuItem: () => menuItem
+        });
+
+        const types = [
+            type('WorkOrder', { persistent: true }),
+            type('Vehicle', { persistent: true }),
+            type('ReVehicle'),
+            type('PrintAction'),
+            type('EntityEditAction'),
+            type('EntityNewAction'),
+            type('OpenWorkOrderMasterAction', { opened: 'fielden.WorkOrder' }),
+            type('WorkOrderMaster_OpenMain_MenuItem', { menuItem: true }),
+            type('WorkOrderMaster_OpenVehicle_MenuItem', { menuItem: true }),
+            type('OpenReVehicleMasterAction', { opened: 'fielden.ReVehicle' })
+        ];
+
+        const typeOf = name => types.find(type => type.fullClassName() === `fielden.${name}`);
+
+        const entity = (name, values) => ({ type: () => typeOf(name), get: property => values[property], isPersisted: () => values.id !== null });
+
+        suite('records shown by a dialog', function () {
+
+            let dialog, records, refusals;
+
+            const recordShown = event => records.push(`${event.detail.type} ${event.detail.id}`);
+
+            const recordRefused = event => refusals.push(event.detail.action);
+
+            setup(function () {
+                records = [];
+                refusals = [];
+                window.addEventListener('tg-record-shown', recordShown);
+                window.addEventListener('tg-record-refused', recordRefused);
+                dialog = document.createElement('tg-custom-action-dialog');
+                dialog._reflector = { getType: name => types.find(type => type.fullClassName() === name), isError: result => !!result && result.ex !== undefined };
+                dialog._masterMenu = { _originalDefaultRoute: 'WorkOrderMaster_OpenMain_MenuItem' };
+                document.body.appendChild(dialog);
+            });
+
+            teardown(function () {
+                window.removeEventListener('tg-record-shown', recordShown);
+                window.removeEventListener('tg-record-refused', recordRefused);
+                document.body.removeChild(dialog);
+            });
+
+            const fire = (element, type, detail) => element.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+
+            /** Attaches a master for the type with `name` to `parent`, which is the dialog or another master. */
+            const attach = function (name, { parent = dialog, masterWithMaster = false } = {}) {
+                const master = parent.appendChild(document.createElement('div'));
+                master.entityType = `fielden.${name}`;
+                master.masterWithMaster = masterWithMaster;
+                fire(master, 'tg-entity-master-attached', master);
+                return master;
+            };
+
+            const detach = function (master) {
+                fire(dialog, 'tg-entity-master-detached', master);
+                master.remove();
+            };
+
+            /** Lets `master` receive an entity of its type with `values` of properties, as it is after retrieving, validating and saving. */
+            const receive = (master, values) => fire(master, 'tg-entity-received', entity(master.entityType.substring('fielden.'.length), values));
+
+            /** Attaches a compound master of work orders, and returns its masters. */
+            const attachCompoundMaster = function () {
+                const opener = attach('OpenWorkOrderMasterAction');
+                const main = attach('WorkOrderMaster_OpenMain_MenuItem', { parent: opener, masterWithMaster: true });
+                return { opener, main, workOrder: attach('WorkOrder', { parent: main }) };
+            };
+
+            const open = (id, version) => ({ key: entity('WorkOrder', { id, version }) });
+
+            test('a persisted entity in a simple master', function () {
+                const action = attach('EntityEditAction', { masterWithMaster: true });
+                receive(action, { id: null });
+                receive(attach('Vehicle', { parent: action }), { id: 5 });
+                assert.deepEqual(records, ['fielden.Vehicle 5']);
+            });
+
+            test('a persisted entity in a compound master is of the type that the master is for', function () {
+                const { opener, main, workOrder } = attachCompoundMaster();
+                receive(opener, open(7));
+                receive(main, { id: null });
+                receive(workOrder, { id: 7 });
+                assert.deepEqual(records, ['fielden.WorkOrder 7']);
+            });
+
+            test('entities of other menu items of a compound master are not reported', function () {
+                const { opener } = attachCompoundMaster();
+                receive(opener, open(7));
+                const item = attach('WorkOrderMaster_OpenVehicle_MenuItem', { parent: opener, masterWithMaster: true });
+                receive(attach('Vehicle', { parent: item }), { id: 5 });
+                receive(attach('WorkOrder', { parent: item }), { id: 8 });
+                assert.deepEqual(records, ['fielden.WorkOrder 7']);
+            });
+
+            test('a new entity is reported only once it has been saved', function () {
+                const vehicle = attach('Vehicle', { parent: attach('EntityNewAction', { masterWithMaster: true }) });
+                receive(vehicle, { id: null });
+                receive(vehicle, { id: null });
+                assert.deepEqual(records, []);
+                receive(vehicle, { id: 5 });
+                assert.deepEqual(records, ['fielden.Vehicle 5']);
+            });
+
+            test('a new entity of a compound master is reported once it has been saved, whether or not the opener receives it', function () {
+                const { opener, workOrder } = attachCompoundMaster();
+                receive(opener, open(null));
+                receive(workOrder, { id: null });
+                receive(attach('Vehicle', { parent: opener }), { id: 5 });
+                assert.deepEqual(records, []);
+                receive(workOrder, { id: 7 });
+                assert.deepEqual(records, ['fielden.WorkOrder 7']);
+                receive(opener, open(7));
+                assert.deepEqual(records, ['fielden.WorkOrder 7']);
+            });
+
+            test('validating, refreshing and saving the same entity does not report it again, and moving to another one reports that one', function () {
+                const vehicle = attach('Vehicle');
+                [5, 5, 6, 6, 5].forEach(id => receive(vehicle, { id }));
+                assert.deepEqual(records, ['fielden.Vehicle 5', 'fielden.Vehicle 6', 'fielden.Vehicle 5']);
+            });
+
+            test('saving an entity reports it again, as it has another version then', function () {
+                const vehicle = attach('Vehicle');
+                [0, 0, 1, 1].forEach(version => receive(vehicle, { id: 5, version }));
+                assert.deepEqual(records, ['fielden.Vehicle 5', 'fielden.Vehicle 5']);
+            });
+
+            test('saving the entity of a compound master reports it once, whether or not the opener receives it', function () {
+                const { opener, workOrder } = attachCompoundMaster();
+                receive(opener, open(7, 0));
+                receive(workOrder, { id: 7, version: 0 });
+                assert.deepEqual(records, ['fielden.WorkOrder 7']);
+                receive(workOrder, { id: 7, version: 1 });
+                assert.deepEqual(records, ['fielden.WorkOrder 7', 'fielden.WorkOrder 7']);
+                receive(opener, open(7, 1));
+                assert.equal(records.length, 2);
+            });
+
+            test('opening the same entity again reports it again', function () {
+                const vehicle = attach('Vehicle');
+                receive(vehicle, { id: 5 });
+                detach(vehicle);
+                receive(attach('Vehicle'), { id: 5 });
+                assert.deepEqual(records, ['fielden.Vehicle 5', 'fielden.Vehicle 5']);
+            });
+
+            test('functional and synthetic entities are not reported, also after a persistent one', function () {
+                ['Vehicle', 'PrintAction', 'ReVehicle'].forEach((name, index) => {
+                    const master = attach(name);
+                    receive(master, { id: index });
+                    detach(master);
+                });
+                receive(attach('OpenReVehicleMasterAction'), { key: entity('ReVehicle', { id: 5 }) });
+                assert.deepEqual(records, ['fielden.Vehicle 0']);
+            });
+
+            test('masters that are embedded in a functional one are not reported', function () {
+                const action = attach('PrintAction');
+                receive(action, { id: null });
+                receive(attach('Vehicle', { parent: action }), { id: 5 });
+                assert.deepEqual(records, []);
+            });
+
+            const REFUSAL = { ex: {}, message: 'No access.' };
+
+            const fail = (master, error) => fire(master, 'binding-entity-did-not-appear', error);
+
+            test('a refusal of the server to provide the entity is reported with the action that was to open the dialog', function () {
+                dialog._lastAction = { name: 'open' };
+                const action = attach('EntityEditAction', { masterWithMaster: true });
+                fail(action, REFUSAL);
+                assert.deepEqual(refusals, [dialog._lastAction]);
+                receive(action, { id: null });
+                fail(attach('Vehicle', { parent: action }), REFUSAL);
+                assert.equal(refusals.length, 2);
+                assert.deepEqual(records, []);
+            });
+
+            test('a failure to reach the server is not a refusal', function () {
+                const vehicle = attach('Vehicle');
+                fail(vehicle, 'Could not process the request.');
+                fail(vehicle, undefined);
+                assert.deepEqual(refusals, []);
+            });
+
+            test('once the entity is shown, refusals are not about it, until the dialog is opened again', function () {
+                const { opener } = attachCompoundMaster();
+                receive(opener, open(7, 0));
+                fail(attach('Vehicle', { parent: opener }), REFUSAL);
+                assert.deepEqual(refusals, []);
+                detach(opener);
+                fail(attach('OpenWorkOrderMasterAction'), REFUSAL);
+                assert.equal(refusals.length, 1);
+            });
+
+            test('masters that do not belong to a dialog themselves, such as those of EGI, are not reported', function () {
+                const vehicle = attach('Vehicle');
+                const egiMaster = vehicle.appendChild(document.createElement('div'));
+                egiMaster.entityType = 'fielden.Vehicle';
+                receive(egiMaster, { id: 6 });
+                assert.deepEqual(records, []);
+                receive(vehicle, { id: 5 });
+                assert.deepEqual(records, ['fielden.Vehicle 5']);
+            });
+        });
+    </script>
+</body>
+
+</html>

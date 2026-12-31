@@ -10,7 +10,7 @@ import '/resources/images/tg-icons.js';
 
 import {html} from '/resources/polymer/@polymer/polymer/polymer-element.js';
 
-import { searchRegExp, matchedParts } from '/resources/editors/tg-highlighter.js';
+import { SEARCH_MATCH_BACKGROUND, searchRegExp, matchedParts } from '/resources/editors/tg-highlighter.js';
 import { TgEditor, createEditorTemplate } from '/resources/editors/tg-editor.js';
 import { GestureEventListeners } from '/resources/polymer/@polymer/polymer/lib/mixins/gesture-event-listeners.js';
 import { scrollContainerIfPointNearTheEdge, tearDownEvent, isTouchEnabled, getParentAnd, getRelativePos} from '/resources/reflection/tg-polymer-utils.js';
@@ -789,7 +789,7 @@ export class TgCollectionalEditor extends GestureEventListeners(TgEditor) {
             if (part.matched) {
                 // addition style-scope and this.is (element name) styles is required to enformse custom style processing
                 html = html
-                        + '<span style="background-color: #ffff46;">'
+                        + `<span style="background-color: ${SEARCH_MATCH_BACKGROUND};">`
                         + part.part + '</span>';
             } else {
                 html = html + part.part;

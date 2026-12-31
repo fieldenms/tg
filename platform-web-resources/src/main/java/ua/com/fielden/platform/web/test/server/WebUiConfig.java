@@ -17,11 +17,13 @@ import ua.com.fielden.platform.entity.query.model.ConditionModel;
 import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
 import ua.com.fielden.platform.reflection.TitlesDescsGetter;
 import ua.com.fielden.platform.sample.domain.*;
+import ua.com.fielden.platform.sample.domain.compound.TgCompoundEntity;
 import ua.com.fielden.platform.sample.domain.compound.TgCompoundEntityLocator;
 import ua.com.fielden.platform.sample.domain.ui_actions.MakeCompletedAction;
 import ua.com.fielden.platform.sample.domain.ui_actions.producers.MakeCompletedActionProducer;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.security.user.UserRole;
 import ua.com.fielden.platform.serialisation.jackson.entities.EntityWithInteger;
 import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.ui.menu.sample.*;
@@ -81,6 +83,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Function;
 
 import static java.lang.String.format;
@@ -193,7 +196,9 @@ public class WebUiConfig extends AbstractWebUiConfig {
         final IWebUiBuilder builder = configApp();
         builder.setTimeFormat("HH:mm")
                .setTimeWithMillisFormat("HH:mm:ss.SSS")
-               .withTopPanelStyle(ofNullable(envTopPanelColour), ofNullable(envWatermarkText), ofNullable(envWatermarkCss));
+               .withTopPanelStyle(ofNullable(envTopPanelColour), ofNullable(envWatermarkText), ofNullable(envWatermarkCss))
+               .withHomeBackground(Optional.of("/resources/images/svg/fleet.svg"), Optional.of("#2C89A0"), Optional.of("background-position:center 45%"))
+               .includeIntoRecentRecords(Set.of(TgPersistentEntityWithProperties.class, TgCompoundEntity.class, User.class, UserRole.class));
 
         // Add entity centres
         MoreDataForDeleteEntityWebUiConfig.register(injector(), configApp());
@@ -908,6 +913,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .description("Fleet")
                 .icon("menu:fleet")
                 .detailIcon("menu-detailed:fleet")
+                .glyph("tg-glyphs:cube")
                 .bgColor("#00D4AA")
                 .captionBgColor("#00AA88")
                 .view(null)
@@ -919,18 +925,17 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .withAction(tgCompoundEntityWebUiConfig.newTgCompoundEntityAction)
                 .icon("menu:import-utilities")
                 .detailIcon("menu-detailed:import-utilities")
+                .glyph("tg-glyphs:documents")
                 .bgColor("#5FBCD3")
                 .captionBgColor("#2C89A0")
-                .menu().addMenuItem("First view").description("First view description").view(null).done()
-                /*  */.addMenuItem("Second view").description("Second view description").view(null).done()
+                .menu()
                 /*  */.addMenuItem("Entity Centre 1").description("Entity centre description").centre(entityCentre1).done()
                 /*  */.addMenuItem("Entity Centre 2").description("Entity centre description").centre(entityCentre2).done()
                 /*  */.addMenuItem("Entity Centre 3").description("Entity centre description").centre(entityCentre3).done()
                 /*  */.addMenuItem("Entity Centre 4").description("Entity centre description").centre(entityCentre4).done()
                 /*  */.addMenuItem("Compound Entity Centre").description("Centre for compound entity.").centre(tgCompoundEntityWebUiConfig.centre).done()
                 /*  */.addMenuItem("Criteria Validation / Defining").description("Criteria Validation / Defining").centre(entityCentre5).done()
-                /*  */.addMenuItem("Collectional Serialisation Test").description("Collectional Serialisation Test description").centre(collectionalSerialisationTestCentre).done()
-                /*  */.addMenuItem("Third view").description("Third view description").view(null).done().done()
+                /*  */.addMenuItem("Collectional Serialisation Test").description("Collectional Serialisation Test description").centre(collectionalSerialisationTestCentre).done().done()
                 /*.menu()
                     .addMenuItem("Entity Centre").description("Entity centre description").centre(entityCentre).done()*/
                 .done()
@@ -940,6 +945,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .withAction(actionForMainMenu(TgEntityWithTimeZoneDates.class, "event", "color: green", null))
                 .icon("menu:divisional-daily-management")
                 .detailIcon("menu-detailed:divisional-daily-management")
+                .glyph("tg-glyphs:clipboard-wrench")
                 .bgColor("#CFD8DC")
                 .captionBgColor("#78909C")
                 .menu()
@@ -976,6 +982,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .withAction(actionForMainMenu(TgPersistentEntityWithProperties.class, "add-circle", "color: red", null))
                 .icon("menu:maintenance")
                 .detailIcon("menu-detailed:maintenance")
+                .glyph("tg-glyphs:wrench")
                 .bgColor("#00AAD4")
                 .captionBgColor("#0088AA")
                 .view(null)
@@ -984,6 +991,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 /*  */.description("User")
                 /*  */.icon("menu:user")
                 /*  */.detailIcon("menu-detailed:user")
+                /*  */.glyph("tg-glyphs:people")
                 /*  */.bgColor("#FFE680")
                 /*  */.captionBgColor("#FFD42A")
                 /*  */.menu()
@@ -997,6 +1005,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .description("Online reports")
                 .icon("menu:online-reports")
                 .detailIcon("menu-detailed:online-reports")
+                .glyph("tg-glyphs:chart")
                 .bgColor("#00D4AA")
                 .captionBgColor("#00AA88").
                 view(null)
@@ -1021,6 +1030,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .description("Preventive maintenance")
                 .icon("menu:preventive-maintenance")
                 .detailIcon("menu-detailed:preventive-maintenance")
+                .glyph("tg-glyphs:checklist-clock")
                 .bgColor("#F6899A")
                 .captionBgColor("#D35F5F")
                 .view(null)
@@ -1034,6 +1044,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .description("Fleet")
                 .icon("menu:fleet")
                 .detailIcon("menu-detailed:fleet")
+                .glyph("tg-glyphs:cube")
                 .bgColor("#00D4AA")
                 .captionBgColor("#00AA88")
                 .view(null)
@@ -1045,18 +1056,17 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .withAction(tgCompoundEntityWebUiConfig.newTgCompoundEntityAction)
                 .icon("menu:import-utilities")
                 .detailIcon("menu-detailed:import-utilities")
+                .glyph("tg-glyphs:documents")
                 .bgColor("#5FBCD3")
                 .captionBgColor("#2C89A0")
-                .menu().addMenuItem("First view").description("First view description").view(null).done()
-                /*  */.addMenuItem("Second view").description("Second view description").view(null).done()
+                .menu()
                 /*  */.addMenuItem("Entity Centre 1").description("Entity centre description").centre(entityCentre1).done()
                 /*  */.addMenuItem("Entity Centre 2").description("Entity centre description").centre(entityCentre2).done()
                 /*  */.addMenuItem("Entity Centre 3").description("Entity centre description").centre(entityCentre3).done()
                 /*  */.addMenuItem("Entity Centre 4").description("Entity centre description").centre(entityCentre4).done()
                 /*  */.addMenuItem("Compound Entity Centre").description("Centre for compound entity.").centre(tgCompoundEntityWebUiConfig.centre).done()
                 /*  */.addMenuItem("Criteria Validation / Defining").description("Criteria Validation / Defining").centre(entityCentre5).done()
-                /*  */.addMenuItem("Collectional Serialisation Test").description("Collectional Serialisation Test description").centre(collectionalSerialisationTestCentre).done()
-                /*  */.addMenuItem("Third view").description("Third view description").view(null).done().done()
+                /*  */.addMenuItem("Collectional Serialisation Test").description("Collectional Serialisation Test description").centre(collectionalSerialisationTestCentre).done().done()
                 /*.menu()
                     .addMenuItem("Entity Centre").description("Entity centre description").centre(entityCentre).done()*/
                 .done()
@@ -1066,6 +1076,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .withAction(actionForMainMenu(TgEntityWithTimeZoneDates.class, "event", "color: green", null))
                 .icon("menu:divisional-daily-management")
                 .detailIcon("menu-detailed:divisional-daily-management")
+                .glyph("tg-glyphs:clipboard-wrench")
                 .bgColor("#CFD8DC")
                 .captionBgColor("#78909C")
                 .menu()
@@ -1103,6 +1114,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .withAction(actionForMainMenu(TgPersistentEntityWithProperties.class, "add-circle", "color: red", null))
                 .icon("menu:maintenance")
                 .detailIcon("menu-detailed:maintenance")
+                .glyph("tg-glyphs:wrench")
                 .bgColor("#00AAD4")
                 .captionBgColor("#0088AA")
                 .view(null)
@@ -1111,6 +1123,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 /*  */.description("User")
                 /*  */.icon("menu:user")
                 /*  */.detailIcon("menu-detailed:user")
+                /*  */.glyph("tg-glyphs:people")
                 /*  */.bgColor("#FFE680")
                 /*  */.captionBgColor("#FFD42A")
                 /*  */.menu()
@@ -1124,6 +1137,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .description("Online reports")
                 .icon("menu:online-reports")
                 .detailIcon("menu-detailed:online-reports")
+                .glyph("tg-glyphs:chart")
                 .bgColor("#00D4AA")
                 .captionBgColor("#00AA88").
                 view(null)
@@ -1148,6 +1162,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 .description("Preventive maintenance")
                 .icon("menu:preventive-maintenance")
                 .detailIcon("menu-detailed:preventive-maintenance")
+                .glyph("tg-glyphs:checklist-clock")
                 .bgColor("#F6899A")
                 .captionBgColor("#D35F5F")
                 .view(null)

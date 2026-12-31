@@ -1,9 +1,16 @@
 package ua.com.fielden.platform.web.test.server;
 
 import com.google.inject.Injector;
+import com.google.inject.Key;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.eclipse.jetty.server.Server;
 import org.restlet.Component;
+import ua.com.fielden.platform.cypher.SessionIdentifierGenerator;
+import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
 import ua.com.fielden.platform.ioc.NewUserEmailNotifierIocModule;
+import ua.com.fielden.platform.security.annotations.SessionHashingKey;
 import ua.com.fielden.platform.web.app.IWebUiConfig;
 import ua.com.fielden.platform.web.factories.webui.LoginCompleteResetResourceFactory;
 import ua.com.fielden.platform.web.factories.webui.LoginInitiateResetResourceFactory;
@@ -14,8 +21,10 @@ import ua.com.fielden.platform.web.resources.webui.LoginCompleteResetResource;
 import ua.com.fielden.platform.web.resources.webui.LoginInitiateResetResource;
 import ua.com.fielden.platform.web.resources.webui.LoginResource;
 import ua.com.fielden.platform.web.resources.webui.LogoutResource;
+import ua.com.fielden.platform.web.sse.resources.SseServlet;
 import ua.com.fielden.platform.web.test.config.ApplicationDomain;
 
+import java.util.Optional;
 import java.util.Properties;
 
 /**
@@ -25,7 +34,10 @@ import java.util.Properties;
  *
  */
 public class TgTestApplicationConfiguration extends Component {
+    private static final Logger LOGGER = LogManager.getLogger(TgTestApplicationConfiguration.class);
+
     private final Injector injector;
+    private final Optional<Server> maybeSseServer;
 
     public TgTestApplicationConfiguration(final Properties props) {
         // /////////////////////////////////////////////////////
@@ -53,6 +65,15 @@ public class TgTestApplicationConfiguration extends Component {
             // Attach applications to the default host
             // application configuration
             final IWebUiConfig webApp = injector.getInstance(IWebUiConfig.class);
+
+            maybeSseServer = SseServlet.createSseService(
+                    props,
+                    webApp.getEventSourceEmitterRegister(),
+                    injector.getInstance(ICompanionObjectFinder.class),
+                    injector.getInstance(Key.get(String.class, SessionHashingKey.class)),
+                    injector.getInstance(SessionIdentifierGenerator.class),
+                    LOGGER);
+
             // attach system resources, which should be beyond the version scope
             // the interactive login page resource is considered one of the system resources, which does not require guarding
             getDefaultHost().attach(LoginResource.BINDING_PATH, new LoginResourceFactory(injector.getInstance(RestServerUtil.class), injector));
@@ -97,6 +118,17 @@ public class TgTestApplicationConfiguration extends Component {
         } catch (final Exception e) {
             e.printStackTrace();
             throw new IllegalStateException(e);
+        }
+    }
+
+    /// Starts the SSE service, unless it is disabled with application property `sse.enabled`.
+    ///
+    public void startSseService() throws Exception {
+        if (maybeSseServer.isPresent()) {
+            final var sseServer = maybeSseServer.get();
+            sseServer.setStopAtShutdown(true);
+            sseServer.start();
+            LOGGER.info("SSE service started.");
         }
     }
 

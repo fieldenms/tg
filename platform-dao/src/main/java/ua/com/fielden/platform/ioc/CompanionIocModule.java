@@ -9,8 +9,6 @@ import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.CompanionObject;
 import ua.com.fielden.platform.entity.query.IEntityAggregates;
 import ua.com.fielden.platform.menu.Action;
-import ua.com.fielden.platform.menu.UserMenuInvisibilityAssociationBatchActionCo;
-import ua.com.fielden.platform.menu.UserMenuInvisibilityAssociationBatchActionDao;
 import ua.com.fielden.platform.ref_hierarchy.AbstractTreeEntry;
 import ua.com.fielden.platform.reflection.CompanionObjectAutobinder;
 
@@ -45,7 +43,6 @@ public class CompanionIocModule extends CommonFactoryIocModule {
         bind(IEntityAggregatesOperations.class).to(EntityAggregatesDao.class);
         bind(IEntityAggregates.class).to(CommonEntityAggregatesDao.class);
 
-        bind(UserMenuInvisibilityAssociationBatchActionCo.class).to(UserMenuInvisibilityAssociationBatchActionDao.class);
         install(new EntityCompanionGenerationIocModule());
     }
 

@@ -1,0 +1,197 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-app-menu tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="AppMenuFixture">
+        <template>
+            <tg-app-menu style="display: block; position: relative; width: 900px; height: 600px;" app-title="Test Application"><paper-icon-button id="help" slot="helpAction" icon="icons:help-outline"></paper-icon-button></tg-app-menu>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/views/tg-app-menu.js';
+        import { createNavigation } from '/resources/navigation/tg-navigation-model.js';
+        import { deepestActiveElement } from '/resources/reflection/tg-polymer-utils.js';
+
+        const module = (key, isAccessible = true) => ({
+            key, desc: key, position: 0, icon: 'icons:home', glyph: null, bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)',
+            actions: [{ key: `tg-${key}-master`, desc: `New ${key}`, longDesc: '', icon: 'icons:add', componentUri: `/master_ui/${key}`, uiRole: 'ICON', attrs: {}, _showDialog: action => runs.push(action.shortDesc) }],
+            menu: isAccessible ? [{ key: 'Orders', desc: 'Orders', itemType: `Mi${key}`, position: 0, menu: [] }] : []
+        });
+
+        /** The titles of the actions that have been run. */
+        const runs = [];
+
+        const LAYOUT = '[[[]], [[]], [[]]]';
+
+        const menu = () => ({
+            userName: 'Sue', roles: ['SUPERVISOR'], menu: [module('Work'), module('Stores'), module('Assets', false)], favourites: ['MiWork'],
+            whenDesktop: LAYOUT, whenTablet: LAYOUT, whenMobile: LAYOUT, minCellHeight: '100px', minCellWidth: '100px'
+        });
+
+        suite('main menu', function () {
+
+            let appMenu, events;
+
+            const isShown = element => !!element && !!element.offsetParent;
+            const home = () => appMenu.shadowRoot.querySelector('tg-home');
+            const tiles = () => appMenu.shadowRoot.querySelector('.items');
+            const animationsOf = type => appMenu.animationConfig[type].map(({ name }) => name);
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 100));
+
+            const create = async newNavigation => {
+                appMenu = fixture('AppMenuFixture');
+                events = [];
+                runs.length = 0;
+                appMenu.addEventListener('tg-palette-requested', () => events.push('palette'));
+                appMenu.setProperties({ menuConfig: menu(), navigation: createNavigation(menu(), []), newNavigation });
+                await rendered();
+            };
+
+            test('is Home in the new navigation', async function () {
+                await create(true);
+                assert.isTrue(isShown(home()));
+                assert.isFalse(isShown(tiles()));
+                assert.isFalse(isShown(appMenu.$.toolbar));
+                assert.equal(home().userName, 'Sue');
+                assert.deepEqual(home().roles, ['SUPERVISOR']);
+                assert.equal(home().shadowRoot.querySelectorAll('tg-home-card').length, 1);
+                assert.equal(appMenu.getSelectedPageTitle(), 'Test Application');
+            });
+
+            test('is tiles in the classic navigation, without creating Home', async function () {
+                await create(false);
+                assert.isNull(home());
+                assert.isTrue(isShown(tiles()));
+                assert.isTrue(isShown(appMenu.$.toolbar));
+            });
+
+            test('changes when the navigation is switched', async function () {
+                await create(true);
+                appMenu.homeActive = true;
+                assert.isTrue(home().active);
+                appMenu.setProperties({ newNavigation: false, homeActive: false });
+                await rendered();
+                assert.isFalse(isShown(home()));
+                assert.isFalse(home().active);
+                assert.isTrue(isShown(tiles()));
+            });
+
+            test('Home fades in and out, while a tile turns into its module and back', async function () {
+                await create(true);
+                appMenu.configureEntryAnimation('Work');
+                assert.deepEqual(animationsOf('entry'), ['fade-in-animation']);
+                assert.deepEqual(appMenu.sharedElements, {});
+                appMenu.configureExitAnimation('Stores');
+                assert.deepEqual(animationsOf('exit'), ['fade-out-animation']);
+                assert.deepEqual(appMenu.sharedElements, {});
+
+                await create(false);
+                appMenu.configureEntryAnimation('Work');
+                assert.deepEqual(animationsOf('entry'), ['hero-animation']);
+                assert.equal(appMenu.sharedElements.hero.getAttribute('name'), 'Work');
+                appMenu.configureExitAnimation('Stores');
+                assert.deepEqual(animationsOf('exit'), ['hero-animation']);
+                assert.equal(appMenu.sharedElements.hero.getAttribute('name'), 'Stores');
+            });
+
+            test('the watermark of the classic navigation is hidden where a button needs its place', async function () {
+                await create(false);
+                const isVisible = async left => {
+                    appMenu._watermarkCss = `position: fixed; top: 11px; left: ${left}px; width: 70px;`;
+                    appMenu._watermark = `TG Demo ${left}`;
+                    appMenu.$.watermark.style.height = `${20 + left % 2}px`;
+                    await rendered();
+                    return getComputedStyle(appMenu.$.watermark).visibility === 'visible';
+                };
+                const { paletteButton, logoutContainer } = appMenu.$;
+                const right = Math.ceil(paletteButton.getBoundingClientRect().right), left = Math.floor(logoutContainer.getBoundingClientRect().left);
+                assert.isFalse(await isVisible(right));
+                assert.isTrue(await isVisible(right + 21));
+                assert.isFalse(await isVisible(left - 70));
+            });
+
+            test('the search of the classic navigation opens the palette', async function () {
+                await create(false);
+                assert.isTrue(isShown(appMenu.$.paletteButton));
+                // See `tg-palette.open`.
+                appMenu.$.paletteButton.dispatchEvent(new CustomEvent('tap', { bubbles: true, composed: true }));
+                assert.deepEqual(events, []);
+                appMenu.$.paletteButton.click();
+                assert.deepEqual(events, ['palette']);
+            });
+
+            test('the toolbar of the classic navigation has favourites, recent items and the user menu', async function () {
+                await create(false);
+                const lists = appMenu.shadowRoot.querySelector('tg-navigation-lists'), userMenu = appMenu.shadowRoot.querySelector('tg-user-menu');
+                assert.isTrue(isShown(lists));
+                assert.strictEqual(lists.navigation, appMenu.navigation);
+                assert.isTrue(isShown(userMenu));
+                assert.equal(userMenu.userName, 'Sue');
+                assert.isFalse(userMenu.classicNavigation);
+                appMenu.navigation = createNavigation({ ...menu(), classicNavigation: true }, []);
+                assert.isTrue(userMenu.classicNavigation);
+            });
+
+            test('a long name of the user does not move buttons out of the toolbar', async function () {
+                await create(false);
+                appMenu.style.width = '360px';
+                appMenu.menuConfig = { ...menu(), userName: 'john.citizen@company.com.au' };
+                await rendered();
+                assert.isAtMost(appMenu.$.logoutButton.getBoundingClientRect().right, appMenu.getBoundingClientRect().right);
+                assert.deepEqual([appMenu.$.paletteButton, appMenu.querySelector('#help'), appMenu.$.logoutButton].map(button => button.offsetWidth), [40, 40, 40]);
+            });
+
+            test('the actions of a read-only tile can be used neither with a pointer nor with the keyboard', async function () {
+                await create(false);
+                appMenu.scrollIntoView();
+                const buttonOf = key => [...appMenu.shadowRoot.querySelectorAll('.item.relative')].find(tile => tile.getAttribute('name') === key)
+                    .querySelector('tg-tile-actions').shadowRoot.querySelector('tg-ui-action').$.iActionButton;
+
+                /** The element that receives a click in the middle of `element`. */
+                const targetAt = element => {
+                    const { left, top, width, height } = element.getBoundingClientRect();
+                    let target = document.elementFromPoint(left + width / 2, top + height / 2);
+                    while (target && target.shadowRoot && target.shadowRoot.elementFromPoint(left + width / 2, top + height / 2)) {
+                        const inner = target.shadowRoot.elementFromPoint(left + width / 2, top + height / 2);
+                        if (inner === target) {
+                            break;
+                        }
+                        target = inner;
+                    }
+                    return target;
+                };
+                const isWithin = (element, target) => {
+                    while (target && target !== element) {
+                        target = target.parentElement || target.getRootNode().host;
+                    }
+                    return !!target;
+                };
+                const isFocusable = element => {
+                    element.focus();
+                    return deepestActiveElement() === element;
+                };
+                assert.isTrue(isWithin(buttonOf('Work'), targetAt(buttonOf('Work'))), 'a click on an action reaches it');
+                assert.isFalse(isWithin(buttonOf('Assets'), targetAt(buttonOf('Assets'))), 'a click on an action of a read-only tile does not reach it');
+                assert.deepEqual(['Work', 'Assets'].map(key => isFocusable(buttonOf(key))), [true, false]);
+                buttonOf('Work').click();
+                await new Promise(resolve => setTimeout(resolve, 200));
+                assert.deepEqual(runs, ['New Work']);
+            });
+        });
+    </script>
+</body>
+
+</html>

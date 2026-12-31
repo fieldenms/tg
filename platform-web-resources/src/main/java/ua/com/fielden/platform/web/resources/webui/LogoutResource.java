@@ -92,7 +92,8 @@ public class LogoutResource extends AbstractWebResource {
             if (oAuth.isPresent()) {
                 final Authenticator auth = oAuth.get();
                 userProvider.setUsername(auth.username, coUser);
-                final Optional<UserSession> maybeSession = coUserSession.currentSession(userProvider.getUser(), auth.toString(), false);
+                // A missing session is not a sign of theft: it may have been ended from another device, where the user has logged in since.
+                final Optional<UserSession> maybeSession = coUserSession.currentSession(userProvider.getUser(), auth.toString(), false, false);
                 if (maybeSession.isPresent()) {
                     // Deletes sessions from cache and database.
                     final UserSession session = maybeSession.get();

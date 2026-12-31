@@ -105,7 +105,7 @@ public class WebResourceGuardTestCase extends AbstractWebResourceWithDaoTestCase
     }
 
     @Test
-    public void authenticated_requests_from_just_logged_in_client_should_be_responded_with_authenticator_cookie_matching_original_authenticator() {
+    public void authenticated_requests_from_just_logged_in_client_should_be_responded_without_authenticator_cookie_as_the_client_already_has_it() {
         constants.setNow(dateTime("2015-04-23 17:26:00"));
         // establish a new session
         final User currUser = getInstance(IUserProvider.class).getUser();
@@ -120,10 +120,7 @@ public class WebResourceGuardTestCase extends AbstractWebResourceWithDaoTestCase
         final Response response = client.handle(request);
 
         assertEquals(200, response.getStatus().getCode());
-        final CookieSetting returnedCookie = response.getCookieSettings().getFirst(AbstractWebResourceGuard.AUTHENTICATOR_COOKIE_NAME);
-        assertNotNull("Authenticator cookie is expected.", returnedCookie);
-        assertEquals("Returned authenticator should match the sent one due to very short time past since login.", authenticator, returnedCookie.getValue());
-        assertTrue("Returned cookie must have restricted access.", returnedCookie.isAccessRestricted());
+        assertTrue("Authenticator cookie is not expected due to very short time past since login.", response.getCookieSettings().isEmpty());
     }
 
     @Test
@@ -281,7 +278,7 @@ public class WebResourceGuardTestCase extends AbstractWebResourceWithDaoTestCase
 
         // An authenticator gets stolen and used by an adversary after a sufficiently long time to evict authenticators from cache has passed.
         // The authenticator is still valid, but not in cache, which should lead to its regeneration.
-        // Any subsequent requests with the stolen authenticator post the eviction time after regeneration should lead to a recognition of that authenticator as invalid
+        // Once the user continues to work with the new authenticator, any subsequent requests with the stolen one should, after some time, lead to a recognition of that authenticator as invalid.
         constants.setNow(dateTime("2015-04-23 18:26:00"));
         final Request request1 = new Request(Method.GET, "%s/users/%s/%s/%s".formatted(baseUri, User.system_users.UNIT_TEST_USER, TgPerson.class.getSimpleName(), 12L));
         final CookieSetting cookie = new CookieSetting(1, AbstractWebResourceGuard.AUTHENTICATOR_COOKIE_NAME, stolenAuthenticator, "/", null);
@@ -296,6 +293,12 @@ public class WebResourceGuardTestCase extends AbstractWebResourceWithDaoTestCase
         final String newAuthenticator = returnedCookie1.getValue();
         assertNotEquals("Returned authenticator should not match the sent one due to expected re-authentication.", stolenAuthenticator, newAuthenticator);
         assertTrue("Returned cookie must have restricted access.", returnedCookie1.isAccessRestricted());
+
+        // The user continues to work.
+        constants.setNow(dateTime("2015-04-23 18:30:00"));
+        final Request nextRequest = new Request(Method.GET, "%s/users/%s/%s/%s".formatted(baseUri, User.system_users.UNIT_TEST_USER, TgPerson.class.getSimpleName(), 12L));
+        nextRequest.getCookies().add(new CookieSetting(1, AbstractWebResourceGuard.AUTHENTICATOR_COOKIE_NAME, newAuthenticator, "/", null));
+        assertEquals(200, client.handle(nextRequest).getStatus().getCode());
 
         // request by an adversary with the stolen authenticator
         constants.setNow(dateTime("2015-04-23 18:40:00"));

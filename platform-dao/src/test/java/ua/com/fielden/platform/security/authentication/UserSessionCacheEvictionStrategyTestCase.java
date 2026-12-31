@@ -167,7 +167,7 @@ public class UserSessionCacheEvictionStrategyTestCase extends AbstractDaoTestCas
      * The original authenticator should remain recognisable until the eviction time passes, which is tested in
      * {@link #should_permit_reuse_of_verified_but_evicted_and_regenerated_authenticator_for_duration_of_eviction()}.
      * <p>
-     * However, if the same original authenticator is presented again after the eviction time passes then it should be recognised as invalid (most likely stolen)!
+     * However, if the same original authenticator is presented again after the regenerated one was used, and some time passes, then it should be recognised as invalid (most likely stolen)!
      */
     @Test
     public void should_not_permit_reauthentication_of_regenerated_and_evicted_authenticator_correctly_recognising_authenticator_theft() throws SignatureException {
@@ -195,6 +195,10 @@ public class UserSessionCacheEvictionStrategyTestCase extends AbstractDaoTestCas
         // more time passes, which should get authenticators evicted from cache
         // please note, that because both the original and regenerated authenticator get placed into the cache at the same time
         // their eviction would also happen simultaneously
+        constants.setNow(dateTime("2015-04-23 13:10:00"));
+
+        // the client has received the regenerated authenticator, and makes a request with it
+        assertTrue(coSession.currentSession(currUser, newAuthenticator, false).isPresent());
         constants.setNow(dateTime("2015-04-23 13:16:00"));
 
         // making a request with the original authenticator should lead to blocking of user sessions due to suspected stolen authenticator

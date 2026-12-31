@@ -1,0 +1,164 @@
+\documentclass[a4paper,12pt,oneside,openright]{memoir}
+
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{etex}
+\usepackage{times}
+\DisemulatePackage{setspace}
+\usepackage{setspace}
+\usepackage{amssymb}
+\usepackage{amsfonts}
+\usepackage{underscore} % allows the use of _ in text without escaping
+% for making quotations
+\usepackage{etoolbox}
+\AtBeginEnvironment{quote}{\singlespacing\small}
+\usepackage{csquotes}
+
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage{textcomp}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{booktabs}
+\lstset{
+  numberstyle=\footnotesize,
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  xleftmargin=2em
+}
+
+\usepackage{graphicx}
+\usepackage{alltt}
+\usepackage{moreverb}
+\usepackage{xcolor}
+\definecolor{basiccolor}{HTML}{000000}%1435AD
+\definecolor{highlight}{HTML}{FFB100}
+\definecolor{hyperlink}{HTML}{1063AC}
+
+\definecolor{grey}{rgb}{0.95,0.95,0.95}
+% Colours of the workflow diagrams: database operations, local storage, and a refusal.
+\definecolor{dbcolor}{HTML}{2E7D32}
+\definecolor{refusedcolor}{HTML}{B71C1C}
+\definecolor{storagecolor}{HTML}{8D5A00}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc, backgrounds, fit, shapes.multipart, shapes.symbols}
+
+%for more info on hyperref package see http://en.wikibooks.org/wiki/LaTeX/Packages/Hyperref
+\PassOptionsToPackage{hyphens}{url}\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=hyperlink,
+    citecolor=magenta,
+    filecolor=hyperlink,
+    urlcolor=hyperlink
+}
+\usepackage{eso-pic}
+\usepackage{transparent}
+\setlength{\columnsep}{3em}
+
+% Identifiers in narrow table cells, which can break after a hyphen, a dot, an underscore or a slash; usable outside of arguments of other commands only.
+\DeclareUrlCommand\code{\urlstyle{tt}}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\-}
+% Ragged-right paragraph columns for tables.
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+% Space between the rows of tables, which stretches the first line and the last one of each row, so that rows of several lines are told apart.
+\renewcommand{\arraystretch}{1.5}
+
+\usepackage[export]{adjustbox}%enables "right", "left" and "center" for images
+\usepackage{wrapfig}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{alltt}
+\usepackage{moreverb}
+\usepackage{geometry}
+\geometry{hmargin={15mm,15mm},vmargin={15mm,20mm}}
+
+%%%%%%%%%%%%% copyright %%%%%%%%%%%%%%
+\usepackage{hyperxmp}
+% hyperxmp writes the author and the keywords only into the XMP metadata, unless keeppdfinfo is given, whereas viewers such as Preview show those of the Info dictionary.
+\hypersetup{
+    keeppdfinfo,
+    pdftitle={Trident Genesis: Main Menu},
+    pdfsubtitle={Technical guide to access by role, the navigations, Home and recent records},
+    pdfauthor={Fielden Management Services Pty Ltd},
+    pdfsubject={The main menu of TG-based applications: access by role, navigation, Home and recent records},
+    pdfkeywords={Trident Genesis, TG, main menu, navigation, security tokens, Security Matrix, Home, recent records},
+    pdfcopyright={Copyright (C) 2026 by Fielden Management Services Pty Ltd. All rights reserved.}
+}
+
+\makepagestyle{fmsstyle}% Define 'fmsstyle' page style
+  \makeevenfoot{fmsstyle}{\color{gray}Copyright \textcopyright\ 2026 by Fielden Management Services Pty Ltd.  All rights reserved.}{}{\thepage}% Even page footer
+  \makeoddfoot{fmsstyle}{\color{gray}Copyright \textcopyright\ 2026 by Fielden Management Services Pty Ltd.  All rights reserved.}{}{\thepage}% Odd page footer
+\pagestyle{fmsstyle}% Set page style to 'fmsstyle'
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{url}
+\usepackage{pdfcolmk}
+%% for dingbats
+\usepackage{pifont}
+%% for °Celsius
+\usepackage{gensymb}
+
+\newcommand*{\titleTH}{\begingroup% T&H Typography
+\raggedleft
+\vspace*{\baselineskip}
+{\Large ~}\\[0.167\textheight]
+{\bfseries Trident Genesis}\\[\baselineskip]
+{\textcolor{basiccolor}{\Huge Main Menu}}\\[\baselineskip]
+{\small Technical guide to access by role, the navigations, Home and recent records}\par
+
+\vspace*{1cm}
+\noindent
+\begin{minipage}{0.3\textwidth}
+  \begin{flushright}
+    \includegraphics[height=4cm]{images/fms-logo.png}\\[1.0 cm]	% Fielden Logo
+  \end{flushright}
+\end{minipage}\par
+
+\vfill
+\begin{minipage}{1\textwidth}
+  \begin{flushright}
+    \noindent Fielden Management Services Pty Ltd\\[0.2cm]
+    \noindent PO Box 24410\\ MELBOURNE VIC 3001\\ AUSTRALIA\\[0.2cm]
+    \noindent +61 3 9863 7160\\[0.2cm]
+    \noindent \url{https://www.fielden.com.au}\\
+    \noindent \url{mailto:contact@fielden.com.au}
+  \end{flushright}
+\end{minipage}
+\endgroup}
+
+\renewcommand{\baselinestretch}{1.1}
+% Long identifiers in running text cannot be hyphenated; let lines stretch instead of overflowing.
+\emergencystretch=6em
+
+\usepackage{soul}
+\sethlcolor{grey}
+\newcommand{\greybox}[1]{\texttt{\hl{#1}}}
+
+\begin{document}
+    \chapterstyle{article}
+    \pagestyle{fmsstyle}
+
+    \titleTH
+    \thispagestyle{empty}
+    \clearpage
+    \thispagestyle{empty}
+    \tableofcontents*
+    \clearpage
+
+    \onehalfspacing
+
+    \include{chapters/00-intro/intro}
+    \include{chapters/01-how-it-works/how-it-works}
+    \include{chapters/02-state/state}
+    \include{chapters/03-adoption/adoption}
+    \include{chapters/04-security/security}
+    \include{chapters/05-design/design}
+
+\end{document}
+

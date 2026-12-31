@@ -39,6 +39,9 @@ public interface SecurityRoleAssociationCo extends IEntityDao<SecurityRoleAssoci
 
     /// Returns the map between security tokens and set of associated user roles.
     ///
+    /// Associations with tokens that do not exist, e.g., those of removed menu items, are deleted.
+    /// The name of each such token is logged, followed by the keys of its roles, so that the associations can be restored.
+    ///
     Map<Class<? extends ISecurityToken>, Set<UserRole>> findAllAssociations();
 
     /// Returns a total number of active user roles associated with the token.
@@ -48,14 +51,20 @@ public interface SecurityRoleAssociationCo extends IEntityDao<SecurityRoleAssoci
     /// Selects all active [SecurityRoleAssociation] records for all active roles of `user` associated with any of `tokens`.
     ///
     EntityResultQueryModel<SecurityRoleAssociation> selectActiveAssociations(final User user, final Class<? extends ISecurityToken>... tokens);
-    
-    /// Deletes a collection of [SecurityRoleAssociation]s.
+
+    /// Selects all active [SecurityRoleAssociation] records for all active roles of `user` associated with any of `tokens`.
     ///
-    void removeAssociations(final Collection<SecurityRoleAssociation> associations);
+    EntityResultQueryModel<SecurityRoleAssociation> selectActiveAssociations(final User user, final Iterable<? extends Class<? extends ISecurityToken>> tokens);
+
+    /// Removes the specified associations.
+    ///
+    /// @param associations  instrumented instances, which may be modified and saved by this method
+    ///
+    void removeAssociations(Collection<SecurityRoleAssociation> associations);
 
     /// Creates or activates all associations in the collection.
     ///
-    /// @param associations a collection of instrumented instances, each of which has all required key values and does not have ID
+    /// @param associations instrumented instances, each of which has all required key values and does not have ID
     ///
     void addAssociations(Collection<SecurityRoleAssociation> associations);
 

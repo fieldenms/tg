@@ -1,0 +1,818 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-home tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="HomeFixture">
+        <template>
+            <tg-home style="width: 900px; height: 600px;"></tg-home>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-home.js';
+        import { greetingFor } from '/resources/navigation/tg-home.js';
+        import moment from '/resources/polymer/lib/moment-lib.js';
+        import { FAILED, createNavigation, withFavourite, withOrder, withRecordDetails, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
+
+        const item = (key, itemType, viewType = 'centre') => ({ key, desc: `${key} Centre`, itemType, position: 0, menu: [], view: { viewType, attrs: { eventSourceClass: `events.${itemType}` } } });
+
+        const action = desc => ({ key: 'tg-Some-master', desc, longDesc: `${desc}.`, icon: 'icons:add', componentUri: '/master_ui/Some', uiRole: 'ICON', attrs: {} });
+
+        const module = (key, position, menu, actions) => ({ key, desc: key, position, icon: 'icons:home', glyph: 'tg-glyphs:wrench', bgColor: 'rgb(200, 200, 200)', captionBgColor: 'rgb(10, 20, 30)', actions, menu });
+
+        const menu = () => ({
+            menu: [
+                module('Work', 0, [
+                    item('Work Orders', 'MiWorkOrder'),
+                    { key: 'Set Up', desc: 'Set Up', itemType: null, position: 1, collapsed: false, menu: [item('Causes', 'MiCause')] },
+                    item('Board', 'WorkBoard', 'master')
+                ], [action('New Work Order'), action('New Cause')]),
+                module('Purchasing', 1, [item('Orders', 'MiOrder')], []),
+                module('Stores', 2, [item('Stock', 'MiStock')], [action('Issue Stock')])
+            ],
+            favourites: ['MiOrder', 'WorkBoard', 'MiCause', 'MiRevoked', 'MiWorkOrder']
+        });
+
+        /** Adds recent records to a model: `Order 1` and `Vehicle 2` have details, the former has been refused, and `Order 3` has no details. */
+        const withRecords = (navigation, state = null) => withRecordDetails(
+            withRefusedRecord(navigation, [{ type: 'Order', id: 1 }, { type: 'Vehicle', id: 2 }, { type: 'Order', id: 3 }], { type: 'Order', id: 1 }),
+            new Map([['Order/1', { title: 'WO1', desc: 'Fix <b>hose</b>', location: 'Work Order' }], ['Vehicle/2', { title: 'CAR2', desc: '', location: 'Vehicle' }]]),
+            state);
+
+        suite('Home', function () {
+
+            let home, requests, events;
+
+            /** Changes the visibility of the browser tab. */
+            const setTabVisible = visible => {
+                Object.defineProperty(document, 'hidden', { configurable: true, value: !visible });
+                document.dispatchEvent(new Event('visibilitychange'));
+            };
+
+            setup(() => setTabVisible(true));
+
+            teardown(() => delete document.hidden);
+
+            const $ = selector => home.shadowRoot.querySelector(selector);
+            const $$ = selector => [...home.shadowRoot.querySelectorAll(selector)];
+            const isShown = element => !!element.offsetParent;
+
+            const cards = () => $$('tg-home-card');
+            const cardOf = title => cards().find(card => card.item.title === title);
+            const inCard = (title, selector) => cardOf(title).shadowRoot.querySelector(selector);
+
+            const ageIn = title => inCard(title, '.age > span').textContent;
+
+            /** Describes what a card shows below its title, e.g. `[5: Cost Sum | 2: Average] Mine`. */
+            const contentOf = title => {
+                const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+                const root = cardOf(title).shadowRoot;
+                const shown = [];
+                const isContentShown = selector => isShown(root.querySelector(selector));
+                if (isContentShown('paper-spinner')) {
+                    shown.push('loading');
+                }
+                if (isContentShown('.values')) {
+                    const others = [...root.querySelectorAll('.other')].filter(isShown).map(other => `${text(other.querySelector('.other-value'))}: ${text(other.firstElementChild)}`);
+                    shown.push(`[${[`${text(root.querySelector('.main-value'))}: ${text(root.querySelector('.main-label'))}`, ...others].join(' | ')}]`);
+                }
+                if (isContentShown('.note')) {
+                    shown.push(text(root.querySelector('.note > span')) + (isContentShown('#retryButton') ? ' Try again' : ''));
+                }
+                if (isContentShown('.configuration')) {
+                    shown.push(text(root.querySelector('.configuration')));
+                }
+                return shown.join(' ');
+            };
+
+            /** Requests are sent after Home has been rendered. */
+            const rendered = () => new Promise(resolve => setTimeout(resolve, 80));
+
+            const requested = () => requests.map(({ type, isAborted }) => isAborted ? `${type} aborted` : type).join();
+
+            const respond = async (type, instance) => {
+                requests.findLast(request => request.type === type).resolve({ response: instance.ex ? instance : { instance } });
+                await rendered();
+            };
+
+            const values = (summaries, others) => ({ itemType: 'MiOrder', configTitle: null, count: 1234, summaries, ...others });
+
+            const noValues = (noValuesReason, noValuesMessage) => ({ itemType: 'MiOrder', configTitle: null, noValuesReason, noValuesMessage });
+
+            const summary = (columnTitle, title, value, others) => ({ alias: 'alias', columnTitle, title, desc: null, value, type: 'Integer', precision: null, scale: null, ...others });
+
+            const press = (key, target) => {
+                const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true });
+                target.dispatchEvent(event);
+                return event;
+            };
+
+            const create = async ({ active = true, recent = [], menuConfig = menu() } = {}) => {
+                home = fixture('HomeFixture');
+                requests = [];
+                events = [];
+                home._serialiser = { deserialise: response => response };
+                home._reflector = { isError: result => !!result.ex };
+                const retriever = home.$.summaryRetriever;
+                retriever.generateRequest = () => {
+                    const request = { type: retriever.url.match(/^\/menu_item_summary\/(\w+)$/)[1], isAborted: false };
+                    requests.push(request);
+                    return {
+                        completes: new Promise((resolve, reject) => Object.assign(request, { resolve, reject })),
+                        abort: () => {
+                            request.isAborted = true;
+                            request.reject({ error: new Error('Request aborted.') });
+                        }
+                    };
+                };
+                ['tg-navigation-item-selected', 'tg-navigation-favourite-changed'].forEach(type => home.addEventListener(type, event => events.push([type.substring('tg-navigation-'.length), event.detail.item ? event.detail.item.key : event.detail])));
+                home.setProperties({ userName: 'Sue', roles: [{ key: 'PURCHASING OFFICER', desc: 'Raises <b>purchase</b> orders.' }, { key: 'SUPERVISOR' }], navigation: createNavigation(menuConfig, recent), active });
+                await rendered();
+            };
+
+            suite('greeting', function () {
+
+                test('depends on the time of the day', function () {
+                    assert.deepEqual([0, 11, 12, 17, 18, 23].map(greetingFor), ['Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
+                });
+
+                test('has the name of the user and the roles', async function () {
+                    await create();
+                    assert.equal($('#greeting').textContent, `${greetingFor(new Date().getHours())}, Sue`);
+                    assert.deepEqual($$('.role').map(role => role.textContent), ['PURCHASING OFFICER', 'SUPERVISOR']);
+                });
+
+                test('has a tooltip with the description of each role, which is escaped', async function () {
+                    await create();
+                    assert.deepEqual($$('.role').map(role => role.getAttribute('tooltip-text')), ['Raises &lt;b&gt;purchase&lt;/b&gt; orders.', '']);
+                });
+            });
+
+            suite('background', function () {
+
+                const withBackground = async (homeBackgroundImage, homeBackgroundColor, homeBackgroundImageStyle) => {
+                    const configuration = window.TG_APP;
+                    window.TG_APP = { ...configuration, homeBackgroundImage, homeBackgroundColor, homeBackgroundImageStyle };
+                    try {
+                        await create();
+                    } finally {
+                        window.TG_APP = configuration;
+                    }
+                };
+
+                /** What the page shows: its image, its colour, and the colour of its text. */
+                const background = () => [getComputedStyle($('#image')).backgroundImage, getComputedStyle(home).backgroundColor, getComputedStyle($('#greeting')).color];
+
+                const IMAGE = '/resources/images/svg/fleet.svg', SHOWN_IMAGE = `url("${window.location.origin}${IMAGE}")`;
+
+                test('is light grey by default', async function () {
+                    await create();
+                    assert.deepEqual(background(), ['none', 'rgb(245, 245, 245)', 'rgb(33, 33, 33)']);
+                });
+
+                test('has the image and the colour of the application, with light text', async function () {
+                    await withBackground(IMAGE, '#102030');
+                    assert.deepEqual(background(), [SHOWN_IMAGE, 'rgb(16, 32, 48)', 'rgb(255, 255, 255)']);
+                });
+
+                test('has only the image or only the colour', async function () {
+                    await withBackground(IMAGE, '');
+                    assert.deepEqual(background(), [SHOWN_IMAGE, 'rgb(245, 245, 245)', 'rgb(33, 33, 33)']);
+                    await withBackground('', '#102030');
+                    assert.deepEqual(background(), ['none', 'rgb(16, 32, 48)', 'rgb(255, 255, 255)']);
+                });
+
+                test('has the image at the top right corner, behind the content, which starts lower', async function () {
+                    await create();
+                    const top = $('#greeting').getBoundingClientRect().top;
+                    await withBackground(IMAGE, '#102030');
+                    const image = $('#image').getBoundingClientRect(), page = home.getBoundingClientRect();
+                    assert.deepEqual([image.top, image.right], [page.top, page.left + home.clientWidth]);
+                    assert.isAbove($('#greeting').getBoundingClientRect().top, top);
+                    const card = cards().map(card => card.getBoundingClientRect()).find(card => card.right > image.left && card.top < image.bottom);
+                    // The image ignores pointer events, so it would not be found otherwise.
+                    $('#image').style.pointerEvents = 'auto';
+                    const found = home.shadowRoot.elementsFromPoint(Math.max(card.left, image.left) + 5, card.top + 5).map(element => element.id || element.localName);
+                    assert.deepEqual(found.filter(name => ['tg-home-card', 'image', 'tg-home'].includes(name)), ['tg-home-card', 'image', 'tg-home']);
+                });
+
+                test('has the image adjusted with the style of the application', async function () {
+                    const placement = () => [$('#image').offsetTop, getComputedStyle($('#image')).backgroundPosition, getComputedStyle($('#image')).backgroundSize];
+                    await withBackground(IMAGE, '', '');
+                    assert.deepEqual(placement(), [0, '50% 50%', 'cover']);
+                    await withBackground(IMAGE, '', 'top:16px;background-position:top');
+                    assert.deepEqual(placement(), [16, '50% 0%', 'cover']);
+                    await withBackground(IMAGE, '', 'background:right / contain no-repeat');
+                    assert.deepEqual(placement(), [0, '100% 50%', 'contain']);
+                    assert.equal(background()[0], SHOWN_IMAGE);
+                });
+            });
+
+            suite('favourites', function () {
+
+                test('are shown as cards in the order of the user, each with the mark of its module, its title and its location', async function () {
+                    await create();
+                    assert.deepEqual(cards().map(card => ['.title', '.location'].map(selector => card.shadowRoot.querySelector(selector).textContent).join(' @ ')),
+                        ['Orders @ Purchasing', 'Board @ Work', 'Causes @ Work › Set Up', 'Work Orders @ Work']);
+                    const glyph = inCard('Orders', 'tg-module-glyph');
+                    assert.equal(glyph.glyph, 'tg-glyphs:wrench');
+                    assert.equal(getComputedStyle(glyph).backgroundColor, 'rgb(10, 20, 30)');
+                    assert.isFalse(isShown($('#noFavourites')));
+                });
+
+                test('are explained if there are none', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: [] } });
+                    assert.isTrue(isShown($('#noFavourites')));
+                    assert.deepEqual(cards(), []);
+                    assert.isFalse(isShown($('#reloadButton')));
+                });
+
+                test('a tap or Enter on a card opens its item', async function () {
+                    await create();
+                    inCard('Causes', '#card').click();
+                    assert.isTrue(press('Enter', inCard('Board', '#card')).defaultPrevented);
+                    assert.deepEqual(events, [['item-selected', 'MiCause'], ['item-selected', 'WorkBoard']]);
+                });
+
+                test('a card requests to run its centre only if it shows values, which have not taken too long', async function () {
+                    await create();
+                    const runs = [];
+                    home.addEventListener('tg-navigation-item-selected', event => runs.push(event.detail.run));
+                    const tap = () => inCard('Orders', '#card').click();
+                    tap();
+                    await respond('MiOrder', values([]));
+                    tap();
+                    const states = home._states, withState = state => {
+                        home._states = { ...states, MiOrder: state };
+                        tap();
+                    };
+                    const shown = { values: values([]), time: Date.now() };
+                    withState({ ...shown, isLoading: true });
+                    withState({ ...shown, isFailed: true });
+                    withState({ ...shown, isFailed: true, isTimedOut: true });
+                    withState({ isFailed: true });
+                    withState({ values: noValues('INVALID_CRITERIA', ''), time: Date.now() });
+                    assert.deepEqual(runs, [false, true, true, true, false, false, false]);
+                    inCard('Board', '#card').click();
+                    assert.isFalse(runs.pop());
+                });
+
+                test('a star removes the item from favourites and does not open it', async function () {
+                    await create();
+                    inCard('Causes', '.star').click();
+                    assert.deepEqual(events, [['favourite-changed', { menuItem: 'MiCause', favourite: false }]]);
+                });
+            });
+
+            suite('summaries', function () {
+
+                test('are requested two at a time, only for items with a centre, and once Home is shown', async function () {
+                    await create({ active: false });
+                    assert.equal(requested(), '');
+                    home.active = true;
+                    assert.equal(requested(), '', 'nothing is requested before rendering');
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause');
+                    assert.deepEqual(['Orders', 'Board', 'Causes', 'Work Orders'].map(contentOf), ['loading', '', 'loading', 'loading']);
+
+                    await respond('MiCause', values([]));
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder');
+                });
+
+                test('are shown with their labels, formatted as in the summary row', async function () {
+                    await create();
+                    await respond('MiOrder', values([
+                        summary(null, 'Count', 1234),
+                        summary('Cost', 'Sum', { amount: 1234567.891, currency: 'AUD', taxPercent: null }, { type: 'Money', desc: 'Totals <b>.' }),
+                        summary('Hours', 'Average', 2.5, { type: 'BigDecimal', scale: 1 }),
+                        summary('Rate', 'Sum', null, { type: 'BigDecimal' })
+                    ], { configTitle: 'Mine' }));
+                    assert.isFalse(inCard('Orders', '.main-value').hasAttribute('long'));
+                    assert.equal(contentOf('Orders'), '[1,234: Count | $ 1,234,567.89: Cost Sum | 2.5: Hours Average | —: Rate Sum] Mine');
+                    const tooltips = [...cardOf('Orders').shadowRoot.querySelectorAll('.other')].map(other => other.getAttribute('tooltip-text'));
+                    // Tooltips are rendered as HTML.
+                    assert.deepEqual(tooltips, ['Totals &lt;b&gt;.', '', '']);
+                });
+
+                test('a long value is shown in a smaller font', async function () {
+                    await create();
+                    await respond('MiOrder', values([summary('Cost', 'Sum', 123456789012)]));
+                    assert.isTrue(inCard('Orders', '.main-value').hasAttribute('long'));
+                });
+
+                test('are replaced with the number of records for a centre without them', async function () {
+                    await create();
+                    await respond('MiOrder', values([]));
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                });
+
+                test('are replaced with a note if there are no values', async function () {
+                    const notes = {
+                        INVALID_CRITERIA: 'Selection criteria need attention.',
+                        TIME_BUDGET_EXCEEDED: 'The summaries take too long. Try again',
+                        ACCESS_DENIED: 'You have no access to the summaries.',
+                        GENERATED_DATA: 'The summaries are available upon running the view.',
+                        NO_CENTRE: ''
+                    };
+                    for (const [reason, note] of Object.entries(notes)) {
+                        await create();
+                        await respond('MiOrder', noValues(reason, 'Required <i>criterion</i>'));
+                        assert.equal(contentOf('Orders'), note);
+                        if (note) {
+                            assert.equal(inCard('Orders', '.note').getAttribute('tooltip-text'), 'Required &lt;i&gt;criterion&lt;/i&gt;');
+                        }
+                    }
+                });
+
+                test('are replaced with a note if they could not be obtained', async function () {
+                    await create();
+                    await respond('MiOrder', { ex: {}, message: 'Failed.' });
+                    requests.find(({ type }) => type === 'MiCause').reject({ error: new Error('Service unavailable.') });
+                    await rendered();
+                    assert.equal(contentOf('Orders'), 'The summaries could not be obtained. Try again');
+                    assert.equal(contentOf('Causes'), 'The summaries could not be obtained. Try again');
+                });
+
+                test('a note gives way to values', async function () {
+                    await create();
+                    await respond('MiOrder', noValues('TIME_BUDGET_EXCEEDED', 'Too long.'));
+                    inCard('Orders', '#retryButton').click();
+                    assert.equal(contentOf('Orders'), 'loading');
+                    await respond('MiCause', values([]));
+                    await respond('MiWorkOrder', values([]));
+                    await respond('MiOrder', values([]));
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiOrder');
+                    assert.deepEqual(events, [], 'the item is not opened');
+                });
+
+                test('are refreshed for all cards with a button next to the title of favourites', async function () {
+                    await create();
+                    const title = $('#reloadButton').previousElementSibling, button = $('#reloadButton').getBoundingClientRect();
+                    assert.equal(title.textContent, 'Favourites');
+                    assert.approximately(button.left, title.getBoundingClientRect().right, 5);
+                });
+
+                test('can be computed again for one card or for all of them', async function () {
+                    await create();
+                    for (const type of ['MiOrder', 'MiCause', 'MiWorkOrder']) {
+                        await respond(type, values([]));
+                    }
+                    assert.isFalse(isShown(inCard('Board', '#refreshButton')));
+                    press('Enter', inCard('Causes', '#refreshButton'));
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause');
+                    assert.deepEqual(events, [], 'the item is not opened');
+                    assert.isFalse(isShown(inCard('Causes', '#refreshButton')), 'the values are being computed');
+                    await respond('MiCause', values([]));
+
+                    $('#reloadButton').click();
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause,MiOrder,MiCause');
+                    await respond('MiOrder', values([]));
+                    assert.equal(requested(), 'MiOrder,MiCause,MiWorkOrder,MiCause,MiOrder,MiCause,MiWorkOrder');
+                });
+
+                /** Runs `test` with `{ tickers, tick, later }`: the current intervals, a function that runs them, and a function that moves the current time by a number of minutes from the actual one. */
+                const withClock = async test => {
+                    const { setInterval, clearInterval } = window, { now } = Date;
+                    const tickers = new Map();
+                    window.setInterval = (callback, delay) => tickers.set(tickers.size + 1, { callback, delay }).size;
+                    window.clearInterval = id => tickers.delete(id);
+                    try {
+                        await test({ tickers, tick: () => tickers.forEach(({ callback }) => callback()), later: minutes => Date.now = () => now() + minutes * 60 * 1000 });
+                    } finally {
+                        Object.assign(window, { setInterval, clearInterval });
+                        Date.now = now;
+                    }
+                };
+
+                test('are shown with their age, which is updated only while Home is visible', function () {
+                    return withClock(async ({ tickers, tick, later }) => {
+                        await create();
+                        await respond('MiOrder', values([]));
+                        assert.equal(ageIn('Orders'), 'just now');
+                        assert.equal(ageIn('Causes'), '');
+
+                        assert.deepEqual([...tickers.values()].map(({ delay }) => delay), [10000]);
+                        later(5);
+                        tick();
+                        assert.equal(ageIn('Orders'), '5 min ago');
+
+                        setTabVisible(false);
+                        assert.equal(tickers.size, 0);
+                        later(120);
+                        setTabVisible(true);
+                        assert.equal(tickers.size, 1);
+                        home.active = false;
+                        assert.equal(tickers.size, 0);
+                        home.active = true;
+                        assert.equal(tickers.size, 1);
+                        assert.approximately(home._now, Date.now(), 1000);
+                        const parent = home.parentElement;
+                        home.remove();
+                        assert.equal(tickers.size, 0);
+                        parent.appendChild(home);
+                        assert.equal(tickers.size, 1);
+                        home.remove();
+                        setTabVisible(false);
+                        parent.appendChild(home);
+                        assert.equal(tickers.size, 0);
+                        home.remove();
+                        // Loading, which is scheduled for the next rendering, would otherwise run during the next test.
+                        home.active = false;
+                    });
+                });
+
+                test('are refreshed when the data of their centres change, only while Home is visible', function () {
+                    const publish = (itemType, msg) => postal.publish({ channel: 'sse-event', topic: `/events.${itemType}/message`, data: { msg } });
+                    return withClock(async ({ tick, later }) => {
+                        await create({ menuConfig: { ...menu(), favourites: ['MiOrder', 'MiCause'] } });
+                        await respond('MiOrder', values([]));
+                        await respond('MiCause', values([]));
+                        publish('MiStock', {});
+                        publish('MiOrder', { minDelay: 10 * 60 * 1000 });
+                        later(9);
+                        tick();
+                        assert.equal(requested(), 'MiOrder,MiCause');
+                        later(11);
+                        tick();
+                        assert.equal(requested(), 'MiOrder,MiCause,MiOrder');
+                        assert.equal(contentOf('Orders'), '[1,234: records]');
+                        assert.equal(ageIn('Orders'), 'updating…');
+                        await respond('MiOrder', values([]));
+
+                        setTabVisible(false);
+                        publish('MiCause', {});
+                        later(30);
+                        tick();
+                        assert.equal(requested(), 'MiOrder,MiCause,MiOrder');
+                        setTabVisible(true);
+                        assert.equal(requested(), 'MiOrder,MiCause,MiOrder,MiOrder,MiCause');
+                    });
+                });
+
+                test('are shown while they are being computed again, and if that fails', async function () {
+                    await create();
+                    await respond('MiOrder', values([]));
+                    const tooltip = () => inCard('Orders', '.age').getAttribute('tooltip-text');
+                    const refreshed = tooltip();
+                    assert.match(refreshed, /^Last refreshed at .*\d:\d\d.*\.$/);
+                    assert.isFalse(isShown(inCard('Orders', '.age iron-icon')));
+
+                    inCard('Orders', '#refreshButton').click();
+                    await respond('MiCause', values([]));
+                    await respond('MiWorkOrder', values([]));
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                    assert.equal(ageIn('Orders'), 'updating…');
+
+                    await respond('MiOrder', { ex: {}, message: 'Failed.' });
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                    assert.equal(ageIn('Orders'), 'just now');
+                    assert.isTrue(isShown(inCard('Orders', '.age iron-icon')));
+                    assert.equal(tooltip(), `The summaries could not be refreshed.<br>${refreshed}`);
+                });
+
+                test('that are out of date are computed again upon returning to the browser tab', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: ['MiOrder', 'MiCause'] } });
+                    await respond('MiOrder', values([]));
+                    await respond('MiCause', values([]));
+                    home._summaries.stateOf('MiOrder').time -= 60 * 1000;
+
+                    setTabVisible(false);
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause');
+                    setTabVisible(true);
+                    assert.equal(requested(), 'MiOrder,MiCause,MiOrder');
+
+                    await respond('MiOrder', values([]));
+                    home._summaries.stateOf('MiOrder').time -= 60 * 1000;
+                    home.active = false;
+                    setTabVisible(false);
+                    setTabVisible(true);
+                    assert.equal(requested(), 'MiOrder,MiCause,MiOrder', 'another page is shown');
+                });
+
+                test('are abandoned when Home is left, and those that are known are kept', async function () {
+                    await create();
+                    await respond('MiOrder', values([]));
+                    home.active = false;
+                    assert.equal(requested(), 'MiOrder,MiCause aborted,MiWorkOrder aborted');
+                    home.active = true;
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause aborted,MiWorkOrder aborted,MiCause,MiWorkOrder');
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                });
+
+                test('are not requested if Home is left before it has been rendered', async function () {
+                    await create({ active: false });
+                    home.active = true;
+                    home.active = false;
+                    await rendered();
+                    assert.equal(requested(), '');
+                });
+
+                test('are computed again for an item that has been opened', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: ['MiOrder', 'MiCause'] } });
+                    await respond('MiOrder', values([]));
+                    await respond('MiCause', values([]));
+                    home.setProperties({ active: false, openedItem: 'MiCause' });
+                    home.setProperties({ active: true, openedItem: null });
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiCause,MiCause');
+                });
+
+                test('are requested for an item that becomes a favourite', async function () {
+                    await create({ menuConfig: { ...menu(), favourites: ['MiOrder'] } });
+                    await respond('MiOrder', values([]));
+                    home.navigation = withFavourite(home.navigation, 'MiStock', true);
+                    await rendered();
+                    assert.equal(requested(), 'MiOrder,MiStock');
+                    assert.equal(contentOf('Orders'), '[1,234: records]');
+                });
+            });
+
+            suite('recent items', function () {
+
+                const rows = () => $$('#recent .row');
+
+                test('are shown with their locations, the latest first', async function () {
+                    await create({ recent: ['MiStock', 'MiRevoked', 'MiCause'] });
+                    assert.deepEqual(rows().map(row => ['.title', '.location'].map(selector => row.querySelector(selector).textContent).join(' @ ')), ['Stock @ Stores', 'Causes @ Work › Set Up']);
+                    assert.isFalse(isShown($('#recent .empty')));
+                });
+
+                test('are explained if there are none', async function () {
+                    await create();
+                    assert.isTrue(isShown($('#recent .empty')));
+                });
+
+                test('are opened with a tap or Enter, and their stars change favourites', async function () {
+                    await create({ recent: ['MiStock', 'MiCause'] });
+                    rows()[0].click();
+                    press('Enter', rows()[1]);
+                    rows().forEach(row => row.querySelector('.star').click());
+                    assert.deepEqual(events, [['item-selected', 'MiStock'], ['item-selected', 'MiCause'],
+                        ['favourite-changed', { menuItem: 'MiStock', favourite: true }], ['favourite-changed', { menuItem: 'MiCause', favourite: false }]]);
+                    assert.deepEqual(rows().map(row => row.querySelector('.star').icon), ['icons:star-border', 'icons:star']);
+                });
+            });
+
+            suite('lists and actions', function () {
+
+                /** The width of Home without its padding, where the lists are. */
+                const setWidth = async width => {
+                    home.style.boxSizing = 'content-box';
+                    home.style.width = `${width}px`;
+                    await rendered();
+                };
+
+                /** Describes the places of the sections, e.g. `recent 1.1, records 1.2, actions 2.1`: the column, and the place in that column. */
+                const places = () => {
+                    const sections = $$('.lists > section').filter(isShown).map(section => [section.id, section.getBoundingClientRect()]);
+                    const lefts = [...new Set(sections.map(([, { left }]) => Math.round(left)))].sort((left1, left2) => left1 - left2);
+                    return sections.map(([id, { left, top }]) => {
+                        const above = sections.filter(([, other]) => Math.round(other.left) === Math.round(left) && other.top < top);
+                        return `${id} ${lefts.indexOf(Math.round(left)) + 1}.${above.length + 1}`;
+                    }).join(', ');
+                };
+
+                const placesIn = async width => {
+                    await setWidth(width);
+                    return places();
+                };
+
+                const top = id => $(`#${id}`).getBoundingClientRect().top;
+
+                test('are in a column each if there is enough space, then records go below menu items, and finally everything is in one column', async function () {
+                    await create({ recent: ['MiOrder'] });
+                    assert.equal(await placesIn(1180), 'recent 1.1, records 2.1, actions 3.1');
+                    assert.equal(await placesIn(1179), 'recent 1.1, records 1.2, actions 2.1');
+                    assert.equal(await placesIn(780), 'recent 1.1, records 1.2, actions 2.1');
+                    assert.equal(await placesIn(779), 'recent 1.1, records 1.2, actions 1.3');
+                    assert.equal(await placesIn(300), 'recent 1.1, records 1.2, actions 1.3');
+                });
+
+                test('take the whole width if there are no records or actions', async function () {
+                    await create({ recent: ['MiOrder'] });
+                    const isWhole = () => Math.abs($$('.lists > section').filter(isShown).pop().getBoundingClientRect().right - $('.lists').getBoundingClientRect().right) < 1;
+                    home.navigation = createNavigation(menu(), ['MiOrder'], [], false);
+                    for (const width of [1600, 1180, 780]) {
+                        assert.equal(await placesIn(width), 'recent 1.1, actions 2.1');
+                        assert.isTrue(isWhole());
+                    }
+                    await create({ recent: ['MiOrder'], menuConfig: { ...menu(), menu: menu().menu.map(module => ({ ...module, actions: [] })) } });
+                    for (const width of [1600, 1180, 780]) {
+                        assert.equal(await placesIn(width), 'recent 1.1, records 2.1');
+                        assert.isTrue(isWhole());
+                    }
+                });
+
+                test('have no gap between menu items and records if actions are higher than both', async function () {
+                    await create({ recent: ['MiOrder'] });
+                    await setWidth(800);
+                    const distance = () => top('records') - $('#recent').getBoundingClientRect().bottom;
+                    const before = distance();
+                    $('#actions .list').style.height = '1500px';
+                    assert.equal(distance(), before);
+                });
+
+                suite('in one column', function () {
+
+                    const RECORDS = Array.from({ length: 7 }, (_, index) => ({ type: 'Order', id: index + 1 }));
+
+                    const withSevenRecords = (numberOfRecords = 7) => {
+                        const records = RECORDS.slice(0, numberOfRecords);
+                        home.navigation = withRecordDetails({ ...home.navigation, records }, new Map(records.map(({ type, id }) => [`${type}/${id}`, { title: `WO${id}`, desc: '', location: 'Work Order' }])), null);
+                    };
+
+                    const shownRows = () => $$('#records .row').filter(isShown).length;
+                    const expander = id => $(`#${id} .expander`);
+
+                    const createWithRecords = async (width, numberOfRecords) => {
+                        await create();
+                        withSevenRecords(numberOfRecords);
+                        await setWidth(width);
+                    };
+
+                    test('the first five rows are shown until the user asks for all', async function () {
+                        await createWithRecords(500);
+                        assert.equal(shownRows(), 5);
+                        assert.isTrue(isShown(expander('records')));
+                        assert.equal(expander('records').textContent, 'Show all');
+                        assert.equal(expander('records').getAttribute('aria-expanded'), 'false');
+
+                        expander('records').click();
+                        assert.equal(shownRows(), 7);
+                        assert.equal(expander('records').textContent, 'Show fewer');
+                        assert.equal(expander('records').getAttribute('aria-expanded'), 'true');
+
+                        press('Enter', expander('records'));
+                        assert.equal(shownRows(), 5);
+                    });
+
+                    test('menu items and records are expanded separately', async function () {
+                        const items = Array.from({ length: 6 }, (_, index) => `MiItem${index}`);
+                        const menuConfig = menu();
+                        menuConfig.menu[0].menu.push(...items.map((itemType, index) => ({ ...menuConfig.menu[0].menu[0], key: itemType, itemType, position: 10 + index })));
+                        await create({ recent: items, menuConfig });
+                        withSevenRecords();
+                        await setWidth(500);
+                        const shownItems = () => $$('#recent .row').filter(isShown).length;
+                        assert.deepEqual([shownItems(), shownRows()], [5, 5]);
+                        expander('recent').click();
+                        assert.deepEqual([shownItems(), shownRows()], [6, 5]);
+                        expander('recent').click();
+                        expander('records').click();
+                        assert.deepEqual([shownItems(), shownRows()], [5, 7]);
+                    });
+
+                    test('nothing is to be expanded if there are up to five rows', async function () {
+                        await createWithRecords(500, 5);
+                        assert.equal(shownRows(), 5);
+                        assert.isFalse(isShown(expander('records')));
+                        assert.isFalse(isShown(expander('recent')));
+                    });
+
+                    test('all rows are shown if there are more columns', async function () {
+                        await createWithRecords(780);
+                        assert.equal(shownRows(), 7);
+                        assert.isFalse(isShown(expander('records')));
+                    });
+                });
+            });
+
+            suite('recent records', function () {
+
+                const rows = () => $$('#records .row');
+
+                let selected, numberNeeded;
+
+                const createWithRecords = async active => {
+                    await create({ active: false });
+                    [selected, numberNeeded] = [[], 0];
+                    home.addEventListener('tg-navigation-record-selected', event => selected.push(event.detail.record.id));
+                    home.addEventListener('tg-navigation-records-needed', () => numberNeeded++);
+                    home.navigation = withRecords(home.navigation);
+                    home.active = active;
+                    await rendered();
+                };
+
+                test('are shown with their keys, descriptions and types', async function () {
+                    await createWithRecords(true);
+                    assert.deepEqual(rows().map(row => ['.key', '.desc', '.location'].map(selector => row.querySelector(selector).textContent).join(' | ')), ['WO1 | Fix <b>hose</b> | Work Order · not accessible', 'CAR2 |  | Vehicle']);
+                    assert.deepEqual(rows().map(row => row.hasAttribute('refused')), [true, false]);
+                    assert.deepEqual(rows().map(row => row.querySelector('tg-record-mark').entityTitle), ['Work Order', 'Vehicle']);
+                    assert.equal(rows()[0].getAttribute('tooltip-text'), 'WO1: Fix &lt;b&gt;hose&lt;/b&gt;<br><br>This record was not accessible when it was last opened.');
+                    assert.isFalse(isShown($('#records .empty')));
+                });
+
+                test('are explained if there are none', async function () {
+                    await create();
+                    assert.equal($('#records .empty').innerText.trim(), 'Records that you open on this device appear here.');
+                });
+
+                test('are shown with the times when they were opened on the right, unless they could not be opened', async function () {
+                    const time = Date.now() - 5 * 60 * 1000 - 1000;
+                    await createWithRecords(true);
+                    const times = () => rows().map(row => row.querySelector('.time').textContent);
+                    assert.deepEqual(times(), ['', '']);
+                    assert.equal(rows()[1].getAttribute('tooltip-text'), 'CAR2');
+
+                    home.navigation = { ...home.navigation, records: home.navigation.records.map(record => ({ ...record, time })) };
+                    await rendered();
+                    assert.deepEqual(times(), ['', '5 min ago']);
+                    assert.equal(rows()[1].getAttribute('tooltip-text'), `CAR2<br><br>Last opened ${moment(time).format('L LT')}`);
+                    assert.notInclude(rows()[0].getAttribute('tooltip-text'), 'Last opened');
+                    const [row, text] = [rows()[1], rows()[1].querySelector('.time')].map(element => element.getBoundingClientRect());
+                    assert.approximately(text.right, row.right - 10, 1);
+                    assert.isAbove(text.top, rows()[1].querySelector('.key').getBoundingClientRect().bottom - 4);
+                });
+
+                test('are not mentioned if the application does not include any types', async function () {
+                    const recentTitle = () => $('#recent .section-title span').textContent;
+                    await createWithRecords(true);
+                    assert.isTrue(isShown($('#records')));
+                    assert.equal(recentTitle(), 'Recent menu items');
+                    const needed = numberNeeded;
+                    home.navigation = createNavigation(menu(), [], [], false);
+                    await rendered();
+                    assert.isFalse(isShown($('#records')));
+                    assert.equal(recentTitle(), 'Recent');
+                    assert.equal(numberNeeded, needed);
+                });
+
+                test('are opened with a tap or Enter', async function () {
+                    await createWithRecords(true);
+                    rows()[1].click();
+                    press('Enter', rows()[0]);
+                    assert.deepEqual(selected, [2, 1]);
+                });
+
+                test('need their details when Home is shown, and the browser tab with it', async function () {
+                    await createWithRecords(false);
+                    assert.equal(numberNeeded, 0);
+                    home.active = true;
+                    assert.equal(numberNeeded, 1);
+                    setTabVisible(false);
+                    assert.equal(numberNeeded, 1);
+                    setTabVisible(true);
+                    assert.equal(numberNeeded, 2);
+                });
+
+                test('can be requested again if that has failed, and what is known of them remains', async function () {
+                    await createWithRecords(true);
+                    home.navigation = withRecords(home.navigation, FAILED);
+                    await rendered();
+                    const needed = numberNeeded;
+                    assert.isTrue(isShown($('#records .empty')));
+                    assert.equal(rows().length, 2);
+                    $('#records .retry').click();
+                    assert.equal(numberNeeded, needed + 1);
+                });
+            });
+
+            suite('actions', function () {
+
+                /** The modules from top to bottom, each with the titles of its actions. */
+                const groups = () => $$('.module-actions').sort((group1, group2) => group1.getBoundingClientRect().top - group2.getBoundingClientRect().top)
+                    .map(group => `${group.querySelector('tg-module-glyph').getAttribute('tooltip-text')}: ${[...group.querySelector('tg-tile-actions').shadowRoot.querySelectorAll('.title')].filter(isShown).map(title => title.textContent).join(', ')}`);
+
+                test('are grouped by module, without modules that have none', async function () {
+                    await create();
+                    assert.deepEqual(groups(), ['Work: New Work Order, New Cause', 'Stores: Issue Stock']);
+                });
+
+                test('follow the order of modules, and remain bound to the same elements', async function () {
+                    await create();
+                    const elements = $$('tg-tile-actions');
+                    const assigned = elements.map(element => element.actions);
+                    home.navigation = withOrder(home.navigation, null, null, ['Stores', 'Purchasing', 'Work']);
+                    await rendered();
+                    assert.deepEqual(groups(), ['Stores: Issue Stock', 'Work: New Work Order, New Cause']);
+                    assert.deepEqual($$('tg-tile-actions').map(element => element.actions), assigned);
+                });
+
+                test('are not mentioned if there are none', async function () {
+                    const menuConfig = menu();
+                    menuConfig.menu.forEach(module => module.actions = []);
+                    await create({ menuConfig });
+                    assert.isFalse(isShown($('#actions')));
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -1,53 +1,59 @@
 package ua.com.fielden.platform.menu;
 
 import com.google.inject.Inject;
-import org.apache.logging.log4j.Logger;
-import ua.com.fielden.platform.dao.QueryExecutionModel;
 import ua.com.fielden.platform.entity.DefaultEntityProducerWithContext;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
 import ua.com.fielden.platform.entity.factory.ICompanionObjectFinder;
-import ua.com.fielden.platform.entity.query.fluent.EntityQueryProgressiveInterfaces;
-import ua.com.fielden.platform.entity.query.model.EntityResultQueryModel;
-import ua.com.fielden.platform.security.user.IUser;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.User;
+import ua.com.fielden.platform.security.user.UserAndRoleAssociation;
+import ua.com.fielden.platform.security.user.UserRole;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
-import static java.util.stream.Collectors.groupingBy;
-import static java.util.stream.Collectors.toSet;
-import static org.apache.logging.log4j.LogManager.getLogger;
-import static ua.com.fielden.platform.dao.QueryExecutionModel.from;
+import static java.util.stream.Collectors.toUnmodifiableSet;
+import static ua.com.fielden.platform.entity.AbstractEntity.ID;
+import static ua.com.fielden.platform.entity.AbstractEntity.KEY;
+import static ua.com.fielden.platform.entity.ActivatableAbstractEntity.ACTIVE;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.fetchKeyAndDescOnly;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.from;
+import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.orderBy;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.select;
-import static ua.com.fielden.platform.utils.EntityUtils.fetchNotInstrumentedWithKeyAndDesc;
+import static ua.com.fielden.platform.security.user.UserAndRoleAssociation.USER;
+import static ua.com.fielden.platform.security.user.UserAndRoleAssociation.USER_ROLE;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.DESKTOP;
 import static ua.com.fielden.platform.web.interfaces.DeviceProfile.MOBILE;
 
+/// Produces the main menu for the current user: the items that are accessible, see [AccessibleMenuProvider], together with the settings of the user.
+///
+/// Modules, groups and items are in their default order, which is the order of the classic menu.
+/// The order chosen by the user is provided by the positions of modules and their entries, see [ModuleMenu#getPosition()] and [ModuleMenuItem#getPosition()].
+/// The positions take into account changes of access and of the menu itself:
+/// entries that were not there when the user chose the order go last, and those that are no longer there or accessible are not in the menu.
+///
+/// Favourites are those of the user that are in the menu for the device profile, see [Menu#getFavourites()].
+///
+/// The menu also has the name of the user and the active roles of the user, see [Menu#getRoles()], which are shown to the user.
+///
 public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
 
-    private static final Logger LOGGER = getLogger(MenuProducer.class);
-
-    private final IMenuRetriever menuRetriever;
+    private final AccessibleMenuProvider accessibleMenuProvider;
     private final IUserProvider userProvider;
     private final IDeviceProvider deviceProvider;
-    private final WebMenuItemInvisibilityCo miInvisible;
 
     @Inject
     public MenuProducer(
-            final IMenuRetriever menuRetriever,
-            final WebMenuItemInvisibilityCo miInvisible,
+            final AccessibleMenuProvider accessibleMenuProvider,
             final IUserProvider userProvider,
             final IDeviceProvider deviceProvider,
             final ICompanionObjectFinder coFinder,
             final EntityFactory entityFactory) {
         super(entityFactory, Menu.class, coFinder);
-        this.menuRetriever = menuRetriever;
-        this.miInvisible = miInvisible;
+        this.accessibleMenuProvider = accessibleMenuProvider;
         this.userProvider = userProvider;
         this.deviceProvider = deviceProvider;
     }
@@ -60,157 +66,59 @@ public class MenuProducer extends DefaultEntityProducerWithContext<Menu> {
     ///
     @Override
     protected Menu provideDefaultValues(final Menu entity) {
-        final Menu menu;
-        if (deviceProvider.isMobile()) {
-            // At this stage all items are visible for mobile profile.
-            // Invisibility logic for it would require extending the persistent `WebMenuItemInvisibility` entity.
-            menu = menuRetriever.getMenuEntity(MOBILE).setUserName(userProvider.getUser().getKey()).setCanEdit(false);
-        }
-        // Otherwise, the desktop profile.
-        else {
-            menu = buildMenuConfiguration();
-        }
+        final var user = userProvider.getUser();
+        final var menu = accessibleMenuProvider.menuFor(deviceProvider.isMobile() ? MOBILE : DESKTOP)
+                .setUserName(user.getKey())
+                .setRoles(findActiveRoles(user));
+        applySettings(menu, user);
         return menu.copyTo(entity);
     }
 
-    private Menu buildMenuConfiguration() {
-        final Menu menu = menuRetriever.getMenuEntity(DESKTOP).setUserName(userProvider.getUser().getKey()).setCanEdit(userProvider.getUser().isBase());
-        // Get all invisible menu items
-        final Map<String, Set<User>> invisibleItems = miInvisible.getAllEntities(createMenuInvisibilityQuery()).stream()
-                .collect(groupingBy(WebMenuItemInvisibility::getMenuItemUri, Collectors.mapping(WebMenuItemInvisibility::getOwner, toSet())));
-        final Set<User> availableUsers = getAvailableUsers();
-        // Remove or make invisible all retrieved invisible menu items those are in menu entity.
-        for (final String menuItem : invisibleItems.keySet()) {
-            // Split menu items by '/' and decode it with URL decoder
-            final List<String> menuParts = decodeParts(menuItem.split("/"));
-            // Find menu path that is a list of menu managers starting from menu, then module menu and so on, that corresponds to menuParts
-            final List<IMenuManager> menuPath = findMenuPath(menu, menuParts);
-            // If menu item was found (e.a. menu path is not empty) then process each menu item with his parent until module menu to set their visible and semiVisible properties
-            final Set<User> excludedUsers = invisibleItems.get(menuItem);
-            if (menuPath.size() > 2) {
-                // Compute visibility of the leaf menu item
-                computeVisibility(menuPath.get(menuPath.size() - 2), menuPath.getLast().getTitle(), excludedUsers, availableUsers);
-                // Compute visibility of all group menu items
-                for (int itemIndex = menuPath.size() - 2; itemIndex > 1; itemIndex--) {
-                    computeVisibilityForGroup(menuPath.get(itemIndex - 1), menuPath.get(itemIndex));
-                }
-            }
-        }
-        return menu;
+    private List<UserRole> findActiveRoles(final User user) {
+        final var query = select(UserRole.class).where()
+                .prop(ACTIVE).eq().val(true).and()
+                .exists(select(UserAndRoleAssociation.class).where()
+                                .prop(ACTIVE).eq().val(true).and()
+                                .prop(USER).eq().val(user).and()
+                                .prop(USER_ROLE).eq().extProp(ID)
+                                .model())
+                .model();
+        return co(UserRole.class).getAllEntities(from(query).with(fetchKeyAndDescOnly(UserRole.class)).with(orderBy().prop(KEY).asc().model()).model());
     }
 
-    /// Creates query to retrieve all invisible menu items for current user, regardless of whether it is base or not.
-    ///
-    private QueryExecutionModel<WebMenuItemInvisibility, EntityResultQueryModel<WebMenuItemInvisibility>> createMenuInvisibilityQuery() {
-        return from(buildQueryPartForUserType(select(WebMenuItemInvisibility.class).where())
-                .prop("owner.active").eq().val(true)
-                .model())
-                .with(fetchNotInstrumentedWithKeyAndDesc(WebMenuItemInvisibility.class).fetchModel()).model();
+    private void applySettings(final Menu menu, final User user) {
+        final UserMenuSettingsCo coSettings = co$(UserMenuSettings.class);
+        final UserMenuSectionCo coSection = co$(UserMenuSection.class);
+        final UserFavouriteMenuItemCo coFavourite = co$(UserFavouriteMenuItem.class);
+
+        final Map<String, UserMenuSection> sections = coSection.findSections(user);
+        assignPositions(menu.getMenu(), ModuleMenu::getKey, ModuleMenu::setPosition, MenuSection.STRIP, sections);
+        menu.getMenu().forEach(module -> {
+            assignPositions(module.getMenu(), AccessibleMenuProvider::entryKey, ModuleMenuItem::setPosition, MenuSection.module(module.getKey()), sections);
+            module.getMenu().stream().filter(AccessibleMenuProvider::isGroup).forEach(group -> {
+                final var section = MenuSection.group(module.getKey(), group.getKey());
+                assignPositions(group.getMenu(), AccessibleMenuProvider::entryKey, ModuleMenuItem::setPosition, section, sections);
+                group.setCollapsed(sections.containsKey(section.toString()) && sections.get(section.toString()).isCollapsed());
+            });
+        });
+
+        final var itemTypes = AccessibleMenuProvider.items(menu).map(ModuleMenuItem::getItemType).collect(toUnmodifiableSet());
+        menu.setFavourites(coFavourite.findFavourites(user).stream().filter(itemTypes::contains).toList());
+        menu.setClassicNavigation(coSettings.isClassicNavigation(user));
     }
 
-    /// Creates query condition for invisibility menu item owner, regardless of whether it is base or not.
-    ///
-    private EntityQueryProgressiveInterfaces.IWhere0<WebMenuItemInvisibility> buildQueryPartForUserType(final EntityQueryProgressiveInterfaces.IWhere0<WebMenuItemInvisibility> queryPart) {
-        final User user = userProvider.getUser();
-        if (user.isBase()) {
-            return queryPart.prop("owner.basedOnUser").eq().val(user).and();
-        } else {
-            return queryPart.prop("owner").eq().val(user).and();
+    private static <T> void assignPositions(
+            final List<T> entries,
+            final Function<? super T, String> keyOf,
+            final BiConsumer<T, Integer> setPosition,
+            final MenuSection section,
+            final Map<String, UserMenuSection> sections)
+    {
+        final List<String> savedOrder = sections.containsKey(section.toString()) ? sections.get(section.toString()).entryKeys() : List.of();
+        final var orderedEntries = MenuOrder.reconcile(entries, keyOf, savedOrder);
+        for (int position = 0; position < orderedEntries.size(); position++) {
+            setPosition.accept(orderedEntries.get(position), position);
         }
-    }
-
-    /// Returns all active based-on users if current user is base.
-    /// Otherwise, returns a list with only the current user.
-    ///
-    private Set<User> getAvailableUsers() {
-        final Set<User> availableUsers = new LinkedHashSet<>();
-        final User user = userProvider.getUser();
-        if (user.isBase()) {
-            final IUser coUser = co(User.class);
-            availableUsers.addAll(coUser.findBasedOnUsers(user, fetchKeyAndDescOnly(User.class)));
-        } else {
-            availableUsers.add(user);
-        }
-        return availableUsers;
-    }
-
-    /// Decodes menu item URI.
-    ///
-    public static List<String> decodeParts(final String[] menuParts) {
-        final List<String> decodedParts = new ArrayList<>();
-        for (final String menuPart : menuParts) {
-            decodedParts.add(URLDecoder.decode(menuPart, StandardCharsets.UTF_8));
-        }
-        return decodedParts;
-    }
-
-    /// Returns a list of menu items that correspond to menu item titles specified in `menuParts`.
-    ///
-    private List<IMenuManager> findMenuPath(final IMenuManager menu, final List<String> menuParts) {
-        final List<IMenuManager> menuPath = new  ArrayList<>();
-        menuPath.add(menu);
-        for (final String menuPart : menuParts) {
-            final IMenuManager lastItem = menuPath.getLast();
-            final Optional<IMenuManager> nextItem = lastItem.getMenuItem(menuPart);
-            if (nextItem.isPresent()) {
-                menuPath.add(nextItem.get());
-            } else {
-                return new ArrayList<>();
-            }
-        }
-        return menuPath;
-    }
-
-    /// Computes `visible` and `semiVisible` property for menu with title `menuItemTitle`.
-    ///
-    private void computeVisibility(final IMenuManager parentItem, final String menuItemTitle, final Set<User> excludedUsers, final Set<User> availableUsers) {
-        final User currentUser = userProvider.getUser();
-        if (currentUser.isBase()) {
-            // If menu item is invisible for all available non-base user then it is invisible otherwise it is semi visible.
-            if (excludedUsers.containsAll(availableUsers)) {
-                parentItem.makeMenuItemInvisible(menuItemTitle);
-            } else {
-                parentItem.makeMenuItemSemiVisible(menuItemTitle);
-            }
-        } else {
-            parentItem.removeMenuItem(menuItemTitle);
-        }
-    }
-
-    /// Computes `visible` and `semiVisible` properties for a group menu item specified in `menuItem`.
-    ///
-    private void computeVisibilityForGroup(final IMenuManager parentItem, final IMenuManager menuItem) {
-        final User currentUser = userProvider.getUser();
-        if (!isMenuVisible(menuItem)) {
-            if (currentUser.isBase()) {
-                parentItem.makeMenuItemInvisible(menuItem.getTitle());
-            } else {
-                parentItem.removeMenuItem(menuItem.getTitle());
-            }
-        } else if (isMenuSemiVisible(menuItem)) {
-            if (currentUser.isBase()) {
-                parentItem.makeMenuItemSemiVisible(menuItem.getTitle());
-            }
-        }
-    }
-
-    /// Determines whether specified menu item with sub menu is visible or not.
-    ///
-    private boolean isMenuVisible(final IMenuManager menuItem) {
-        if (userProvider.getUser().isBase()) {
-            return menuItem.getMenu().stream().anyMatch(IMenuManager::isVisible);
-        } else {
-            return !menuItem.getMenu().isEmpty();
-        }
-    }
-
-    /// Determines whether specified menu item with menu is semi visible or not.
-    ///
-    private boolean isMenuSemiVisible(final IMenuManager menuItem) {
-        if (userProvider.getUser().isBase()) {
-            return menuItem.getMenu().stream().anyMatch(item -> !item.isVisible() || item.isSemiVisible());
-        }
-        return false;
     }
 
 }

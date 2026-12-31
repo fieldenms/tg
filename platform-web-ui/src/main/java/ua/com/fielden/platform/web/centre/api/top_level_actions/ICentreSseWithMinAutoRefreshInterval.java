@@ -16,6 +16,8 @@ public interface ICentreSseWithMinAutoRefreshInterval<T extends AbstractEntity<?
     /// A pending automatic refresh is not deferred to the new interval edge — a data load cancels it as redundant (with or without this configuration), and only the next SSE event can instigate an automatic refresh again.
     /// This bounds both the frequency of automatic refreshes and the staleness of the displayed data, and users actively working with a centre are not interrupted by automatic refreshes at all — each load cancels the pending refresh and pushes the interval out.
     ///
+    /// The interval also applies to the summaries of the centre on its Home card, which are refreshed upon the same events.
+    ///
     /// If `seconds` is less than or equal to zero, then a misconfiguration exception is thrown.
     ///
     /// @param seconds  the minimum number of seconds between automatic refreshes

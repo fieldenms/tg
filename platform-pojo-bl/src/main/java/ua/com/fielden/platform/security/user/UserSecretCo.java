@@ -1,16 +1,22 @@
 package ua.com.fielden.platform.security.user;
 
 import ua.com.fielden.platform.companion.ISaveWithFetch;
+import ua.com.fielden.platform.cypher.PasswordHasher;
 import ua.com.fielden.platform.dao.IEntityDao;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 
 import java.util.Date;
 import java.util.Optional;
 
-/// A companion for [UserSecret], which holds the authentication secrets of a user: the hash of their password with its salt, and a password reset UUID.
+/// A companion for [UserSecret], which holds the authentication secrets of a user: the hash of their password with its salt, and the hash of a password reset UUID.
 ///
 /// A password reset UUID has the form `<username>-<random identifier>-<expiration time>`, with the expiration time in epoch milliseconds by the server clock.
-/// Usernames cannot contain the separator, [UserSecret#SECRET_RESET_UUID_SEPERATOR] (see [User#USER_NAME_REGEX]), so that the parts of a reset UUID can be recovered.
+/// The username is there only to make the UUID recognisable: all its characters other than Latin letters, digits, `.` and `_` are replaced with `_`, so that a reset UUID can be a part of links and pages without being escaped.
+/// Usernames cannot contain the separator, [UserSecret#SECRET_RESET_UUID_SEPERATOR] (see [User#USER_NAME_REGEX]), and no other part can, so that the expiration time can be recovered.
 /// The same reset UUIDs serve as password reset links and as activation links of new users, which differ in how long they remain valid.
+///
+/// Only the hash of a reset UUID is stored, as property `resetUuid` of [UserSecret], so that a link cannot be obtained from the database or its backup.
+/// The reset UUID itself is available only when it is assigned, as [PasswordResetUuid], and from the link that is sent to the user.
 ///
 public interface UserSecretCo extends IEntityDao<UserSecret>, ISaveWithFetch<UserSecret> {
 
@@ -43,14 +49,21 @@ public interface UserSecretCo extends IEntityDao<UserSecret>, ISaveWithFetch<Use
     ///
     Optional<UserSecret> findByUsername(String username);
 
-    /// Returns the hash of `passwd` with `salt`, which is stored as the password of a user, and compared with on authentication.
+    /// Returns the hash of `passwd` with `salt`, which is stored as the password of a user.
     ///
-    /// The DAO implementation hashes with PBKDF2 (HMAC-SHA256); the default implementation throws [UnsupportedOperationException].
+    /// @throws PasswordHasherBusyException  if too many passwords are being hashed at the moment
+    /// @see PasswordHasher#hash(String, String)
     ///
-    default String hashPasswd(final String passwd, final String salt) {
-        throw new UnsupportedOperationException();
-    }
-    
+    String hashPasswd(String passwd, String salt);
+
+    /// Tells whether `passwd` is the password of the user with `secret`.
+    /// It is not if the user has no password, or if its hash was computed by an earlier version of the platform, in which case the user needs to reset their password.
+    ///
+    /// @throws PasswordHasherBusyException  if too many passwords are being hashed at the moment
+    /// @see PasswordHasher#verify(String, String, String)
+    ///
+    boolean verifyPasswd(String passwd, UserSecret secret);
+
     /// Returns a new random salt for hashing a password.
     ///
     String newSalt();

@@ -32,8 +32,10 @@ import ua.com.fielden.platform.pagination.IPage;
 import ua.com.fielden.platform.reflection.AnnotationReflector;
 import ua.com.fielden.platform.reflection.PropertyTypeDeterminator;
 import ua.com.fielden.platform.reflection.asm.impl.DynamicEntityClassLoader;
+import ua.com.fielden.platform.security.tokens.TokenUtils;
 import ua.com.fielden.platform.security.user.User;
 import ua.com.fielden.platform.serialisation.api.ISerialiser;
+import ua.com.fielden.platform.ui.menu.MiWithConfigurationSupport;
 import ua.com.fielden.platform.utils.EntityUtils;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.utils.Pair;
@@ -167,13 +169,19 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         this.centreContextForQueryEnhancer = centreContextForQueryEnhancer;
     }
 
-    /// Creates a query model based on the `queryProperties` of the `managedType`
-    /// and an optional custom query enhancer.
+    /// Creates a filterable query model based on [#createQuery()].
     ///
-    private static <T extends AbstractEntity<?>> EntityResultQueryModel<T> createQuery(final Class<T> type, final Class<T> managedType, final List<QueryProperty> queryProperties, final Optional<IQueryEnhancer<T>> additionalQueryEnhancer, final Optional<CentreContext<T, ?>> centreContextForQueryEnhancer, final Optional<User> createdByUserConstraint, final IDates dates) {
-        final EntityResultQueryModel<T> query = createCompletedQuery(type, managedType, queryProperties, additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates).model();
+    private EntityResultQueryModel<T> createFilterableQuery() {
+        final EntityResultQueryModel<T> query = createQuery().model();
         query.setFilterable(true);
         return query;
+    }
+
+    /// Returns the menu item type of the entity centre that this criteria entity was created for, if known.
+    /// It determines how reading is authorised, see [TokenUtils#authoriseCentreReading].
+    ///
+    protected Optional<Class<? extends MiWithConfigurationSupport<?>>> maybeMiType() {
+        return Optional.empty();
     }
 
     /// Generates an EQL model up to the [ICompleted] stage,
@@ -181,7 +189,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
     ///
     public ICompleted<T> createQuery() {
         beforeQuerying.run();
-        return createCompletedQuery(getEntityClass(), getManagedType(), queryProperties.get(), additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates);
+        return createCompletedQuery(maybeMiType(), getEntityClass(), getManagedType(), queryProperties.get(), additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates);
     }
 
     /// Returns the parameter map for the query.
@@ -273,6 +281,27 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         return new Pair<>(getPage(resultQuery.getKey(), pageNumber, pageCapacity), getSummary(resultQuery.getValue()));
     }
 
+    /// Computes the number of entities that match this criteria and the values of `summaryProps`, without retrieving any of those entities.
+    ///
+    /// If `maybeCountProp` is present, the number is computed by the same query as the summaries, otherwise by a query of its own.
+    ///
+    /// @param summaryProps    the names of summary properties of the managed type
+    /// @param maybeCountProp  the name of a summary property that represents the number of all matching entities, if there is one
+    /// @return  the number of entities, and an entity with the values of `summaryProps`, which is `null` if there is nothing to compute but the number
+    ///
+    public final Pair<Integer, T> countWithSummaries(final Set<String> summaryProps, final Optional<String> maybeCountProp) {
+        final Map<String, Object> paramMap = getParameters();
+        final EntityResultQueryModel<T> query = createFilterableQuery();
+        final Set<String> allSummaryProps = Stream.concat(summaryProps.stream(), maybeCountProp.stream()).collect(toCollection(LinkedHashSet::new));
+        final T summary = allSummaryProps.isEmpty()
+                          ? null
+                          : getSummary(adjustLightweightness(query, false).with(DynamicFetchBuilder.createTotalFetchModel(getManagedType(), allSummaryProps)).with(paramMap).model());
+        final int count = maybeCountProp.isPresent() && summary != null
+                          ? summary.<Number>get(maybeCountProp.get()).intValue()
+                          : dao.count(query, paramMap);
+        return pair(count, summary);
+    }
+
     /// Calculates the summaries for the given `query`.
     ///
     private T getSummary(final QueryExecutionModel<T, EntityResultQueryModel<T>> query) {
@@ -301,7 +330,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         final IDomainTreeEnhancer enhancer = getCentreDomainTreeMangerAndEnhancer().getEnhancer();
         final Pair<Set<String>, Set<String>> separatedFetch = separateFetchAndTotalProperties(root, resultTickManager, enhancer);
         final Map<String, Object> paramMap = getParameters();
-        final EntityResultQueryModel<T> notOrderedQuery = createQuery(getEntityClass(), getManagedType(), queryProperties.get(), additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates);
+        final EntityResultQueryModel<T> notOrderedQuery = createFilterableQuery();
         final IFetchProvider<T> fetchProvider = createFetchModelFrom(getManagedType(), separatedFetch.getKey(), additionalFetchProvider, additionalFetchProviderForTooltipProperties);
         final QueryExecutionModel<T, EntityResultQueryModel<T>> resultQuery = adjustLightweightness(notOrderedQuery, fetchProvider.instrumented())
                 .with(DynamicOrderingBuilder.createOrderingModel(getManagedType(), resultTickManager.orderedProperties(root)))//
@@ -407,7 +436,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         final IAddToResultTickManager tickManager = getCentreDomainTreeMangerAndEnhancer().getSecondTick();
         final IDomainTreeEnhancer enhancer = getCentreDomainTreeMangerAndEnhancer().getEnhancer();
         final Pair<Set<String>, Set<String>> separatedFetch = separateFetchAndTotalProperties(root, tickManager, enhancer);
-        final EntityResultQueryModel<T> notOrderedQuery = createQuery(getEntityClass(), getManagedType(), queryProperties.get(), additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates);
+        final EntityResultQueryModel<T> notOrderedQuery = createFilterableQuery();
         final IFetchProvider<T> fetchProvider = createFetchModelFrom(getManagedType(), separatedFetch.getKey(), additionalFetchProvider, additionalFetchProviderForTooltipProperties);
         final QueryExecutionModel<T, EntityResultQueryModel<T>> resultQuery = adjustLightweightness(notOrderedQuery, fetchProvider.instrumented())
                 .with(DynamicOrderingBuilder.createOrderingModel(getManagedType(), tickManager.orderedProperties(root)))//
@@ -444,7 +473,7 @@ public abstract class EntityQueryCriteria<C extends ICentreDomainTreeManagerAndE
         final IAddToResultTickManager resultTickManager = getCentreDomainTreeMangerAndEnhancer().getSecondTick();
         final IDomainTreeEnhancer enhancer = getCentreDomainTreeMangerAndEnhancer().getEnhancer();
         final Pair<Set<String>, Set<String>> separatedFetch = separateFetchAndTotalProperties(root, resultTickManager, enhancer);
-        final EntityResultQueryModel<T> notOrderedQuery = createQuery(getEntityClass(), getManagedType(), queryProperties.get(), additionalQueryEnhancer, centreContextForQueryEnhancer, createdByUserConstraint, dates);
+        final EntityResultQueryModel<T> notOrderedQuery = createFilterableQuery();
         final IFetchProvider<T> fetchProvider = createFetchModelFrom(getManagedType(), separatedFetch.getKey(), additionalFetchProvider, additionalFetchProviderForTooltipProperties);
         return adjustLightweightness(notOrderedQuery, fetchProvider.instrumented())
                 .with(DynamicOrderingBuilder.createOrderingModel(getManagedType(), resultTickManager.orderedProperties(root)))//

@@ -1,0 +1,191 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-title-bar tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src='/resources/polymer/web-animations-js/web-animations-next-lite.min.js'></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+    <script src="/resources/test-configuration.js"></script>
+</head>
+
+<body>
+    <test-fixture id="TitleBarFixture">
+        <template>
+            <tg-title-bar></tg-title-bar>
+        </template>
+    </test-fixture>
+
+    <script type="module">
+
+        import '/resources/navigation/tg-title-bar.js';
+        import { isMacOs } from '/resources/reflection/tg-polymer-utils.js';
+
+        suite('title bar', function () {
+
+            let titleBar, events;
+
+            setup(function () {
+                titleBar = fixture('TitleBarFixture');
+                events = [];
+                ['tg-navigation-panel-toggled', 'tg-navigation-back-tapped', 'tg-palette-requested'].forEach(type => titleBar.addEventListener(type, () => events.push(type)));
+                titleBar.setProperties({ ios: false, menuOnRight: false, menuConfig: { userName: 'SU' }, moduleTitle: 'Work', pageTitle: 'Work Orders', ideaUri: '' });
+            });
+
+            test('the search opens the palette, and the hamburger toggles the panel', function () {
+                titleBar.$.paletteButton.click();
+                titleBar.$.menuButton.click();
+                assert.deepEqual(events, ['tg-palette-requested', 'tg-navigation-panel-toggled']);
+            });
+
+            /** Opening the palette at the end of a touch, which is when `tap` is fired, does not show the keyboard on iOS. */
+            test('the search opens the palette upon a click rather than a tap', function () {
+                titleBar.$.paletteButton.dispatchEvent(new CustomEvent('tap', { bubbles: true, composed: true }));
+                assert.deepEqual(events, []);
+                titleBar.$.paletteButton.click();
+                assert.deepEqual(events, ['tg-palette-requested']);
+            });
+
+            test('the search names the key of the platform', function () {
+                const key = isMacOs() ? '⌘K' : 'Ctrl+K';
+                assert.equal(titleBar.$.paletteButton.querySelector('.key').textContent, key);
+                assert.include(titleBar.$.paletteButton.getAttribute('tooltip-text'), `F3 or ${key}`);
+            });
+
+            const isShown = element => !!element.offsetParent;
+
+            test('on phones, the title is that of the page, and other buttons are only on Home', function () {
+                titleBar.setProperties({ ideaUri: 'https://ideas.com', mobile: true });
+                const extra = titleBar.shadowRoot.querySelector('.extra');
+                const module = titleBar.$.title.querySelector('.module');
+                assert.deepEqual([module, extra, titleBar.$.paletteButton, titleBar.$.menuButton].map(isShown), [false, false, true, true]);
+                assert.isFalse([titleBar.$.paletteButton, titleBar.$.menuButton].some(button => /F\d/.test(button.getAttribute('tooltip-text'))));
+                titleBar.homeActive = true;
+                assert.isTrue(isShown(extra));
+                assert.isTrue(isShown(titleBar.$.ideaButton));
+                titleBar.setProperties({ homeActive: false, mobile: false });
+                assert.deepEqual([module, extra].map(isShown), [true, true]);
+                assert.include(titleBar.$.menuButton.getAttribute('tooltip-text'), 'F2');
+            });
+
+            test('on phones, a long name of the user leaves space for the title', function () {
+                titleBar.style.width = '360px';
+                titleBar.setProperties({ mobile: true, menuConfig: { userName: 'john.citizen@company.com.au' } });
+                assert.isAbove(titleBar.$.title.offsetWidth, 140);
+            });
+
+            /** The ids of the visible elements of the bar from left to right. */
+            const layout = () => [...titleBar.shadowRoot.children].filter(isShown)
+                .sort((first, second) => first.getBoundingClientRect().left - second.getBoundingClientRect().left)
+                .map(element => element.id || element.className || element.localName);
+
+            test('on iPhones, Back is on the left and the menu on the right, and the user is only on Home, which has no Back', function () {
+                titleBar.style.width = '375px';
+                titleBar.setProperties({ ideaUri: 'https://ideas.com', mobile: true, ios: true, menuOnRight: true });
+                assert.deepEqual(layout(), ['backButton', 'title', 'paletteButton', 'menuButton']);
+                assert.isAbove(titleBar.$.title.offsetWidth, 200);
+                titleBar.homeActive = true;
+                assert.deepEqual(layout(), ['title', 'paletteButton', 'tg-user-menu', 'extra', 'menuButton']);
+                assert.isAtMost(titleBar.$.menuButton.getBoundingClientRect().right, titleBar.getBoundingClientRect().right);
+            });
+
+            test('on iPads, Back is next to the menu button, which remains where it is', function () {
+                const left = () => titleBar.$.menuButton.getBoundingClientRect().left;
+                const expected = left();
+                assert.deepEqual(layout().slice(0, 2), ['menuButton', 'title']);
+                titleBar.ios = true;
+                assert.deepEqual(layout().slice(0, 3), ['menuButton', 'backButton', 'title']);
+                assert.equal(left(), expected);
+                titleBar.homeActive = true;
+                assert.deepEqual(layout().slice(0, 2), ['menuButton', 'title']);
+            });
+
+            test('Back is reported', function () {
+                titleBar.ios = true;
+                titleBar.$.backButton.click();
+                assert.deepEqual(events, ['tg-navigation-back-tapped']);
+            });
+
+            const part = name => titleBar.$.breadcrumb.querySelector(`.${name}`);
+            const isTruncated = element => element.scrollWidth > element.clientWidth;
+
+            test('the module and the page are centred in the bar, although their sizes differ', function () {
+                const centre = element => {
+                    const { top, height } = element.getBoundingClientRect();
+                    return top + height / 2;
+                };
+                // Lines of different heights would be rounded differently.
+                assert.equal(part('module').offsetHeight, part('page').offsetHeight);
+                assert.notEqual(getComputedStyle(part('module')).fontSize, getComputedStyle(part('page')).fontSize);
+                ['module', 'separator', 'page'].forEach(name => assert.approximately(centre(part(name)), centre(titleBar.$.menuButton), .5, name));
+            });
+
+            test('the module is shortened before the page if there is not enough space', function () {
+                titleBar.style.width = '600px';
+                titleBar.setProperties({ moduleTitle: 'Equipment, Fleet, Facilities and Everything Else That Needs Maintenance', pageTitle: 'Person Productivity' });
+                assert.isTrue(isTruncated(part('module')));
+                assert.isFalse(isTruncated(part('page')));
+                titleBar.pageTitle = 'Productivity of Persons by Workshop, Trade, Project, Work Order Type and Period of Time';
+                assert.isTrue(isTruncated(part('page')));
+                assert.equal(part('module').offsetWidth, 24);
+                assert.equal(part('page').getBoundingClientRect().left - part('module').getBoundingClientRect().right, 14);
+                const right = element => element.getBoundingClientRect().right;
+                assert.equal(right(part('page')), right(titleBar.$.title));
+                // Without a module, and on phones, the page has the whole width.
+                const hasWholeWidth = () => part('page').offsetWidth === titleBar.$.breadcrumb.offsetWidth && isTruncated(part('page')) && right(part('page')) === right(titleBar.$.title);
+                assert.isFalse(hasWholeWidth());
+                titleBar.mobile = true;
+                titleBar.style.width = '360px';
+                assert.isTrue(hasWholeWidth());
+                titleBar.setProperties({ mobile: false, moduleTitle: null });
+                titleBar.style.width = '600px';
+                assert.isTrue(hasWholeWidth());
+            });
+
+            test('the watermark is hidden where the title or a button needs its place', async function () {
+                const { watermark, breadcrumb } = titleBar.$;
+                const isVisible = async () => {
+                    await new Promise(resolve => setTimeout(resolve, 60));
+                    return getComputedStyle(watermark).visibility === 'visible';
+                };
+                /** Places the watermark at `left`, as the style of an application does. */
+                const place = left => titleBar._watermarkCss = `position: fixed; top: 11px; left: ${left}px; width: 70px;`;
+                titleBar.style.width = '900px';
+                titleBar._watermark = 'TG Demo';
+                place(250);
+                assert.isTrue(await isVisible());
+                titleBar.pageTitle = 'Productivity of Persons by Workshop';
+                assert.isAbove(breadcrumb.getBoundingClientRect().right, 250);
+                assert.isFalse(await isVisible());
+                titleBar.pageTitle = 'Work Orders';
+                assert.isTrue(await isVisible());
+                // The user menu and the search move over the watermark.
+                titleBar.style.width = '420px';
+                assert.isFalse(await isVisible());
+                titleBar.style.width = '900px';
+                assert.isTrue(await isVisible());
+                // Being next to the title is not enough.
+                place(breadcrumb.getBoundingClientRect().right + 4);
+                titleBar._watermark = 'TG Demo 2';
+                titleBar.style.width = '890px';
+                assert.isFalse(await isVisible());
+                // An application can have its watermark elsewhere, or leave it in the bar without a position.
+                titleBar._watermarkCss = 'position: fixed; top: 200px; left: 20px; width: 71px;';
+                assert.isTrue(await isVisible());
+                titleBar.setProperties({ _watermarkCss: 'opacity: .5;', pageTitle: 'Productivity of Persons by Workshop, Trade, Project, Work Order Type and Period of Time' });
+                assert.isTrue(await isVisible());
+                assert.isAtMost(titleBar.$.title.getBoundingClientRect().right, watermark.getBoundingClientRect().left);
+            });
+
+            test('the title has the module and the page', function () {
+                assert.equal(titleBar.$.title.textContent.trim(), 'Work › Work Orders');
+                assert.isNull(titleBar.$.ideaButton.offsetParent);
+            });
+        });
+    </script>
+</body>
+
+</html>

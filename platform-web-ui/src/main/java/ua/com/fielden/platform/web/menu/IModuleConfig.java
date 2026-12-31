@@ -1,9 +1,9 @@
 package ua.com.fielden.platform.web.menu;
 
-import ua.com.fielden.platform.web.menu.module.IModuleConfigWithAction;
+import ua.com.fielden.platform.web.menu.module.IModuleConfigWithSecurityToken;
 
 public interface IModuleConfig {
 
-    IModuleConfigWithAction description(String description);
+    IModuleConfigWithSecurityToken description(String description);
 
 }

@@ -10,6 +10,7 @@ import ua.com.fielden.platform.web.custom_view.AbstractCustomView;
 import ua.com.fielden.platform.web.view.master.EntityMaster;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /// A contract for building a Web UI configuration.
@@ -23,6 +24,40 @@ public interface IWebUiBuilder {
     /// @param cssWatermark     CSS to style the watermark text (e.g. `font-weight:bold;opacity:0.5`).
     ///
     IWebUiBuilder withTopPanelStyle(final Optional<String> backgroundColour, final Optional<String> watermark, final Optional<String> cssWatermark);
+
+    /// Specifies the background of Home, the starting page of the new navigation.
+    ///
+    /// The image is shown behind the greeting, at the top right corner of the page, where it fades out towards the left and the bottom.
+    /// It covers its area and is centred there, so its edges may be cut off, which `cssImage` can adjust.
+    ///
+    /// Applications need to be vulcanised after a change of the image, which provides it with a checksum.
+    /// In deployment mode, clients can load only resources that have one.
+    ///
+    /// @param image    a path of the image among web resources, which starts with `/resources/`, e.g. `/resources/images/home.svg`.
+    /// @param colour   an HTML colour for the whole page, e.g. `#366A8D`.
+    ///                 Text on it is white, so the colour should be dark enough.
+    ///                 If empty, the page is light grey and its text is dark.
+    /// @param cssImage CSS to adjust the area of the image and the position of the image in it.
+    ///                 E.g., `top:16px;background-position:top` starts the image 16 pixels below the top of the page, without cutting its upper edge off.
+    /// @throws WebUiBuilderException if `image` is not a path of a web resource.
+    ///
+    IWebUiBuilder withHomeBackground(final Optional<String> image, final Optional<String> colour, final Optional<String> cssImage);
+
+    /// Includes entities of the specified types into recent records, which are the persisted entities that a user has opened last.
+    /// Only entities of included types are recorded, and *Recent* has no records if an application includes no types.
+    ///
+    /// Recent records are meant for returning to one's work, and there are only a few places for them.
+    /// So, include types whose entities are of interest by themselves, such as work orders, rather than table codes or the details of one-to-many associations.
+    ///
+    /// The types need to be persistent and have masters, either simple or compound.
+    /// An inclusion applies only to the specified types, and not to their subtypes.
+    /// Clients receive the types with the application configuration, and so upon loading the application.
+    ///
+    /// This method can be called several times, e.g., next to the registration of masters.
+    ///
+    /// @throws WebUiBuilderException if any of the types is not persistent
+    ///
+    IWebUiBuilder includeIntoRecentRecords(final Set<Class<? extends AbstractEntity<?>>> entityTypes);
 
     /// Sets the minimal desktop width.
     ///

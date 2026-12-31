@@ -8,11 +8,13 @@ import ua.com.fielden.platform.security.Authorise;
 import ua.com.fielden.platform.security.provider.ISecurityTokenNodeTransformation;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
 import ua.com.fielden.platform.security.provider.SecurityTokenNode;
+import ua.com.fielden.platform.security.tokens.Template;
 import ua.com.fielden.platform.security.tokens.security_matrix.SecurityRoleAssociation_CanRead_Token;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociation;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociationCo;
 import ua.com.fielden.platform.security.user.UserRole;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,8 @@ import static java.util.Comparator.comparing;
 import static java.util.Optional.of;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toMap;
+import static ua.com.fielden.platform.entity.SecurityMatrixInsertionPoint.TEMPLATE_DESC;
+import static ua.com.fielden.platform.entity.SecurityMatrixInsertionPoint.TEMPLATE_LABEL;
 import static ua.com.fielden.platform.entity.query.fluent.EntityQueryUtils.*;
 
 @EntityType(SecurityMatrixInsertionPoint.class)
@@ -55,10 +59,19 @@ public class SecurityMatrixInsertionPointDao extends CommonEntityDao<SecurityMat
                         entry -> entry.getValue().stream().map(UserRole::getId).toList()
                 ));
         entity.setTokenRoleMap(tokenRoleMap)
+              .setTokenTemplates(describeTemplates())
               .setCalculated(true)
               .setRoleFilter("")
               .setTokenFilter("");
         return super.save(entity);
+    }
+
+    private static Map<String, Map<String, String>> describeTemplates() {
+        final var templates = new LinkedHashMap<String, Map<String, String>>();
+        for (final var template : Template.values()) {
+            templates.put(template.name(), Map.of(TEMPLATE_LABEL, template.label(), TEMPLATE_DESC, template.forDesc()));
+        }
+        return templates;
     }
 
     private SecurityTokenTreeNodeEntity createTokenNodeEntity(final Optional<SecurityTokenTreeNodeEntity> parentNode, final SecurityTokenNode tokenNode) {
@@ -70,6 +83,7 @@ public class SecurityMatrixInsertionPointDao extends CommonEntityDao<SecurityMat
         tokenTreeNode.setParent(parentNode.orElse(null))
                      .setChildren(childrenNodes)
                      .setTitle(tokenNode.getShortDesc())
+                     .setTemplate(tokenNode.getTemplate().map(Template::name).orElse(null))
                      .setKey(tokenNode.getToken().getName())
                      .setDesc(tokenNode.getLongDesc());
         return tokenTreeNode;

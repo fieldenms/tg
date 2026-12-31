@@ -5,7 +5,6 @@ import static java.util.Collections.unmodifiableList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.entity.annotation.CompanionObject;
@@ -26,7 +25,7 @@ import ua.com.fielden.platform.entity.annotation.Title;
 @KeyTitle(value = "Title", desc = "Module title")
 @CompanionObject(ModuleMenuCo.class)
 @DescTitle(value = "Description", desc = "Short explanation of module purpose")
-public class ModuleMenu extends AbstractEntity<String> implements IMenuManager {
+public class ModuleMenu extends AbstractEntity<String> {
     @IsProperty
     @Title("Background color")
     private String bgColor;
@@ -43,6 +42,12 @@ public class ModuleMenu extends AbstractEntity<String> implements IMenuManager {
     @Title("Detail Icon")
     private String detailIcon;
 
+    /// The single-colour icon that represents this module on the module strip, or `null` if the module has none.
+    ///
+    @IsProperty
+    @Title(value = "Glyph", desc = "The single-colour icon that represents this module.")
+    private String glyph;
+
     @IsProperty(ModuleMenuItem.class)
     @Title("Module menu")
     private final List<ModuleMenuItem> menu = new ArrayList<ModuleMenuItem>();
@@ -54,6 +59,32 @@ public class ModuleMenu extends AbstractEntity<String> implements IMenuManager {
     @IsProperty(Action.class)
     @Title("Actions")
     private final List<Action> actions = new ArrayList<>();
+
+    /// The position of this module among all modules in the order chosen by the current user, starting from 0.
+    ///
+    @IsProperty
+    @Title(value = "Position", desc = "The position of this module in the order chosen by the current user.")
+    private Integer position;
+
+    @Observable
+    public ModuleMenu setGlyph(final String glyph) {
+        this.glyph = glyph;
+        return this;
+    }
+
+    public String getGlyph() {
+        return glyph;
+    }
+
+    @Observable
+    public ModuleMenu setPosition(final Integer position) {
+        this.position = position;
+        return this;
+    }
+
+    public Integer getPosition() {
+        return position;
+    }
 
     @Observable
     public ModuleMenu setActions(final List<Action> actions) {
@@ -83,7 +114,6 @@ public class ModuleMenu extends AbstractEntity<String> implements IMenuManager {
         return this;
     }
 
-    @Override
     public List<ModuleMenuItem> getMenu() {
         return Collections.unmodifiableList(menu);
     }
@@ -129,26 +159,6 @@ public class ModuleMenu extends AbstractEntity<String> implements IMenuManager {
     }
 
     @Override
-    public boolean removeMenuItem(final String title) {
-        return menu.removeIf(menuItem -> menuItem.getKey().equals(title));
-    }
-
-    @Override
-    public Optional<ModuleMenuItem> getMenuItem(final String title) {
-        return menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst();
-    }
-
-    @Override
-    public void makeMenuItemInvisible(final String title) {
-        menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst().ifPresent(menuItem -> menuItem.setVisible(false));
-    }
-
-    @Override
-    public void makeMenuItemSemiVisible(final String title) {
-        menu.stream().filter(menuItem -> menuItem.getKey().equals(title)).findFirst().ifPresent(menuItem -> menuItem.setSemiVisible(true));
-    }
-
-    @Override
     public ModuleMenu setKey(final String key) {
         return (ModuleMenu) super.setKey(key);
     }
@@ -158,18 +168,4 @@ public class ModuleMenu extends AbstractEntity<String> implements IMenuManager {
         return (ModuleMenu) super.setDesc(desc);
     }
 
-    @Override
-    public String getTitle() {
-        return getKey();
-    }
-
-    @Override
-    public boolean isVisible() {
-        return true;
-    }
-
-    @Override
-    public boolean isSemiVisible() {
-        return false;
-    }
 }

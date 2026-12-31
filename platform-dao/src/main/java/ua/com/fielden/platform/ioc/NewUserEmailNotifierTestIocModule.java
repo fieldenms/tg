@@ -15,7 +15,7 @@ public class NewUserEmailNotifierTestIocModule implements Module {
 
     @Override
     public void configure(Binder binder) {
-        binder.bind(INewUserNotifier.class).toInstance(secret -> {});
+        binder.bind(INewUserNotifier.class).toInstance(resetUuid -> {});
     }
 
 }

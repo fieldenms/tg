@@ -2,6 +2,7 @@ package ua.com.fielden.platform.web.resources.webui;
 
 import com.google.common.base.Ticker;
 import org.junit.Test;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 import ua.com.fielden.platform.web.resources.webui.LoginAttemptTracker.AttemptResult;
 import ua.com.fielden.platform.web.resources.webui.LoginAttemptTracker.Outcome;
 
@@ -44,6 +45,53 @@ public class LoginAttemptTrackerTest {
     }
 
     @Test
+    public void attempt_while_the_username_is_blocked_restarts_the_block_time() {
+        failUntilBlocked("user1");
+
+        ticker.advance(BLOCK_TIME.minusSeconds(1));
+        assertEquals(new AttemptResult(BLOCKED, false), succeed("user1"));
+        ticker.advance(BLOCK_TIME.minusSeconds(1));
+        assertEquals(new AttemptResult(BLOCKED, false), succeed("user1"));
+        ticker.advance(BLOCK_TIME);
+        assertEquals(new AttemptResult(AUTHENTICATED, false), succeed("user1"));
+    }
+
+    @Test
+    public void failed_attempt_after_the_block_time_blocks_the_username_again() {
+        failUntilBlocked("user1");
+
+        ticker.advance(BLOCK_TIME);
+        assertEquals(new AttemptResult(BLOCKED, false), fail("user1"));
+        ticker.advance(BLOCK_TIME.minusSeconds(1));
+        assertEquals(new AttemptResult(BLOCKED, false), succeed("user1"));
+    }
+
+    @Test
+    public void attempt_whose_authentication_could_not_be_performed_does_not_block_the_next_one() {
+        failUntilBlocked("user1");
+
+        ticker.advance(BLOCK_TIME);
+        refuse("user1");
+        ticker.advance(Duration.ofSeconds(1));
+        refuse("user1");
+        assertEquals(new AttemptResult(AUTHENTICATED, false), succeed("user1"));
+    }
+
+    @Test
+    public void attempt_whose_authentication_could_not_be_performed_is_not_counted() {
+        failUntilBlocked("user1");
+
+        for (int i = 0; i < LOCKOUT_THRESHOLD; i++) {
+            ticker.advance(BLOCK_TIME);
+            refuse("user1");
+        }
+        // Had the refused attempts been counted, either of these would result in a lockout.
+        assertEquals(new AttemptResult(BLOCKED, false), fail("user1"));
+        ticker.advance(BLOCK_TIME);
+        assertEquals(new AttemptResult(BLOCKED, false), fail("user1"));
+    }
+
+    @Test
     public void the_sixth_counted_failed_attempt_of_an_account_is_denied_and_results_in_a_lockout() {
         failUntilBlocked("user1");
 
@@ -76,7 +124,7 @@ public class LoginAttemptTrackerTest {
             assertFalse(fail("user1").lockout());
             ticker.advance(BLOCK_TIME);
         }
-        assertEquals(new AttemptResult(AUTHENTICATED, false), tracker.attempt("user1", true, () -> true));
+        assertEquals(new AttemptResult(AUTHENTICATED, false), succeed("user1"));
 
         assertEquals(new AttemptResult(DENIED, false), fail("user1"));
         assertEquals(new AttemptResult(DENIED, false), fail("user1"));
@@ -146,6 +194,18 @@ public class LoginAttemptTrackerTest {
     ///
     private AttemptResult fail(final String username) {
         return tracker.attempt(username, true, () -> false);
+    }
+
+    /// An attempt of an account with the correct password.
+    ///
+    private AttemptResult succeed(final String username) {
+        return tracker.attempt(username, true, () -> true);
+    }
+
+    /// An attempt of an account that is refused because too many passwords are being hashed.
+    ///
+    private void refuse(final String username) {
+        assertThrows(PasswordHasherBusyException.class, () -> tracker.attempt(username, true, () -> { throw new PasswordHasherBusyException("Busy."); }));
     }
 
     /// A failed attempt with a username that does not identify an account that can sign in with a password.

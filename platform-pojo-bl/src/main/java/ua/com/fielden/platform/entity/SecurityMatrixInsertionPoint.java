@@ -5,6 +5,7 @@ import static ua.com.fielden.platform.entity.NoKey.NO_KEY;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +23,11 @@ import ua.com.fielden.platform.security.user.UserRole;
 @KeyTitle("Security Matrix")
 @CompanionObject(SecurityMatrixInsertionPointCo.class)
 public class SecurityMatrixInsertionPoint extends AbstractFunctionalEntityWithCentreContext<NoKey> {
+
+    /// Entries that describe a template in [#getTokenTemplates()].
+    public static final String
+            TEMPLATE_LABEL = "label",
+            TEMPLATE_DESC = "desc";
 
     @IsProperty
     @Title("Security token filter")
@@ -42,6 +48,12 @@ public class SecurityMatrixInsertionPoint extends AbstractFunctionalEntityWithCe
     @IsProperty(Object.class)
     @Title(value = "Token - Role association", desc = "Desc")
     private final Map<String, List<Long>> tokenRoleMap = new HashMap<>();
+
+    /// Templates of security tokens by name, each with entries [#TEMPLATE_LABEL] and [#TEMPLATE_DESC], in the order to list them.
+    ///
+    @IsProperty(Object.class)
+    @Title(value = "Token templates", desc = "Labels and descriptions of token templates.")
+    private final Map<String, Map<String, String>> tokenTemplates = new LinkedHashMap<>();
 
     @IsProperty
     @Title(value = "Was Calculated", desc = "Desc")
@@ -97,6 +109,17 @@ public class SecurityMatrixInsertionPoint extends AbstractFunctionalEntityWithCe
 
     public Map<String, List<Long>> getTokenRoleMap() {
         return Collections.unmodifiableMap(tokenRoleMap);
+    }
+
+    @Observable
+    public SecurityMatrixInsertionPoint setTokenTemplates(final Map<String, Map<String, String>> tokenTemplates) {
+        this.tokenTemplates.clear();
+        this.tokenTemplates.putAll(tokenTemplates);
+        return this;
+    }
+
+    public Map<String, Map<String, String>> getTokenTemplates() {
+        return Collections.unmodifiableMap(tokenTemplates);
     }
 
     public List<UserRole> getUserRoles() {

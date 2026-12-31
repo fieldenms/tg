@@ -1,5 +1,6 @@
 package ua.com.fielden.platform.web.security;
 
+import static java.util.stream.Collectors.joining;
 import static ua.com.fielden.platform.utils.CollectionUtil.linkedSetOf;
 import static ua.com.fielden.platform.web.centre.EntityCentre.IMPORTS;
 import static ua.com.fielden.platform.web.view.master.EntityMaster.ENTITY_TYPE;
@@ -10,6 +11,7 @@ import static ua.com.fielden.platform.web.view.master.api.impl.SimpleMasterBuild
 import static ua.com.fielden.platform.web.view.master.api.impl.SimpleMasterBuilder.getPostActionError;
 
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import ua.com.fielden.platform.basic.IValueMatcherWithContext;
 import ua.com.fielden.platform.dom.DomElement;
@@ -46,7 +48,7 @@ public class SecurityMatrixInsertionPointMaster implements IMaster<SecurityMatri
                 .attr("property-name", "tokenFilter")
                 .attr("validation-callback", "[[doNotValidate]]")
                 .attr("prop-title", "Type to filter security tokens")
-                .attr("prop-desc", "Display tokens those matched entered text")
+                .attr("prop-desc", filterTooltip("Shows tokens with matching titles, and the tokens under them.", "*Can Access", "Main Menu: Work Orders*"))
                 .attr("current-state", "[[currentState]]")
                 .attr("toaster", "[[toaster]]");
 
@@ -60,7 +62,7 @@ public class SecurityMatrixInsertionPointMaster implements IMaster<SecurityMatri
                 .attr("property-name", "roleFilter")
                 .attr("validation-callback", "[[doNotValidate]]")
                 .attr("prop-title", "Type to filter user roles")
-                .attr("prop-desc", "Display user roles those matched entered text")
+                .attr("prop-desc", filterTooltip("Shows user roles with matching titles.", "STORE*", "*ADMIN"))
                 .attr("current-state", "[[currentState]]")
                 .attr("toaster", "[[toaster]]");
 
@@ -101,6 +103,15 @@ public class SecurityMatrixInsertionPointMaster implements IMaster<SecurityMatri
                 return new InnerTextElement(entityMasterStr);
             }
         };
+    }
+
+    /// Returns the tooltip of a filter, which explains its syntax as implemented by `filterRegExp` in `tg-highlighter.js`.
+    ///
+    private static String filterTooltip(final String desc, final String... wildcardExamples) {
+        return desc
+               + "<br>Commas separate alternatives."
+               + "<br><b>*</b> or <b>%</b> stands for any characters, in which case the whole title must match, e.g. "
+               + Stream.of(wildcardExamples).map("<b>%s</b>"::formatted).collect(joining(", ")) + ".";
     }
 
     private String readyCallback() {

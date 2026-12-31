@@ -17,7 +17,6 @@ import ua.com.fielden.platform.error.Result;
 import ua.com.fielden.platform.security.IAuthorisationModel;
 import ua.com.fielden.platform.security.ISecurityToken;
 import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
-import ua.com.fielden.platform.security.tokens.user.UserRole_CanRead_Token;
 import ua.com.fielden.platform.security.user.IUserProvider;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociation;
 import ua.com.fielden.platform.security.user.SecurityRoleAssociationCo;
@@ -468,16 +467,18 @@ public class PreviouslyRunDiffStringTest extends AbstractEntityCentreConfigTestC
     }
 
     @Test
-    public void valid_criteria_restored_from_a_diff_string_on_refresh_fail_authorisation_if_reading_is_not_permitted() {
+    public void valid_criteria_restored_from_a_diff_string_on_refresh_fail_authorisation_if_access_to_the_centre_is_not_permitted() {
         editDescCriterion("*run*");
         final var previouslyRunDiffString = run();
-        // The role of the user loses access to the entities of the centre after the run.
-        removeAccessTo(UserRole_CanRead_Token.class);
+        // The role of the user loses access to the centre after the run.
+        // The centre is in the main menu, so access to it is granted by the access token of its menu item.
+        final var menuItemAccessToken = securityTokenProvider.getTokenByName(MI_TYPE.getSimpleName() + "_MainMenuCanAccess_Token").orElseThrow();
+        removeAccessTo(menuItemAccessToken);
         final var criteriaEntity = criteriaEntityRestoredOnRefresh(previouslyRunDiffString);
 
         final var result = validateCriteriaBeforeRunning(criteriaEntity, authorisationModel, securityTokenProvider);
 
-        final var denial = authorisationModel.authorise(UserRole_CanRead_Token.class).getMessage();
+        final var denial = authorisationModel.authorise(menuItemAccessToken).getMessage();
         assertFalse(result.isSuccessful());
         assertEquals(denial, result.getMessage());
         assertEquals(denial, authoriseCriteriaEntity(criteriaEntity, authorisationModel, securityTokenProvider).getMessage());

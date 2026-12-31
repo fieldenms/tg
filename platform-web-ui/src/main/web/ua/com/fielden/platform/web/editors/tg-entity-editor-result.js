@@ -80,7 +80,7 @@ const template = html`
         }
 
         paper-item:not(.iron-selected) span.value-highlighted {
-            background-color: #ffff46;
+            background-color: var(--tg-search-match-background);
         }
 
         paper-item:focus {

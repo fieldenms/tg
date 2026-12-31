@@ -1,0 +1,253 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>tg-recent-records tests</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+    <script src="/resources/polymer/@webcomponents/webcomponentsjs/webcomponents-bundle.js"></script>
+    <script src="/resources/polymer/wct-browser-legacy/browser.js"></script>
+</head>
+
+<body>
+    <script type="module">
+
+        import '/resources/navigation/tg-record-mark.js';
+        import { FAILED, LOADING, keyOfRecord } from '/resources/navigation/tg-navigation-model.js';
+        import { RecentRecords, TIME_TO_LIVE, lettersOf, whenOpened } from '/resources/navigation/tg-recent-records.js';
+        import moment from '/resources/polymer/lib/moment-lib.js';
+
+        suite('recent records: obtaining their details', function () {
+
+            const ORDER_1 = { type: 'Order', id: 1 }, ORDER_2 = { type: 'Order', id: 2 }, VEHICLE_1 = { type: 'Vehicle', id: 1 };
+
+            let recentRecords, requests, states, dropped, time;
+
+            setup(function () {
+                [requests, states, dropped, time] = [[], [], [], 1000];
+                recentRecords = new RecentRecords({
+                    request: records => new Promise((resolve, reject) => requests.push({ records, resolve, reject })),
+                    changed: () => states.push(recentRecords.state),
+                    dropped: records => dropped.push(records.map(keyOfRecord).join()),
+                    now: () => time
+                });
+            });
+
+            /** The requested records, one string per request, e.g. `Order/1,Order/2`. */
+            const requested = () => requests.map(({ records }) => records.map(keyOfRecord).join());
+
+            const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+
+            const respond = async (index, ...records) => {
+                requests[index].resolve(records);
+                await settled();
+            };
+
+            const fail = async index => {
+                requests[index].reject(new Error('No connection.'));
+                await settled();
+            };
+
+            const withTitle = (record, title) => ({ ...record, title, desc: '', location: record.type });
+
+            const titles = () => [...recentRecords.details].map(([key, { title }]) => `${key}: ${title}`).join();
+
+            test('details are requested together and kept by records', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1']);
+                assert.deepEqual(states, [LOADING]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                assert.deepEqual(states, [LOADING, null]);
+                assert.equal(titles(), 'Order/1: WO1,Vehicle/1: CAR1');
+                assert.deepEqual(recentRecords.details.get('Order/1'), { title: 'WO1', desc: '', location: 'Order' });
+                assert.deepEqual(dropped, []);
+            });
+
+            test('nothing is requested if there are no records', function () {
+                recentRecords.load([]);
+                assert.deepEqual(requested(), []);
+                assert.deepEqual(states, []);
+            });
+
+            test('only the records without details, and those whose details are too old, are requested', async function () {
+                recentRecords.load([ORDER_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'));
+                time += TIME_TO_LIVE - 1;
+                recentRecords.load([ORDER_1]);
+                recentRecords.load([VEHICLE_1, ORDER_1]);
+                assert.deepEqual(requested(), ['Order/1', 'Vehicle/1']);
+                await respond(1, withTitle(VEHICLE_1, 'CAR1'));
+                time += 1;
+                recentRecords.load([VEHICLE_1, ORDER_1]);
+                assert.deepEqual(requested(), ['Order/1', 'Vehicle/1', 'Order/1']);
+            });
+
+            test('the age of details is counted from the request', async function () {
+                recentRecords.load([ORDER_1]);
+                time += TIME_TO_LIVE;
+                await respond(0, withTitle(ORDER_1, 'WO1'));
+                recentRecords.load([ORDER_1]);
+                assert.deepEqual(requested(), ['Order/1', 'Order/1']);
+            });
+
+            test('a changed record is requested again, and its former details remain meanwhile', async function () {
+                recentRecords.load([ORDER_1, ORDER_2]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(ORDER_2, 'WO2'));
+                recentRecords.outdate(ORDER_1);
+                recentRecords.load([ORDER_1, ORDER_2]);
+                assert.deepEqual(requested(), ['Order/1,Order/2', 'Order/1']);
+                assert.equal(titles(), 'Order/1: WO1,Order/2: WO2');
+                await respond(1, withTitle(ORDER_1, 'WO1 changed'));
+                assert.equal(titles(), 'Order/1: WO1 changed,Order/2: WO2');
+            });
+
+            test('a record that changes while it is being requested is requested again afterwards', async function () {
+                recentRecords.load([ORDER_1, ORDER_2]);
+                recentRecords.outdate(ORDER_1);
+                recentRecords.load([ORDER_1, ORDER_2]);
+                assert.deepEqual(requested(), ['Order/1,Order/2']);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(ORDER_2, 'WO2'));
+                assert.deepEqual(requested(), ['Order/1,Order/2', 'Order/1']);
+                await respond(1, withTitle(ORDER_1, 'WO1 changed'));
+                assert.deepEqual(requested(), ['Order/1,Order/2', 'Order/1']);
+                assert.equal(titles(), 'Order/1: WO1 changed,Order/2: WO2');
+            });
+
+            test('records that are needed while others are being requested are requested afterwards, once', async function () {
+                recentRecords.load([ORDER_1]);
+                recentRecords.load([ORDER_2, ORDER_1]);
+                recentRecords.load([VEHICLE_1, ORDER_1]);
+                assert.deepEqual(requested(), ['Order/1']);
+                await respond(0, withTitle(ORDER_1, 'WO1'));
+                assert.deepEqual(requested(), ['Order/1', 'Vehicle/1']);
+                await respond(1, withTitle(VEHICLE_1, 'CAR1'));
+                assert.deepEqual(requested(), ['Order/1', 'Vehicle/1']);
+                assert.deepEqual(dropped, []);
+
+                recentRecords.outdate(VEHICLE_1);
+                recentRecords.load([VEHICLE_1]);
+                await fail(2);
+                assert.equal(requests.length, 3);
+            });
+
+            test('requested records that are not available are dropped, and only those', async function () {
+                recentRecords.load([ORDER_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'));
+                recentRecords.load([ORDER_1, ORDER_2, VEHICLE_1]);
+                await respond(1, withTitle(VEHICLE_1, 'CAR1'));
+                assert.deepEqual(dropped, ['Order/2']);
+            });
+
+            test('details of records that are no longer recent are removed once details are loaded, and are requested again if the records become recent again', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                states.length = 0;
+                recentRecords.load([VEHICLE_1]);
+                assert.equal(titles(), 'Vehicle/1: CAR1');
+                assert.deepEqual(states, [null], 'The removal should be told.');
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1'], 'Nothing should be requested, as the details of the recent record are fresh.');
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1', 'Order/1'], 'A record that is recent again should be requested again.');
+            });
+
+            test('retaining recent records removes the details of other records, and tells only if it has removed any', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                states.length = 0;
+                recentRecords.retain([ORDER_1, VEHICLE_1]);
+                assert.deepEqual(states, []);
+                recentRecords.retain([VEHICLE_1]);
+                assert.equal(titles(), 'Vehicle/1: CAR1');
+                assert.deepEqual(states, [null]);
+                assert.deepEqual(requested(), ['Order/1,Vehicle/1'], 'Retaining should request nothing.');
+            });
+
+            test('a record that stops being recent while it is being requested gets no details from the response', async function () {
+                recentRecords.load([ORDER_1, VEHICLE_1]);
+                recentRecords.retain([VEHICLE_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(VEHICLE_1, 'CAR1'));
+                assert.equal(titles(), 'Vehicle/1: CAR1');
+            });
+
+            test('details of records that the server no longer provides are removed', async function () {
+                recentRecords.load([ORDER_1, ORDER_2]);
+                await respond(0, withTitle(ORDER_1, 'WO1'), withTitle(ORDER_2, 'WO2'));
+                recentRecords.outdate(ORDER_1);
+                recentRecords.load([ORDER_1, ORDER_2]);
+                await respond(1);
+                assert.deepEqual(dropped, ['Order/1']);
+                assert.equal(titles(), 'Order/2: WO2');
+            });
+
+            test('a failed request drops nothing and changes no details, and is not repeated by itself', async function () {
+                recentRecords.load([ORDER_1]);
+                await respond(0, withTitle(ORDER_1, 'WO1'));
+                recentRecords.outdate(ORDER_1);
+                recentRecords.load([ORDER_1, ORDER_2]);
+                await fail(1);
+                assert.equal(recentRecords.state, FAILED);
+                assert.deepEqual(dropped, []);
+                assert.equal(titles(), 'Order/1: WO1');
+                assert.equal(requests.length, 2);
+
+                recentRecords.load([ORDER_1, ORDER_2]);
+                assert.deepEqual(requested().slice(2), ['Order/1,Order/2']);
+                assert.equal(recentRecords.state, LOADING);
+                await respond(2, withTitle(ORDER_1, 'WO1'), withTitle(ORDER_2, 'WO2'));
+                assert.isNull(recentRecords.state);
+            });
+        });
+
+        suite('recent records: when they were opened', function () {
+
+            // Monday.
+            const at = (day, time) => moment(`2026-12-${day}T${time}`).valueOf();
+            const opened = (day, time, now = at(14, '15:30:00')) => whenOpened(at(day, time), now);
+
+            test('it is the age on the same day', function () {
+                assert.equal(opened(14, '15:29:30'), 'just now');
+                assert.equal(opened(14, '15:25:00'), '5 min ago');
+                assert.equal(opened(14, '13:00:00'), '2 h ago');
+                assert.equal(opened(14, '00:00:00'), '15 h ago');
+            });
+
+            test('it is yesterday by the calendar, unless that is less than an hour ago', function () {
+                assert.equal(opened(13, '23:59:59'), 'yesterday');
+                assert.equal(opened(13, '00:00:00'), 'yesterday');
+                const afterMidnight = at(14, '00:20:00');
+                assert.equal(opened(13, '23:50:00', afterMidnight), '30 min ago');
+                assert.equal(opened(13, '23:20:00', afterMidnight), 'yesterday');
+            });
+
+            test('it is the weekday for the days before, and the date from a week ago', function () {
+                assert.equal(opened(12, '23:59:59'), 'Saturday');
+                assert.equal(opened('08', '00:00:00'), 'Tuesday');
+                assert.equal(opened('07', '23:59:59'), moment('2026-12-07').format('L'));
+            });
+
+            test('it is now if the clock of the device has been moved back', function () {
+                assert.equal(opened(14, '16:00:00'), 'just now');
+                assert.equal(opened(16, '16:00:00'), 'just now');
+            });
+        });
+
+        suite('recent records: marks', function () {
+
+            test('a type is represented by the first letters of two words, or by two letters of one', function () {
+                assert.deepEqual(['Work Order', 'Purchase Order Line', 'Person', 'x', 'WO Cost', 'PM / Task', 'Équipement', '', undefined].map(lettersOf), ['WO', 'PO', 'PE', 'X', 'WC', 'PT', 'ÉQ', '', '']);
+            });
+
+            test('a mark shows the letters, which are not for screen readers', function () {
+                const mark = document.body.appendChild(document.createElement('tg-record-mark'));
+                mark.entityTitle = 'Work Order';
+                const letters = mark.shadowRoot.querySelector('span');
+                assert.equal(letters.textContent, 'WO');
+                assert.equal(letters.getAttribute('aria-hidden'), 'true');
+                mark.remove();
+            });
+        });
+    </script>
+</body>
+
+</html>

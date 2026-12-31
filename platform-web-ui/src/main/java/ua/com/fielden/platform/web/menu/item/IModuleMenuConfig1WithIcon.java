@@ -1,6 +1,6 @@
 package ua.com.fielden.platform.web.menu.item;
 
-public interface IModuleMenuConfig1WithIcon extends IModuleMenuConfig1 {
+public interface IModuleMenuConfig1WithIcon extends IModuleMenuConfig1WithSecurityToken {
 
-    IModuleMenuConfig1 icon(String icon);
+    IModuleMenuConfig1WithSecurityToken icon(String icon);
 }

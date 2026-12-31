@@ -854,6 +854,14 @@ Polymer({
         // Position and make spinner visible
         this.$.spinner.style.removeProperty('display');
         this._updateSpinnerIfNeeded();
+        this._reportSpinner(true);
+    },
+
+    /**
+     * Reports that the spinner has appeared or disappeared, so that progress can be shown elsewhere if this element is hidden, see `TgNavigationBehavior._actionSpinnerChanged`.
+     */
+    _reportSpinner: function (active) {
+        this.fire('tg-action-spinner-changed', { active });
     },
 
     isActionInProgressChanged: function (newValue, oldValue) {
@@ -864,7 +872,11 @@ Polymer({
         if (newValue === true && this._isSpinnerRequired === true) {
             this._startSpinnerTimer = setTimeout(this._startSpinnerCallback.bind(this), 700);
         } else {
+            const wasShown = this.$.spinner.style.display !== 'none';
             this.$.spinner.style.display = 'none';
+            if (wasShown) {
+                this._reportSpinner(false);
+            }
         }
     },
 

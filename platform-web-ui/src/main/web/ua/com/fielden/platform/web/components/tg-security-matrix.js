@@ -3,6 +3,7 @@ import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 import '/resources/polymer/@polymer/iron-flex-layout/iron-flex-layout.js';
 
 import '/resources/polymer/@polymer/paper-button/paper-button.js'
+import '/resources/polymer/@polymer/paper-styles/color.js';
 
 import '/resources/master/tg-entity-master.js';
 import '/resources/components/security-tree-table/tg-security-tree-table.js';
@@ -57,6 +58,46 @@ const template = html`
             flex-shrink: 0;
             @apply --layout-horizontal;
         }
+        .template-panel {
+            flex-shrink: 0;
+            max-height: 96px;
+            padding: 8px 10px 0 10px;
+            overflow: auto;
+            gap: 6px;
+            @apply --layout-horizontal;
+            @apply --layout-wrap;
+        }
+        .template-panel[hidden] {
+            display: none;
+        }
+        .template-toggle {
+            height: 24px;
+            padding: 0 10px;
+            border: 1px solid var(--paper-grey-300);
+            border-radius: 12px;
+            background-color: white;
+            color: var(--paper-grey-700);
+            font-family: inherit;
+            font-size: 12px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .template-toggle:hover {
+            background-color: var(--paper-grey-100);
+        }
+        .template-toggle:focus-visible {
+            outline: 2px solid var(--paper-light-blue-300);
+            outline-offset: 1px;
+        }
+        .template-toggle[aria-pressed="true"] {
+            border-color: var(--paper-light-blue-700);
+            background-color: var(--paper-light-blue-700);
+            color: white;
+        }
+        .token-count {
+            margin-left: 4px;
+            opacity: 0.7;
+        }
         .lock-layer {
             opacity: 0.5;
             display: none;
@@ -72,6 +113,12 @@ const template = html`
             <div class="filter-panel">
                 <slot name="filter-element"></slot>
             </div>
+            <div class="template-panel" role="group" aria-label="Token templates" hidden$="[[!_templates.length]]">
+                <button type="button" class="template-toggle" aria-pressed$="[[_isPressed(null, _selectedTemplates)]]" on-tap="_showAllTemplates" tooltip-text="Shows tokens of all templates.">All</button>
+                <template is="dom-repeat" items="[[_templates]]">
+                    <button type="button" class="template-toggle" aria-pressed$="[[_isPressed(item, _selectedTemplates)]]" on-tap="_toggleTemplate" tooltip-text$="[[item.desc]]">[[item.label]]<span class="token-count">[[item.count]]</span></button>
+                </template>
+            </div>
             <tg-security-tree-table id="securityMatrix" entities="[[entities]]" columns="[[columns]]"></tg-security-tree-table>
             <div id="actionPanel">
                 <slot name="reload-action"></slot>
@@ -83,6 +130,16 @@ const template = html`
         </div>
     </tg-entity-master>`;
 
+/**
+ * Stands for the template of tokens that have none and can be granted, i.e., those written for a specific purpose.
+ * Module tokens have no template either, but they only group other tokens.
+ */
+const SPECIAL_TEMPLATE = {
+    name: "SPECIAL",
+    label: "Special",
+    desc: "Tokens for a specific purpose, which are none of the standard kinds."
+};
+
 class SecurityMatrixEntity extends EntityStub {
 
     constructor(securityTokenEntity, userRoles, tokenRoleMap, columnList, afterCheckCallback, parent) {
@@ -92,7 +149,6 @@ class SecurityMatrixEntity extends EntityStub {
             this.$columnListMap[column.property] = column;
         });
         this.$afterCheckCallback = afterCheckCallback;
-        this.$state = {};
         this.key = securityTokenEntity.get("title");
         this.desc = securityTokenEntity.get("desc");
         if (parent) {
@@ -102,6 +158,7 @@ class SecurityMatrixEntity extends EntityStub {
         if (securityTokenEntity.children && securityTokenEntity.children.length > 0) {
             this.children = securityTokenEntity.children.map(securityToken => new SecurityMatrixEntity(securityToken, userRoles, tokenRoleMap, columnList, afterCheckCallback, this));
         }
+        this.$template = securityTokenEntity.get("template") || (this.hasChildren ? null : SPECIAL_TEMPLATE.name);
         this.roleIdMap = {};
         this.idRoleMap = {};
 
@@ -110,23 +167,14 @@ class SecurityMatrixEntity extends EntityStub {
             this.roleIdMap[roleKey] = role.get("id");
             this.idRoleMap[role.get("id")] = roleKey;
             this[roleKey] = false;
-            if (!this.hasChildren) {
-                this.$state[roleKey] = "UNCHECKED";
-            } else {
-                this.$state[roleKey] = calculateState(this.children.map(child => child.$state[roleKey]));
-            }
         });
         if (!this.hasChildren) {
             const availTokenList = tokenRoleMap[securityTokenEntity.get("key")];
             if (availTokenList) {
                 availTokenList.forEach(roleId => {
                     this[this.idRoleMap[roleId]] = true;
-                    this.$state[this.idRoleMap[roleId]] = "CHECKED";
                 });
             }
-            this.$state._token = calculateState(Object.keys(this.roleIdMap).map(roleKey => this.$state[roleKey]));
-        } else {
-            this.$state._token = calculateState(this.children.map(child => child.$state._token));
         }
         //Initiate
         this._newAssociations = [];
@@ -135,9 +183,8 @@ class SecurityMatrixEntity extends EntityStub {
     
     set(property, value) {
         if (!this.hasChildren) {
-            const oldValue = this.get(property);
+            const oldValue = this[property];
             super.set(property, value);
-            this.$state[property] = value ? "CHECKED" : "UNCHECKED"
             if (oldValue !== value) {
                 if (value) {
                     updateAssociations(this.roleIdMap[property], this._newAssociations, this._removedAssociations);
@@ -149,20 +196,22 @@ class SecurityMatrixEntity extends EntityStub {
         }
     }
     
-    getState(property, visible) {
-        if (!visible) {
-            return this.$state[property];
-        } else {
-            if (this.hasChildren) {
-                return calculateState(this.children.filter(child => child.__model().visible).map(child => child.getState(property, visible)));
-            } else {
-                if (property === "_token") {
-                    return calculateState(Object.keys(this.roleIdMap).filter(roleKey => visible ? this._isPropertyVisible(roleKey) : true).map(roleKey => this.getState(roleKey)));
-                } else {
-                    return this.$state[property];
-                }
-            }
+    /**
+     * Returns the state of the check box for `property`, which is either a role or `_token` for all roles.
+     * The state reflects only what the check box affects: the tokens under a parent token that are shown, and the roles that are shown.
+     *
+     * - `CHECKED`, `UNCHECKED`: all or none of them are granted.
+     * - `SEMICHECKED`: some of them are granted.
+     * - `UNAVAILABLE`: there are none to grant, such as under a parent token that is shown while all tokens under it are filtered out.
+     */
+    getState(property) {
+        if (this.hasChildren) {
+            return calculateState(this.children.filter(child => child.__model().visible).map(child => child.getState(property)));
         }
+        if (property === "_token") {
+            return calculateState(Object.keys(this.roleIdMap).filter(roleKey => this._isPropertyVisible(roleKey)).map(roleKey => this.getState(roleKey)));
+        }
+        return this[property] ? "CHECKED" : "UNCHECKED";
     }
 
     getAssociationsToSave(objToSave) {
@@ -289,28 +338,22 @@ class SecurityMatrixEntity extends EntityStub {
         }
     }
     
+    /**
+     * Updates the check boxes for `property` after the associations that they reflect have changed.
+     *
+     * @param {Boolean} value - whether the associations were granted or revoked.
+     */
     _updatePropertyState(property, value) {
-        if ("_token" === property) {
-            this.$state._token = calculateState(Object.keys(this.roleIdMap).map(roleKey => this.getState(roleKey)));
-        } else {
-            if (this.hasChildren) {
-                this.$state[property] = calculateState(this.children.map(child => child.getState(property)));
-            } else {
-                this.$state[property] = value ? "CHECKED" : "UNCHECKED";
-            }
-        }
-        
-        const newAllState = this.getState(property);
-        const newVisibleState = this.getState(property, true);
-        const newValue  = newAllState === "SEMICHECKED" ? (newVisibleState === "SEMICHECKED" ? !value : newVisibleState === "CHECKED") : newAllState === "CHECKED";
-        updateViewFor(this, property, newValue, newAllState);
+        const state = this.getState(property);
+        // A semi-checked box continues the last action: the next click on it grants, or revokes, the rest.
+        updateViewFor(this, property, state === "SEMICHECKED" ? !value : state === "CHECKED", state);
     }
 };
 
-const updateViewFor = function (entity, property, newState, newAllState) {
+const updateViewFor = function (entity, property, checked, state) {
     if (entity.__model().checkBoxes$ && entity.__model().checkBoxes$[property]) {
         entity.__model().checkBoxes$[property].forEach(checkbox => {
-            checkbox._setState(newState, newAllState);
+            checkbox._setState(checked, state);
         });
     }
 }
@@ -324,12 +367,35 @@ const updateAssociations = function (value, newAssociations, removedAssociations
     }
 }
 const calculateState = function (states) {
-    if (states.length > 0 && states.every(state => state === "CHECKED")) {
+    const availableStates = states.filter(state => state !== "UNAVAILABLE");
+    if (availableStates.length === 0) {
+        return "UNAVAILABLE";
+    } else if (availableStates.every(state => state === "CHECKED")) {
         return "CHECKED";
-    } else if (states.length > 0 && states.every(state => state === "UNCHECKED")) {
+    } else if (availableStates.every(state => state === "UNCHECKED")) {
         return "UNCHECKED";
     }
     return "SEMICHECKED";
+};
+
+/**
+ * Returns the templates that `tokens` have, each with its label, description and the number of tokens, in the order of `templates`.
+ * `SPECIAL_TEMPLATE` comes last.
+ *
+ * @param {Array} tokens - top level tokens.
+ * @param {Object} templates - labels and descriptions by the names of templates.
+ */
+const summariseTemplates = function (tokens, templates) {
+    const counts = {};
+    const count = token => {
+        counts[token.$template] = (counts[token.$template] || 0) + 1;
+        token.children.forEach(count);
+    };
+    tokens.forEach(count);
+    return Object.entries(templates).map(([name, { label, desc }]) => ({ name, label, desc }))
+        .concat(SPECIAL_TEMPLATE)
+        .filter(template => counts[template.name])
+        .map(template => ({ ...template, count: counts[template.name] }));
 };
 const replaceWhitespacesWithUnderscore = function (str) {
     return str.replace(/\s+/gi, "_");
@@ -354,6 +420,20 @@ Polymer({
         },
         columns: Array,
         entities: Array,
+        /**
+         * Templates that the tokens have, see `summariseTemplates`.
+         */
+        _templates: {
+            type: Array,
+            value: () => []
+        },
+        /**
+         * Names of templates to filter tokens by. Tokens of all templates are shown if it is empty.
+         */
+        _selectedTemplates: {
+            type: Array,
+            value: () => []
+        },
         /**
          * Need for locking schduling component during insertion point activation or refreshing.
          */
@@ -426,14 +506,44 @@ Polymer({
 
     filterTokens: function (text) {
         if (this.entities) {
-            this.$.securityMatrix.filterTokens(text.replace(/\s*,\s*/, "|"));
+            this.$.securityMatrix.filterTokens(text);
         }
     },
 
     filterRoles: function (text) {
         if (this.columns) {
-            this.$.securityMatrix.filterRoles(text.replace(/\s*,\s*/, "|"));
+            this.$.securityMatrix.filterRoles(text);
         }
+    },
+
+    /**
+     * Shows the tokens of the specified templates, or of all templates if none is specified.
+     *
+     * @param {Array} templates - names of templates.
+     */
+    filterTemplates: function (templates) {
+        this._selectedTemplates = templates;
+        if (this.entities) {
+            this.$.securityMatrix.filterTemplates(templates);
+        }
+    },
+
+    _showAllTemplates: function () {
+        this.filterTemplates([]);
+    },
+
+    _toggleTemplate: function (event) {
+        const name = event.model.item.name;
+        this.filterTemplates(this._selectedTemplates.includes(name)
+            ? this._selectedTemplates.filter(selected => selected !== name)
+            : [...this._selectedTemplates, name]);
+    },
+
+    /**
+     * Returns the value of `aria-pressed` for the toggle of `template`, or for toggle *All*, which has no template.
+     */
+    _isPressed: function (template, selectedTemplates) {
+        return String(template ? selectedTemplates.includes(template.name) : selectedTemplates.length === 0);
     },
 
     _isNecessaryForConversion: function (propertyName) {
@@ -475,9 +585,11 @@ Polymer({
             // Reset the filter state if reload button was pressed.
             this.filterRoles("");
             this.filterTokens("");
+            this.filterTemplates([]);
             // Set new columns and entities.
             this.columns = columnList;
             this.entities = newEntity.get("tokens").map(token => new SecurityMatrixEntity(token, newEntity.get("userRoles"), newEntity.get("tokenRoleMap"), columnList.slice().splice(1), this._toggleButtonStates));
+            this._templates = summariseTemplates(this.entities, newEntity.get("tokenTemplates"));
         }
         this._toggleButtonStates();
     },
