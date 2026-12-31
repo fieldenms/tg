@@ -63,7 +63,8 @@ export const TgLayoutBehavior = {
             observer: "_filterChanged"
         },
         _subheaders: {
-            type: Array
+            type: Array,
+            value: () => []
         },
         _htmlElements: {
             type: Object
@@ -77,8 +78,6 @@ export const TgLayoutBehavior = {
         "_contextChanged(context.*)"],
 
     ready: function () {
-        this._subheaders = [];
-            
         this._editorErrorHandler = this._editorErrorHandler.bind(this);
         this.addEventListener('editor-error-appeared', this._editorErrorHandler);
     },
@@ -131,16 +130,19 @@ export const TgLayoutBehavior = {
         }
     },
 
-     _calcDesktopQuery: function () {
+    // Upper bounds are a hair below the next lower bound rather than a whole pixel below it.
+    // Viewport widths are not necessarily integral, as device pixel ratios and page zoom produce fractional ones.
+    // A whole-pixel gap leaves widths such as 979.5 matching no query at all.
+    _calcDesktopQuery: function () {
         return "min-width: " + this.$.appConfig.minDesktopWidth + "px";
     },
 
     _calcTabletQuery: function () {
-        return "(min-width: " + this.$.appConfig.minTabletWidth + "px) and (max-width: " + (this.$.appConfig.minDesktopWidth - 1) + "px)";
+        return "(min-width: " + this.$.appConfig.minTabletWidth + "px) and (max-width: " + (this.$.appConfig.minDesktopWidth - 0.02) + "px)";
     },
 
     _calcMobileQuery: function () {
-        return "max-width: " + (this.$.appConfig.minTabletWidth - 1) + "px";
+        return "max-width: " + (this.$.appConfig.minTabletWidth - 0.02) + "px";
     },
 
     _handleContentLoading: function (contentLoaded) {
