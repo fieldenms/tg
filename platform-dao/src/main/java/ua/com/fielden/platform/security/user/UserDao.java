@@ -1,6 +1,5 @@
 package ua.com.fielden.platform.security.user;
 
-import com.google.common.net.UrlEscapers;
 import com.google.inject.Inject;
 import com.nulabinc.zxcvbn.Strength;
 import com.nulabinc.zxcvbn.Zxcvbn;
@@ -8,6 +7,7 @@ import org.apache.logging.log4j.Logger;
 import ua.com.fielden.platform.basic.config.IApplicationDomainProvider;
 import ua.com.fielden.platform.basic.config.IApplicationSettings;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
+import ua.com.fielden.platform.cypher.Checksum;
 import ua.com.fielden.platform.cypher.SessionIdentifierGenerator;
 import ua.com.fielden.platform.dao.CommonEntityDao;
 import ua.com.fielden.platform.dao.annotations.SessionRequired;
@@ -46,6 +46,7 @@ import ua.com.fielden.platform.utils.EntityUtils;
 import java.util.*;
 import java.util.function.Function;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Optional.*;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.logging.log4j.LogManager.getLogger;
@@ -69,7 +70,6 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
 
     public static final String
             ERR_USER_ID_WAS_RETURNED_INSTEAD_OF_AN_INSTANCE = "Unexpected error: user ID [%s] was returned instead of an instance after saving user [%s].",
-            ERR_INITIATING_PASSWORD_RESET = "Could not initiate password reset.",
             ERR_DELETING_USERS_WITH_ROLES = "Users assigned to roles can’t be deleted. Deactivate such users instead.",
             ERR_SELF_EDITING = "Users are not permitted to modify their own record.";
 
@@ -171,7 +171,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
             final Function<Long, EntityCompanionException> error = (Long id) -> new EntityCompanionException(ERR_USER_ID_WAS_RETURNED_INSTEAD_OF_AN_INSTANCE.formatted(id, user));
             // The activation link expires by the server clock, against which reset links are validated.
             final Date expirationTime = serverNow().plusMinutes(INITIAL_USER_UUID_EXPIRATION_IN_MINUTES).toDate();
-            newUserNotifier.notify(assignPasswordResetUuid(savedUser.orElseThrow(error).getKey(), expirationTime).orElseThrow(() -> new SecurityException(ERR_INITIATING_PASSWORD_RESET)));
+            newUserNotifier.notify(assignPasswordResetUuid(savedUser.orElseThrow(error), expirationTime));
         } else {
             savedUser = super.save(user, maybeFetch);
         }
@@ -375,7 +375,7 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
         }
 
         final EntityResultQueryModel<User> query = select(UserSecret.class)
-                .where().prop("resetUuid").eq().val(uuid)
+                .where().prop("resetUuid").eq().val(hashResetUuid(uuid))
                 .yield().prop("key").modelAsEntity(User.class);
 
         final User user = getEntity(from(query).with(fetchAll(User.class)).model());
@@ -383,12 +383,13 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
     }
 
     @Override
-    public Optional<UserSecret> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
-        return findUserForPasswordReset(usernameOrEmail).map(user -> assignPasswordResetUuid(user, expirationTime));
+    public Optional<PasswordResetUuid> assignPasswordResetUuid(final String usernameOrEmail, final Date expirationTime) {
+        final List<User> users = findUsersForPasswordReset(usernameOrEmail);
+        return users.size() == 1 ? of(assignPasswordResetUuid(users.getFirst(), expirationTime)) : empty();
     }
 
     @Override
-    public Optional<User> findUserForPasswordReset(final String usernameOrEmail) {
+    public List<User> findUsersForPasswordReset(final String usernameOrEmail) {
         final var query = select(User.class)
                 .where()
                 .prop(ACTIVE).eq().val(true)
@@ -400,30 +401,26 @@ public class UserDao extends CommonEntityDao<User> implements IUser {
                 // In SSO mode exclude users restricted to SSO only.
                 .and().condition(ssoMode() ? cond().prop(User.SSO_ONLY).eq().val(false).model() : emptyCondition())
                 .model();
-        return ofNullable(getEntity(from(query).with(fetchAll(User.class)).model()));
+        return getAllEntities(from(query).with(fetchAll(User.class)).with(orderBy().prop(KEY).asc().model()).model());
     }
 
     @Override
-    public UserSecret assignPasswordResetUuid(final User user, final Date expirationTime) {
-        final UserSecretCo co$UserSecret = co$(UserSecret.class);
-        return assignPasswordResetUuid(user, findOrCreateNewSecret(user, co$UserSecret), expirationTime, co$UserSecret);
-    }
-
-    @Override
-    public UserSecret findOrAssignPasswordResetUuid(final User user, final Date validUntil, final Date expirationTime) {
+    public PasswordResetUuid assignPasswordResetUuid(final User user, final Date expirationTime) {
+        final long expirationTimeMillis = expirationTime.getTime();
+        // The username only makes the UUID recognisable, so it is not encoded, but simplified.
+        // Encoding would not be sufficient, as web servers may refuse paths with an encoded slash.
+        final String username = user.getKey().replaceAll("[^A-Za-z0-9._]", "_");
+        final String uuid = "%s%s%s%s%s".formatted(username, SECRET_RESET_UUID_SEPERATOR, crypto.nextSessionId(), SECRET_RESET_UUID_SEPERATOR, expirationTimeMillis);
         final UserSecretCo co$UserSecret = co$(UserSecret.class);
         final UserSecret secret = findOrCreateNewSecret(user, co$UserSecret);
-        final boolean keepAssigned = resetUuidExpirationTime(secret.getResetUuid())
-                .filter(assignedExpirationTime -> validUntil.before(assignedExpirationTime) && !assignedExpirationTime.after(expirationTime))
-                .isPresent();
-        return keepAssigned ? secret : assignPasswordResetUuid(user, secret, expirationTime, co$UserSecret);
+        return new PasswordResetUuid(uuid, co$UserSecret.save(secret.setResetUuid(hashResetUuid(uuid))));
     }
 
-    private UserSecret assignPasswordResetUuid(final User user, final UserSecret secret, final Date expirationTime, final UserSecretCo co$UserSecret) {
-        final long expirationTimeMillis = expirationTime.getTime();
-        final String uuid = "%s%s%s%s%s".formatted(user.getKey(), SECRET_RESET_UUID_SEPERATOR, crypto.nextSessionId(), SECRET_RESET_UUID_SEPERATOR, expirationTimeMillis);
-        final var encodedUuid = UrlEscapers.urlFragmentEscaper().escape(uuid);
-        return co$UserSecret.save(secret.setResetUuid(encodedUuid));
+    /// Returns the hash of a password reset UUID, which is stored in place of the UUID.
+    /// A reset UUID has a random identifier that is infeasible to guess, so a fast hash function without a salt is sufficient, unlike for passwords.
+    ///
+    private static String hashResetUuid(final String uuid) {
+        return Checksum.sha256(uuid.getBytes(UTF_8));
     }
 
     @Override

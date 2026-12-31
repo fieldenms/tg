@@ -187,7 +187,8 @@
             form.addEventListener('iron-form-error',
                 function (event) {
                 	inUserName.focus();
-                  console.log('Server response: ', event.detail.request.xhr.response.message);
+                  // The response may come from a reverse proxy (e.g., if there are too many requests), and so is not necessarily a JSON object.
+                  console.log('Server response status: ', event.detail.request.status);
                   submit.classList.add("submit-error");
                   submitLabel.innerHTML = "Try Again"
                   submit.disabled = false;

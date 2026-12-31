@@ -1,6 +1,6 @@
 import '/resources/polymer/@polymer/polymer/polymer-legacy.js';
 
-import { areModulesReordered, createNavigation, locate, parseRecent, parseRecentRecords, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withMenu, withOrder, withoutRecentRecords, withRecent, withRecentItem, withRecentRecord, withRecordDetails, withRecords, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
+import { areModulesReordered, createNavigation, isMissing, locate, parseRecent, parseRecentRecords, withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withMenu, withOrder, withoutRecentRecords, withRecent, withRecentItem, withRecentRecord, withRecordDetails, withRecords, withRefusedRecord } from '/resources/navigation/tg-navigation-model.js';
 import { RecentRecords } from '/resources/navigation/tg-recent-records.js';
 import { addRightSwipeListener } from '/resources/navigation/tg-swipe.js';
 import { processResponseError } from '/resources/reflection/tg-ajax-utils.js';
@@ -28,6 +28,14 @@ const SETTING_SAVED = 'menuSettingSaved';
  * How long a tab is to be hidden, in milliseconds, for it to load the menu again once it is shown, so that it receives settings saved on other devices, and changes of access.
  */
 export const MENU_RELOAD_AFTER_HIDDEN = 60 * 1000;
+
+/**
+ * The message for a link that leads to a menu item without access, or to one that does not exist, which has to be short for a toast to show it as a whole, and its details.
+ * Phones have a menu of their own, and so an item can also be missing there because it is only in the menu for computers.
+ */
+export const
+    MISSING_ITEM = 'Menu item is not available.',
+    MISSING_ITEM_DETAILS = 'You have no access to this menu item, or it no longer exists. On phones, it may also be missing because the menu can have fewer items than on a computer. Ask your administrator if you need it.';
 
 /**
  * The names of the entity types that the application includes into recent records.
@@ -280,10 +288,14 @@ export const TgNavigationBehavior = {
 
     /**
      * Opening an item makes it the latest of recent ones, however it has been opened.
+     *
+     * The place is determined anew upon each change of the model too, e.g. when another tab changes recent items, and the item that remains open is not opened by that.
+     * Otherwise, tabs with different items would keep making their own items the latest, in response to one another.
      */
-    _currentPlaceChanged: function (_currentPlace) {
+    _currentPlaceChanged: function (_currentPlace, previousPlace) {
         const item = _currentPlace && _currentPlace.item;
-        if (item && item.key && item.key !== this.navigation.recent[0]) {
+        const isOpened = !!item && item.key !== this._calcOpenedItem(previousPlace);
+        if (isOpened && item.key && item.key !== this.navigation.recent[0]) {
             this._changeOnDevice(RECENT_ITEMS, parseRecent, (navigation, recent) => withRecentItem(navigation, recent, item.key), navigation => navigation.recent);
         }
     },
@@ -502,6 +514,19 @@ export const TgNavigationBehavior = {
             this._pendingRunPath = event.detail.run ? path : null;
             this._showView({ detail: path });
         }
+    },
+
+    /**
+     * Reports that `path`, to which the application has transitioned, leads to nothing in the menu, see `isMissing`.
+     * This is the case for links, bookmarks and typed addresses, and what is shown instead is an empty page, the menu of the module, or the main menu.
+     *
+     * A path is reported when it is opened, and not when the application transitions to the current path again, as it does when Back closes a dialog.
+     */
+    _pathOpened: function (path) {
+        if (path !== this._openedPath && isMissing(this.navigation, path)) {
+            this.toaster.openToastForError(MISSING_ITEM, MISSING_ITEM_DETAILS, true);
+        }
+        this._openedPath = path;
     },
 
     _openPalette: function () {

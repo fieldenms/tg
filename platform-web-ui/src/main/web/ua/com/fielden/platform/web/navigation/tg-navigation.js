@@ -143,6 +143,7 @@ Polymer({
         'dragstart': '_dragStarted',
         'dragend': '_dragFinished',
         'transitionend': '_slidAway',
+        'transitioncancel': '_slidAway',
         'animationend': '_returned'
     },
 
@@ -204,8 +205,12 @@ Polymer({
         this.toggleAttribute('returning', !replaced);
     },
 
+    /**
+     * Once this element has slid away, browsers end the transition, or cancel it if a script has read a style before they could report the end.
+     * An element that has returned half-way remains displayed, even if the transition ends or is cancelled later.
+     */
     _slidAway: function (event) {
-        if (event.target === this && event.propertyName === 'margin-left') {
+        if (event.target === this && event.propertyName === 'margin-left' && getComputedStyle(this).display === 'none') {
             this.fire('tg-navigation-resized');
         }
     },

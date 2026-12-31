@@ -148,6 +148,13 @@ Polymer({
         this.$.view.openModuleMenu();
     },
 
+    /**
+     * Opens the item that `selectedSubmodule` leads to, which otherwise happens when `selectedSubmodule` changes.
+     */
+    openSelectedSubmodule: function () {
+        this.$.view._updatePage(this.menuItem, this.selectedSubmodule);
+    },
+
     selectSubroute: function (subroute) {
         this.$.view._selectMenu(subroute);
     },

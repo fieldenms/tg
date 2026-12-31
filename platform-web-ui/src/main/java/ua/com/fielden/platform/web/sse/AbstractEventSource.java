@@ -90,13 +90,18 @@ public abstract class AbstractEventSource<T, OK extends IObservableKind<T>> impl
         return stream;
     }
 
-    /// A method for converting values of type `T` that are received from the data stream to a string representation suitable for
-    /// the `data` field of server-side eventing.
+    /// Converts `event`, a value received from the data stream, to the data that is sent to clients, serialised to JSON.
     ///
-    /// Short values can be represented as a single string without new lines.
-    /// Long values should be represented as a single string with new lines embedded in the text to indicate split points for composing data entries of the message to be pushed out.
+    /// The data is sent to all connected clients, whatever their users may access.
+    /// Therefore, it should only tell that something has changed, and when to respond, and must not have values of entities, other than their IDs, or anything else that some users may not see.
+    /// Clients request the values that they need upon an event, e.g., by refreshing a centre, which is subject to authorisation.
     ///
-    /// Refer to the [event stream format](https://developer.mozilla.org/en-US/docs/Server-sent_events/Using_server-sent_events#Event_stream_format) for more details.
+    /// Clients recognise the following keys, all of which are optional:
+    /// - `id` -- the ID of the entity that has changed; a centre that displays this entity refreshes only this one, and otherwise all its data;
+    /// - `minDelay` and `delay` -- the time in milliseconds after which to respond, at least `minDelay` and at most `delay` longer, which is chosen at random, so that clients do not all respond at the same time;
+    /// - `jobUid` -- identifies the job that the event is about, such as the upload of a file.
+    ///
+    /// @return a modifiable map, as the name of the class of this event source is added to it
     ///
     protected abstract Map<String, Object> eventToData(final T event);
 

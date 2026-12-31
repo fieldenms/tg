@@ -204,6 +204,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
         MoreDataForDeleteEntityWebUiConfig.register(injector(), configApp());
         final TgEntityWithRichTextPropWebUiConfig tgEntityWithRichTextConfig = TgEntityWithRichTextPropWebUiConfig.register(injector(),configApp());
         final TgEntityWithRichTextRefWebUiConfig tgEntityWithRichRefConfig = TgEntityWithRichTextRefWebUiConfig.register(injector(),configApp());
+        final var tgEntityWithDslTextConfig = TgEntityWithDslTextWebUiConfig.register(injector(), configApp());
         final var tgNoteConfig = TgNoteWebUiConfig.register(injector(), configApp());
         final var tgBogieConfig = TgBogieWebUiConfig.register(injector(), configApp());
         final TgCompoundEntityWebUiConfig tgCompoundEntityWebUiConfig = TgCompoundEntityWebUiConfig.register(injector(), configApp());
@@ -958,6 +959,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 /*  */.addMenuItem("Deletion Centre").description("Deletion centre description").icon("icons:find-in-page").centre(deletionTestCentre).done()
                 /*  */.addMenuItem("Rich Text Centre").description("Entity Centre with rich text property").icon("editor:text-fields").centre(tgEntityWithRichTextConfig.centre).done()
                 /*  */.addMenuItem("Rich Text Ref Example").description("Entity centre for entity that references entity with rich text property").icon("editor:text-fields").centre(tgEntityWithRichRefConfig.centre).done()
+                /*  */.addMenuItem("DSL Text Example").description("Entity centre for entity with text in a domain-specific language").icon("icons:code").centre(tgEntityWithDslTextConfig.centre).done()
                 /*  */.addMenuItem("Union Property Example").description("Entity centre for entity with union-typed property").icon("icons:call-split").centre(tgBogieConfig.centre).done()
                 /*  */.addMenuItem("Last group").description("Last group").icon("icons:find-replace")
                 /*    */.addMenuItem("Property Dependency Example").description("Property Dependency Example description").centre(propDependencyCentre).done()
@@ -1088,6 +1090,7 @@ public class WebUiConfig extends AbstractWebUiConfig {
                 /*  */.addMenuItem("Deletion Centre").description("Deletion centre description").icon("icons:find-in-page").centre(deletionTestCentre).done()
                 /*  */.addMenuItem("Rich Text Centre").description("Entity Centre with rich text property").icon("editor:text-fields").centre(tgEntityWithRichTextConfig.centre).done()
                 /*  */.addMenuItem("Rich Text Ref Example").description("Entity centre for entity that references entity with rich text property").icon("editor:text-fields").centre(tgEntityWithRichRefConfig.centre).done()
+                /*  */.addMenuItem("DSL Text Example").description("Entity centre for entity with text in a domain-specific language").icon("icons:code").centre(tgEntityWithDslTextConfig.centre).done()
                 /*  */.addMenuItem("Union Property Example").description("Entity centre for entity with union-typed property").icon("icons:call-split").centre(tgBogieConfig.centre).done()
                 /*  */.addMenuItem("Note Centre").description("Entity Centre with note").icon("editor:text-fields").centre(tgNoteConfig.centre).done()
                 /*  */.addMenuItem("Last group").description("Last group").icon("icons:find-replace")

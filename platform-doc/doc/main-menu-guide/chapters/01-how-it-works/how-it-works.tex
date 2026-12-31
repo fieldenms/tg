@@ -89,6 +89,7 @@ All of them fire \texttt{tg-navigation-item-selected} with the item (step~\ref{w
     \item \emph{Step \ref{wf:recentitem}.}
           Once the route has reached an item, however it was opened, the item becomes the latest of the recent items of this device, of which 10 are kept, and only those that are in the menu.
           The local storage is read anew for this, as the application may be open in several tabs.
+          An item that remains open while the navigation model changes, e.g. because another tab has opened an item, does not become the latest again.
     \item \emph{Step \ref{wf:panelfollows}.}
           A panel that shows a module shows the module of the current item; one that shows Favourites or Recent remains.
 \end{itemize}

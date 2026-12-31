@@ -15,6 +15,7 @@ import static java.util.concurrent.TimeUnit.MINUTES;
 ///
 /// Each password reset sends an email and replaces the reset link of the user, invalidating the link sent before.
 /// The cooldown prevents flooding a mailbox with password reset emails, and repeatedly invalidating a link that the user is about to use.
+/// If a password reset fails, and so no link is sent, the cooldown is ended with [#end(User)].
 ///
 /// The cooldown is held in memory: it applies per application server, and starts afresh when the server restarts.
 ///
@@ -45,6 +46,12 @@ public class PasswordResetCooldown {
     ///
     public boolean tryStart(final User user) {
         return usersInCooldown.putIfAbsent(user.getId(), TRUE) == null;
+    }
+
+    /// Ends the cooldown for `user`, if it is in progress, so that their password can be reset again at once.
+    ///
+    public void end(final User user) {
+        usersInCooldown.remove(user.getId());
     }
 
 }

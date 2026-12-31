@@ -13,9 +13,10 @@
 </head>
 
 <body>
+    <!-- The mouse pointer of the person who runs the tests may rest over the navigation, which should respond only to the events of the tests. -->
     <test-fixture id="NavigationFixture">
         <template>
-            <div style="display: flex; width: 900px; height: 600px;">
+            <div style="display: flex; width: 900px; height: 600px; pointer-events: none;">
                 <tg-navigation></tg-navigation>
                 <button id="page" style="flex: 1;"></button>
             </div>
@@ -294,6 +295,27 @@
                     width = navigation.offsetWidth;
                 });
 
+                /** The transitions and the animation that move the element, but not those inside of it. */
+                const movements = () => document.getAnimations().filter(({ effect }) => effect.target === navigation);
+
+                /** Stops the element half-way, so that its position does not depend on how busy the browser is. */
+                const stopHalfWay = () => movements().forEach(movement => {
+                    movement.pause();
+                    movement.currentTime = movement.effect.getComputedTiming().duration / 2;
+                });
+
+                const finish = () => movements().forEach(movement => movement.finish());
+
+                /** Waits until the element reports that the place left for the page has changed, and checks that it does so once. No styles are read while waiting, as this affects what browsers report. */
+                const assertResized = async () => {
+                    for (let i = 0; i < 50 && resizes() === 0; i++) {
+                        await rendered();
+                    }
+                    await rendered();
+                    assert.equal(resizes(), 1);
+                    events.length = 0;
+                };
+
                 /** Checks that the element is on its way, and that the page is right next to it. */
                 const assertSliding = () => {
                     assert.isTrue(isDisplayed());
@@ -305,54 +327,69 @@
                 test('slides away together with the page, and is no longer displayed then', async function () {
                     setReplaced(true);
                     assert.equal(left(), origin);
-                    await wait(80);
+                    stopHalfWay();
                     assertSliding();
+                    await rendered();
                     assert.equal(resizes(), 0);
-                    await wait(200);
+                    finish();
+                    await assertResized();
                     assert.isFalse(isDisplayed());
                     assert.equal(pageLeft(), origin);
-                    assert.equal(resizes(), 1);
+                });
+
+                test('reports that it has slid away even if a style is read before the browser reports the end of the transition', async function () {
+                    setReplaced(true);
+                    finish();
+                    assert.isFalse(isDisplayed());
+                    await assertResized();
                 });
 
                 test('slides back together with the page', async function () {
                     setReplaced(true);
-                    await wait(280);
-                    events.length = 0;
+                    finish();
+                    await assertResized();
                     setReplaced(false);
                     assert.equal(left(), origin - width);
-                    await wait(80);
+                    stopHalfWay();
                     assertSliding();
+                    await rendered();
                     assert.equal(resizes(), 0);
-                    await wait(200);
+                    finish();
+                    await assertResized();
                     assert.equal(left(), origin);
                     assert.equal(pageLeft(), origin + width);
-                    assert.equal(resizes(), 1);
                 });
 
                 test('slides in if it has not been displayed before', async function () {
                     setReplaced(false);
                     assert.equal(left(), origin - width);
-                    await wait(80);
+                    stopHalfWay();
                     assertSliding();
                 });
 
                 test('returns from where it is if it has not slid away completely', async function () {
                     setReplaced(true);
-                    await wait(80);
+                    stopHalfWay();
                     const reached = left();
                     setReplaced(false);
                     assert.approximately(left(), reached, 1);
-                    await wait(80);
+                    stopHalfWay();
                     assert.isAbove(left(), reached);
-                    await wait(200);
+                    assertSliding();
+                    await rendered();
+                    assert.equal(resizes(), 0);
+                    finish();
+                    await assertResized();
                     assert.equal(left(), origin);
                 });
 
                 test('appears and disappears at once otherwise, e.g. when the classic navigation is chosen', async function () {
                     setReplaced(true);
-                    await wait(280);
+                    finish();
+                    await assertResized();
                     setReplaced(false);
-                    await wait(280);
+                    finish();
+                    await assertResized();
                     navigation.style.display = 'none';
                     assert.isFalse(isDisplayed());
                     navigation.style.display = '';

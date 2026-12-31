@@ -576,10 +576,11 @@ Polymer({
             this._runSelectedPage = false;
             // To narrow down the possible impact, don't adjust in the case where `?...` part is present.
             if (!parts[1] && uuid && !selectedSubmodulePart.includes('/' + uuid) && pendingMenuSearchPath === fullSelectedPath) {
+                // Rewriting history can already select the page, and so the request to run its centre is passed on beforehand.
+                this._runSelectedPage = run;
                 // Manually rewrite history not to contain link without UUID, but only resultant link with UUID.
                 this._updateURI({ detail: { newConfigUuid: uuid, configUuid: '' } });
                 // Do the actual adjustment.
-                this._runSelectedPage = run;
                 this._updateSelectedModuleWith(selectedSubmodulePart);
             } else {
                 this._selectMenu(selectedSubmodulePart);

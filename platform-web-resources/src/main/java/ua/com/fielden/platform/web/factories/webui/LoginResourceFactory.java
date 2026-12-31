@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.factories.webui;
 
 import static org.apache.commons.lang3.StringUtils.replace;
+import static ua.com.fielden.platform.web.factories.webui.ResourceFactoryUtils.rejectIfPathIsLonger;
 
 import org.apache.commons.lang3.StringUtils;
 import org.restlet.Request;
@@ -101,6 +102,10 @@ public class LoginResourceFactory extends Restlet {
 
         // This resource is attached outside of CsrfProtectionFilter, and a forged login would sign the victim in to the account of the attacker.
         if (CsrfProtectionFilter.rejectIfForged(request, response)) {
+            return;
+        }
+
+        if (rejectIfPathIsLonger(request, response)) {
             return;
         }
 

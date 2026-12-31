@@ -5,9 +5,12 @@ import org.joda.time.DateTime;
 import ua.com.fielden.platform.cypher.LogReference;
 import ua.com.fielden.platform.entity.exceptions.InvalidArgumentException;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Optional;
+import java.util.Set;
 
+import static java.util.stream.Collectors.toUnmodifiableSet;
 import static ua.com.fielden.platform.utils.EntityUtils.equalsEx;
 
 /// Represents a user session authenticator.
@@ -15,6 +18,14 @@ import static ua.com.fielden.platform.utils.EntityUtils.equalsEx;
 public final class Authenticator {
 
     public static final String AUTHENTICATOR_SEPARATOR = "::";
+    /// Precedes the ID of each replaced session in a series ID (see [#mkSeriesId(String, long...)]).
+    private static final char REPLACED_SESSION_SEPARATOR = '.';
+    public static final String
+            ERR_TOKEN_ARGUMENTS_ARE_INVALID = "Token arguments are invalid.",
+            ERR_AUTHENTICATOR_ARGUMENTS_ARE_INVALID = "Authenticator arguments are invalid.",
+            ERR_INVALID_TOKEN_STRUCTURE = "Invalid token structure.",
+            ERR_EMPTY_STRING_FOR_AN_AUTHENTICATOR = "Cannot construct an authenticator from an empty string.",
+            ERR_STRING_IS_NOT_A_VALID_AUTHENTICATOR = "The provided string does not represent a valid authenticator.";
 
     public final String username;
     public final String seriesId;
@@ -31,12 +42,12 @@ public final class Authenticator {
 
     public Authenticator(final Optional<Date> expiryTime, final String token, final String hash) {
         if (StringUtils.isEmpty(token) || StringUtils.isEmpty(hash)) {
-            throw new IllegalArgumentException("Authenticator argumens are invalid.");
+            throw new InvalidArgumentException(ERR_AUTHENTICATOR_ARGUMENTS_ARE_INVALID);
         }
 
         final String[] tokenParts = token.split(AUTHENTICATOR_SEPARATOR);
         if (tokenParts.length != 3) {
-            throw new IllegalArgumentException("Invalid token structure.");
+            throw new InvalidArgumentException(ERR_INVALID_TOKEN_STRUCTURE);
         }
 
         this.username = tokenParts[0];
@@ -48,36 +59,70 @@ public final class Authenticator {
         this.value = token + AUTHENTICATOR_SEPARATOR + hash;
     }
 
+    /// Constructs a token, which is the part of an authenticator that its hash is computed for.
+    ///
+    /// @param version  the version of the session, which is 0 when the session is established
+    ///
     public static String mkToken(final String username, final String seriesId, final long version) {
         if (StringUtils.isEmpty(username) || StringUtils.isEmpty(seriesId) || version < 0) {
-            throw new InvalidArgumentException("Token argumens are invalid.");
+            throw new InvalidArgumentException(ERR_TOKEN_ARGUMENTS_ARE_INVALID);
         }
         return username + AUTHENTICATOR_SEPARATOR + seriesId + AUTHENTICATOR_SEPARATOR + version;
+    }
+
+    /// Makes a series ID for a session that replaces those with IDs `replacedSessionIds` (see [#replacedSessionIds()]).
+    ///
+    /// @param uniqueId  a cryptographically strong identifier, which on its own is the series ID of a session that does not replace another one
+    /// @param replacedSessionIds  the last one is the ID of the session that represents all replaced ones (see [#replacedSessionId()])
+    ///
+    public static String mkSeriesId(final String uniqueId, final long... replacedSessionIds) {
+        final var seriesId = new StringBuilder(uniqueId);
+        for (final long id : replacedSessionIds) {
+            seriesId.append(REPLACED_SESSION_SEPARATOR).append(id);
+        }
+        return seriesId.toString();
+    }
+
+    /// The IDs of all sessions that were replaced with the session of this authenticator, or an empty result if no session was replaced, as upon login.
+    /// There is more than one if a replaced session is represented by another one, whose ID is the last (see [#replacedSessionId()]).
+    /// The values can be relied upon only if the authenticator has been verified by its hash.
+    ///
+    public Set<Long> replacedSessionIds() {
+        return Arrays.stream(StringUtils.split(seriesId, REPLACED_SESSION_SEPARATOR)).skip(1).map(Long::valueOf).collect(toUnmodifiableSet());
+    }
+
+    /// The ID of the session that was replaced with the session of this authenticator, or of the one that represents it, or an empty result if no session was replaced, as upon login.
+    /// A session is represented by another one if both have replaced the same session, and the other one was used first.
+    /// The value can be relied upon only if the authenticator has been verified by its hash.
+    ///
+    public Optional<Long> replacedSessionId() {
+        final int index = seriesId.lastIndexOf(REPLACED_SESSION_SEPARATOR);
+        return index < 0 ? Optional.empty() : Optional.of(Long.parseLong(seriesId, index + 1, seriesId.length(), 10));
     }
 
     /// Reconstructs an authenticator from its string representation.
     ///
     public static Authenticator fromString(final String authenticator) {
         if (StringUtils.isEmpty(authenticator)) {
-            throw new InvalidArgumentException("Cannot construct an authenticator from an empty string.");
+            throw new InvalidArgumentException(ERR_EMPTY_STRING_FOR_AN_AUTHENTICATOR);
         }
 
         final String[] parts = authenticator.split(AUTHENTICATOR_SEPARATOR);
         if (parts.length != 4) {
-            throw new InvalidArgumentException("The provided string does not represent a valid authenticator.");
+            throw new InvalidArgumentException(ERR_STRING_IS_NOT_A_VALID_AUTHENTICATOR);
         }
 
         final long version;
         try {
             version = Long.parseLong(parts[2]);
         } catch (final NumberFormatException _) {
-            throw new InvalidArgumentException("The provided string does not represent a valid authenticator");
+            throw new InvalidArgumentException(ERR_STRING_IS_NOT_A_VALID_AUTHENTICATOR);
         }
 
         return new Authenticator(mkToken(parts[0], parts[1], version), parts[3]);
     }
 
-    /// The authenticator's expiry time.
+    /// The expiry time of the session, or an empty result if this authenticator was reconstructed from a string, which does not include it.
     ///
     public Optional<DateTime> getExpiryTime() {
         return expiryTime.map(DateTime::new);

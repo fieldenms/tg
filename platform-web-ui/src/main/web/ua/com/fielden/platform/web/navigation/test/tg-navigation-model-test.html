@@ -15,7 +15,7 @@
 
         import {
             FAILED, LOADING,
-            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, itemsByTypes, itemsOf, locate, moduleOf, moved, noteOnRecords, parseRecent, parseRecentRecords, recordsOf, titlesOf,
+            areEntriesReordered, areModulesReordered, createNavigation, dropIndex, isFavourite, isMissing, itemsByTypes, itemsOf, locate, moduleOf, moved, noteOnRecords, parseRecent, parseRecentRecords, recordsOf, titlesOf,
             withClassicNavigation, withDefaultOrder, withFavourite, withFavourites, withGroupCollapsed, withMenu, withOrder, withoutRecentRecords, withRecent, withRecentItem, withRecentRecord, withRecords, withRecordDetails, withRefusedRecord
         } from '/resources/navigation/tg-navigation-model.js';
 
@@ -140,6 +140,16 @@
 
             test('other paths lead to no place', function () {
                 ['/menu', '', undefined, '/master/fielden.work.WorkOrder/12', '/No%20Access/_', '/%E0%A4%A/_'].forEach(path => assert.deepEqual(placeOf(path), [undefined, undefined], path));
+            });
+
+            test('modules and items that are not in the menu are missing, also in a group, and with a centre configuration or parameters', function () {
+                ['/No%20Access', '/No%20Access/_', '/No%20Access/Orders', '/Work/Terms', '/Work/Terms/8469d323-1b2c?a=b', '/Purchasing/Set%20Up/Orders', '/Purchasing/Terms', '/Work/Set%20Up/Terms', '/%E0%A4%A/_']
+                    .forEach(path => assert.isTrue(isMissing(navigation(), path), path));
+            });
+
+            test('items, modules, groups, the main menu and Entity Masters are not missing', function () {
+                ['/Work/Work%20Orders', '/Work/Orders/8469d323-1b2c?a=b', '/Purchasing/Set%20Up/Terms?a=b', '/Purchasing/Set%20Up', '/Work', '/Work/_', '/menu', '/menu/_', '/', '', undefined, '/master/fielden.work.WorkOrder/12', '/tiny/8469d323']
+                    .forEach(path => assert.isFalse(isMissing(navigation(), path), path));
             });
         });
 

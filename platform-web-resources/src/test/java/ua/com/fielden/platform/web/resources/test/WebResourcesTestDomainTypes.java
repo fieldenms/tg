@@ -1,6 +1,7 @@
 package ua.com.fielden.platform.web.resources.test;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
+import ua.com.fielden.platform.sample.domain.TgEntityWithDslText;
 import ua.com.fielden.platform.sample.domain.TgEntityWithPropertyDependency;
 import ua.com.fielden.platform.sample.domain.TgGeneratedEntity;
 import ua.com.fielden.platform.test.PlatformTestDomainTypes;
@@ -27,7 +28,8 @@ class WebResourcesTestDomainTypes extends PlatformTestDomainTypes {
                         Action3.class,
                         OpenTgVehicleMakeMasterAction.class,
                         TgEntityWithPropertyDependency.class,
-                        TgGeneratedEntity.class));
+                        TgGeneratedEntity.class,
+                        TgEntityWithDslText.class));
     }
 
 }

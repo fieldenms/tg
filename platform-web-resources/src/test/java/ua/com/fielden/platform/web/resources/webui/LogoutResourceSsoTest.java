@@ -110,4 +110,20 @@ public class LogoutResourceSsoTest extends AbstractWebResourceWithDaoTestCase {
         assertEquals(0, countSessionsOf(user));
     }
 
+    /// The sessions of the user were ended (e.g., by resetting the password), and the user has logged in on one device since.
+    /// The other device still shows the application, where the user logs out.
+    ///
+    @Test
+    public void logout_with_a_session_that_was_ended_before_does_not_end_other_sessions() {
+        final User user = userProvider.getUser();
+        final IUserSession coUserSession = co$(UserSession.class);
+        final UserSession ended = coUserSession.newSession(user, true, null);
+        coUserSession.clearAll(user);
+        coUserSession.newSession(user, true, null);
+
+        logout(ended, new RecordingController());
+
+        assertEquals(1, countSessionsOf(user));
+    }
+
 }

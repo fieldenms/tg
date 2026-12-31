@@ -5,12 +5,16 @@ import static java.lang.Boolean.TRUE;
 import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.restlet.data.Status.CLIENT_ERROR_NOT_FOUND;
 import static ua.com.fielden.platform.types.tuples.T2.t2;
 import static ua.com.fielden.platform.web.resources.webui.CentreResourceUtils.SAVE_AS_NAME;
 
 import java.util.Optional;
 
 import org.restlet.Request;
+import org.restlet.Response;
+import org.restlet.data.Status;
+import org.restlet.routing.Template;
 
 import ua.com.fielden.platform.entity.AbstractEntity;
 import ua.com.fielden.platform.reflection.ClassesRetriever;
@@ -28,6 +32,24 @@ import ua.com.fielden.platform.web.view.master.EntityMaster;
  *
  */
 public class ResourceFactoryUtils {
+
+    /// Rejects `request` with [Status#CLIENT_ERROR_NOT_FOUND] if its path is longer than the one that the resource is attached to, except for a trailing slash.
+    ///
+    /// The login and password reset resources are attached to the default host of an application, which compares only the beginning of a path ([Template#MODE_STARTS_WITH]).
+    /// Without this check, `/loginx` and `/login/x` would lead to the resource that is attached to `/login`, and so would bypass rules for `/login` in a reverse proxy, e.g., a limit on the rate of requests.
+    ///
+    /// A trailing slash is accepted, as the service worker redirects to `/login/`, and applications send emails with links that start with it.
+    ///
+    /// @return  `true` if the request was rejected
+    ///
+    static boolean rejectIfPathIsLonger(final Request request, final Response response) {
+        final String remainingPath = request.getResourceRef().getRemainingPart(false /* decode */, false /* query */);
+        if (isEmpty(remainingPath) || "/".equals(remainingPath)) {
+            return false;
+        }
+        response.setStatus(CLIENT_ERROR_NOT_FOUND);
+        return true;
+    }
 
     /**
      * Finds the entity master in {@code webUiConfig} by the value of {@code request} attribute {code entityType}.

@@ -45,7 +45,7 @@ public class TgPersistentEntityWithPropertiesEventSrouce extends AbstractEventSo
 
     @Override
     protected Map<String, Object> eventToData(final TgPersistentEntityWithProperties event) {
-        return mapOf(t2("id", event.getId()), t2("key", event.getKey()), t2("changeDate", dates.now().toDate()));
+        return mapOf(t2("id", event.getId()), t2("changeDate", dates.now().toDate()));
     }
 
 }

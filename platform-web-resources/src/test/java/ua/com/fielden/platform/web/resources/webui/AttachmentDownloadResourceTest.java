@@ -10,9 +10,14 @@ import org.restlet.Request;
 import org.restlet.Response;
 import org.restlet.data.Disposition;
 import org.restlet.data.Method;
+import org.restlet.data.Status;
 import org.restlet.representation.Representation;
 import ua.com.fielden.platform.attachment.Attachment;
 import ua.com.fielden.platform.attachment.AttachmentUploader;
+import ua.com.fielden.platform.security.ISecurityToken;
+import ua.com.fielden.platform.security.provider.ISecurityTokenProvider;
+import ua.com.fielden.platform.security.tokens.attachment.AttachmentDownload_CanExecute_Token;
+import ua.com.fielden.platform.security.user.*;
 import ua.com.fielden.platform.utils.IDates;
 import ua.com.fielden.platform.web.interfaces.IDeviceProvider;
 import ua.com.fielden.platform.web.resources.RestServerUtil;
@@ -24,18 +29,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.zip.GZIPInputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 import static ua.com.fielden.platform.web.resources.webui.AttachmentDownloadResource.*;
 
-/// Tests for the response of [AttachmentDownloadResource].
+/// Tests for the response of [AttachmentDownloadResource], and for its authorisation.
 ///
 public class AttachmentDownloadResourceTest extends AbstractWebResourceWithDaoTestCase {
+
+    private static final String
+            USER_WITH_ALL_TOKENS_BUT_DOWNLOAD = "USER_1",
+            USER_WITH_ONLY_DOWNLOAD_TOKEN = "USER_2";
 
     @Inject private RestServerUtil restUtil;
     @Inject private IDeviceProvider deviceProvider;
     @Inject private IDates dates;
+    @Inject private IUserProvider userProvider;
+    @Inject private ISecurityTokenProvider securityTokenProvider;
     @Inject @Named("attachments.location") private String attachmentsLocation;
 
     private final List<Path> uploadedFiles = new ArrayList<>();
@@ -72,6 +86,70 @@ public class AttachmentDownloadResourceTest extends AbstractWebResourceWithDaoTe
         assertEquals(Disposition.TYPE_ATTACHMENT, file.getDisposition().getType());
         assertEquals(X_CONTENT_TYPE_OPTIONS, response.getHeaders().getFirstValue(HEADER_X_CONTENT_TYPE_OPTIONS));
         assertEquals(CONTENT_SECURITY_POLICY, response.getHeaders().getFirstValue(HEADER_CONTENT_SECURITY_POLICY));
+    }
+
+    @Test
+    public void file_is_downloaded_and_previewed_only_by_a_user_with_the_download_token() throws IOException {
+        final var content = "%PDF-1.4\n%%EOF\n";
+        final var attachment = upload("document.pdf", content);
+
+        for (final var inline : List.of(false, true)) {
+            final var refusal = new Response(downloadRequest(attachment, inline));
+            final Representation error = downloadAs(USER_WITH_ALL_TOKENS_BUT_DOWNLOAD, refusal);
+            assertEquals(Status.SERVER_ERROR_INTERNAL, refusal.getStatus());
+            // The representation of an error is gzip-encoded.
+            assertThat(new String(new GZIPInputStream(error.getStream()).readAllBytes(), UTF_8))
+                    .contains("Permission denied due to token [%s] restriction.".formatted(AttachmentDownload_CanExecute_Token.TITLE));
+
+            final var response = new Response(downloadRequest(attachment, inline));
+            final Representation file = downloadAs(USER_WITH_ONLY_DOWNLOAD_TOKEN, response);
+            assertEquals(Status.SUCCESS_OK, response.getStatus());
+            assertEquals(content, file.getText());
+        }
+    }
+
+    @Override
+    public boolean saveDataPopulationScriptToFile() {
+        return false;
+    }
+
+    @Override
+    public boolean useSavedDataPopulationScript() {
+        return false;
+    }
+
+    @Override
+    protected void populateDomain() {
+        super.populateDomain();
+
+        createUser(USER_WITH_ALL_TOKENS_BUT_DOWNLOAD, "ROLE_1", token -> token != AttachmentDownload_CanExecute_Token.class);
+        createUser(USER_WITH_ONLY_DOWNLOAD_TOKEN, "ROLE_2", token -> token == AttachmentDownload_CanExecute_Token.class);
+    }
+
+    /// Creates a user with a role that has access to `tokens`.
+    ///
+    private void createUser(final String username, final String roleName, final Predicate<Class<? extends ISecurityToken>> tokens) {
+        final var role = save(new_(UserRole.class, roleName, "Role").setActive(true));
+        final SecurityRoleAssociationCo co$Association = co$(SecurityRoleAssociation.class);
+        co$Association.addAssociations(securityTokenProvider.allSecurityTokens().stream()
+                                               .filter(tokens)
+                                               .map(token -> co$Association.new_().setRole(role).setSecurityToken(token))
+                                               .toList());
+        final var user = save(new_(User.class, username).setBase(true).setEmail(username + "@unit-test.software").setActive(true));
+        save(new_composite(UserAndRoleAssociation.class, user, role));
+    }
+
+    /// Downloads a file as the specified user, and returns to the current one.
+    ///
+    private Representation downloadAs(final String username, final Response response) {
+        final var currentUser = userProvider.getUser();
+        final IUser coUser = co(User.class);
+        userProvider.setUser(coUser.findUser(username));
+        try {
+            return download(response);
+        } finally {
+            userProvider.setUser(currentUser);
+        }
     }
 
     private Attachment upload(final String fileName, final String content) {

@@ -1,7 +1,6 @@
 package ua.com.fielden.platform.cypher;
 
 import jakarta.annotation.Nullable;
-import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
 import org.joda.time.Period;
 import org.joda.time.format.PeriodFormatter;
@@ -12,8 +11,6 @@ import ua.com.fielden.platform.security.exceptions.SecurityException;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigInteger;
 import java.security.MessageDigest;
@@ -27,7 +24,6 @@ import java.util.UUID;
 
 import static java.lang.String.format;
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.apache.logging.log4j.LogManager.getLogger;
 
 /**
  * A generator of cryptographically random series identifiers for user session, and 2-factor authentication pin codes.
@@ -41,7 +37,6 @@ import static org.apache.logging.log4j.LogManager.getLogger;
  */
 public final class SessionIdentifierGenerator {
     private static final String HMAC_SHA256_ALGORITHM = "HmacSHA256";
-    private static final Logger LOGGER = getLogger(SessionIdentifierGenerator.class);
     private static final ThreadLocal<SecureRandom> random = ThreadLocal.withInitial(() -> {
         try {
             return SecureRandom.getInstanceStrong();
@@ -155,45 +150,6 @@ public final class SessionIdentifierGenerator {
     public boolean verifyRFC2104HMAC(final String data, final String key, final @Nullable String hmac) throws SignatureException {
         final String expected = calculateRFC2104HMAC(data, key);
         return hmac != null && MessageDigest.isEqual(expected.getBytes(UTF_8), hmac.getBytes(UTF_8));
-    }
-
-    /**
-     * Calculates a hash code for a given data using algorithm HMAC-SHA256 with the provided key.
-     * Good <a href="http://security.stackexchange.com/questions/41617/do-salts-have-to-be-random-or-just-unique-and-unknown">read</a> about salt.
-     * Hashing algorithm used is <a href="https://en.wikipedia.org/wiki/PBKDF2">PBKDF2</a>.
-     * <a href="https://adambard.com/blog/3-wrong-ways-to-store-a-password/">This</a> article was used to implement this method.
-     * Also, refer <a href="https://crackstation.net/hashing-security.htm">this</a>.
-     * 
-     * @param data
-     * @param salt
-     * @return
-     * @throws SignatureException
-     */
-    public String calculatePBKDF2WithHmacSHA256(final String data, final String salt) throws SignatureException {
-        final int ITERATIONS = 100000;
-        final int KEY_LENGTH = 256; // bits
-
-        final String result;
-        try {
-            final char[] passwordChars = data.toCharArray();
-            final PBEKeySpec spec = new PBEKeySpec(
-                    passwordChars,
-                    salt.getBytes(),
-                    ITERATIONS,
-                    KEY_LENGTH
-                );
-            
-            final SecretKeyFactory signingKey = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-            final byte[] hashedPassword = signingKey.generateSecret(spec).getEncoded();
-            
-            // base64-encode the hmac
-            result = HexString.bufferToHex(hashedPassword);
-        } catch (final Exception ex) {
-            final String msg = "Failed to generate HMAC.";
-            LOGGER.error(msg, ex);
-            throw new SignatureException(msg, ex);
-        }
-        return result;
     }
 
     public static void main(final String[] args) throws Exception {

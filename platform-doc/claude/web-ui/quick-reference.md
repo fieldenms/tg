@@ -20,7 +20,38 @@ Compound.openNew(OpenAction.class, "add-circle-outline", ENTITY_TITLE, "Add new 
 
 ## Property Editor Types
 
-`.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asAutocompleter()`, `.asDateTimePicker()` / `.asDatePicker()` / `.asTimePicker()`, `.asDecimal()` / `.asSpinner()` / `.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()` / `.asCollectionalEditor()`, `.asFile()`
+`.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asDslText(IDslSupport.class)`, `.asAutocompleter()`, `.asDateTimePicker()` / `.asDatePicker()` / `.asTimePicker()`, `.asDecimal()` / `.asSpinner()` / `.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()` / `.asCollectionalEditor()`, `.asFile()`, `.asComponent(importPath)`
+
+## DSL Text Editor
+
+An editor for `String` properties that hold text in a domain-specific language, such as a formula, with completions, marking of problems while typing, and colours:
+
+- `.addProp(Entity_.prop()).asDslText(FormulaSupport.class)`, then optionally `withHeight(px)` (makes it resizable) → `withMinHeight(px)` → `skipValidation()` → `withAction(…)`.
+- `FormulaSupport implements IDslSupport<Entity>` (package `ua.com.fielden.platform.dsl`) provides the language: `analyse` returns problems and tokens, and `complete` returns completions; no client-side code is needed.
+- Each such class needs a security token `FormulaSupport_CanExecute_Token`, granted together with the right to open the master; without it, the editor is an editor of plain text.
+- The editor does not prevent saving a text with problems; to refuse it, declare `DslTextValidator` with the same class on the property, and `@Dependent` on the properties that the language support reads.
+- For expressions in the Expression Language, extend `AbstractExpressionSupport`, which only needs the type of entities that expressions refer to.
+- Example: `TgEntityWithDslText`, `TgExpressionSupport` and `TgEntityWithDslTextWebUiConfig`.
+
+See `web-ui/reference.md` § *DSL Text Editor*.
+
+## Master Components
+
+Read-only web components in a simple master, bound to the fully-fledged entity:
+
+- `.addProp(Entity_.prop()).asComponent(importPath)` — in place of an editor of the property.
+- `.addComponent(importPath)` — bound to the entity rather than to a property, next to the editors.
+- `importPath` resolves to `/resources/<importPath>.js`; the element name defaults to its last segment.
+- Options, each optional, in this order: `withTitle` → `withDesc` → `withElementName` → `withHeight(px)` (makes it resizable) → `withMinHeight(px)` → `withAttr(name, value)` / `withPropAttr(name, prop)` → `skipBlockingWhenUnsaved()` → `refreshWhen(Condition.class)` → `withAction` / `withMultiAction` → `also()`.
+- Blocked by default while the entity is an instance of a persistent type that is new or has unsaved changes.
+- Each component takes a layout cell in the order of declaration, as an editor does; a `FLEXIBLE_ROW` lets it grow with the master.
+- Platform components: `centre/tg-centre-component` (an embedded centre, attribute `mi-type`; its grid fills the component if the centre declares `fitToHeight()`) and `gis/tg-map-component` (base class `TgMapComponent` of maps; an application subclass returns its GIS component from `gisComponentClass`).
+- `tg-centre-component` is the most universal: the alternative views of the centre (`addAlternativeView`, `makePreferred()`) present its data as a chart, a map or otherwise, so consider it before developing an application component.
+- Application components: a Polymer element with the client-side contract of `TgMasterComponentBehavior` (`master/tg-master-component-behavior.js`), among the web resources of the application, such as `src/main/web/fielden/components/tg-gauge-component.js` for import path `components/tg-gauge-component`.
+- A component implements `refresh()`, which takes place when the master retrieves or saves the entity, after a validation for which `refreshWhen` holds, and, for `asComponent` without `refreshWhen`, when the value of the property changes; it is called with `entity` in place and never while the component is blocked, and work for the master entity on the server takes `masterEntityContext()` as its context.
+- A blocked component is refreshed once it is unblocked, which a save or a cancel does, so `refreshWhen` and the refresh on changes of the property take effect with `skipBlockingWhenUnsaved()` or for entity types that are not persistent.
+
+See `web-ui/reference.md` § *Master Components*.
 
 ## Layouts
 
@@ -130,7 +161,7 @@ If it includes none, Recent has only menu items.
 | F2 | Shows or hides the pinned panel, or the drawer | Opens the module drawer |
 | F3, Ctrl+K, ⌘K | Palette: search of menu items, tile actions and recent records | The same |
 | F10 | Home | Main menu |
-| Esc | Closes the panel shown on hover | Closes the module drawer |
+| Esc | Closes the panel shown on hover, or the drawer | Closes the module drawer |
 
 Client code gets the menu, favourites, and recent items and records from `tg-app-template.navigation`, and changes them by firing `tg-navigation-…` events, see *Navigation* in `reference.md`.
 
@@ -138,3 +169,5 @@ Client code gets the menu, favourites, and recent items and records from `tg-app
 
 **Compound master fetch providers**: Menu item entities receive their key from the root entity's companion fetch provider, not their own.
 Adding a fetch provider to the menu item's own companion has no effect.
+
+**Master component data must be fetched with the master entity**: a component receives the entity of the master as is, so the property it represents, and properties bound with `withPropAttr`, including dot-notated ones such as `location.gisInfo`, must be in the fetch model of the master.

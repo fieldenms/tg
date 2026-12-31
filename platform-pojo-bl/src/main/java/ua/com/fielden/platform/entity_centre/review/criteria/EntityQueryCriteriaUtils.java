@@ -114,6 +114,10 @@ public class EntityQueryCriteriaUtils {
     /// The key of the returned pair is the list of fetch properties,
     /// and the value is the list of total properties.
     ///
+    /// The totals of the columns that the current user may not read are left out, see [#isPropertyAuthorised].
+    /// A total is authorised by the property of its column, whatever properties its expression refers to, because a client shows it only together with the column.
+    /// The fetch properties are not authorised here, but when a fetch model is created for them.
+    ///
     public static Pair<Set<String>, Set<String>> separateFetchAndTotalProperties(final Class<?> root, final IAddToResultTickManager tickManager, final IDomainTreeEnhancer enhancer) {
         final Set<String> fetchProperties = new LinkedHashSet<>();
         final Set<String> totalProperties = new LinkedHashSet<>();
@@ -121,9 +125,11 @@ public class EntityQueryCriteriaUtils {
         for (final Pair<String, Integer> fetchProp : totalFetchProps.getKey()) {
             fetchProperties.add(fetchProp.getKey());
         }
-        for (final List<String> totalProps : totalFetchProps.getValue().values()) {
-            totalProperties.addAll(totalProps);
-        }
+        totalFetchProps.getValue().forEach((column, totalProps) -> {
+            if (isPropertyAuthorised(root, column)) {
+                totalProperties.addAll(totalProps);
+            }
+        });
         return pair(fetchProperties, totalProperties);
     }
 

@@ -14,9 +14,9 @@ TG uses domain-centric authorization: security tokens are classes whose names en
 | `SAVE` | `Entity_CanSave_Token` | Can Save | Standard save (most common) |
 | `SAVE_NEW` / `SAVE_MODIFIED` | `Entity_CanSaveNew_Token` / `Entity_CanSaveModified_Token` | Can Save New / Can Save Modified | Separate create vs update (rare) |
 | `DELETE` | `Entity_CanDelete_Token` | Can Delete | Deletion |
-| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution |
+| `EXECUTE` | `Entity_CanExecute_Token` | Can Execute | Action execution; language support of DSL text editors (see below) |
 | `MODIFY` | `Entity_CanModify_Property_Token` | Can Modify property | Property-level modification |
-| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading |
+| `READ_PROP` | `Entity_CanRead_Property_Token` | Can Read property | Property-level reading in centres and with the Web API |
 
 The class name of a token identifies its template (`Template.of(tokenType)`), so the name patterns must not overlap (`TemplateTest` checks this).
 A token whose class name matches no pattern, such as a module token or a token for a specific purpose, has no template.
@@ -24,6 +24,12 @@ A token whose class name matches no pattern, such as a module token or a token f
 The Security Matrix filters tokens by template, so name tokens by the patterns above: a token with another name is found only under *Special* (see *Security Matrix* below).
 
 Generally only `SAVE` is used. `SAVE_NEW` / `SAVE_MODIFIED` are for the rare cases where create and update need separate permissions.
+
+A `READ_PROP` token is specified with `@Authorise` on the property, and guards its values in centres and with the Web API (`TokenUtils.authorisePropertyReading`).
+In centres and on Home, it guards the totals of the column with the property too, so do not refer to a guarded property in a total of another column.
+In a centre, it is checked for columns and criteria only, so do not use a guarded property as the tooltip of another column, in a custom fetch provider (`setFetchProvider`), or as an additional property of an autocompleter (`withProps`).
+Entity Masters do not check it, so whoever may open a master sees all values in it.
+To restrict access to some of the values, move them to a separate entity with a one-to-one relationship, and embed its master as a menu item with its own tokens (see *Values with restricted access* in `reference.md`).
 
 ## Standard token set for a new persistent entity
 
@@ -98,8 +104,8 @@ Each menu item requires its own token + annotation pair; like the compound-maste
 
 ## Main menu item access
 
-What a person sees in the main menu is granted per role: every menu item has a security token, and `MenuProducer` serves only the items whose token is granted to at least one role of the person, on desktop and mobile.
-Groups without accessible items are left out; modules without accessible items are kept as read-only tiles.
+What a person sees in the main menu is granted per role: every menu item has a security token, and `MenuProducer` serves only the items whose token is granted to at least one active role of the person, on desktop and mobile.
+Groups without accessible items are left out; modules without accessible items are read-only tiles in the classic navigation, and are not shown in the new one.
 
 - **The tokens are generated at startup**, in package `${tokens.package}.main_menu` — do not hand-write them.
   A token is named after the type that identifies the item: the `Mi…` type of a centre, the entity type of a master, or the class of a custom view, e.g. `MiWorkOrder_MainMenuCanAccess_Token`, `SecurityMatrixInsertionPoint_MainMenuCanAccess_Token`.
@@ -129,6 +135,15 @@ Tokens are granted to roles in the Security Matrix, which shows the tokens as a 
 
 See *Security Matrix* in `reference.md`.
 
+## Language Support of DSL Text Editors
+
+- Each implementation of `IDslSupport` that is used with `asDslText` needs a token named after its class, `<SupportClass>_CanExecute_Token`, such as `FormulaSupport_CanExecute_Token` for `FormulaSupport`.
+- The platform looks the token up by this name for every request of the editor; if it does not exist, nobody is authorised, which is logged as an error.
+- It is the only token that is checked, so grant it to all roles that can open the masters with such editors, incl. those that only view the text, as the colours depend on it too.
+- Users without the token get an editor of plain text; `DslTextValidator` applies to their changes regardless.
+
+See *Language support of DSL text editors* in `reference.md`.
+
 ## Applying a Token
 
 ```java
@@ -151,11 +166,22 @@ The factories of the login and password reset resources (`LoginResourceFactory`,
 
 See *CSRF Protection* in `reference.md` for the cookie attributes, reverse proxy requirements and wiring.
 
+## Password Hashing
+
+Passwords are hashed with Argon2id by `PasswordHasher`.
+Hash with `UserSecretCo.hashPasswd(passwd, salt)`, and verify with `UserSecretCo.verifyPasswd(passwd, secret)`, not by comparing hashes, as each is verified with the parameters that it was computed with.
+Both throw `PasswordHasherBusyException` if too many passwords are being hashed, which is not a failed login attempt, and does not affect further ones.
+A reverse proxy should limit the rate of `POST` requests to paths that start with `/login` and `/forgotten` by address.
+
+See *Password Hashing* in `reference.md` for the parameters, limits, hashes of earlier versions, and an example for HAProxy.
+
 ## Login Lockout and Password Reset Cooldown
 
 `LoginAttemptTracker` briefly blocks a username after repeated failed login attempts.
 An account that can sign in with a password is locked out (deactivated, its secret removed) after `LOCKOUT_THRESHOLD` (6) failed attempts within 24 hours; `AccountLockout` performs the lockout asynchronously.
-`PasswordResetCooldown` limits password reset to once per user within 5 minutes.
+`PasswordResetCooldown` limits password reset to once per user within 5 minutes, and each reset replaces the link sent before.
+`PasswordResetInitiator` assigns and emails reset links asynchronously; a failure is logged, not reported to the requester, and ends the cooldown.
+Only the hash of a reset UUID is stored; the UUID to send is available from `PasswordResetUuid` when it is assigned.
 Responses do not disclose whether a username identifies an account.
 The state is held in memory per application server, and time is measured with a Guava `Ticker`, which tests replace with a manual one (see `testing/quick-reference.md`).
 
@@ -189,6 +215,34 @@ Refer to them with `LogReference.of(value)` (the first 10 hexadecimal digits of 
 
 See *Values That Stay on the Server* in `reference.md` for deserialisation, entities without an ID, key members (including the positions of key members at clients) and meta-properties.
 
+## Types of Attachments
+
+`AttachmentUploaderDao` determines the type of an uploaded file from its content and name, and accepts it according to application property `attachments.allowlist`, or `AttachmentUploaderCo.ATTACHMENTS_DENYLIST` if the property is blank.
+
+- Files with the extensions of programs, scripts, shortcuts, disk images and archives that cannot be inspected (`ATTACHMENTS_EXTENSIONS_DENYLIST`) are refused whatever their content is.
+  To permit one, add it to the allowlist along with the type (e.g., `application/x-rar-compressed,.rar`).
+- Archives are not accepted by default; permit them with `application/zip`, `application/x-tar` and `application/gzip`.
+- Files in ZIP, TAR and GZIP archives are checked by the same rules as files that are uploaded by themselves, so permit the types that archives are expected to contain too.
+- An archive is refused if it is encrypted (ZIP), cannot be read, contains another archive, has files that only some programs would extract, has more than 10,000 files and folders, or takes more than 30 seconds to inspect.
+
+See *Types of Attachments* in `reference.md`.
+
+## Replacement of Sessions
+
+While a user works, `UserSessionDao.currentSession` replaces their session with a new one every few minutes, and the response carries the new authenticator.
+
+- A replaced session remains valid until its successor is used, as a response may arrive late (a long-running request) or be lost.
+  It is then *retired*: valid for a few more minutes (the duration of sessions of untrusted devices), without being replaced again.
+- Several requests with the same authenticator may each receive a successor; these form a *generation*, which is retired as a whole once the browser has used a session of the next one.
+- **Stolen authenticators**: an authenticator that is presented after its retired session has expired was most likely stolen, so all sessions of the user end, and a warning is logged.
+  The user, who may be either party, logs in again.
+- `AbstractWebResourceGuard` sends the authenticating cookie only if the authenticator has changed, and only if it is still current once the request has been processed (`IUserSession.isCurrent`).
+  A response without the cookie is normal: the browser keeps the one that it has.
+  Any other code that sends the cookie for an existing session must follow the same rule, or the user is mistaken for an adversary.
+- A reverse proxy must pass requests on as they arrive (nginx: `proxy_request_buffering off`), or a long upload is mistaken for the use of a stolen authenticator.
+
+See *Replacement of Sessions* in `reference.md`.
+
 ## SSO Session Contract
 
 `ISsoSessionController` integrates SSO with an OpenID Connect Provider (OP) into the life cycle of application sessions; its Javadoc states the contract.
@@ -198,6 +252,7 @@ See *Values That Stay on the Server* in `reference.md` for deserialisation, enti
 - **`refresh(sid)`** is called when an application session with `sid` is regenerated.
   Unsuccessful means refused: all application sessions with `sid` are removed.
   A failure to reach the OP is for the implementation to judge; report outcomes by the result, do not throw.
+- **Expired sessions**: an expired application session with `sid` is regenerated after a successful refresh, unless it was retired, in which case its authenticator is treated as stolen (see *Replacement of Sessions* above).
 - **`invalidate(sid)`** is called only when sessions are removed by `sid` (`clearAllWithSid`: logout, front-channel logout, an unsuccessful refresh).
   Removing SSO sessions that are left without application sessions by other operations is the responsibility of the implementation.
 - **`tokens(sid)`**: only the ID token is used, as `id_token_hint` upon logout.

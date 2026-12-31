@@ -20,6 +20,7 @@ import org.restlet.resource.Get;
 import org.restlet.resource.Post;
 import ua.com.fielden.platform.basic.config.IApplicationSettings.AuthMode;
 import ua.com.fielden.platform.error.Result;
+import ua.com.fielden.platform.security.exceptions.PasswordHasherBusyException;
 import ua.com.fielden.platform.security.session.Authenticator;
 import ua.com.fielden.platform.security.session.IUserSession;
 import ua.com.fielden.platform.security.session.UserSession;
@@ -128,11 +129,15 @@ public class LoginResource extends AbstractWebResource {
             if (oAuth.isPresent()) {
                 final Authenticator auth = oAuth.get();
                 up.setUsername(auth.username, coUser);
-                final Optional<UserSession> session = coUserSession.currentSession(up.getUser(), auth.toString(), false);
+                // A missing session is not a sign of theft: the cookie may remain from a session that was ended from another device, where the user has logged in since.
+                final Optional<UserSession> session = coUserSession.currentSession(up.getUser(), auth.toString(), false, false);
                 // if authenticated session could be obtained, then we simply redirect request to "/"
                 if (session.isPresent()) {
-                    // response needs to be provided with an authenticating cookie
-                    assignAuthenticatingCookie(session.get().getUser(), constants.serverNow(), session.get().getAuthenticator().get(), domainName, path, getRequest(), getResponse());
+                    // The response carries the authenticator only if it is a new one, and the browser has not received a later one meanwhile, as is the case with responses to other requests (see `AbstractWebResourceGuard`).
+                    final Authenticator currentAuth = session.get().getAuthenticator().orElseThrow();
+                    if (!currentAuth.equals(auth) && coUserSession.isCurrent(currentAuth.toString())) {
+                        assignAuthenticatingCookie(session.get().getUser(), constants.serverNow(), currentAuth, domainName, path, getRequest(), getResponse());
+                    }
                     // response needs to provide redirection instructions
                     getResponse().redirectSeeOther("/");
                     return new EmptyRepresentation();
@@ -193,6 +198,10 @@ public class LoginResource extends AbstractWebResource {
                     respondUserIsBlocked(BLOCK_TIME_SECONDS);
                 }
             }
+        } catch (final PasswordHasherBusyException ex) {
+            // The attempt is not counted as a failed one, as the credentials were not checked.
+            LOGGER.warn("A login attempt was refused, as too many passwords are being hashed.");
+            respondServerIsBusy(ex.getMessage());
         } catch (final Exception ex) {
             LOGGER.fatal(ex.getMessage(), ex);
             getResponse().setEntity(restUtil.errorJsonRepresentation(ex.getMessage()));
@@ -215,6 +224,11 @@ public class LoginResource extends AbstractWebResource {
     private void respondUserIsBlocked(final long delaySeconds) {
         getResponse().setEntity(new JsonRepresentation("{\"msg\": \"Blocked for [%s] seconds.\"}".formatted(delaySeconds)));
         getResponse().setStatus(Status.CLIENT_ERROR_PRECONDITION_FAILED);
+    }
+
+    private void respondServerIsBusy(final String msg) {
+        getResponse().setEntity(new JsonRepresentation("{\"msg\": \"%s\"}".formatted(msg)));
+        getResponse().setStatus(Status.SERVER_ERROR_SERVICE_UNAVAILABLE);
     }
 
     private void respondAccessDenied() {

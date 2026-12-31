@@ -50,7 +50,8 @@ Register nothing: the entities belong to the platform domain.
 
 \paragraph*{Step 4. Dropping \texttt{WEBMENUITEMINVISIBILITY\_}.}
 Menu item invisibility per user is removed from the platform, and so is its entity, but not its table.
-Drop the table once its content is no longer needed for step~2; until then, its rows may prevent deletion of the users they refer to.
+Drop the table once its content is no longer needed for step~2, with \texttt{20261221-\#2915-stage2-mssql.sql} or \texttt{20261221-\#2915-stage2-postgre.sql} of module \texttt{platform-db-evolution} as a script of stage 2, applied once the release is accepted.
+The script refuses to drop the table while no role has an active grant of a menu-item token.
 Code of the application that used it no longer compiles, and is removed.
 
 \paragraph*{Step 5. The optional parts.}
@@ -74,7 +75,8 @@ Code of the application that used it no longer compiles, and is removed.
         Inventory.class, InventoryPart.class, Stocktake.class, RotableStocktake.class,
         Person.class, Document.class))
 \end{lstlisting}
-    \item Favourites for users who have none, with \texttt{UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)}, e.g.\ by role or from the items that each user opens most, which can be called repeatedly.
+    \item Favourites for users who have none, with \texttt{UserFavouriteMenuItemCo.seedFavourites(user, itemTypes)}, e.g.\ by role or from the items that each user opens most.
+          It can be called repeatedly, except that it restores the initial favourites for a user who has removed all of them.
 \end{itemize}
 
 \paragraph*{Step 6. Application properties.}

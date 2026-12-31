@@ -57,7 +57,7 @@ The route, e.g.\ \code{#/Module/Group/Item/<uuid>?...} & the address & a tab & a
 The tab keeps its model, so the item remains in its panels, on Home and in the palette until the tab loads the menu again: once it is shown after being hidden for a minute or more, once another tab of the device has saved a setting, once a change of a setting has been refused, or when the application is loaded again.
 The server decides anew at each request:
 running, refreshing and paging the centre are denied (steps~\ref{wf:run} and~\ref{wf:refresh}), and so are queries of actions that use the criteria of the last run (step~\ref{wf:context});
-the card of the item shows \emph{Access is denied} (reason \texttt{ACCESS\_DENIED});
+the card of the item shows \emph{You have no access to the summaries}, with the message of the denial, which names the security token, as the tooltip (reason \texttt{ACCESS\_DENIED});
 a custom view that this tab has not loaded yet is refused with status 403 when its page is shown, while one that it has loaded stays as it is;
 the item cannot be added to favourites, and an order of its section that includes it is refused with a message that names it by its title; either refusal makes the tab load the menu again, after which the section can be reordered.
 Once the menu is loaded again, the item is gone from it, and with it from favourites and recent items that are shown.
@@ -66,6 +66,12 @@ Once the menu is loaded again, the item is gone from it, and with it from favour
 The favourite remains stored, and is left out of the served menu; it returns where it was when access is granted again.
 A favourite can be removed whether or not it is accessible.
 A recent item is not shown, and is dropped from the local storage at the next change of recent items.
+
+\paragraph*{A link leads to an item that is not in the menu.}
+The served menu has neither the items that the user has no access to, nor, on a phone, those that only the desktop menu has, so a tab cannot tell them from items that were renamed or removed.
+Once the transition is finished, \code{TgNavigationBehavior} compares the route with the model of the tab, and reports \emph{Menu item is not available}, with the possible reasons under \emph{More}.
+The page is empty if the module is served without items; otherwise, the menu of the module is shown, or the main menu if there is no such module.
+The route is reported each time it is opened, but not when Back closes a dialog over it.
 
 \paragraph*{A recent record becomes inaccessible.}
 A record that is deleted, hidden by the data filter, or of a type whose master the user may no longer open, or that is no longer included, is not provided by the server, and is removed from the local storage when Recent is next shown (step~\ref{wf:recorddropped}).
@@ -82,6 +88,7 @@ An order is saved by rearranging the stored order around the entries that the ta
 Favourites are added and removed one at a time, and reordered without affecting those that are not listed.
 The choice of navigation is last-write-wins.
 Tabs on the same device share recent items and records through the local storage, which each tab reads anew before it changes them, and show the changes of other tabs at once, as the browser reports them with \texttt{storage} events.
+A tab changes recent items only when it opens an item (step~\ref{wf:recentitem}), and not in response to such an event, so tabs with different items do not keep reordering them.
 The state of the panel is kept in the local storage too, but a tab reads it only when the application is loaded: it does not show the changes of other tabs, and the tab that changes it last decides what a tab that is loaded afterwards shows.
 
 \paragraph*{The desktop and the mobile menus.}

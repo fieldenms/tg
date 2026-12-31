@@ -26,7 +26,7 @@ public class Start {
 
         LOGGER.info("Starting...");
         final var component = new TgTestApplicationConfiguration(props);
-        component.getServers().add(Protocol.HTTP, Integer.parseInt(props.getProperty("port")));
+        component.getServers().add(Protocol.HTTP, Integer.parseInt(props.getProperty("port.listen")));
         // Jetty needs additional settings to react to a shutdown signal, sent to JVM.
         final var server = component.getServers().getFirst();
         final Series<Parameter> parameters = server.getContext().getParameters();

@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.Test;
 
@@ -16,8 +17,10 @@ import ua.com.fielden.platform.domaintree.centre.impl.CentreDomainTreeManagerAnd
 import ua.com.fielden.platform.domaintree.testing.MasterEntity;
 import ua.com.fielden.platform.entity.annotation.IsProperty;
 import ua.com.fielden.platform.entity.factory.EntityFactory;
+import ua.com.fielden.platform.entity_centre.review.criteria.AuthorisationTestEntity;
 import ua.com.fielden.platform.entity_centre.review.criteria.EntityQueryCriteriaUtils;
 import ua.com.fielden.platform.ioc.ApplicationInjectorFactory;
+import ua.com.fielden.platform.security.interception.AuthenticationTestIocModule;
 import ua.com.fielden.platform.test.CommonEntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.test.EntityTestIocModuleWithPropertyFactory;
 import ua.com.fielden.platform.utils.Pair;
@@ -33,7 +36,7 @@ public class EntityQueryUtilsTest {
 
     private static EntityFactory createFactory() {
         final EntityTestIocModuleWithPropertyFactory module = new CommonEntityTestIocModuleWithPropertyFactory();
-        final Injector injector = new ApplicationInjectorFactory().add(module).getInjector();
+        final Injector injector = new ApplicationInjectorFactory().add(module).add(new AuthenticationTestIocModule()).getInjector();
         return injector.getInstance(EntityFactory.class);
     }
 
@@ -103,6 +106,55 @@ public class EntityQueryUtilsTest {
         expectedTotalProperties.add("propIntMin");
 
         assertEquals("Separate properties doesn't work correctly", new Pair<>(expectedFetchProperties, expectedTotalProperties), EntityQueryCriteriaUtils.separateFetchAndTotalProperties(MasterEntity.class, cdtme.getSecondTick(), cdtme.getEnhancer()));
+    }
+
+    @Test
+    public void totals_of_columns_that_the_user_may_not_read_are_left_out() {
+        final var centre = createCentreWithTotals(
+                new Total("", "COUNT(SELF)", "totalCount"),
+                new Total("authorisedProp", "SUM(authorisedProp)", "sumOfAuthorised"),
+                new Total("unauthorisedProp", "SUM(unauthorisedProp)", "sumOfUnauthorised"),
+                new Total("unauthorisedProp", "MAX(unauthorisedProp)", "maxOfUnauthorised"));
+
+        assertEquals(Set.of("totalCount", "sumOfAuthorised"), separate(centre).getValue());
+    }
+
+    @Test
+    public void a_total_is_authorised_by_its_column_and_not_by_the_properties_in_its_expression() {
+        final var centre = createCentreWithTotals(
+                new Total("authorisedProp", "SUM(unauthorisedProp)", "sumInAuthorisedColumn"),
+                new Total("unauthorisedProp", "SUM(authorisedProp)", "sumInUnauthorisedColumn"));
+
+        assertEquals(Set.of("sumInAuthorisedColumn"), separate(centre).getValue());
+    }
+
+    @Test
+    public void there_are_no_totals_if_all_of_them_belong_to_columns_that_the_user_may_not_read() {
+        final var centre = createCentreWithTotals(new Total("unauthorisedProp", "SUM(unauthorisedProp)", "sumOfUnauthorised"));
+
+        assertEquals(Set.of(), separate(centre).getValue());
+    }
+
+    private record Total(String column, String expression, String name) {}
+
+    /// Creates a centre with columns for the entity itself and both of its guarded properties, and with the specified totals.
+    ///
+    private static ICentreDomainTreeManagerAndEnhancer createCentreWithTotals(final Total... totals) {
+        final var centre = new CentreDomainTreeManagerAndEnhancer(createFactory(), Set.of(AuthorisationTestEntity.class));
+        for (final var total : totals) {
+            centre.getEnhancer().addCalculatedProperty(
+                    AuthorisationTestEntity.class, "", total.expression, total.name, total.name, CalculatedPropertyAttribute.NO_ATTR,
+                    total.column.isEmpty() ? "SELF" : total.column,
+                    IsProperty.DEFAULT_PRECISION, IsProperty.DEFAULT_SCALE);
+        }
+        centre.getEnhancer().apply();
+        Stream.concat(Stream.of("", "authorisedProp", "unauthorisedProp"), Stream.of(totals).map(Total::name))
+                .forEach(property -> centre.getSecondTick().check(AuthorisationTestEntity.class, property, true));
+        return centre;
+    }
+
+    private static Pair<Set<String>, Set<String>> separate(final ICentreDomainTreeManagerAndEnhancer centre) {
+        return EntityQueryCriteriaUtils.separateFetchAndTotalProperties(AuthorisationTestEntity.class, centre.getSecondTick(), centre.getEnhancer());
     }
 
 }

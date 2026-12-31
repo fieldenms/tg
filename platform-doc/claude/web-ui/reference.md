@@ -39,7 +39,8 @@ Each menu item gets a generated security token, and the menu that a user receive
   It suits a menu module that spans several module tokens, such as a module for equipment, fleet and facilities.
 
 A module and a group can be followed by `.securityToken(...)`, but not a menu item with a view, as its own token is generated.
-A module whose items are not accessible to a user is shown as a read-only tile; its tile actions are not filtered.
+A module without items that are accessible to a user is a read-only tile in the classic navigation, whose actions cannot be used, and is not shown in the new one.
+The actions of other modules are shown whether or not the user may run them.
 See *Main Menu Item Access* in `security/reference.md` for the names, titles and rules of these tokens.
 
 ### Module icons and glyphs
@@ -79,6 +80,9 @@ In client code, `tg-module-glyph` shows the glyph of a module, or its illustrati
 
 ### Navigation
 
+This section is for developers.
+The guide for users and administrators is `platform-doc/doc/main-menu-user-guide`, and the technical guide, on how the main menu works as a whole, is `platform-doc/doc/main-menu-guide`.
+
 A user has one of two navigations:
 
 - The **new** navigation, which is the default: a strip on the left with Home, Favourites, Recent and the modules, and panels with their items.
@@ -115,7 +119,7 @@ A strip with a pinned panel would take over a third of such a window.
 The drawer slides in from the left under the title bar, or from the right on iPhones:
 
 - The hamburger button opens and closes it.
-  It also closes upon opening Home, an item or a record, starting a tile action, a tap outside, and Back of the browser, which then does not leave the page.
+  It also closes upon opening Home, an item or a record, starting a tile action, a tap outside, Esc, and Back of the browser, which then does not leave the page.
 - With a finger, the drawer is closed by swiping it away, where it follows the finger.
   A swipe that starts at the very edge of the screen is left to the system, which goes back or forward.
 - Except on iPhones and iPads, it is also opened by swiping to the right from the left side of the page, where a swipe starts within 100 pixels of the edge.
@@ -137,7 +141,8 @@ The drawer slides in from the left under the title bar, or from the right on iPh
   The user menu is on Home only, which leaves space for the title.
 - On iPads, the drawer is on the left, where the strip is in landscape orientation, and Back is next to the hamburger button.
 
-**On phones**, the title bar has the title of the page, the palette and the user menu, and on Home also the idea and help buttons.
+**On phones**, the title bar has the title of the page, the palette and, except on iPhones, the user menu.
+On Home, it also has the idea and help buttons and, on iPhones, the user menu.
 Phones have the mobile menu, which is configured separately (`configMobileMainMenu`), and is filtered by the same access tokens as the desktop one.
 The settings of the user are the same for both menus, see *Menu settings of a user*.
 
@@ -148,9 +153,13 @@ The settings of the user are the same for both menus, see *Menu settings of a us
 - Items in the drawer of a module have stars.
 - A module without items that are accessible to the user is a read-only tile, whose actions cannot be used.
 
+**Links that lead to nothing in the menu** are reported with a message in both navigations, whether they come from a bookmark, an email or a typed address (`TgNavigationBehavior._pathOpened`, `isMissing` of `tg-navigation-model.js`).
+The client has only the items that are accessible, and so the message covers an item without access and one that has been renamed or removed, and, on phones, one that is only in the desktop menu.
+What is shown is an empty page if the module has no other items for the user, the menu of the module if it has, or the main menu if there is no such module.
+
 **Home** is the starting page of the new navigation:
 
-- A greeting, with the active roles of the user (`Menu.roles`).
+- A greeting, with the active roles of the user (`Menu.roles`), whose descriptions are in tooltips.
 - Favourites as cards in the order of the user, each with the mark of its module, its title and location, and the summaries of its centre, see *Home cards*.
   A card opens its item with the configuration that was last loaded, as panels do, and runs the centre if it shows values, see *Home cards*.
 - Recent menu items with their locations, and recent records.
@@ -192,8 +201,8 @@ builder.withHomeBackground(Optional.of("/resources/images_menu/Equipment.svg"), 
 It opens over the page with F3, Ctrl+K or ⌘K, and with the search button of the title bar or the toolbar, in both navigations.
 On phones, it takes the whole screen above the keyboard, and the button at its top left closes it.
 
-- Without a query, it shows favourites, and then recent items and records.
-  Recent items include favourites, as in the Recent panel and on Home, so a favourite opened recently is listed in both sections.
+- Without a query, it shows favourites, and then all recent items, favourites included, and recent records.
+  A favourite opened recently is therefore listed in both sections; the Recent panel and Home list all recent items too.
 - Menu items are followed by actions, and then by recent records.
   In each section, titles that start with the query go first, then those where another word does, then those that contain it, and then items and actions found by their module or group.
   Favourites precede other items that match equally well, and the rest is in the order of titles.
@@ -219,7 +228,7 @@ On phones, it takes the whole screen above the keyboard, and the button at its t
 | F3, Ctrl+K, ⌘K | Opens or closes the palette, in both navigations. |
 | Up, Down, Enter, Esc | In the palette: selects a result, opens it, and closes the palette. |
 | F10 | Opens Home, or the tiles in the classic navigation. |
-| Esc | Closes the panel shown on hover. |
+| Esc | Closes the panel shown on hover, or the drawer. |
 
 - While focus is in the drawer of a module in the classic navigation, only the arrow keys, Enter and Esc have an effect, as `paper-listbox` uses letters to move between items and lets no key through.
 - The palette opens from any other place, including editors and dialogs, which remain as they are.
@@ -326,7 +335,7 @@ This includes moving to another entity within the dialog, and a new entity once 
 | `tg-record-shown` | `type`, the full name of the entity type, and `id` | The dialog shows a persisted entity, or the one that it shows has been saved. |
 | `tg-record-refused` | `action` that was to open the dialog | The server has refused to provide the entity. A failure to reach the server is not reported. |
 
-**On the device**, only the type and the id of each record and the time of opening are kept, in the local storage under `<user name>_recentRecords`, as a JSON array with the latest record first.
+**On the device**, only the type and the id of each record, the time of opening, and a mark if the server has refused to open it are kept, in the local storage under `<user name>_recentRecords`, as a JSON array with the latest record first.
 Keys and descriptions are not, as they may change, and may be confidential.
 
 **`RecentRecordsResource`** provides the current keys and descriptions: `POST /recent_records` with
@@ -401,7 +410,8 @@ A request needs neither a preceding retrieval nor a context: a `SavingInfoHolder
   "modifHolder": { "id": null, "version": 0, "menuItem": { "val": "MiWorkOrder", "origVal": null }, "favourite": { "val": true, "origVal": null } } }
 ```
 
-As for any other action, a failure is an unsuccessful result with status 200, e.g. an attempt to use an item that is not accessible.
+As for any other action, a failure is an unsuccessful result with status 200.
+Saving an order, collapsing a group and adding a favourite fail for what the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
 An order that has entries which are no longer accessible is refused as a whole (`ERR_NO_ENTRIES`, or `ERR_NO_MODULES` for the order of modules), and the message names them by their titles (`AccessibleMenuProvider.entryTitles`), which the client has shown.
 
 A new order needs only the entries that the user sees: the others, such as those that only the desktop menu has, stay in their places.
@@ -410,7 +420,7 @@ A module with another title in the mobile menu has an order of its own.
 
 **Other tabs and devices.** A tab shows the settings saved elsewhere once it loads the menu again (`TgNavigationBehavior._reloadMenu`), as `tg-app-template` does when the application is loaded:
 
-- once another tab of the user on the device has saved a setting: at once if the tab is shown, and once it is shown otherwise.
+- once another tab of the user on the device has saved a setting other than the choice of navigation: at once if the tab is shown, and once it is shown otherwise.
   The tab that has saved the setting writes the key `<user>_menuSettingSaved` of the local storage and removes it at once, and the browser reports that with `storage` events to the other tabs.
 - whenever the tab is shown after being hidden for a minute or more (`MENU_RELOAD_AFTER_HIDDEN`), which brings settings saved on other devices, and changes of access, such as revoked tokens.
 - once a change of the tab has been refused and undone, as the tab may show what is no longer accessible, e.g. an item whose token has been revoked, which then disappears, so that the change can be made again without it.
@@ -421,7 +431,8 @@ The choice of the classic or the new navigation is not taken from it: a tab keep
 `menuConfig`, from which `tg-app-template` creates the pages of modules, is not replaced, so the classic menus of module pages keep the items that they were loaded with.
 A menu that cannot be loaded, e.g. without a connection, leaves the tab as it is, and is loaded once the tab is shown again; the menu of another user, as when another user has signed in on the device in another tab, is disregarded.
 Recent items and records, which tabs keep in the local storage, are shown by other tabs of the device at once, as `storage` events report them too.
-An action fails for a section or an item that the user cannot access, see *Main Menu Item Access* in `security/reference.md`.
+A menu item becomes the latest of recent ones when a tab opens it, which includes loading the application with that item, but not when the model of a tab where it remains open changes (`_currentPlaceChanged`).
+Tabs with different items therefore do not reorder recent items in response to one another.
 
 **Seeding.** An application can provide users with initial favourites, e.g. by role, or from the most used items of each user:
 
@@ -430,7 +441,7 @@ final UserFavouriteMenuItemCo co$Favourite = co$(UserFavouriteMenuItem.class);
 co$Favourite.seedFavourites(user, List.of("MiWorkOrder", "MiPurchaseOrder"));
 ```
 
-Favourites are seeded only for a user who has none, so the method can be called repeatedly.
+Favourites are seeded only for a user who has none, so the method can be called repeatedly, except that it restores the initial favourites for a user who has removed all of them.
 
 The tables are created by the scripts `20261213-#2915-*.sql` in `platform-db-evolution`.
 Deleting a user (`UserDao.batchDelete`) deletes the settings of that user.
@@ -596,7 +607,7 @@ final EntityMaster<PmTask> master = new EntityMaster<>(
 builder.register(master);
 ```
 
-**Property editor types:** `.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asAutocompleter()`, `.asDateTimePicker()/.asDatePicker()/.asTimePicker()`, `.asDecimal()/.asSpinner()/.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()/.asCollectionalEditor()`, `.asFile()`
+**Property editor types:** `.asSinglelineText()`, `.asMultilineText()`, `.asRichText()`, `.asDslText(supportType)` (see *DSL Text Editor*), `.asAutocompleter()`, `.asDateTimePicker()/.asDatePicker()/.asTimePicker()`, `.asDecimal()/.asSpinner()/.asMoney()`, `.asCheckbox()`, `.asColour()`, `.asHyperlink()`, `.asCollectionalRepresentor()/.asCollectionalEditor()`, `.asFile()`, `.asComponent(importPath)` (see *Master Components*)
 
 **Standard actions:** `MasterActions.SAVE` (ctrl+s), `MasterActions.REFRESH` (ctrl+x), `MasterActions.VALIDATE`, `MasterActions.EDIT`, `MasterActions.VIEW`, `MasterActions.DELETE`, `MasterActions.NEW`
 
@@ -636,10 +647,464 @@ final String layout = cell(
 
 All constants (`CELL_LAYOUT`, `MARGIN`, `ROW_LAYOUT`, `PADDING_LAYOUT`, `SUBHEADER_LAYOUT`, `FLEXIBLE_ROW`, `FLEXIBLE_LAYOUT_WITH_PADDING`) live on `LayoutComposer`; `cell(...)` is `LayoutBuilder.cell` (`ua.com.fielden.platform.web.layout.api.impl`).
 
+## DSL Text Editor
+
+`asDslText` declares an editor for a property that holds text in a domain-specific language (DSL): a formula, a condition or a rule.
+It offers completions, marks problems while the user types, and colours the text.
+The language is provided by a Java class, an implementation of `IDslSupport`, so an application needs no client-side code, and the same class can serve the editor and the validator of the property.
+
+```java
+.addProp(Tariff_.formula()).asDslText(FormulaSupport.class)
+    .withHeight(120)            // resizable by the user; without it, the height follows the text
+    .withMinHeight(60)
+    .withAction(helpAction)     // a property action, as for other editors
+    .also()
+```
+
+The property must be of type `String`; `asDslText` is refused for any other type when the master is configured.
+Declare its length with `@IsProperty(length = …)`, up to `MAX_LENGTH`.
+
+### Language support
+
+Implementations of `IDslSupport<T>` (package `ua.com.fielden.platform.dsl`, module `platform-pojo-bl`) are created with the injector, so companions and other services can be injected.
+`T` is the entity type of the master or its supertype.
+`entity` is the entity of the master with its unsaved changes, so the names that are available can depend on its other properties; `property` tells apart the properties that share an implementation.
+The value of `property` in `entity` is the last accepted one, while `text` is what the user has typed so far.
+
+```java
+/// Support for formulas such as `distance * price + 10`.
+public class FormulaSupport implements IDslSupport<Tariff> {
+
+    private static final DslCompletionKind PARAMETER = new DslCompletionKind("Parameter", NAME);
+
+    private static final Map<String, String> PARAMETERS = new TreeMap<>(Map.of(
+            "distance", "The distance of a trip. It is taken from the odometer.",
+            "price", "The price for a kilometre."));
+
+    // possessive quantifiers prevent excessive backtracking
+    private static final Pattern TOKEN = Pattern.compile("(?<name>[a-z]++)|(?<number>[0-9]++)|(?<operator>[-+*/])|(?<unknown>\\S)");
+
+    @Override
+    public DslAnalysis analyse(final Tariff tariff, final CharSequence property, final String text) {
+        final var problems = new ArrayList<DslProblem>();
+        final var tokens = new ArrayList<DslToken>();
+        for (final var matcher = TOKEN.matcher(text); matcher.find();) {
+            final var range = new DslRange(matcher.start(), matcher.end());
+            if (matcher.group("unknown") != null) {
+                problems.add(new DslProblem(range, "“%s” is not a part of the language.".formatted(matcher.group()), "")); // the replacement removes it
+            }
+            else {
+                tokens.add(new DslToken(range, matcher.group("name") != null ? NAME : matcher.group("number") != null ? NUMBER : OPERATOR));
+                if (matcher.group("name") != null && !PARAMETERS.containsKey(matcher.group())) {
+                    problems.add(new DslProblem(range, "Parameter “%s” does not exist.".formatted(matcher.group())));
+                }
+            }
+        }
+        return new DslAnalysis(problems, tokens);
+    }
+
+    @Override
+    public List<DslCompletion> complete(final Tariff tariff, final CharSequence property, final String text, final int caret) {
+        int start = caret;
+        while (start > 0 && Character.isLetter(text.charAt(start - 1))) {
+            start--;
+        }
+        final var range = new DslRange(start, caret);
+        final var beginning = text.substring(start, caret);
+        return PARAMETERS.entrySet().stream()
+               .filter(parameter -> parameter.getKey().startsWith(beginning))
+               .map(parameter -> new DslCompletion(range, parameter.getKey(), PARAMETER)
+                       .withType("Number")
+                       .withDescription(parameter.getValue())
+                       .withExample(parameter.getKey() + " * 2"))
+               .toList();
+    }
+
+}
+```
+
+- Ranges (`DslRange`) are positions of `char` values in exactly the `text` that was passed, as in `String.substring`; an empty range, `DslRange.at(position)`, designates a place where something is missing.
+- `DslToken`: tokens determine the colours by `DslTokenKind` (`NUMBER`, `STRING`, `KEYWORD`, `NAME`, `FUNCTION`, `OPERATOR`, `COMMENT`), and should not overlap.
+- `DslProblem`: a message with an optional replacement for the range; return all problems, in the order of display.
+- `DslCompletion`: `range` is replaced with `text`; the range can include text after the caret, e.g., to replace a whole dot-notated name.
+  Kinds of completions (`DslCompletionKind`) are declared by the language, with a title and the kind of tokens whose colour the title takes.
+  `withLabel`, `withType`, `withDescription`, `withExample` and `withAlias` are optional.
+  The first sentence of a description should suffice to choose a completion, as the list has a line of it for every completion, and all of it only for the selected one.
+- Return only completions that match the text before the caret, in the order of display, as the editor displays all that it receives.
+  The first one is the selected one, which Enter inserts, so a name that is typed in full should come first, even if a longer one is more suitable.
+  While the user goes on typing, it narrows them down to those whose `text` or alias contains what is typed, ignoring case, until it receives the next ones.
+  Meanwhile, the name that is typed in full comes first, followed by those whose `text` begins with what is typed, and by those whose `text` contains it.
+  Therefore, a completion that is found by something other than its `text`, e.g., by the title of a property, should have that as its alias, which is not displayed.
+  In a dot-notated name, the part after the last dot is matched, e.g., `day.oli` with `day.holiday`.
+- Completions are also requested after opening brackets and quotes, and after commas, whether they are typed or inserted with a completion such as `min(`, so return what can follow for such a caret position, incl. after a space.
+  Override `triggerCharacters` to return only those that are a part of the language and have something to offer after them, or to add other separators, e.g., `"(;"`; by default, they are `,`, `(`, `[`, `{`, `"`, `'` and `` ` ``.
+- Messages, labels, descriptions and examples are displayed as text, so HTML has no effect.
+- The text is arbitrary: it is often incomplete, and may be deeply nested, so protect recursive parsers, and write regular expressions without excessive backtracking.
+- An implementation keeps no state between calls, as `DslTextValidator` shares an instance between threads.
+- Data found by values of an unsaved entity, which come from the client, is retrieved with the data filter; see *Language support of DSL text editors* in `security/reference.md`.
+
+An application declares a security token for each implementation, `FormulaSupport_CanExecute_Token`; see the same section.
+
+### Validation
+
+The editor marks problems, but does not decide whether a value is acceptable, which is up to the validators of the property.
+`DslTextValidator` refuses a text with problems, using the same implementation of `IDslSupport`:
+
+```java
+@IsProperty(length = 255)
+@MapTo
+@Title(value = "Formula", desc = "Determines the amount.")
+@BeforeChange(@Handler(value = DslTextValidator.class, non_ordinary = @ClassParam(name = "support", value = FormulaSupport.class)))
+private String formula;
+
+@IsProperty
+@MapTo
+@Title(value = "Tariff Type", desc = "Determines the parameters that are available in the formula.")
+@Dependent("formula")       // the formula is validated again when this property changes
+private TariffType type;
+```
+
+- Its message names the property and tells the number of problems, such as “2 problems in Formula.”, and its extended message lists them.
+- It applies to every assignment, such as in data import, and does not depend on the security token.
+- As any other validator, it is not applied upon retrieval, so a text that has become incorrect since it was saved does not prevent saving other changes.
+- It refuses a text that cannot be checked: one that is longer than supported, or for which the implementation throws an exception, which is logged.
+- After a refusal, the editor commits the text again as soon as its analysis finds no problems, so the error disappears while the user is still in the editor.
+  The user can go on typing: the focus does not move to the preferred property, and what is typed in the meantime is kept even if a definer changes the committed text.
+  If the property is required and the text was removed, the editor waits for another one.
+- The default validator of `String` properties, `SanitiseHtmlValidator`, comes first, and refuses what looks like an HTML tag, such as `price<discount`, while `price < discount` is accepted.
+  If a language has the operator `<`, tell its users to put a space after it.
+
+### Expression Language
+
+`AbstractExpressionSupport` (package `ua.com.fielden.platform.expression.dsl`) supports the language of calculated properties:
+
+```java
+public class VehicleFormulaSupport extends AbstractExpressionSupport<Tariff> {
+
+    /// Expressions refer to properties of vehicles.
+    @Override
+    protected Optional<Class<? extends AbstractEntity<?>>> contextType(final Tariff tariff, final CharSequence property) {
+        return Optional.of(Vehicle.class);
+    }
+
+}
+```
+
+- `contextType` can depend on the values of the entity; if it is empty, names of properties are neither offered nor checked.
+- Override `check` for requirements beyond the language, e.g., that an expression yields a condition; see `TgExpressionSupport`.
+- Completions open by themselves for every argument of a function, i.e., after `(` and `,`, but not inside quotes, where there is nothing to offer.
+- Where an argument of a function starts, suitable completions come first, e.g., after `MONTH(`: dates and `NOW`, then entities, which may have dates, then functions that can return a date and `CASE`, and then all others.
+  A property that is already another argument of the same function comes after the other suitable values, e.g., after `DAYS(date, `, as such a difference is always 0.
+  Names that match the typed text better still come before the others, and nothing is left out: first the name that is typed in full, then those that start with the typed text, then those that contain it, and then properties whose titles contain it.
+  Case makes no difference to this, except between names that are otherwise the same, e.g., for `YEAR` the function comes before property `year`.
+  After operators and in `CASE`, types make no difference to the order.
+- It offers properties that are persistent or calculated, or belong to a synthetic entity, and reports properties that users cannot see as non-existent.
+  - Of a `Money` property, it offers the parts that are stored, which depend on its `@PersistentType`, e.g., `price.amount` and `price.taxAmount`.
+    If there are several, the property cannot be used by itself, and the reported problem suggests one of them.
+  - A property whose type is a synthetic entity can be used only by itself, as queries cannot use the properties of its value.
+  - A property that the model of a synthetic entity does not yield is accepted, but fails in queries.
+
+### Behaviour of the editor
+
+- Completions open while a name is typed, after one of `triggerCharacters` of the language, and with Ctrl+Space (also Alt+\` or Alt+i on macOS, where the system may take Ctrl+Space); Enter inserts the selected one, also right after typing, and Escape closes the list, but not the dialog.
+  A completion that was selected with the arrow keys stays selected while the user goes on typing, as long as it matches.
+  Such a character can be typed, or come with an inserted completion, so what can go inside is offered right after inserting `min(`.
+  Whitespace after it makes no difference, so the next argument is offered after a comma both with and without a space.
+  A quote that closes another one on the same line has no such effect.
+  Completions are also displayed for a name that is already there, with its type, description and example.
+  If the selected completion would change neither the text nor the position of the caret, Enter closes the list and starts a new line; if it was selected with the arrow keys, Enter only closes the list.
+- Problems are marked after a pause in typing of half a second, and are listed below the text; a click goes to the problem, and a click on the replacement, or Alt+Enter at the problem, applies it.
+  A replacement that is empty is displayed as “remove”, and spaces at the beginning and the end of a replacement as `␣`, which is read as “space” by screen readers.
+- Ctrl/Cmd+Enter commits the text, Enter starts a new line, Tab moves to the next editor, and the shortcuts of the master remain available.
+- Displaying a text does not change it, incl. its line breaks, tabs and trailing spaces.
+- A read-only editor has colours; its text can be selected and copied.
+- Support is requested for a text of up to the length of the property, or 20,000 characters if the length is not limited (`IDslSupport.maxSupportedLength`).
+- If the support is not available (a failure, no response in 10 seconds, no token), the editor works as an editor of plain text; failures are logged in the browser console, and those of an implementation with their cause on the server.
+
+### Implementation
+
+- `DslResource` serves `POST /dsl/{entityType}/{property}/analysis` and `…/completion`, and finds the implementation by the registered master for the entity type and property.
+  The body has the context of the master, from which the entity is restored as for autocompletion, and the text being typed separately from the entity.
+- The client side is `editors/tg-dsl-text-editor.js` (the editor), `components/dsl-text/tg-dsl-text-input.js` (the input, which makes no requests) and `components/dsl-text/tg-dsl-text-requests.js` (the requests, of which at most one of each kind is in progress).
+- The input is based on [CodeMirror 6](https://codemirror.net), whose modules are available from `polymer/lib/codemirror-lib.js`; add an export to `platform-web-ui/src/main/resources/lib/codemirror-lib.js` to use more of it.
+- Applications have to vulcanise their resources to get the editor in the `deployment` workflow, as for any other change of client-side resources.
+
+## Master Components
+
+A simple master can contain read-only web components next to its editors, such as a chart, a map or an embedded centre.
+A component is bound to the fully-fledged entity of the master; it displays data and invokes actions, but does not change property values.
+There are two forms:
+
+- `.addProp(prop).asComponent(importPath)` — a component in place of an editor of the property, which may be dot-notated.
+  It receives the title and description of the property, and its property actions are declared as those of editors.
+- `.addComponent(importPath)` — a component bound to the entity rather than to a property, placed next to the editors.
+  It has no title or description unless declared, and its action has no chosen property.
+
+`importPath` is resolved as `/resources/<importPath>.js`, and the element name defaults to its last segment, such as `tg-location-map-component` for `gis/location/tg-location-map-component`.
+
+```java
+final IMaster<Location> masterConfig = new SimpleMasterBuilder<Location>()
+    .forEntity(Location.class)
+    .addProp(Location_.key()).asSinglelineText().also()
+    .addProp(Location_.desc()).asMultilineText().also()
+    // a map in place of an editor of the GIS information of the location, a subclass of `TgMapComponent`
+    .addProp(Location_.gisInfo()).asComponent("gis/location/tg-location-map-component")
+        .withAttr("labels-toggle", "")
+        .skipBlockingWhenUnsaved()          // the map shows a value of the entity itself, which is consistent while it is unsaved
+        .withAction(editGisInfoAction)      // a property action, as for editors
+        .also()
+    // an embedded centre bound to the entity
+    .addComponent("centre/tg-centre-component")
+        .withTitle("Active Work Orders by Status")
+        .withHeight(300)                    // resizable by the user, and kept at least
+        .withMinHeight(200)
+        .withAttr("mi-type", MiLocationMaster_ActiveWorkOrders.class.getName())
+        .also()
+    .addAction(MasterActions.REFRESH)
+    .addAction(MasterActions.SAVE)
+    .setLayoutFor(Device.DESKTOP, Optional.empty(), layout)
+    .done();
+```
+
+### Configuration
+
+The options are declared in this order, and each of them is optional:
+
+| Method | Purpose |
+|---|---|
+| `withTitle(title)` / `withDesc(desc)` | The caption and its tooltip, in place of the title and description of the property for `asComponent`. `withTitle("")` leaves a component without a title, such as a map whose purpose is evident. |
+| `withElementName(name)` | The element name, in place of the last segment of the import path. |
+| `withHeight(px)` | Makes the component resizable with a resizer at its bottom right corner; the component keeps this height, or the height set by the user, at least. The height set by the user is remembered in the browser for the user, the entity type of the master and the component; a double tap on the resizer restores the declared height. |
+| `withMinHeight(px)` | The least height, below which the component is not shrunk or resized; it cannot be greater than the declared height. By default, it is that of the component itself, such as 200 pixels for a map. |
+| `withAttr(name, value)` | An attribute of the element, in dash-case, with a static value or a pass-through binding expression over the master, such as `[[centreUuid]]`. Declaring an attribute again replaces its value. |
+| `withPropAttr(name, prop)` | An attribute bound to the value of a property of the master entity, which may be dot-notated or a metamodel reference; the value follows the entity and is passed as is, such as an entity or a collection. |
+| `skipBlockingWhenUnsaved()` | Keeps the component interactive while the entity is unsaved (see *Blocking*). |
+| `refreshWhen(Condition.class)` | The condition for refreshing the component after a validation of the master entity (see *Refreshing*). |
+| `withAction(config)` / `withMultiAction(config)` | A property action of a component in place of an editor, or the action of a component bound to the entity; in both forms, it is shown where the component places slot `property-action`, such as in its caption or toolbar. |
+
+A component has no height of its own, and fills the height of its layout cell.
+Each component takes a layout cell in the order of declaration, as an editor does.
+In a `FLEXIBLE_ROW` of the master layout, a component grows with the master, and shrinks with the master down to the height that it keeps at least; in a row that takes the height of its content, it has that height.
+
+The element id is `component_4_<property>` for a component in place of an editor, and `component-<n>` for the `n`-th component bound to the entity, counted from `0`.
+The height set by the user is remembered under the element id, so for a component bound to the entity it follows the position of the component among such components: once components bound to the entity are added, removed or reordered in the master, a remembered height applies to the component that takes that position, until the user restores the declared height with a double tap on the resizer.
+
+The configuration is validated as it is declared, except for an element name derived from the import path, which is validated when the master is built, and errors are reported with `EntityMasterConfigurationException`, with messages that are public constants of `AbstractComponentWidget` and `WidgetSelector`:
+
+- the import path must be a path relative to `/resources/` without the `.js` extension, and the element name must be a valid custom element name;
+- the property of `asComponent` and of `withPropAttr` must exist;
+- attribute names must be in lowercase dash-case, and the attributes that the platform renders, such as `id`, `entity`, `prop-title`, `height` and `block-when-unsaved`, cannot be declared, and neither can `property-name` and `refresh-on-property-change` for a component bound to the entity, as the client interprets them for any component;
+- binding expressions must be balanced, heights must be positive, and the height cannot be less than the minimum height;
+- titles, descriptions and attribute values cannot be null or contain a straight single quote, a backtick, `${` or a backslash, which cannot be rendered, and a refresh condition cannot be null.
+
+### Blocking
+
+A component is visible as soon as the master is loaded, so, unlike a section of a compound master, nothing would prevent interaction with it while the entity is unsaved.
+By default, a component is therefore blocked while the master entity is an instance of a persistent type that is new or has changes that are not yet saved, including edits in progress.
+A pane covers the component with a message to save or cancel the changes, and the component is made `inert`, so that neither the component nor its actions can be interacted with, including through the shortcuts of the actions.
+A shortcut of the master runs the master's own action rather than an action with the same shortcut in a component, whether the component is blocked or not.
+`skipBlockingWhenUnsaved()` opts out, for components that display values of the master entity itself, or data that depends on them, such as an embedded centre restricted by a property of the entity, which stay consistent with the entity while it is unsaved.
+
+The same pane covers a component whose content has failed to load after a refresh, with the error in place of the message, and the component is inert as well.
+The error is shown as HTML, as in the toast, unless it contains restricted tags, such as `<img`, in which case it is shown as text (`setHtmlOrText`).
+For example, the pane of `centre/tg-centre-component` shows the refusal to run its centre for a user without the right to read its entities, besides the toast.
+The content reports the error with `tg-error-happened`, as a binder does with the toast, and reports that it has loaded with `data-loaded-and-focused`.
+An embedded centre reports that it has loaded after each run, including a refused one, so the error stays if it was reported since the previous report of loading, and a report without an error since then removes it, as after a successful run.
+Both events stop at the component, so that neither the master nor a dialog or a section of a compound master that holds it takes them as its own.
+
+### Refreshing
+
+The master asks its components to refresh whenever it retrieves the entity, as when it is opened or its changes are cancelled, and whenever it saves the entity.
+Between these, a component in place of an editor is refreshed whenever the value of its property changes, whether the user or a definer changed it, while a component bound to the entity is not refreshed.
+`refreshWhen` replaces this with a condition, evaluated on the server after each validation of a change made by the user:
+
+```java
+public class VehicleModelChanged implements IComponentRefreshCondition<Vehicle> {
+    @Override
+    public boolean shouldRefresh(final ComponentRefreshContext<Vehicle> context) {
+        return context.isChanged(Vehicle_.model());
+    }
+}
+```
+
+`ComponentRefreshContext` provides the validated entity, with the changes of the user and the values that definers set in turn, and the properties whose values the user changed since the previous validation, which the dirtiness of properties does not tell.
+The changed properties are the top-level properties of the master entity, which its editors represent, so `isChanged` of a dot-notated property, such as `Vehicle_.model().make()`, is always false.
+The condition is created with the injector, so its dependencies are injected.
+The keys of the components whose conditions hold are returned with the validation result, and the master asks those components to refresh.
+What refreshing does is up to the component, which implements `refresh()` (see *Application components*), such as running an embedded centre again.
+A refresh asked for while the component is blocked takes place once it is unblocked.
+
+A component that blocks while the entity is unsaved is blocked whenever the user has changed a persisted entity, and is unblocked when the changes are saved or cancelled, which refreshes all components anyway.
+So `refreshWhen`, and the refresh of a component in place of an editor on changes of its property, take effect for components declared with `skipBlockingWhenUnsaved()`, such as an embedded centre that follows a property as the user changes it, and in masters of entity types that are not persistent.
+
+### Platform components
+
+**`centre/tg-centre-component`** embeds an entity centre whose query depends on the master entity, usually with `addComponent`.
+
+- It is the most universal component: besides the grid, the centre presents its data in alternative views declared with `addAlternativeView`, such as a chart or a map, and an alternative view made preferred with `makePreferred()` is shown in place of the grid.
+  So it is considered first, before developing an application component.
+- Attribute `mi-type` is the class name of the menu item type of the centre, a `MiWithConfigurationSupport` subclass; the centre is registered with `builder.register(centre)` as any other centre.
+- The context of the centre includes the master entity with its unsaved changes, so a query enhancer with `context().withMasterEntity()` restricts the query by it.
+- The centre runs whenever the component is refreshed, and not while the component is blocked.
+- The centre has its own uuid, so its actions do not refresh the master.
+- The selection view fills the component. The grid has the height that the centre declares: with `fitToHeight()`, it fills the component, stretched to its full height with its rows scrolled within it, and otherwise it has the height of its rows or of its visible rows, which leaves room for insertion points of the centre.
+  A grid that fits to height covers the insertion points at the top, bottom, left or right of its centre, as anywhere else, so a centre with such insertion points does not declare `fitToHeight()`.
+  This applies to the embedded centre only; the centres in its insertion points, with their selection views and grids, are laid out as anywhere else.
+- The views of the centre, such as a chart in an alternative view, follow every change of size of the component, including one by the user.
+- The centre and the masters of its views do not take the focus from the master when they load or refresh, only when the user acts on them.
+- A toolbar without selection criteria suits a centre restricted to the master entity, such as `CentreToolbar.withTopActionsViewSwitchPaginationAndRefresh()`, with `standardEmbeddedScrollingConfig(0)`.
+
+**`gis/tg-map-component`** exports `TgMapComponent`, the base class of map components, which is not a custom element by itself.
+A map component draws the value of its property, an entity or a collection of entities, with `asComponent`, or the master entity itself with `addComponent`.
+
+- An application defines a map component in its own module: a subclass that overrides getter `gisComponentClass` to return its GIS component, which the module imports statically.
+- The master imports that module statically, so the GIS component is vulcanised into the startup resources with the master, as for centre maps of `AbstractMapMaster`.
+
+```js
+import { TgMapComponent } from '/resources/gis/tg-map-component.js';
+import { LocationGisMasterComponent } from '/resources/gis/location/tg-location-gis-master-component.js';
+
+class TgLocationMapComponent extends TgMapComponent {
+
+    get gisComponentClass() {
+        return LocationGisMasterComponent;
+    }
+}
+
+customElements.define('tg-location-map-component', TgLocationMapComponent);
+```
+
+- The GIS component is a subclass of `MasterGisComponent` (`gis/tg-master-gis-component.js`), with the extension points of `GisComponent`, such as `featureType`, `createGeometry`, `createMarkerFactory` and `createBaseLayers`, so the methods of a centre map for the same entity types can be reused; clustering is declared with `createMarkerClusterGroup`.
+- `MasterGisComponent` and `GisComponent` of centre maps have `showLabels(show)`, `pickCoordinates(onPick)` and `titleFor` with the same meaning, so a property action can work with the GIS component of either map.
+  `pickCoordinates` passes each clicked `L.LatLng` to `onPick`, marks it with `createPreliminaryMarker(latlng)` of the marker factory, and returns a picker with `clear()` and `stop()`.
+- Both maps share the name of the default base layer, `OPEN_STREET_MAP` (`gis/tg-base-layers.js`), and their standard controls, `addStandardControls` (`gis/tg-controls.js`).
+  They also share their common styles, the way popups show values, and the picking of points (`gis/tg-gis-utils.js`).
+- Boolean attribute `labels-toggle` adds a toggle of the labels of map features to its toolbar, and `zoom` is the zoom for a single point, and the greatest zoom when the map fits several features into view, `14` by default.
+  Toolbars of centre maps have the same toggle with `CentreToolbar.mapLabelsToggleButton()` and `CentreToolbar.mapLabelsToggleStyles()`.
+- A Fit to bounds button fits the drawn features into view.
+- A tap on a marker selects it, and a tap elsewhere on the map deselects it; the marker looks selected as on centre maps (`setLayerSelected` of `gis/tg-gis-utils.js`).
+  While `pickCoordinates` picks coordinates, the marker of a single drawn entity is selected, as the entity being edited on a centre map.
+- The property actions are in the toolbar of the map, and reach the map as `action.mapComponent`, and the GIS component as `action.mapComponent.gisComponent`.
+- The map zooms with its controls and with the mouse wheel with Option (Alt); the mouse wheel alone scrolls the master.
+
+### Application components
+
+An application component is a Polymer element with the client-side contract of `TgMasterComponentBehavior` (`master/tg-master-component-behavior.js`), for data that needs a presentation that an embedded centre with its alternative views does not provide, such as a gauge of a value of the master entity.
+Its module is placed among the web resources of the web UI module of the application, such as `src/main/web/fielden/components/tg-gauge-component.js`, which is served as `/resources/components/tg-gauge-component.js`, and the component is declared in the master by that import path:
+
+```java
+.addProp(Location_.capacityUsage()).asComponent("components/tg-gauge-component")
+    .withHeight(160)
+    .withAttr("max", "100")
+    .skipBlockingWhenUnsaved()          // the gauge shows a value of the entity itself
+    .also()
+```
+
+```js
+import { html, PolymerElement } from '/resources/polymer/@polymer/polymer/polymer-element.js';
+import { mixinBehaviors } from '/resources/polymer/@polymer/polymer/lib/legacy/class.js';
+import { TgMasterComponentBehavior } from '/resources/master/tg-master-component-behavior.js';
+
+const template = html`
+    <style>
+        :host {
+            display: flex;
+            flex-direction: column;
+        }
+        #content {
+            flex: 1;
+        }
+        .gauge {
+            height: 24px;
+            background-color: #03a9f4;
+        }
+    </style>
+    <div class="tg-component-title" hidden$="[[!propTitle]]" tooltip-text$="[[propDesc]]">[[propTitle]]</div>
+    <div id="content" tabindex="0">
+        <div class="gauge" style$="[[_gaugeStyle(_value, max)]]"></div>
+    </div>
+    <slot name="property-action"></slot>
+`;
+
+class TgGaugeComponent extends mixinBehaviors([TgMasterComponentBehavior], PolymerElement) {
+
+    static get template() {
+        return template;
+    }
+
+    static get properties() {
+        return {
+            // declared with withAttr("max", "100")
+            max: {
+                type: Number,
+                value: 100
+            },
+            // the default least height, unless declared with withMinHeight
+            minHeight: {
+                type: String,
+                value: '120px'
+            },
+            // the value that the gauge shows, taken from the entity at each refresh
+            _value: {
+                type: Number,
+                value: 0
+            }
+        };
+    }
+
+    // the element at which the component is focused as a whole
+    component() {
+        return this.$.content;
+    }
+
+    // called with the entity in place whenever the master retrieves or saves the entity, and whenever the value of the property changes
+    refresh() {
+        this._value = this.entity.get(this.propertyName) || 0;
+    }
+
+    _gaugeStyle(value, max) {
+        return `width: ${Math.min(100, 100 * value / max)}%;`;
+    }
+}
+
+customElements.define('tg-gauge-component', TgGaugeComponent);
+```
+
+- The behaviour provides `entity`, `propertyName`, `propTitle`, `propDesc` and the index of the property action to show, and adds the resizer, the blocking pane and the common styles to the shadow tree, such as a margin of `8px` above and below, as for editors.
+  Attribute `resizable` is set while the component is resizable, so that the component can keep its content clear of the resizer.
+- A component gives `minHeight` a default value by declaring the property with that value, which `withMinHeight` replaces.
+- The property actions are the children slotted into `property-action`, of which only the action for the entity is shown.
+- The component is focused as a whole at `component()`, the component itself by default, which needs `tabindex="0"`: Tab moves among the editors to it and on, Enter moves into its content, where Tab and Shift+Tab cycle, and Esc moves back; an Esc that cancels an overlay, such as the result list of an autocompleter, the dropdown of a responsive toolbar or a toast, does not move back, so that the next Esc does; and when an element of the content has nothing more to focus, such as a grid whose inline editing ends at its last row, the focus goes round within the content as with Tab.
+  The element has a focus ring, and the element with class `tg-component-title` looks as the title of a focused editor while the focus is within the component.
+  Without `tabindex`, the focusable elements of the component take part in the focus traversal of the master in their place among the editors.
+  The master focuses a component when it shows the entity, as it focuses an editor: as the preferred input if the component represents the preferred property, as the first input of a new entity, and as the input that the user focused last, unless the component is blocked, as a component of a new persistent entity is by default.
+- `isInMasterComponent(element)`, a function exported by the module of the behaviour, tells whether an element is in the content of a master component, as the centres and masters in it are, so that they do not take the focus by themselves.
+
+#### `refresh()`
+
+`refresh()` loads or presents the data of the component for the master entity; the behaviour implements it as doing nothing.
+
+- The master asks for a refresh with `requestRefresh()` whenever it retrieves or saves the entity, and after each validation for which the `refreshWhen` condition holds, as described in *Refreshing*.
+- A component in place of an editor without `refreshWhen` is also refreshed whenever the value of its property differs from the value for which the component was last refreshed, compared as values of properties are, such as entities by their keys, which the behaviour tracks itself.
+- `refresh()` is called with `entity` in place, and never while the component is blocked: a refresh asked for while the component is blocked takes place once it is unblocked.
+  A component that blocks is blocked whenever the user has changed a persisted entity, so the refreshes after validations and on changes of its property take effect with `skipBlockingWhenUnsaved()`, as for the gauge, or in masters of entity types that are not persistent.
+- It is called at microtask timing, so that refreshes asked for at once, such as when a save also unblocks the component, result in a single call.
+- A component may call `requestRefresh()` itself, such as from a button of its own, to refresh on the same terms.
+- Work for the master entity on the server takes `masterEntityContext()` as its context, which returns the master entity with its unsaved changes, in the form in which the contexts of the master carry it, as for property and entity actions.
+  `tg-centre-component` gives its centre a new function at each refresh, which loads the centre the first time and runs it again afterwards:
+  ```js
+  refresh() {
+      this._getMasterEntity = () => this.masterEntityContext();
+  }
+  ```
+- Binding to `entity` follows every change of the master entity, including each validation of a change made by the user, as map components (`TgMapComponent`) do, while `refresh()` takes place only at the moments above, which suits work such as a request to the server, or presenting the value of the property of the component, as the gauge does.
+- The values that a component reads from the entity must be fetched with the master entity.
+
 ## Master With Centre
 
 `MasterWithCentreBuilder` embeds an Entity Centre inside a master.
 Typically used for insertion points and special views where a centre needs to appear as a master's content.
+To show a centre next to the editors of a simple master, use component `centre/tg-centre-component` instead (see *Master Components*).
 
 ```java
 final IMaster<OpenAction> masterConfig = new MasterWithCentreBuilder<OpenAction>()
@@ -1102,6 +1567,9 @@ For the full audit Web UI reference — `IAuditWebUiConfigFactory`, `PersistentE
 ## Server-Sent Events (SSE)
 
 - `IEventSource` / `AbstractEventSource<T, OK>` — implement `eventToData(T event)`
+  - Its data is sent to all connected clients, whatever their users may access.
+    So it should only tell what has changed by its ID (`id`, optional), and when to respond (`minDelay` and `delay`, in milliseconds), and have no other values of entities.
+    Clients request the values that they need, e.g., by refreshing a centre, which is subject to authorisation.
 - `SseServlet` — separate Jetty server (default port 8092), configurable via `sse.*` properties.
   An application creates it with `SseServlet.createSseService`, and starts it along with itself, as `TgTestApplicationConfiguration` of the TG test application does.
 - Integration: `.hasEventSource(EventSourceClass.class).withMinAutoRefreshInterval(300).withCountdownRefreshPrompt(5)`
