@@ -128,6 +128,43 @@
                 assert.isFalse(ed('p2').classList.contains('hidden-with-filter'), 'p2 stays visible');
             });
 
+            test('the subheader list is empty from construction, before the layout is first connected', function () {
+                // Property defaults are applied in the constructor, whereas `ready` runs only upon first connection.
+                const detached = document.createElement('tg-grid-layout');
+                assert.isFalse(detached.isConnected, 'the layout has never been connected');
+                assert.deepEqual(detached._subheaders, [], 'the subheader list is defaulted at construction');
+            });
+
+            // Two sections: p1 and p2 under an open subheader, and p3–p6 under a subheader that is closed by default.
+            const twoSections = {
+                columns: cols2,
+                cells: [
+                    { row: 1, col: 1, colSpan: 'all', widget: 'subheader:First' },
+                    { row: 3, col: 1, colSpan: 'all', widget: 'subheader-closed:Second' }
+                ]
+            };
+
+            test('a subheader is hidden when every filterable editor in its section is filtered out', function () {
+                grid._setLayout(twoSections);
+                const [first, second] = grid.shadowRoot.querySelectorAll('tg-subheader');
+                // Filter out p1 and p2, which make up the whole first section.
+                grid._filterLayout(el => el.getAttribute('property-name') !== 'p1' && el.getAttribute('property-name') !== 'p2');
+                assert.isTrue(first.classList.contains('hidden-with-filter'), 'the first subheader is hidden');
+                assert.isFalse(second.classList.contains('hidden-with-filter'), 'the second subheader stays visible');
+            });
+
+            test('filtering reopens a closed subheader whose section keeps a visible editor', function () {
+                grid._setLayout(twoSections);
+                const second = grid.shadowRoot.querySelectorAll('tg-subheader')[1];
+                // The layout itself applies the absent filter, which leaves a closed subheader closed.
+                assert.isTrue(second.closed, 'the second subheader starts closed');
+                assert.isTrue(ed('p3').classList.contains('hidden-with-subheader'), 'p3 is hidden by the closed subheader');
+                // Keep only p3, which belongs to the second section.
+                grid._filterLayout(el => el.getAttribute('property-name') === 'p3');
+                assert.isFalse(second.closed, 'the second subheader is reopened, as p3 in its section is still visible');
+                assert.isFalse(ed('p3').classList.contains('hidden-with-subheader'), 'p3 is shown again');
+            });
+
             test('a hidden editor is exempt from filtering in fixed-track mode', function () {
                 grid._setLayout({ columns: [{ size: '1fr' }], hidden: ['property-name=p2'] });
                 // Filter out p1 and p2. p2 is hidden (never placed), so it is not part of any row the filter walks.

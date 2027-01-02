@@ -446,7 +446,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
             const hidden = filterable.length > 0 && filterable.every(isFilteredOut);
             elements.forEach(element => this.toggleClass('hidden-with-filter', hidden, element));
         });
-        (this._subheaders || []).forEach(subheader => {
+        this._subheaders.forEach(subheader => {
             const filterable = subheader.relativeElements.filter(element => element.hasAttribute('filterable'));
             const hidden = filterable.length > 0 && filterable.every(isFilteredOut);
             this.toggleClass('hidden-with-filter', hidden, subheader);
