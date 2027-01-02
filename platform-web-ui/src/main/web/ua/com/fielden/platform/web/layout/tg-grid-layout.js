@@ -91,9 +91,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         super();
         this.appendedElements = [];
         this._appliedContainerProps = [];
-        this._rowElements = {};
-        this._autoFlowSlots = [];
-        this._autoFlow = false;
+        this._filterGroups = {};
     }
 
     // Lays out the slotted editors over a CSS Grid according to the wire format `{container?, columns, rows?, cells?}`.
@@ -112,8 +110,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         this._applyContainer(layout, indent);
 
         // Auto-tracking columns yield a browser-determined track count, so coordinate-based placement (cells, rows, spans) does not apply — every editor simply auto-flows.
-        this._autoFlow = isAutoFlow(layout.columns);
-        if (this._autoFlow) {
+        if (isAutoFlow(layout.columns)) {
             this._layoutAutoFlow(layout.columns, layout.hidden);
         } else {
             this._layoutFixedTracks(layout, indent);
@@ -136,13 +133,13 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         }
     }
 
-    // Clears everything a previous layout left behind: appended shadow elements, subheaders, host/editor styles, and the per-row index.
+    // Clears everything a previous layout left behind.
+    // That is the appended shadow elements, the subheaders, the host and editor styles, and the filter groups.
     _resetForLayout () {
         this._clearAppendedElements();
         this._resetSubheaders();
         this._resetStyles();
-        this._rowElements = {};
-        this._autoFlowSlots = [];
+        this._filterGroups = {};
     }
 
     _clearAppendedElements () {
@@ -210,11 +207,13 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
             throw new Error("An auto-tracking column (repeat(auto-fit|auto-fill, …)) must be the only column; it cannot be mixed with other columns.");
         }
         const cellStyle = columns[0].style || {};
-        // Record the editors actually in the flow (a `hidden` descriptor pins some out), so filtering later touches only these — the auto-flow analogue of `_rowElements`.
-        this._autoFlowSlots = this._autoFlowPool(hidden);
-        this._autoFlowSlots.forEach(slotName => {
-            this._applyStyles(this.slottedElements[slotName], cellStyle);
+        // Each editor in the flow is a filter group of its own, as the browser decides which editors share a row.
+        // A `hidden` descriptor pins some editors out of the flow, so the filter never touches them.
+        this._autoFlowPool(hidden).forEach(slotName => {
+            const editor = this.slottedElements[slotName];
+            this._applyStyles(editor, cellStyle);
             this._append(this._createCellElement(slotName));
+            this._filterGroups[slotName] = [editor];
         });
     }
 
@@ -406,7 +405,9 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         });
     }
 
-    // Records a placed grid item: a subheader becomes the current section; any other item is attached to the current section (if any) and indexed by its row for row-based filtering.
+    // Records a placed grid item.
+    // A subheader becomes the current section.
+    // Any other item is attached to the current section, if any, and joins the filter group of its row.
     // Returns the (possibly updated) current subheader.
     _registerPlacement ({ placed, target, subheader }, row, currentSubheader) {
         if (subheader) {
@@ -416,7 +417,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
             if (currentSubheader) {
                 currentSubheader.addRelativeElement(target);
             }
-            (this._rowElements[row] = this._rowElements[row] || []).push(target);
+            (this._filterGroups[row] = this._filterGroups[row] || []).push(target);
         }
         this._append(placed);
         return currentSubheader;
@@ -435,25 +436,19 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         this.fire('layout-finished', this);
     }
 
+    // Applies `filter` to the current layout, group by group.
+    // A group is hidden only when it has filterable elements and every one of them is filtered out.
+    // With fixed tracks a group is a grid row, so a row stays fully visible while any of its editors survives.
+    // This matches the all-or-nothing rows of the flex layout, whose items sit in per-row containers.
+    // In auto-flow mode each editor is a group of its own: it hides individually, and the rest reflow to close the gap.
+    // A subheader is hidden only when every filterable element in its section is filtered out.
+    // It is reopened while a non-empty section is being filtered.
     _filterLayout (filter) {
         if (!this.currentLayout) {
             return;
         }
-        if (this._autoFlow) {
-            this._filterAutoFlow(filter);
-        } else {
-            this._filterByRow(filter);
-        }
-    }
-
-    // Row-based filtering: a row is hidden only when it has filterable elements and every one of them is filtered out.
-    // If at least one remains visible, the whole row — every element in it — stays visible. A subheader is hidden only
-    // when every filterable element in its section is filtered out, and is reopened while a non-empty section is being filtered.
-    // This reproduces the all-or-nothing row semantics of the flex layout, which the grid cannot get structurally because its
-    // items are positioned individually rather than wrapped in per-row containers.
-    _filterByRow (filter) {
         const isFilteredOut = element => filter && !filter(element);
-        Object.values(this._rowElements).forEach(elements => {
+        Object.values(this._filterGroups).forEach(elements => {
             const filterable = elements.filter(element => element.hasAttribute('filterable'));
             const hidden = filterable.length > 0 && filterable.every(isFilteredOut);
             elements.forEach(element => this.toggleClass('hidden-with-filter', hidden, element));
@@ -464,17 +459,6 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
             this.toggleClass('hidden-with-filter', hidden, subheader);
             if (!hidden && filter) {
                 subheader.open();
-            }
-        });
-    }
-
-    // Per-element filtering for auto-flow mode: the shadow root holds a flat list of slotted editors — no rows or subheaders — so each filterable editor is simply hidden on its own (and reflows out, leaving no gaps).
-    // Only the editors actually in the flow are considered; a `hidden` editor is out of the layout, so — as in `_filterByRow` — the filter never touches it.
-    _filterAutoFlow (filter) {
-        this._autoFlowSlots.forEach(slotName => {
-            const editor = this.slottedElements[slotName];
-            if (editor.hasAttribute('filterable')) {
-                this.toggleClass('hidden-with-filter', filter && !filter(editor), editor);
             }
         });
     }

@@ -139,9 +139,7 @@
                 const detached = document.createElement('tg-grid-layout');
                 assert.deepEqual(detached.appendedElements, [], 'no shadow elements are tracked yet');
                 assert.deepEqual(detached._appliedContainerProps, [], 'no container styles are tracked yet');
-                assert.deepEqual(detached._rowElements, {}, 'no rows are indexed yet');
-                assert.deepEqual(detached._autoFlowSlots, [], 'no editors are in an auto-flow yet');
-                assert.isFalse(detached._autoFlow, 'the layout is not in auto-flow mode');
+                assert.deepEqual(detached._filterGroups, {}, 'no filter groups are recorded yet');
                 // The absence of slotted components is what tells the first layout to slot the children.
                 assert.isUndefined(detached.componentsToLayout, 'the children are not slotted yet');
             });
@@ -219,6 +217,23 @@
                 assert.isFalse(ed('p2').classList.contains('hidden-with-filter'), 'p2 passes the filter and stays visible');
                 // p3 is hidden — out of the layout — so the filter must not touch it, even though it would be filtered out.
                 assert.isFalse(ed('p3').classList.contains('hidden-with-filter'), 'the hidden editor is exempt from filtering');
+            });
+
+            test('auto-flow filtering never hides an editor that is not filterable', function () {
+                ed('p2').removeAttribute('filterable');
+                grid._setLayout({ columns: [{ size: 'minmax(200px, 1fr)', repeat: 'auto-fill' }] });
+                // The filter rejects every editor.
+                grid._filterLayout(el => false);
+                assert.isTrue(ed('p1').classList.contains('hidden-with-filter'), 'p1 is filtered out');
+                assert.isFalse(ed('p2').classList.contains('hidden-with-filter'), 'p2 is not filterable, so the filter never hides it');
+            });
+
+            test('after switching from auto-flow to fixed columns, filtering groups the editors by row again', function () {
+                grid._setLayout({ columns: [{ size: 'minmax(200px, 1fr)', repeat: 'auto-fill' }] });
+                grid._setLayout({ columns: cols2 });
+                // Only p1 is filtered out, and p2 shares its row.
+                grid._filterLayout(el => el.getAttribute('property-name') !== 'p1');
+                assert.isFalse(ed('p1').classList.contains('hidden-with-filter'), 'p1 stays visible, as its row keeps p2');
             });
 
             test('cells outside the layout are omitted — explicit (row or column) and auto-flowed alike', function () {
