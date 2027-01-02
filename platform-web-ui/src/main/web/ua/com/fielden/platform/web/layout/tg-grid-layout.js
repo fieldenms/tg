@@ -84,6 +84,18 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         return template;
     }
 
+    // Initialises the state that each layout resets and fills, so it is never absent, even before the first layout.
+    // `componentsToLayout` and `slottedElements` are left unset until the children are slotted.
+    // Their absence is what `_slotChildrenOnce` checks.
+    constructor () {
+        super();
+        this.appendedElements = [];
+        this._appliedContainerProps = [];
+        this._rowElements = {};
+        this._autoFlowSlots = [];
+        this._autoFlow = false;
+    }
+
     // Lays out the slotted editors over a CSS Grid according to the wire format `{container?, columns, rows?, cells?}`.
     // Explicitly configured cells (spans, overrides, subheaders, skips) are placed at their coordinates; the remaining editors auto-flow into the empty positions, in order.
     _setLayout (layout) {
@@ -134,7 +146,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
     }
 
     _clearAppendedElements () {
-        (this.appendedElements || []).forEach(element => this.shadowRoot.removeChild(element));
+        this.appendedElements.forEach(element => this.shadowRoot.removeChild(element));
         this.appendedElements = [];
         this._htmlElements = {};
     }
@@ -148,7 +160,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
         // 1. Clear the grid styles the previous layout applied to the host.
         this.style.removeProperty('grid-template-columns');
         this.style.removeProperty('grid-template-rows');
-        (this._appliedContainerProps || []).forEach(property => this.style.removeProperty(property));
+        this._appliedContainerProps.forEach(property => this.style.removeProperty(property));
         this._appliedContainerProps = [];
         // 2. Clear the per-editor state left on the slotted editors, so each starts the new layout from a clean slate.
         // Editor cells place the slotted editor itself (not a recreated wrapper), so the placement and style declarations applied
@@ -441,7 +453,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
     // items are positioned individually rather than wrapped in per-row containers.
     _filterByRow (filter) {
         const isFilteredOut = element => filter && !filter(element);
-        Object.values(this._rowElements || {}).forEach(elements => {
+        Object.values(this._rowElements).forEach(elements => {
             const filterable = elements.filter(element => element.hasAttribute('filterable'));
             const hidden = filterable.length > 0 && filterable.every(isFilteredOut);
             elements.forEach(element => this.toggleClass('hidden-with-filter', hidden, element));
@@ -459,7 +471,7 @@ class TgGridLayout extends mixinBehaviors([TgLayoutBehavior], PolymerElement) {
     // Per-element filtering for auto-flow mode: the shadow root holds a flat list of slotted editors — no rows or subheaders — so each filterable editor is simply hidden on its own (and reflows out, leaving no gaps).
     // Only the editors actually in the flow are considered; a `hidden` editor is out of the layout, so — as in `_filterByRow` — the filter never touches it.
     _filterAutoFlow (filter) {
-        (this._autoFlowSlots || []).forEach(slotName => {
+        this._autoFlowSlots.forEach(slotName => {
             const editor = this.slottedElements[slotName];
             if (editor.hasAttribute('filterable')) {
                 this.toggleClass('hidden-with-filter', filter && !filter(editor), editor);

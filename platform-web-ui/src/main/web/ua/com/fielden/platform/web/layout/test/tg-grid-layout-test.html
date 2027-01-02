@@ -135,6 +135,31 @@
                 assert.deepEqual(detached._subheaders, [], 'the subheader list is defaulted at construction');
             });
 
+            test('the layout state is initialised at construction, before the first layout', function () {
+                const detached = document.createElement('tg-grid-layout');
+                assert.deepEqual(detached.appendedElements, [], 'no shadow elements are tracked yet');
+                assert.deepEqual(detached._appliedContainerProps, [], 'no container styles are tracked yet');
+                assert.deepEqual(detached._rowElements, {}, 'no rows are indexed yet');
+                assert.deepEqual(detached._autoFlowSlots, [], 'no editors are in an auto-flow yet');
+                assert.isFalse(detached._autoFlow, 'the layout is not in auto-flow mode');
+                // The absence of slotted components is what tells the first layout to slot the children.
+                assert.isUndefined(detached.componentsToLayout, 'the children are not slotted yet');
+            });
+
+            test('a new layout removes the shadow elements and container styles of the previous one', function () {
+                grid._setLayout({
+                    container: { 'column-gap': '8px' },
+                    columns: cols2,
+                    cells: [{ row: 1, col: 1, colSpan: 'all', widget: 'subheader:Group' }]
+                });
+                assert.equal(grid.style.getPropertyValue('column-gap'), '8px', 'the first layout applies its container style');
+                assert.lengthOf(grid.shadowRoot.querySelectorAll('tg-subheader'), 1, 'the first layout adds a subheader');
+                grid._setLayout({ columns: cols3 });
+                assert.equal(grid.style.getPropertyValue('column-gap'), '', 'the container style of the first layout is removed');
+                assert.lengthOf(grid.shadowRoot.querySelectorAll('tg-subheader'), 0, 'the subheader of the first layout is removed');
+                assert.lengthOf(grid.shadowRoot.querySelectorAll('slot'), 6, 'only the slots of the second layout remain');
+            });
+
             // Two sections: p1 and p2 under an open subheader, and p3–p6 under a subheader that is closed by default.
             const twoSections = {
                 columns: cols2,
